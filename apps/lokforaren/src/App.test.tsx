@@ -28,6 +28,70 @@ function draw(state: Partial<LokState>, time = "06:03:40", clock: Partial<typeof
 
 const order = (html: string, ...parts: string[]) => parts.map((part) => html.indexOf(part));
 
+describe("The timetable while the current station report is missing (LOK-20, LOK-21)", () => {
+  const settings = { reality: true, clearances: true, arrival: true };
+  const plan = korplan({
+    settings,
+    position: { train: "t101", train_number: "101", state: "on_the_way", from_place: "nby", to_place: "asn",
+      section: "s-nby-asn", place: null, delay: 2, paper: false },
+    rows: [row("t101-nby", null, "06:00", { first_of_train: true,
+      real: { passed: true, here: false, arrived: null, departed: "06:02", delay: 2, late_oncoming: [] },
+      clearance: { status: "approved", to_place: "asn", track: "2" } }), ...rows().slice(1)],
+  });
+  const state = { route: "korplan" as const, me: me({ settings }), korplan: plan };
+
+  it("hides an approval as soon as Drift withdraws it, before the next plan gets here", () => {
+    const current = me({ settings: { ...settings, clearances: false }, revision: plan.revision + 1 });
+    const { html } = draw({ ...state, me: current });
+    expect(html).toContain(TEXT.sv.timetableOnly);
+    expect(html).not.toContain("lok-klarering approved");
+    expect(draw({ ...state, me: current, korplan: { ...plan, revision: current.revision, settings: current.settings } }).html)
+      .not.toContain(TEXT.sv.timetableOnly);
+  });
+
+  it("withdraws the blue train, reports, estimate and approval even if the clock still answers", () => {
+    const { lok, html } = draw(state);
+    expect(html).toContain("Tåg 101 på linjen mot Åsen");
+    expect(html).toContain("lok-klarering approved");
+    const view = () => renderToStaticMarkup(<Screen lok={lok} state={lok.state} now={lok.clock.seconds()} />);
+    lok.state.planUnavailable = true;
+    const offline = view();
+    expect(offline).not.toMatch(/lok-verklighet|lok-klarering|avg 06:02|2 min sen|enligt stationerna/);
+    expect(offline).toContain("06:08");
+    expect(offline).toContain("Mellanå");
+    expect(offline).toContain("lok-nu");
+    expect(offline).not.toContain(TEXT.sv.lostNote);
+    expect(offline).toContain(TEXT.sv.planUnavailable);
+    expect(offline).toContain(TEXT.sv.timetableOnly);
+    expect(offline).not.toContain(TEXT.sv.framme("Åsen"));
+    lok.state.sheet = "messages";
+    expect(view()).not.toContain(TEXT.sv.between("Norrby", "Åsen"));
+    lok.state.sheet = "release";
+    expect(view()).toContain(TEXT.sv.releaseMaybe);
+    expect(view()).not.toContain("på linjen mot Åsen");
+    lok.state.sheet = null;
+    expect(lok.state.korplan).toBe(plan);
+    lok.state.planUnavailable = false;
+    expect(view()).toContain("lok-klarering approved");
+    vi.advanceTimersByTime(31_000);
+    expect(view()).toContain(TEXT.sv.lostNote);
+    expect(view()).not.toMatch(/lok-verklighet|lok-klarering/);
+  });
+
+  it("does not offer to finish the duty or post an arrival from the retained copy", async () => {
+    const { lok, html } = draw({ ...state, planUnavailable: true }, "06:32");
+    expect(html).not.toContain(TEXT.sv.finish);
+    const send = vi.fn();
+    vi.stubGlobal("fetch", send);
+    try {
+      expect(await lok.framme("t101-sjv")).toBe(false);
+      expect(send).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
 describe("the five driver languages (ST10)", () => {
   it.each(LANGUAGES)("offers all languages, then reads the matching instructions in %s", language => {
     const join = draw({ phase: "join", language }).html;
@@ -301,6 +365,19 @@ describe("the sheets: the four messages and releasing on the line (LOK-23, LOK-2
     expect(html).toContain("hos tågklarerarna på sträckan");
   });
 
+  it("shows the reported line only for the current service when positions are enabled", () => {
+    const where = "På linjen mellan Norrby och Åsen.";
+    const plan = korplan({
+      settings: { reality: true, clearances: false, arrival: false },
+      position: { train: "t101", train_number: "101", state: "on_the_way", from_place: "nby", to_place: "asn", section: "s-nby-asn", place: null, delay: 0, paper: false },
+    });
+    const dialog = (p: Korplan) => draw({ me: me(), korplan: p, route: "korplan", sheet: "messages" }).html.split("<dialog")[1];
+    expect(dialog(plan)).toContain(where);
+    expect(dialog({ ...plan, settings: { ...plan.settings, reality: false } })).not.toContain(where);
+    expect(dialog({ ...plan, service: { ...plan.service, id: "another" } })).not.toContain(where);
+    expect(dialog({ ...plan, rows: rows().slice(1) })).not.toContain(where);
+  });
+
   it("says that on the line the train stands and the dispatcher gets an alarm at once", () => {
     const onLine = korplan({
       settings: { reality: true, clearances: false, arrival: false },
@@ -484,5 +561,20 @@ describe("Förare and Jag (LOK-27, LOK-37)", () => {
     expect(html).toContain("Hämta ditt köruppdrag hos lokledaren.");
     expect(html).toContain('href="/api/drift/1/drivers/instructions.pdf"');
     expect(html).toContain("Arrangörens PDF · instruktioner.pdf");
+  });
+
+  it("keeps the three sections of a Värnamo import with no blank lines (LOK-34)", () => {
+    const sv = "## Allmänt\nStart 05:00.\n## Tjänster\n- **Lägg tillbaka** tjänsten.\n- **Fråga** om något är oklart.\n## Tågklarering\n- Läs numret.";
+    const instructions = { text: { sv }, pdf: null, filename: null };
+    const { html } = draw({ me: me(), route: "instruktioner", instructions });
+    expect(html).toContain("<h2>Allmänt</h2><p>Start 05:00.</p>");
+    expect(html).toContain("<h2>Tjänster</h2><ul><li><strong>Lägg tillbaka</strong> tjänsten.</li><li><strong>Fråga</strong> om något är oklart.</li></ul>");
+    expect(html).toContain("<h2>Tågklarering</h2><ul><li>Läs numret.</li></ul>");
+  });
+
+  it("identifies the language of the available instructions to a screen reader", () => {
+    const instructions = { text: { de: "## Vor dem Start\r\nFahrplan lesen." }, pdf: null, filename: null };
+    const { html } = draw({ me: me(), language: "sv", route: "instruktioner", instructions });
+    expect(html).toMatch(/lok-instruktioner" lang="de"><div><h2>Vor dem Start<\/h2><p>Fahrplan lesen\.<\/p>/);
   });
 });

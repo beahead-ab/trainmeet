@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { DriftEvent, DriverOverview, Now, PaperService } from "./api";
 import { pageOf } from "./App";
 import { describe as describeEvent } from "./drift";
-import { alarmText, ForarePage, paperMark, paperRowText, TEXT } from "./Forare";
+import { alarmText, ForarePage, paperMark, paperStop, TEXT } from "./Forare";
 import { Forarna } from "./Nu";
 
 const now = {
@@ -196,6 +196,11 @@ describe("Efter pappret in Förare (LOK-13, LOK-29, LF22)", () => {
     expect(html).toContain("Anna Ek kör efter pappret");
     expect(html).toContain("Efter pappret · Väntar på dig");
     expect(html).toContain("Tjänst 24 på pappret");
+    expect(html).toContain("<b>24</b>");
+    expect(html).toContain("<dt>Tåg</dt><dd>G 4521</dd>");
+    expect(html).toContain("<time>06:41</time>");
+    expect(html).toContain("<time>07:05</time>");
+    expect(html).toContain("<time>07:06</time>");
     expect(html).toContain("06:31 · Norrby");
     expect(html).toContain("Green Cargo");
     expect(html).toContain("3 sidor fotade 06:20. Lästa med träffens tokens.");
@@ -222,6 +227,7 @@ describe("Efter pappret in Förare (LOK-13, LOK-29, LF22)", () => {
   it("says how it was decided, and asks nothing more", () => {
     const approved = renderToStaticMarkup(<ForarePage loggedIn now={now} navigate={go} language="sv" initial={{ overview: withPaper(true, paper("approved", { train: "x-c-papper-0a1b2c3d4e" })), joining }} />);
     expect(approved).toContain("Godkänd som tåg G 4521, märkt Efter pappret.");
+    expect(approved).toContain("<dt>Godkänt tåg</dt><dd>G 4521</dd>");
     expect(approved).not.toContain(">Godkänn tjänsten<");
     const rejected = renderToStaticMarkup(<ForarePage loggedIn now={now} navigate={go} language="sv" initial={{ overview: withPaper(true, paper("rejected", { reason: "Tjänst 3 är samma." })), joining }} />);
     expect(rejected).toContain("Avslagen: Tjänst 3 är samma.");
@@ -231,7 +237,7 @@ describe("Efter pappret in Förare (LOK-13, LOK-29, LF22)", () => {
   it("marks the service and the rows in words, in English too", () => {
     expect(paperMark(offer("24", { paper: "approved" }) as never, TEXT.en)).toBe("After the paper · Approved");
     expect(paperMark(offer("1") as never, TEXT.sv)).toBeNull();
-    expect(paperRowText(paper("waiting").rows![1]!, TEXT.en)).toBe("Åsen · arr 06:49 · time could not be read");
+    expect(paperStop(paper("waiting").rows![1]!, TEXT.en).line).toBe("Åsen · arr 06:49 · time could not be read");
     const html = renderToStaticMarkup(<ForarePage loggedIn now={now} navigate={go} language="en" initial={{ overview: withPaper(true, paper("waiting")), joining }} />);
     expect(html).toContain("Anna Ek runs after the paper");
     expect(html).toContain(">Approve the service<");

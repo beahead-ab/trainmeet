@@ -480,7 +480,7 @@ try {
     await page.evaluate(() => document.fonts.ready.then(() => true));
     const fits = async () => {
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
-      for (const list of ["#proposals", "#followers", "#findings", "#double-track", "#deviations"]) {
+      for (const list of ["#proposals", "#followers", "#findings", "#double-track", "#deviations", ".versionssida .lista-kort"]) {
         assert.ok(await page.locator(list).evaluate(el => el.scrollWidth <= el.clientWidth));
       }
     };
@@ -505,6 +505,8 @@ try {
     }
     assert.deepEqual(await page.locator("#fyndantal b").allTextContents(), ["0", "2", "1"]);
     assert.equal(await page.locator(".versionsnummer b").innerText(), "v5");
+    const active = page.locator("#versions tr").filter({ has: page.locator(".planlage.drift") });
+    assert.equal(await active.locator("b").innerText(), "Version 4");
     assert.doesNotMatch(await page.locator(".nasta").innerText(), /9801/);
     const jump = async id => {
       const link = page.locator(`.versionssida a[href="#${id}"]`);
@@ -562,12 +564,47 @@ try {
       await page.screenshot({path:join(process.env.PROV_BILDER,"forslag-"+width+".png")});
     }
     const withdraw = page.locator("#versions button").first();
-    await withdraw.click();
+    await withdraw.press("Enter");
+    await page.locator("#withdraw-4 p:focus").waitFor();
     assert.ok(await page.locator("#withdraw-confirm").isVisible());
     await fits();
     await page.locator("#versions").getByRole("button", { name: "Avbryt" }).click();
     assert.equal(await page.locator("#withdraw-confirm").count(), 0);
-    if (width < 400) assert.ok(await page.locator(".lista-kort").evaluate(el => el.scrollWidth > el.clientWidth));
+    assert.ok(await withdraw.evaluate(el => el === document.activeElement));
+    if (width === 320) {
+      // Same number in a different meet, missing contact and a withdrawn run.
+      const drift = state => page.evaluate(next => { window.current = next; }, state);
+      await drift({ meet_id: "annan" });
+      await page.locator(".aktiv-version").waitFor({state:"detached"});
+      assert.equal(await active.count(), 0);
+      await drift({ version: 1, withdrawn: true });
+      await active.locator("b").filter({ hasText: "Version 1" }).waitFor();
+      assert.equal(await active.locator("button, a").count(), 0);
+      assert.match(await page.locator(".aktiv-version").innerText(), /Tillbakadragen/);
+      await drift(null);
+      await page.locator(".aktiv-version").waitFor({state:"detached"});
+      assert.equal(await active.count(), 0);
+      await drift({ version: 3 });
+      await active.locator("b").filter({ hasText: "Version 3" }).waitFor();
+      await drift({ version: 5 });
+      const review = page.getByRole("button", { name: "Hämta versioner och utkast" });
+      await review.waitFor();
+      await fits();
+      assert.equal(await active.count(), 0);
+      assert.equal(await page.locator("#versions button, #versions a").count(), 0);
+      assert.ok(await page.locator("#publish").isDisabled());
+      await drift(null);
+      await page.locator(".aktiv-version").waitFor({state:"detached"});
+      assert.ok(await review.isVisible());
+      assert.ok(await page.locator("#publish").isDisabled());
+      await drift({ version: 3 });
+      await active.locator("b").filter({ hasText: "Version 3" }).waitFor();
+      assert.ok(await page.locator("#publish").isDisabled());
+      await review.press("Enter");
+      await page.locator("#check-reviewed:focus").waitFor();
+      await page.locator("#publish:enabled").waitFor();
+      await fits();
+    }
     await withdraw.click();
     await page.evaluate(() => window.moveHome({ here: true, generation: 0, slow: true }));
     await page.evaluate(() => window.moveHome({ here: false, generation: 1, hub_name: "Pi B" }));
@@ -614,6 +651,37 @@ try {
     await driver.waitFor();
     const duties = page.locator("#forarna-nivaer");
     const originals = page.locator("#forarna-original");
+    await page.evaluate(() => document.fonts.ready.then(() => true));
+    const pdf = page.locator("#instruktioner-pdf");
+    const payment = page.locator("#forarna-papper");
+    const editor = page.locator("#forarna-instruktioner");
+    const [left, right, links, paper, dutiesList] = await Promise.all(
+      [editor, payment, pdf, originals, duties].map(card => card.boundingBox()),
+    );
+    if (width === 1920) {
+      assert.ok(Math.abs(left.x - 32) <= 1 && Math.abs(left.width - 1224) <= 1);
+      assert.ok(Math.abs(right.x - 1288) <= 1 && Math.abs(right.y - left.y) <= 1);
+      assert.ok(dutiesList.y >= right.y + right.height && dutiesList.x === right.x);
+      assert.ok(links.y + links.height < 1245 && left.y + left.height < 1245);
+      assert.ok(await field.evaluate(el => el.scrollHeight <= el.clientHeight + 1));
+    } else {
+      assert.ok(links.y + links.height < 844);
+      assert.ok(right.y > left.y && dutiesList.y > right.y);
+    }
+    assert.ok(paper.y > dutiesList.y);
+    assert.equal(await duties.locator(".antal-tjanster").innerText(), "48 köruppdrag");
+    assert.equal(await duties.locator(".lista li").count(), 48);
+    assert.equal(await payment.locator("input[value=meet]").isChecked(), true);
+    const unsaved = page.locator("#osparat-sprak");
+    assert.equal(await unsaved.count(), 0);
+    const preview = page.locator("#forhandsvisa-text");
+    const sample = page.locator("#forartext");
+    await preview.press("Enter");
+    assert.deepEqual(await sample.locator("h3").allTextContents(), ["Före start", "På linjen", "Om något händer"]);
+    assert.equal(await sample.getAttribute("lang"), "sv");
+    assert.equal(await page.evaluate(() => window.sent.length), 0);
+    await preview.press("Space");
+    assert.ok(await sample.isHidden());
     await duties.locator("details:not([open]) summary").click();
     await originals.locator("select").selectOption("d0");
     await originals.locator('input[type="file"]').setInputFiles({
@@ -636,11 +704,69 @@ try {
       await page.screenshot({path:join(process.env.PROV_BILDER,"instruktioner-"+width+".png")});
     }
     const original = await field.inputValue();
+    // The general instructions in both Värnamo fixtures use explicit
+    // headings, emphasis and list items without intervening blank lines.
+    const imported = "## Allmänt\nStart 05:00.\n## Tjänster\n- **Fråga** om något är oklart.\n## Tågklarering\n- Läs numret.";
+    await field.fill(imported);
+    await preview.press("Enter");
+    assert.deepEqual(await sample.locator("h3").allTextContents(), ["Allmänt", "Tjänster", "Tågklarering"]);
+    assert.deepEqual(await sample.locator("li").allTextContents(), ["Fråga om något är oklart.", "Läs numret."]);
+    assert.equal(await sample.locator("strong").innerText(), "Fråga");
+    assert.equal(await field.inputValue(), imported);
+    assert.equal(await page.evaluate(() => window.sent.length), 0);
+    await preview.press("Space");
+    await field.fill(original);
+    const saved = page.locator("#sparade-sprak");
+    const fallback = page.locator("#annat-sprak");
+    assert.equal(await saved.innerText(), "Sparad text · Svenska, Engelska");
+    for (const [lang, name] of [["da", "Danska"], ["nb", "Norska"], ["de", "Tyska"]]) {
+      await language.selectOption(lang);
+      assert.equal(await field.getAttribute("lang"), lang);
+      assert.equal(await field.inputValue(), "");
+      assert.ok(await fallback.isVisible());
+      await field.fill(name);
+      assert.ok(await fallback.isHidden());
+      assert.equal(await unsaved.innerText(), "Osparad text · " + name);
+      await field.fill("");
+    }
+    assert.equal(await unsaved.count(), 0);
+    await field.fill("Vor dem Start\nFahrplan lesen.");
+    await submit.click();
+    await page.waitForFunction(() => window.sent.length === 1);
+    await language.selectOption("nb");
+    await field.fill("Før avgang");
+    await page.evaluate(() => window.finishText(true));
+    await saved.filter({ hasText: "Tyska" }).waitFor();
+    assert.equal(await saved.innerText(), "Sparad text · Svenska, Engelska, Tyska");
+    assert.equal(await unsaved.innerText(), "Osparad text · Norska");
+    assert.equal(await field.inputValue(), "Før avgang");
+    await field.fill("");
+    await language.selectOption("de");
+    assert.equal(await field.inputValue(), "Vor dem Start\nFahrplan lesen.");
+    await field.fill("");
+    assert.ok(await fallback.isVisible());
+    await submit.click();
+    await page.waitForFunction(() => window.sent.length === 2);
+    assert.deepEqual(await page.evaluate(() => window.sent.map(item => [item.language,item.text])),
+      [["de","Vor dem Start\nFahrplan lesen."],["de",null]]);
+    await page.evaluate(() => { window.sent = []; window.finishText(true); });
+    await page.getByText("Sparad text · Svenska, Engelska", { exact: true }).waitFor();
+    await language.selectOption("sv");
+    assert.equal(await field.inputValue(), original);
     await field.fill("Svensk text");
     await language.selectOption("en");
+    assert.equal(await unsaved.innerText(), "Osparad text · Svenska");
     assert.equal(await field.inputValue(), width === 320 ? original : "Read first.");
     await field.fill("English notes");
+    assert.equal(await unsaved.innerText(), "Osparad text · Svenska, Engelska");
+    await preview.click();
+    assert.equal(await sample.locator("p").innerText(), "English notes");
+    assert.equal(await sample.getAttribute("lang"), "en");
+    assert.equal(await sample.locator("h3").count(), 0);
+    assert.equal(await page.evaluate(() => window.sent.length), 0);
     await language.selectOption("sv");
+    assert.equal(await sample.locator("p").innerText(), "Svensk text");
+    await preview.click();
     assert.equal(await field.inputValue(), "Svensk text");
     await submit.click();
     await page.waitForFunction(() => window.sent.length === 1);
@@ -666,6 +792,24 @@ try {
     assert.equal(await field.inputValue(), "English notes");
     await page.close();
   }
+  // S6. No plan is not the same as a filter with no matches.
+  {
+    const page = await browser.newPage({ viewport: { width: 320, height: 844 } });
+    page.setDefaultTimeout(7500);
+    const external = [];
+    page.on("request", r => { if (r.url().startsWith("https://")) external.push(r.url()); });
+    await page.goto(server.resolvedUrls.local[0] + "apps/planering/e2e/data.html?list&empty");
+    const examples = page.getByRole("navigation", { name: "Provbilder i specifikationen" });
+    await examples.waitFor();
+    assert.equal(await examples.locator("a").count(), 5);
+    assert.equal(await page.getByRole("searchbox").count(), 0);
+    assert.equal(await page.locator("#ny").count(), 0);
+    assert.deepEqual(await page.locator("#meets a").allTextContents(), ["Provbanan"]);
+    await examples.getByRole("link", { name: "Klockorna och tågdiagrammet" }).focus();
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    assert.deepEqual(external, []);
+    await page.close();
+  }
   // S2, H40. A restart is a confirmation of the displayed meet, version and day.
   for (const width of [1920, 390, 320]) {
     const page = await browser.newPage({ viewport: { width, height: width === 1920 ? 779 : 844 } });
@@ -677,7 +821,43 @@ try {
     const shot = async name => {
       if (process.env.PROV_BILDER) await page.screenshot({path:join(process.env.PROV_BILDER,name+"-"+width+".png")});
     };
+    const rows = page.locator("#meets tr");
+    const plan = rows.first().getByRole("navigation", { name: "Planering för Grimslöv 2027" });
+    const search = page.getByRole("searchbox", { name: "Sök träff" });
+    await plan.waitFor();
+    await page.evaluate(() => document.fonts.ready);
     await shot("traffar");
+    assert.equal(await rows.count(), 5);
+    assert.equal(await rows.nth(1).locator("a").count(), 0, "Ingen egen plan för kopian");
+    assert.deepEqual(await rows.last().locator("a").allTextContents(), ["Provbanan"]);
+    assert.ok(await page.locator(".traffkort").evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    for (const tab of ["data", "bana", "graf", "versioner", "forarna", "klockan"]) {
+      const link = plan.locator(`[href="/planering/grimslov/${tab}"]`);
+      await link.focus();
+      assert.ok(await link.evaluate(a => {
+        const r = a.getBoundingClientRect();
+        const header = document.querySelector(".hubbhuvud").getBoundingClientRect();
+        return r.left >= 0 && r.right <= innerWidth && r.top >= header.bottom && r.bottom <= innerHeight;
+      }), tab + " går inte att nå på " + width);
+    }
+    await search.fill("  HÖSTtrÄFF ");
+    assert.equal(await rows.count(), 1);
+    assert.match(await rows.innerText(), /Höstträff Mellby/);
+    const filters = page.getByRole("group", { name: "Visa träffar" });
+    await filters.getByRole("button", { name: "Med version 0" }).press("Enter");
+    await rows.getByText(/Ingen träff passar/).waitFor();
+    assert.equal(await page.locator(".traffexempel").count(), 0);
+    await page.getByRole("button", { name: "Visa alla", exact: true }).press("Enter");
+    assert.ok(await search.evaluate(el => el === document.activeElement));
+    assert.equal(await rows.count(), 5);
+    await filters.getByRole("button", { name: "Prov 1" }).click();
+    assert.equal(await rows.count(), 1);
+    assert.deepEqual(await rows.locator("a").allTextContents(), ["Provbanan"]);
+    await filters.getByRole("button", { name: "Alla 5" }).click();
+    await page.getByRole("button", { name: "Träffar i ID" }).click();
+    assert.ok(await page.locator("#ny-rubrik").evaluate(el => el === document.activeElement));
+    assert.deepEqual(await page.evaluate(() => window.sent), []);
+    await page.evaluate(() => window.scrollTo(0, 0));
     const toggle = page.locator("#change-meet");
     await toggle.click();
     const menu = page.locator("#byt-traff");

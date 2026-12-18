@@ -783,6 +783,7 @@ def test_a_message_goes_to_nu_and_to_the_clearers_concerned(drift: Drift) -> Non
     out_on_the_line(drift, at(2))
     before = dict(drift.place_revision)
     event = drivers.message(drift, "anna", station.DriverMessageKind.STOPPED_ON_LINE, at(3))
+    assert event.data["train_number"] == "101"
     assert (event.kind, event.actor.id, event.train, event.data["service"]) == (
         events.EventKind.DRIVER_MESSAGE,
         "anna",

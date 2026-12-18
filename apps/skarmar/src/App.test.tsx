@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { outputJoinFrom, type Package, type ScreenPicture } from "./api";
 import { clockText, outputName, RefreshGenerations, Screen } from "./App";
 import { Skarmlas } from "./Las";
-import { clockSeconds, handAngles, hands, type ClockFace } from "./Klocka";
+import { clockSeconds, handAngles, hands, minuteBounce, type ClockFace } from "./Klocka";
 import { rowsOf } from "./Diagram";
 import { nextHappenings, numbers } from "./Oversikt";
 import { lines, outputOf, trafficOf, type Package as HubPackage } from "@trainmeet/hubben";
@@ -60,6 +60,8 @@ describe("a meet screen (SKARM-14)", () => {
     expect(digital).not.toContain("urtavla");
     expect(hands(3 * 3600 + 30 * 60)).toEqual({ hour: 105, minute: 180, second: 0 });
     expect(clockSeconds(picture(), 0, 2_500)).toBe(6 * 3600 + 10);
+    // A new reading may arrive before the app's next one-second update.
+    expect(clockSeconds(picture(), 990, 0)).toBe(6 * 3600);
     expect(clockText(picture(), 0, 30_000)).toBe("06:02"); // 30 s at 4× is two minutes
     expect(clockText(picture({ clock: { ...picture().clock, running: false } }), 0, 30_000)).toBe("06:00");
     expect(clockText(picture({ clock: { ...picture().clock, seconds: 23 * 3600 + 59 * 60 } }), 0, 60_000)).toBe("00:03");
@@ -87,6 +89,21 @@ describe("a meet screen (SKARM-14)", () => {
     expect(handAngles(58.5, { second: "sweep", sweep_seconds: 58.5 }).second).toBe(360);
   });
 
+  it("waits at twelve, jumps over midnight and settles in real time", () => {
+    const motion = { minute: "jump", minute_bounce: true, second: "sweep", sweep_seconds: 58.5 };
+    expect(handAngles(86399.9, motion).second).toBe(360);
+    expect(handAngles(86400, motion).minute).toBe(0);
+    expect(handAngles(86400.125, motion).second).toBeGreaterThan(0);
+    expect(handAngles(86400.125, { second: "tick" }).second).toBe(0);
+    expect(minuteBounce(0)).toBe(0);
+    expect(minuteBounce(30)).toBeGreaterThan(0);
+    expect(minuteBounce(90)).toBeLessThan(0);
+    expect(Math.abs(minuteBounce(280))).toBeLessThan(minuteBounce(30));
+    expect(minuteBounce(800)).toBe(0);
+    expect(handAngles(0, motion, minuteBounce(30)).minute).toBe(minuteBounce(30));
+    expect(handAngles(0, {}, minuteBounce(30)).minute).toBe(0);
+  });
+
   it("says when the clock stands still", () => {
     const html = renderToStaticMarkup(<Screen picture={picture({ clock: { ...picture().clock, running: false } })} fetchedAt={0} now={0} message="" code="" />);
     expect(html).toContain("klocka morkt star");
@@ -102,6 +119,44 @@ describe("a meet screen (SKARM-14)", () => {
       expect(render(false, " Lunch & fika ")).toContain('class="stopporsak">Lunch &amp; fika</span>');
       expect(render(false, "  ")).not.toContain("stopporsak");
       expect(render(true, "Lunch")).not.toContain("Lunch");
+    }
+  });
+
+  it("tells a scheduled release from the actual release at the final stop (H41, SKARM-21)", () => {
+    const render = (arrived_at: string | null, stabling_at: string | null, set_aside = false) => {
+      const legs = [{ leg: "t101-mla", train: "t101", train_number: "101", section: "s-mla-sjv",
+        from_place: "mla", to_place: "sjv", departure: "05:49", arrival: "05:58", state: "arrived", track: "2",
+        terminus: { arrived_at, stabling_at, set_aside } }];
+      const seen = { clock: picture().clock, legs, clearances: [] };
+      const shown = picture({ view: "tracks", now: seen as unknown as ScreenPicture["now"], package: "k1" });
+      return renderToStaticMarkup(<Screen picture={shown} pkg={provbanan as unknown as Package} fetchedAt={0} now={0} message="" code="" />);
+    };
+    expect(render("05:59", "06:04")).toContain("ställs undan 06:04");
+    expect(render("05:59", null)).toContain("ankom 05:59");
+    expect(render(null, null)).toContain("planerad ankomst 05:58");
+    const after = render("05:59", null, true);
+    expect(after).toContain("0 slutar här");
+    expect(after).not.toContain("Sjövik spår 2");
+  });
+
+  it("shows all eight trains on the line, with their routes, in both lists (SKARM-18, SKARM-21)", () => {
+    const trains = ["92", "101", "102", "115", "2011", "2012", "3309", "54206"];
+    const legs = trains.map(number => ({
+      leg: number, train: "t" + number, train_number: number, from_place: "mla", to_place: "sjv",
+      section: "s-mla-sjv", departure: "05:58", arrival: "06:05", state: "on_the_way",
+    }));
+    const seen = { clock: picture().clock, legs, clearances: [] };
+    for (const view of ["tracks", "overview"] as const) {
+      const shown = picture({ view, now: seen as unknown as ScreenPicture["now"], package: "k1" });
+      const html = renderToStaticMarkup(<Screen picture={shown} pkg={provbanan as unknown as Package} fetchedAt={0} now={0} message="" code="" />);
+      const list = html.split(view === "tracks" ? 'aria-label="På linjen"' : 'id="online"')[1]!.split("</ul>")[0]!;
+      for (const number of trains) expect(list).toContain(`>${number}<`);
+      expect(list.match(/Mellanå → Sjövik/g)).toHaveLength(8);
+      expect(list.match(/ankomst 06:05/g)).toHaveLength(8);
+      expect(list).not.toContain(" till");
+      if (view === "tracks") {
+        for (const title of ["Klart, inte avgått", "Väntar på svar", "Slutar här"]) expect(html).toContain(`aria-label="${title}"`);
+      }
     }
   });
 
@@ -180,11 +235,42 @@ describe("a meet screen (SKARM-14)", () => {
     expect(html).toContain("tåg inne på driftplatserna");
     expect(html).toContain('class="banoversikt"');
     expect(html).toContain("Nästa händelser");
-    expect(html).toContain("Norrby → Åsen");
+    expect(html).toContain('class="vad">Norrby → Åsen</span>');
+    expect(html).not.toContain("s-nby-asn ·");
+    const named = { ...pkg, sections: pkg.sections?.map(s =>
+      s.id === "s-nby-asn" ? { ...s, source_ids: { planning_json: "C" } } : s
+    ) };
+    const offline = renderToStaticMarkup(
+      <Screen picture={picture({ view: "overview", now: seen, package: "k1" })} pkg={named} fetchedAt={0} now={0} offline message="" code="" />,
+    );
+    expect(offline).toContain("På linjen vid senaste kontakt");
+    expect(offline).toContain('class="vad">C · Norrby → Åsen</span>');
   });
 });
 
 describe("screen polling (SKARM-01, SKARM-02, SKARM-09, SKARM-15)", () => {
+  it("keeps the last reading through either break without changing the running clock", () => {
+    const last = picture({ view: "clock_digital" });
+    const show = (shown: ScreenPicture, offline = false) => renderToStaticMarkup(
+      <Screen picture={shown} fetchedAt={0} now={30000} offline={offline} message="" code="" />,
+    );
+    const silent = { ...last, leader_silent: true };
+    expect(show(silent)).toContain("Inga nya besked · senast 06:00");
+    for (const shown of [last, silent]) {
+      const html = show(shown, true);
+      expect(html).toContain("Kontakt saknas · senast 06:00");
+      expect(html).not.toMatch(/06:02|Klockan går|Klockan står still|lage stopp/);
+    }
+    expect(last.clock.running).toBe(true);
+    expect(show(last)).toContain(">06:02<");
+    expect(show(last)).toContain("Klockan går");
+    expect(show({ ...last, view: null }, true)).toContain("väntar på kontakt");
+    expect(show({ ...last, view: "clock", leader_silent: true })).toContain('aria-label="Senast 06:00"');
+    const stopped = { ...last, clock: { ...last.clock, running: false }, stop_reason: "Lunch" };
+    expect(show(stopped, true)).not.toMatch(/Lunch|Klockan står still/);
+    expect(show(stopped)).toContain("Lunch");
+  });
+
   it("ignores delayed A after newer B and invalidates B on disconnect", async () => {
     const refreshes = new RefreshGenerations();
     const aIsCurrent = refreshes.start();

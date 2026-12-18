@@ -51,6 +51,33 @@ describe("Ny modul ur ett foto", () => {
 });
 
 describe("Foto och kontroll", () => {
+  it("shows the approval of this version and still compares the owner's positions with the photo", () => {
+    const job = { ...DONE, preview: null, questions: [] };
+    const approved = { ...PHOTOGRAPHED, status: "approved" as const, approved_version: 2 };
+    const html = photo({ module: approved, job });
+    expect(html).toContain("Version 2 godkänd");
+    expect(html).not.toContain("Godkänn spårplanen");
+    expect(html).not.toContain("sparas som förslag");
+    expect(html).not.toContain("att kolla");
+    expect(html).not.toContain("AI-förslag");
+    expect(html).not.toContain('class="cad-aispar"');
+    expect(html).toContain("Originalfotot är borttaget");
+    expect(html).toContain('aria-label="Mätbilden av Exempelstation"');
+    expect(html).toContain('href="/api/cad/1/photos/file/matbild.jpg"');
+    expect(html).not.toContain("Med AI-spåren");
+    expect(html).not.toContain("Fotot med AI:ns spår");
+    expect(html).toContain("Fotot under");
+    expect(html).toContain('data-egen="345"');
+    expect(html).toContain('data-foto="380.2"');
+    expect(html).toContain("Använd 380,2");
+    expect(html).toContain("Rätta i ritningen");
+
+    const next = photo({ module: { ...PHOTOGRAPHED, version: 3, latest: 3, approved_version: 2 }, job });
+    expect(next).not.toContain("Version 3 godkänd");
+    expect(next).toContain("Godkänn spårplanen");
+    expect(next).toContain("AI-förslag");
+  });
+
   it("keeps the original above a clean plan with the two gable positions on the same axis", () => {
     const html = photo();
     expect(html).toContain('aria-label="Fotot med AI:ns spår"');

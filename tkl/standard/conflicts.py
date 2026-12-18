@@ -14,19 +14,17 @@ from __future__ import annotations
 
 from collections.abc import Collection, Mapping
 
-from contracts.station_model import Address, Position, StationModel
+from contracts.station_model import Position, StationModel, TrackCircuit
 from tkl.standard.route import PointKind, Route, RouteKind
 
 
-def detectors(model: StationModel) -> dict[str, str]:
-    """Track circuit -> its detector. Circuits on the same detector share one key."""
-    found: dict[str, str] = {}
-    for circuit in model.track_circuits:
-        if isinstance(circuit.detection, Address):
-            found[circuit.name] = f"{circuit.detection.bus}:{circuit.detection.number}"
-        else:
-            found[circuit.name] = circuit.name
-    return found
+def detector_keys(circuit: TrackCircuit) -> tuple[str, ...]:
+    """Lock each shared detector, including those after the first one (STV-29)."""
+    return tuple(f"{a.bus}:{a.number}" for a in circuit.sensors) or (circuit.name,)
+
+
+def detectors(model: StationModel) -> dict[str, tuple[str, ...]]:
+    return {c.name: detector_keys(c) for c in model.track_circuits}
 
 
 def _proceed(route: Route) -> list[str]:
@@ -47,12 +45,18 @@ def _against(owner: Route, other: Route) -> str | None:
     return None
 
 
-def conflict(a: Route, b: Route, detector: Mapping[str, str] | None = None) -> str | None:
+def conflict(
+    a: Route, b: Route, detector: Mapping[str, str | tuple[str, ...]] | None = None
+) -> str | None:
     """Why `a` and `b` cannot be set at the same time, in Swedish, or None if they can."""
-    key = detector or {}
-    mine = {key.get(c, c): c for c in a.track_circuits}
+
+    def keys(name: str) -> tuple[str, ...]:
+        value = detector.get(name, name) if detector else name
+        return (value,) if isinstance(value, str) else value
+
+    mine = {address for c in a.track_circuits for address in keys(c)}
     for circuit in b.track_circuits:
-        if key.get(circuit, circuit) in mine:
+        if not mine.isdisjoint(keys(circuit)):
             return f"Båda går över spårledningen {circuit}."
     shared = set(a.pieces) & set(b.pieces)
     if shared:

@@ -1,6 +1,7 @@
 import { BottomNav, Header, type NavItem } from "@trainmeet/design";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { clockText } from "./clock";
+import { rowsOf } from "./api";
 import { ForareTab } from "./Forare";
 import { Instruktioner, JagTab } from "./Jag";
 import { IngenTraff, Kom } from "./Kom";
@@ -19,12 +20,25 @@ const TABS: Route[] = ["korplan", "tag", "forare", "jag"];
 
 export function tabsOf(state: LokState): NavItem[] {
   const text = TEXT[state.language];
-  const current: Route = state.route === "tjanst" || state.route === "papper" ? "tag" : state.route === "instruktioner" ? "jag" : state.route;
+  const current: Route = state.route === "tjanst" || state.route === "papper" || state.route === "banan"
+    ? "tag" : state.route === "instruktioner" ? "jag" : state.route;
   return TABS.map((route) => ({ href: BASE + route, label: text.tabs[route as keyof typeof text.tabs], current: current === route, icon: Icon[route as keyof typeof Icon] }));
 }
 
+// Retain the timetable, notes and paper. All tabs and open sheets must
+// lose the old train position, observed times and clearances together.
+function timetableOnly(state: LokState): LokState {
+  const plan = state.korplan;
+  return { ...state, planUnavailable: true, korplan: plan && {
+    ...plan, position: null, checkin: state.me?.checkin ?? null,
+    settings: { ...plan.settings, reality: false, clearances: false, arrival: false },
+    rows: rowsOf(plan).map(row => ({ ...row, real: null, clearance: null })),
+  } };
+}
+
 /** The whole app for a state: what the tests draw, and what the phone shows each second. */
-export function Screen({ lok, state, now }: { lok: Lok; state: LokState; now: number | null }) {
+export function Screen({ lok, state: source, now }: { lok: Lok; state: LokState; now: number | null }) {
+  const state = lok.planOutdated(source) ? timetableOnly(source) : source;
   const text = TEXT[state.language];
   const navigate = (href: string) => lok.navigate(href.slice(BASE.length) as Route);
   const mode = lok.clock.mode();
@@ -43,6 +57,13 @@ export function Screen({ lok, state, now }: { lok: Lok; state: LokState; now: nu
         )}
       </Header>
       {inApp && mode === "lost" && <p className="lok-kontakt" role="alert">{text.lostNote}</p>}
+      {inApp && state.me?.service && mode !== "lost" && state.planUnavailable &&
+        ["korplan", "forare", "banan", "tjanst"].includes(state.route) && (
+          <div className="lok-kontakt lok-utan-besked">
+            <span role="status">{text.planUnavailable}</span>
+            <button type="button" className="lok-lank" onClick={() => void lok.again()}>{text.tryAgain}</button>
+          </div>
+        )}
       {state.notice && (
         <div className="lok-notis" role="status">
           {Icon.bell}
@@ -68,13 +89,13 @@ export function Screen({ lok, state, now }: { lok: Lok; state: LokState; now: nu
       )}
       {inApp && state.route === "korplan" && <KorplanTab lok={lok} state={state} now={now} />}
       {inApp && state.route === "tag" && <TagTab lok={lok} state={state} now={now} />}
-      {inApp && state.route === "tjanst" && <TjanstKort lok={lok} state={state} now={now} />}
+      {inApp && (state.route === "tjanst" || state.route === "banan") && <TjanstKort lok={lok} state={state} now={now} />}
       {inApp && state.route === "papper" && <PapperSida lok={lok} state={state} now={now} />}
       {inApp && state.route === "forare" && (
         <ForareTab lok={lok} state={state}
           now={mode === "lost" || lok.clock.gameDay() !== state.me?.clock.game_day ? null : now} />
       )}
-      {inApp && state.route === "jag" && <JagTab lok={lok} state={state} />}
+      {inApp && state.route === "jag" && <JagTab key={state.me?.driver.id} lok={lok} state={state} />}
       {inApp && state.route === "instruktioner" && <Instruktioner lok={lok} state={state} instructions={state.instructions} />}
       {inApp && <Sheets lok={lok} state={state} now={now} />}
       {inApp && <BottomNav items={tabsOf(state)} label={text.tabsLabel} navigate={navigate} />}
@@ -111,7 +132,7 @@ export function App({ lok }: { lok: Lok }) {
 
   useEffect(() => {
     if (state.phase !== "app") return;
-    if (state.route === "tjanst" && !state.selected && !state.me?.service) lok.navigate("tag", true);
+    if ((state.route === "tjanst" || state.route === "banan") && !state.selected && !state.me?.service) lok.navigate("tag", true);
     if (state.route === "tag") void lok.loadServices();
     if (state.route === "forare") void lok.loadPresence();
     // The price before the photos (LOK-33): whether the paper can be read, and what it costs.

@@ -9,6 +9,7 @@ import {
   PAPER_PAGES,
   refKey,
   type ClaimedBy,
+  type Clock,
   type DriverMe,
   type DriverMessage,
   type HubInfo,
@@ -25,7 +26,7 @@ import {
   type ServiceList,
   type ServiceOffer,
 } from "./api";
-import { MeetClock } from "./clock";
+import { LOST_AFTER_MS, MeetClock } from "./clock";
 import { ChangedMarks, countdown, dueReminder, legacyArrivalKey, wholeMinutes } from "./korplan";
 import { Memory } from "./memory";
 import { redrawPage, type Page } from "./photo";
@@ -33,8 +34,8 @@ import { beep, browserNotifier, type Notifier } from "./remind";
 import { guessLanguage, languageOf, TEXT, type Language, type Text } from "./text";
 import { driverText } from "./trainText";
 
-export type Route = "korplan" | "tag" | "forare" | "jag" | "instruktioner" | "tjanst" | "papper";
-export const ROUTES: Route[] = ["korplan", "tag", "forare", "jag", "instruktioner", "tjanst", "papper"];
+export const ROUTES = ["korplan", "tag", "forare", "jag", "instruktioner", "tjanst", "papper", "banan"] as const;
+export type Route = typeof ROUTES[number];
 export type Sheet = "messages" | "release" | "checkin" | null;
 export type Theme = "morkt" | "ljust" | "auto";
 export type Phase = "loading" | "join" | "nomeet" | "app" | "left";
@@ -65,6 +66,7 @@ export type LokState = {
   places: Place[];
   me: DriverMe | null;
   korplan: Korplan | null;
+  planUnavailable: boolean;
   services: (ServiceList & { pending?: true }) | null;
   serviceFilters: { from?: string; station?: string; level?: Level | "all" | "" };
   query: string;
@@ -75,6 +77,7 @@ export type LokState = {
   presenceServices: ServiceList | null;
   presenceProblem: string | null;
   instructions: Instructions | null;
+  instructionsFor: string | null;
   instructionsUnavailable: boolean;
   /** The service whose card is open (taget.jpg). */
   selected: ServiceOffer | null;
@@ -115,7 +118,9 @@ export class Lok {
   private readonly redraw: (file: File) => Promise<Page>;
   private session = 0;
   private refreshAsked = 0;
+  private clockAsked = 0;
   private planAsked = 0;
+  private planExpires = Infinity;
   private instructionsAsked = 0;
   private presenceRequest: AbortController | null = null;
   private priceAsked = 0;
@@ -154,6 +159,7 @@ export class Lok {
       places: [],
       me: null,
       korplan: null,
+      planUnavailable: false,
       services: null,
       serviceFilters: {},
       query: "",
@@ -162,6 +168,7 @@ export class Lok {
       presenceServices: null,
       presenceProblem: null,
       instructions: null,
+      instructionsFor: null,
       instructionsUnavailable: false,
       selected: null,
       problem: null,
@@ -215,6 +222,12 @@ export class Lok {
       this.planAsked++;
       this.marks.clear();
       this.priceAsked++;
+      // Tjänstens kort and Banan share the open card. Do not keep an
+      // obsolete copy of the driver's own offer when it is taken back.
+      const selected = this.state.selected;
+      if (selected && previous.service && refKey(selected.service) === refKey(previous.service.service)) {
+        change = { ...change, selected: null };
+      }
       change = { ...change, sheet: null, korplan: null, sent: null, notice: null, showKorplan: false,
         comparison: null, pages: [], price: null };
     }
@@ -250,6 +263,11 @@ export class Lok {
       if (change.services === undefined && this.state.services) {
         change = { ...change, services: { ...this.state.services, services: [], pending: true } };
       }
+    }
+    if (change.route && change.route !== this.state.route) {
+      const card = this.state.selected ?? this.state.me?.service;
+      change.instructionsFor = change.route === "instruktioner" && this.state.route === "tjanst" && card
+        ? refKey(card.service) : null;
     }
     this.state = { ...this.state, ...change };
     for (const listener of this.listeners) listener();
@@ -332,7 +350,7 @@ export class Lok {
     try {
       const now = await api.now();
       if (session !== this.session || asked !== this.refreshAsked) return;
-      this.clock.accept(now.clock);
+      this.hearClock(now.clock);
       this.set({ meetName: now.name, places: now.places.map(({ place, code, name }) => ({ place, code, name })) });
     } catch (error) {
       if (session !== this.session || asked !== this.refreshAsked) return;
@@ -354,6 +372,8 @@ export class Lok {
         ...(card ? { profile_key: card.profile_key } : {}),
       });
       if (session !== this.session) return false;
+      // This opens Tåg. The driver can already choose another tab while
+      // refresh reads the new session, so don't navigate again on its reply.
       this.clearDriver("app");
       if (given.length === 6) {
         this.memory.set("kod", given);
@@ -363,9 +383,7 @@ export class Lok {
       await this.refresh();
       if (session !== this.session) return false;
       if (card && this.state.me?.driver.linked) await this.keepCard();
-      if (session !== this.session) return false;
-      if (!this.state.me?.service) this.navigate("tag");
-      return true;
+      return session === this.session;
     } catch (error) {
       if (session !== this.session) return false;
       const needsCode = error instanceof Problem && (error.status === 422 || error.status === 404);
@@ -419,7 +437,7 @@ export class Lok {
     }
     if (previous !== driver) this.memory.set("deltagande", driver);
     if (this.superseded(me)) return;
-    this.clock.accept(me.clock);
+    this.hearClock(me.clock);
     const first = this.state.phase !== "app";
     const decided = first ? null : paperDecided(this.state.me?.paper, me.paper);
     this.set({ me, phase: "app" });
@@ -432,9 +450,40 @@ export class Lok {
     if (session === this.session && asked === this.refreshAsked) await this.link();
   }
 
+  // The clock and the timetable are fetched independently. A working
+  // clock is not evidence that the last clearance still holds.
+  planOutdated(state = this.state): boolean {
+    if (state.planUnavailable) return true;
+    const day = this.clock.gameDay();
+    const { korplan, me } = state;
+    if (korplan && me && me.revision > korplan.revision) {
+      // A fresh driver response can withdraw permission while the
+      // corresponding timetable read is still in flight.
+      if (korplan.settings.reality && !me.settings.reality ||
+          korplan.settings.clearances && !me.settings.clearances ||
+          korplan.settings.arrival && !me.settings.arrival) return true;
+    }
+    return !!state.korplan && (this.clock.mode() === "lost" || performance.now() > this.planExpires ||
+      (day !== null && state.korplan.clock?.game_day != null && day !== state.korplan.clock.game_day));
+  }
+
+  private hearClock(clock: Clock): void {
+    // A background tab can miss every tick while disconnected. Latch
+    // the loss before accepting /clock or /me, until /korplan confirms.
+    this.clockAsked++;
+    if (this.state.korplan && !this.state.planUnavailable &&
+        (this.planOutdated() || this.state.korplan.clock.game_day !== clock.game_day)) {
+      this.set({ planUnavailable: true });
+    }
+    this.clock.accept(clock);
+  }
+
   async loadKorplan(): Promise<void> {
     const session = this.session;
     const asked = ++this.planAsked;
+    // Allow the next scheduled read one clock interval to answer.
+    // A working clock by itself cannot confirm the train's location.
+    const started = performance.now();
     const current = () => session === this.session && asked === this.planAsked;
     if (!this.state.me?.service) {
       this.set({ korplan: null });
@@ -442,17 +491,33 @@ export class Lok {
     }
     try {
       const korplan = await api.korplan();
-      if (!current() || !this.state.me?.service || refKey(korplan.service) !== refKey(this.state.me.service.service)) return;
-      if (korplan.planRevision !== this.state.me.planRevision ||
+      if (!current() || !this.state.me?.service) return;
+      const day = this.clock.gameDay();
+      if (performance.now() - started > LOST_AFTER_MS ||
+          korplan.revision < this.state.me.revision ||
+          (this.state.korplan && korplan.revision < this.state.korplan.revision) ||
+          korplan.clock.game_day !== this.state.me.clock.game_day ||
+          (day !== null && day !== korplan.clock.game_day)) {
+        this.set({ planUnavailable: true });
+        return;
+      }
+      if (refKey(korplan.service) !== refKey(this.state.me.service.service) ||
+          korplan.planRevision !== this.state.me.planRevision ||
           (this.state.me.assignment && korplan.arrivals?.context !== this.state.me.assignment)) {
         this.set({ korplan: null });
         return;
       }
+      this.clockAsked++;
       this.clock.accept(korplan.clock);
+      this.planExpires = started + KORPLAN_EVERY_MS + CLOCK_EVERY_MS;
       this.marks.note(rowsOf(korplan), this.clock.seconds() ?? korplan.clock.seconds);
-      this.set({ korplan });
+      this.set({ korplan, planUnavailable: false });
     } catch (error) {
-      if (current() && error instanceof Problem && error.status === 404) this.set({ korplan: null });
+      if (!current()) return;
+      // Keep the paper timetable to read offline. The map must not claim
+      // a current location on the strength of an older report.
+      if (error instanceof Problem && [401, 403, 404].includes(error.status)) this.set({ korplan: null });
+      else this.set({ planUnavailable: true });
     }
   }
 
@@ -479,6 +544,12 @@ export class Lok {
       this.state.presenceServices?.revision ?? 0);
   }
 
+  private readingOffer(): boolean {
+    const { route, selected, instructionsFor } = this.state;
+    return !!selected && (route === "tjanst" || route === "banan" ||
+      (route === "instruktioner" && instructionsFor === refKey(selected.service)));
+  }
+
   async loadServices(query = this.state.query): Promise<void> {
     const session = this.session;
     if (query !== this.state.query) this.set({ query, problem: null });
@@ -490,7 +561,7 @@ export class Lok {
         // A driver may still be comparing the selected card with a photo
         // when a claim is refused. Refresh that card as well as the list.
         const selected = this.state.selected;
-        const updated = selected && this.state.route === "tjanst"
+        const updated = selected && this.readingOffer()
           ? services.services?.find(o => refKey(o.service) === refKey(selected.service))
           : null;
         this.set({ services, selected: updated ?? selected });
@@ -572,9 +643,10 @@ export class Lok {
 
   async readClock(): Promise<void> {
     const session = this.session;
+    const asked = ++this.clockAsked;
     try {
       const { clock } = await api.clock();
-      if (session === this.session) this.clock.accept(clock);
+      if (session === this.session && asked === this.clockAsked) this.hearClock(clock);
     } catch {
       /* the clock stands still when the contact is gone (LOK-12) */
     }
@@ -587,7 +659,9 @@ export class Lok {
     const session = this.session;
     await this.refresh();
     if (session !== this.session || this.state.phase !== "app") return;
-    if (this.state.route === "tag" || (this.state.route === "papper" && this.state.comparison)) await this.loadServices();
+    if (this.state.route === "tag" || this.readingOffer() || (this.state.route === "papper" && this.state.comparison)) {
+      await this.loadServices();
+    }
     if (this.state.route === "forare") await this.loadPresence();
   }
 
@@ -642,6 +716,9 @@ export class Lok {
   /** Called each second. Gives the reminder 20 and 10 game minutes before the start, once each
    * per service, with the real time beside it. */
   tick(): void {
+    if (this.state.korplan && !this.state.planUnavailable && this.planOutdated()) {
+      this.set({ planUnavailable: true });
+    }
     const me = this.state.me;
     const seconds = this.clock.seconds();
     if (!me?.service || !me.start || seconds === null || this.clock.mode() !== "running" || !this.state.remindersOn) return;
@@ -731,7 +808,7 @@ export class Lok {
         this.remember("papers", "papper", { ...this.state.papers, [key]: paper.trim() });
       }
       this.remember("seen", "sedda", [...this.state.seen.filter((k) => k !== key), key]);
-      if (current === me) this.clock.accept(me.clock);
+      if (current === me) this.hearClock(me.clock);
       this.set({ me: current, selected: null, sheet: null, showKorplan: false, paper: null, query: "", pages: [], price: null, comparison: null });
       await this.loadKorplan();
     });
@@ -789,7 +866,7 @@ export class Lok {
   async framme(call: string): Promise<boolean> {
     const session = this.session;
     const plan = this.state.korplan;
-    if (!plan) return false;
+    if (!plan || this.planOutdated()) return false;
     const context = plan.arrivals?.context;
     return this.act(() => api.framme(call, context), async (me) => {
       if (this.superseded(me) || (context && context !== this.state.korplan?.arrivals?.context)) {
@@ -1088,7 +1165,7 @@ export function paperDecided(before: PaperService | null | undefined, after: Pap
 
 export function routeOf(pathname: string): Route | null {
   const part = pathname.startsWith(BASE) ? pathname.slice(BASE.length).split("/")[0] : "";
-  return (ROUTES as string[]).includes(part ?? "") ? (part as Route) : null;
+  return ROUTES.find(route => route === part) ?? null;
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

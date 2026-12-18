@@ -126,6 +126,26 @@ describe("coming in (LOK-01, LOK-16, LOK-32)", () => {
     expect(JSON.stringify(lok.state)).not.toContain("telefonens-nyckel");
   });
 
+  it.each(["jag", "instruktioner", "forare"] as const)("keeps %s if chosen before the first reply about the driver", async route => {
+    const lok = lokWith({ phase: "join" });
+    let reply!: (r: Response) => void;
+    const pending = new Promise<Response>(resolve => { reply = resolve; });
+    const requested = new Promise<void>(resolve => {
+      vi.stubGlobal("fetch", vi.fn()
+        .mockResolvedValueOnce(Response.json({ driver: me().driver }, { status: 201 }))
+        .mockImplementationOnce(() => { resolve(); return pending; }));
+    });
+    const joining = lok.join("Kim", "medium", "sv", null);
+    await requested;
+    expect(lok.state.phase).toBe("app");
+    expect(lok.state.route).toBe("tag");
+    lok.navigate(route);
+    reply(Response.json(me({ service: null, start: null })));
+    expect(await joining).toBe(true);
+    expect(lok.state.me?.driver.id).toBe(me().driver.id);
+    expect(lok.state.route).toBe(route);
+  });
+
   it("asks for the code when the hub wants it, off the meet's network", async () => {
     const lok = lokWith({ phase: "join", code: null });
     hub({ "POST /api/drift/1/drivers/join": { status: 422, body: { detail: "Skanna QR-koden på träffen, eller skriv koden." } } });
@@ -223,6 +243,22 @@ describe("the list and the search (LOK-17, LOK-18, LOK-32)", () => {
 });
 
 describe("the first one gets the service (LOK-40)", () => {
+  it("updates a service that another driver takes while the card or its instructions are open", async () => {
+    for (const route of ["tjanst", "banan", "instruktioner"] as const) {
+      const driver = me({ service: null });
+      const lok = lokWith({ me: driver, selected: offer("1"), route: "tjanst" });
+      lok.navigate(route);
+      const { calls } = hub({
+        "GET /api/drift/1/drivers/me": { body: driver },
+        "GET /api/drift/1/drivers/services": { body: services([offer("1", { taken: true, driver_name: "Bo" })]) },
+      });
+      await lok.again();
+      expect(lok.state.route).toBe(route);
+      expect(lok.state.selected?.driver_name).toBe("Bo");
+      expect(calls.every(c => c.method === "GET")).toBe(true);
+    }
+  });
+
   it("refreshes the open service card after a late claim from the paper comparison", async () => {
     const waiting = me({ service:offer("24", {paper:"waiting"}) });
     const selected = offer("1");

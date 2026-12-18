@@ -9,6 +9,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      centrera_paket:
+        description: 'Bygg bara serverpaketet för Centrera och lämna den gamla servern orörd'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -250,22 +255,57 @@ jobs:
           path: ${{ runner.temp }}/paminnelser
           if-no-files-found: ignore
 
-      - name: Anslut, Deltagarna, Förare, Inställningar och Logg vid träffbyte
+      - name: Anslut med liten eller stor skärm
         timeout-minutes: 3
-        env:
+        env: &skarmprov
           CHROME_PATH: /usr/bin/google-chrome
           PROV_BILDER: ${{ runner.temp }}/forare
-        run: |
-          node apps/trafikledning/e2e/anslut.mjs
-          node apps/trafikledning/e2e/klienter.mjs
-          node apps/trafikledning/e2e/deltagare.mjs
-          node apps/trafikledning/e2e/kontakt.mjs
-          node apps/trafikledning/e2e/forare.mjs
-          node apps/trafikledning/e2e/installningar.mjs
-          node apps/trafikledning/e2e/versionsbyte.mjs
-          node apps/trafikledning/e2e/loggbild.mjs
-          node apps/trafikledning/e2e/logg.mjs
-          node apps/tmbox-webb/e2e/platsbyte.mjs
+        run: node apps/trafikledning/e2e/anslut.mjs
+
+      - name: Klienter, skärmval och spår vid återkomst
+        timeout-minutes: 3
+        env: *skarmprov
+        run: node apps/trafikledning/e2e/klienter.mjs
+
+      - name: Deltagarna, dela och byt bana
+        timeout-minutes: 3
+        env: *skarmprov
+        run: node apps/trafikledning/e2e/deltagare.mjs
+
+      - name: Hubbens klocka och Deltagarna vid kontaktavbrott
+        timeout-minutes: 3
+        env: *skarmprov
+        run: node apps/trafikledning/e2e/kontakt.mjs
+
+      - name: Förare, beslut och sena svar
+        timeout-minutes: 3
+        env: *skarmprov
+        run: node apps/trafikledning/e2e/forare.mjs
+
+      - name: Inställningar vid träffbyte och ändrad behörighet
+        timeout-minutes: 3
+        env: *skarmprov
+        run: node apps/trafikledning/e2e/installningar.mjs
+
+      - name: Versionsbyte, omstart och utloggning
+        timeout-minutes: 3
+        env: *skarmprov
+        run: node apps/trafikledning/e2e/versionsbyte.mjs
+
+      - name: Loggens åtta räknare och layout
+        timeout-minutes: 3
+        env: *skarmprov
+        run: node apps/trafikledning/e2e/loggbild.mjs
+
+      - name: Logg, ny körning, filter och arkiv
+        timeout-minutes: 3
+        env: *skarmprov
+        run: node apps/trafikledning/e2e/logg.mjs
+
+      - name: Webbboxen vid platsbyte och sent svar
+        timeout-minutes: 3
+        env: *skarmprov
+        run: node apps/tmbox-webb/e2e/platsbyte.mjs
 
       - name: Bilder av Anslut, Förare och Inställningar
         if: always()
@@ -275,26 +315,69 @@ jobs:
           path: ${{ runner.temp }}/forare
           if-no-files-found: ignore
 
-      - name: Data vid ångra, fördröjt svar och ändrat utkast
+      - name: Utkast med två planerare och fördröjda svar
         timeout-minutes: 3
-        env:
+        env: &hubbprov
           CHROME_PATH: /usr/bin/google-chrome
           PROV_ADRESS: http://127.0.0.1:8080
           PROV_PIN: "482915"
           PROV_BILDER: ${{ runner.temp }}/planering-data
-        run: |
-          node apps/planering/e2e/utkast.mjs
-          node apps/planering/e2e/data.mjs
-          node apps/planering/e2e/import.mjs
-          node apps/planering/e2e/bana.mjs
-          docker exec -i hub python - < apps/planering/e2e/graf.py > "$RUNNER_TEMP/graf.json"
-          node apps/planering/e2e/graf.mjs "$RUNNER_TEMP/graf.json"
-          node apps/planering/e2e/trafikkontroll.mjs
-          node apps/planering/e2e/samma-falt.mjs
-          node apps/hubben/e2e/byt-traff.mjs
-          node apps/hubben/e2e/flikar.mjs
-          node apps/hubben/e2e/en-start.mjs
-          node apps/trafikledning/e2e/loggkorningsbyte.mjs
+        run: node apps/planering/e2e/utkast.mjs
+
+      - name: Data med filter, ångra och tangentbord
+        timeout-minutes: 3
+        env: *hubbprov
+        run: node apps/planering/e2e/data.mjs
+
+      - name: Import till utkastet i Data
+        timeout-minutes: 3
+        env: *hubbprov
+        run: node apps/planering/e2e/import.mjs
+
+      - name: Bana med driftplatser och sträckor
+        timeout-minutes: 3
+        env: *hubbprov
+        run: node apps/planering/e2e/bana.mjs
+
+      - name: Underlag till Graf från Hubbens trafikkontroll
+        timeout-minutes: 3
+        env: *hubbprov
+        run: docker exec -i hub python - < apps/planering/e2e/graf.py > "$RUNNER_TEMP/graf.json"
+
+      - name: Graf med fynd och utskrift
+        timeout-minutes: 3
+        env: *hubbprov
+        run: node apps/planering/e2e/graf.mjs "$RUNNER_TEMP/graf.json"
+
+      - name: Samma revision i Graf, Data och Versioner
+        timeout-minutes: 3
+        env: *hubbprov
+        run: node apps/planering/e2e/trafikkontroll.mjs
+
+      - name: Två planerare ändrar samma fält
+        timeout-minutes: 3
+        env: *hubbprov
+        run: node apps/planering/e2e/samma-falt.mjs
+
+      - name: Byt träff och välj trafikdag
+        timeout-minutes: 3
+        env: *hubbprov
+        run: node apps/hubben/e2e/byt-traff.mjs
+
+      - name: Hubbens flikar, klocka och träffval
+        timeout-minutes: 3
+        env: *hubbprov
+        run: node apps/hubben/e2e/flikar.mjs
+
+      - name: Två trafikledare startar samma körning
+        timeout-minutes: 3
+        env: *hubbprov
+        run: node apps/hubben/e2e/en-start.mjs
+
+      - name: Logg och stationsblad vid byte av körning
+        timeout-minutes: 3
+        env: *hubbprov
+        run: node apps/trafikledning/e2e/loggkorningsbyte.mjs
 
       - name: Standardspår i Data från två planerare till publicerad version
         timeout-minutes: 2
@@ -589,7 +672,7 @@ jobs:
             sleep 1
           done
           npm ci --no-audit --no-fund
-          for prov in ljud uppdatering provsvar stallverk; do
+          for prov in ljud uppdatering provsvar klarering forsta anslutning stallverk; do
             if ! node "apps/tkl/e2e/$prov.mjs"; then
               echo "::error file=apps/tkl/e2e/$prov.mjs::TKL misslyckades i webbläsarprovet $prov."
               exit 1
@@ -1291,6 +1374,19 @@ jobs:
           sh -n package/pi/trainmeet-stallverk
           sh -n package/pi/trainmeet-fjarr
           echo "Pi-paketet installeras, startar och visar sidorna."
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Fyra webboxar och en klocka före och efter omstart av Pi-paketet
+        timeout-minutes: 5
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          PATH="/tmp/pi/bin:$PATH" HUB_WEB_DIR="$PWD/package/web" node apps/trafikledning/e2e/steg3.mjs
 
       - name: Visa loggen om något gick fel
         if: failure()
@@ -2090,10 +2186,52 @@ jobs:
             commit -qm "Publicera $TJANST för Centrera från $GITHUB_SHA"
           git -C "$mapp" push origin "HEAD:refs/heads/$gren"
 
+  # Inga servernycklar i byggjobbet. Driften hämtar enbart paket från kontrollerad main.
+  centrera-server:
+    name: Serverpaket för Centrera
+    needs: [tester, bilden, catalog, id, tkl, cad, pi, centrera]
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      (vars.TRAINMEET_DEPLOY_TARGET == 'centrera' || inputs.centrera_paket == true)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v4
+      - name: Bygg TrainMeet ID
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: id/Dockerfile
+          tags: trainmeet-id:${{ github.sha }}
+          load: true
+          build-args: TRAINMEET_COMMIT=${{ github.sha }}
+          cache-from: type=gha,scope=id
+      - name: Bygg övriga avbilder och kontrollera paketet
+        run: bash deploy/centrera/serverpaket.sh "$GITHUB_SHA" "$RUNNER_TEMP/leverans"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: trainmeet-server-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/leverans/avbilder.tar.gz
+            ${{ runner.temp }}/leverans/SHA256SUMS
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
   testmiljon:
     name: Testmiljön
     needs: [tester, bilden, catalog, id, tkl, cad]
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      (vars.TRAINMEET_DEPLOY_TARGET == '' || vars.TRAINMEET_DEPLOY_TARGET == 'scaleway') &&
+      inputs.centrera_paket != true
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

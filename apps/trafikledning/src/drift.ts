@@ -115,7 +115,7 @@ export const DRIVER_MESSAGES: Record<string, string> = {
 // Automatiken (F14): the place's mode, who left it, and the choices (F15, H42). The operating form
 // (driftform, FR5) adds Erbjuden and Fjärrstyrd (#36).
 export const MODES: Record<string, string> = { manned: "Bemannad", offered: "Erbjuden", remote: "Fjärrstyrd", no_contact: "Kontakt saknas", automatic: "Automatiken" };
-const LEFT_BY: Record<string, string> = {
+export const LEFT_BY: Record<string, string> = {
   dispatcher: "lämnad av trafikledningen",
   operator: "lämnad av boxen eller TKL",
   lost_contact: "tog över efter Kontakt saknas",
@@ -344,12 +344,11 @@ export function correctedVisits(event: DriftEvent): NonNullable<Now["corrections
   return rows.filter(row => row?.before && row.after && row.place_name && row.train_number);
 }
 
-/** Number at the time of a change, also used in the filter and CSV (#524).
+/** Number at the time of the event, also used in the filter and CSV (#524).
  * A change of number belongs under the old number. Only an extra train is
  * introduced by the change itself. Never use the number of its template. */
-export function changeNumberAtEvent(event: DriftEvent): string {
-  if (event.kind !== "change.made") return "";
-  const change = event.data?.["change"] as DriftChange | undefined;
+export function numberAtEvent(event: DriftEvent): string {
+  const change = event.kind === "change.made" ? event.data?.["change"] as DriftChange | undefined : undefined;
   const number = change?.kind === "extra" ? change.number : event.data?.["train_number"];
   return typeof number === "string" ? number : "";
 }
@@ -372,17 +371,21 @@ export function logLocation(event: DriftEvent, now: Now | null) {
     const current = now && event.version === now.version && event.meet_id === now.meet_id
       ? now.places?.find((p) => p.place === station)?.name : undefined;
     const place = station ? names?.place ?? names?.origin ?? current ?? "" : "";
-    return { place, train: changeNumberAtEvent(event) };
+    return { place, train: numberAtEvent(event) };
   }
+  const name = event.kind === "train.track_changed" ? event.data?.["place_name"] : undefined;
   const place = !station ? "" : leg?.from === station ? leg.departure : leg?.to === station ? leg.arrival
-    : sameVersion ? placeName(now, station) : station;
-  const train = leg?.number || (sameVersion ? trainNumber(now, event.train) : "") || event.train || "";
+    : typeof name === "string" ? name : sameVersion ? placeName(now, station) : station;
+  const train = leg?.number || numberAtEvent(event);
   return { place, train };
 }
 
 function movement(event: DriftEvent, forward: string): string | null {
   const leg = recordedLeg(event);
   const track = event.data?.["track"];
+  if (event.kind === "train.track_changed" && typeof track === "string" && track) return `Spårbyte till spår ${track}`;
+  if (event.kind === "train.positioned" && event.data?.["value"] === false) return "Beskedet ”Uppställt” återtaget";
+  if (event.kind === "train.crew_ready" && event.data?.["value"] === false) return "Beskedet ”Föraren på plats” återtaget";
   if (event.kind === "train.set_aside" && typeof track === "string" && track) return `Undanställd. Tåget lämnade spår ${track}.`;
   if (!leg) return null;
   const route = leg.departure + " → " + leg.arrival + (leg.section ? ", sträcka " + leg.section : "");
@@ -486,7 +489,6 @@ export function describe(event: DriftEvent, pkg: Package | null = null, clients:
   return EVENTS[event.kind] ?? event.kind;
 }
 
-export const trainNumber = (now: Now | null, train: string | null | undefined) => now?.legs.find((leg) => leg.train === train)?.train_number ?? "";
 export const trainId = (now: Now | null, number: string) => now?.legs.find((leg) => leg.train_number === number)?.train ?? number;
 
 export function modeText(place: AutomationPlace, clientName: (id: string) => string): string {

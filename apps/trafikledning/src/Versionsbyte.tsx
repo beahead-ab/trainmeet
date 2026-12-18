@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { planChangeText } from "@trainmeet/design";
-import { WEEKDAYS } from "@trainmeet/hubben";
-import type { Now, PlanVersion, SwitchPreview, SwitchVersion } from "./api";
+import { leaderSilent, WEEKDAYS } from "@trainmeet/hubben";
+import type { Now, PlanVersion, SwitchPreview, SwitchVersion, TakeOver } from "./api";
 import { changeText, type ChangeNow, type Package } from "./changes";
 import { Chip, Chips } from "./ui";
 
@@ -95,33 +95,43 @@ export function Tillbakadragen({ now }: { now: Now }) {
 
 /** Molnhubben följer Pi:n live (SYNK-04, SYNK-14): another hub leads the meet; this one shows
  * the same and decides nothing. How long since the leader was heard says if it is still there. */
-/** How long the leader may be silent before Ta över i molnet is offered (TRAFIK-08). */
-export const SILENT = 45;
+type FollowProps = { now: Now; admin?: boolean; stale?: boolean; onTakeOver?: (choice: TakeOver) => void };
 
-export function Följer({ now, admin = false, onTakeOver }: { now: Now; admin?: boolean; onTakeOver?: (confirm: string) => void }) {
-  const [typed, setTyped] = useState("");
+export function Följer({ now, admin, stale, onTakeOver }: FollowProps) {
   if (!now.leader) return null;
   const { hub_name: name, silent } = now.leader;
-  const heard = silent < 5 ? "hörd nyss" : silent < 120 ? `hörd för ${silent} s sedan` : `hörd för ${Math.round(silent / 60)} min sedan`;
+  const quiet = leaderSilent(now);
+  const heard = silent < 5 ? "Hörd nyss" : silent < 120 ? `Hörd för ${silent} s sedan` : `Hörd för ${Math.round(silent / 60)} min sedan`;
   return (
-    <section id="leader" className={"kort" + (silent >= SILENT ? " varning" : "")} role="status" aria-labelledby="leader-title">
-      <h2 id="leader-title">{`Följer ${name} live`}</h2>
-      <p>{`${name} leder träffen, och den här hubben visar samma läge. Klockan, klareringarna och ändringarna sköts där. ${heard[0]?.toUpperCase()}${heard.slice(1)}.`}</p>
-      {admin && silent >= SILENT && (
-        <div id="take-over">
-          <p className="liten">{`Har ${name} tystnat kan den här hubben ta över och leda träffen. Klockan stannar där ${name} senast var, och du startar den igen. Kommer ${name} tillbaka följer den härifrån; det den gjorde under tiden sätts åt sidan.`}</p>
-          <div className="rad">
-            <label htmlFor="take-over-name" className="liten">
-              Skriv träffens namn
-            </label>
-            <input id="take-over-name" value={typed} onChange={(event) => setTyped(event.target.value)} autoComplete="off" placeholder={now.name} />
-            <button id="take-over-button" type="button" className="fara" disabled={typed.trim().toLowerCase() !== now.name.toLowerCase()} onClick={() => onTakeOver?.(typed)}>
-              Ta över i molnet
-            </button>
-          </div>
-        </div>
+    <section id="leader" className={"kort" + (quiet || stale ? " varning" : "")} role="status" aria-labelledby="leader-title">
+      <h2 id="leader-title">{stale ? "Senast kända läge" : quiet ? `Kontakt saknas med ${name}` : `Följer ${name} live`}</h2>
+      {stale ? <p>{`${name} ledde träffen när sidan senast hade kontakt med Hubben.`}</p> : (
+        <p>{quiet ? "Här visas det senast mottagna läget." : `${name} leder träffen, och den här hubben visar samma läge. Klockan, klareringarna och ändringarna sköts där.`} {heard}.</p>
+      )}
+      {admin && quiet && !stale && (
+        <TakeOverForm key={now.leader.heard} meet={now.name} leader={now.leader} onTakeOver={onTakeOver} />
       )}
     </section>
+  );
+}
+
+// A new contact invalidates the name, even if Nu missed the interval between two outages.
+function TakeOverForm({ meet, leader, onTakeOver }: {
+  meet: string; leader: NonNullable<Now["leader"]>; onTakeOver?: FollowProps["onTakeOver"];
+}) {
+  const [typed, setTyped] = useState("");
+  return (
+    <div id="take-over">
+      <p className="liten">{`Kontrollera att ${leader.hub_name} inte längre leder trafiken innan du tar över. Klockan stannar där ${leader.hub_name} senast var. Du startar den igen. När ${leader.hub_name} kommer tillbaka följer den molnet. Det den gjorde under avbrottet läggs åt sidan.`}</p>
+      <div className="rad">
+        <label htmlFor="take-over-name" className="liten">Skriv träffens namn</label>
+        <input id="take-over-name" value={typed} onChange={(event) => setTyped(event.target.value)} autoComplete="off" placeholder={meet} />
+        <button id="take-over-button" type="button" className="fara" disabled={typed.trim().toLowerCase() !== meet.toLowerCase()}
+          onClick={() => onTakeOver?.({ confirm: typed, heard: leader.heard })}>
+          Ta över i molnet
+        </button>
+      </div>
+    </div>
   );
 }
 

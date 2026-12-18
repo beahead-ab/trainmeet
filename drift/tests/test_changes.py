@@ -172,6 +172,7 @@ def test_against_a_train_with_an_open_clearance_it_waits_until_the_train_is_in(
     send(drift, "asn", Action.TRAIN_ARRIVED, at(6), call="t101-asn")
     assert status(drift, made).status == Status.APPLIED, "as soon as it is in"
     assert drift.history[-1].kind == events.EventKind.CHANGE_APPLIED
+    assert drift.history[-1].data["train_number"] == "101"
     leg = next(leg for leg in nu(drift, at(7)).legs if leg.leg == "t101-asn")
     assert leg.departure == "06:20"
     assert "t101-nby" in drift.arrived, "what the train did stays"

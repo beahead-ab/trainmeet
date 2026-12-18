@@ -18,6 +18,24 @@ const refusal = {
 } as Refusal;
 
 describe("Logg (TRAFIK-07, TRAFIK-20)", () => {
+  it("finds a denied station command by its Swedish name and its original action, without inventing a train", () => {
+    const denied = { ...refusal, what: "train.departed" };
+    const rows = entries({ events: [event(1, "train.departed")], refusals: [denied] }, now, [], null);
+    const { counts, selected } = selectEntries(rows, "Östby AVGÅNG", "refused");
+    expect(counts).toMatchObject({ all: 2, train: 1, refused: 1 });
+    expect(selected).toHaveLength(1);
+    expect(selected[0]).toMatchObject({ label: "Avvisat", detail: "Avgång: Vänta på klarering.", train: "", refusal: denied });
+    expect(selectEntries(rows, "train.departed no_clearance", "all").selected).toEqual(selected);
+    expect(JSON.parse(exportText(selected, "json", now, [], null))).toEqual([denied]);
+    for (const list of [rows, selected]) expect(exportText(list, "csv", now, [], null)).toContain("train.departed");
+  });
+
+  it("distinguishes station actions from button presses, older wording and unknown commands", () => {
+    const commands = ["clearance.request", "train.track.change", "knapp 4", "Avgång", "future.unknown", "constructor"];
+    const rows = entries({ events: [], refusals: commands.map(what => ({ ...refusal, what })) }, now, [], null);
+    expect(rows.map(r => r.detail.split(":")[0])).toEqual(["Begäran om klarering", "Spårbyte", ...commands.slice(2)]);
+  });
+
   it.each([null, "101"])("matches both full and train-filtered logs to Nu (%s)", async train => {
     const marker = new Headers({ "X-TrainMeet-Run": "second" });
     vi.spyOn(api, "log").mockImplementation(async (_place, _number, identify) => {
@@ -86,11 +104,12 @@ describe("Logg (TRAFIK-07, TRAFIK-20)", () => {
   });
 
   it("counts the matches across categories and recomputes when a new reminder arrives", () => {
+    const numbered = (seq: number, kind: string) => ({ ...event(seq, kind), data: { train_number: "116" } });
     const events = ["clearance.requested", "train.arrived", "change.dropped", "client.approved", "clock.started", "version.switched"]
-      .map((kind, i) => event(9 - i, kind));
+      .map((kind, i) => numbered(9 - i, kind));
     const list = () => entries({ events, refusals: [refusal] }, now, [], null);
     expect(selectEntries(list(), "", "all").counts).toEqual({ all: 7, clearance: 1, train: 1, change: 1, client: 1, clock: 1, version: 1, refused: 1 });
-    events.unshift(event(10, "clearance.reminded"));
+    events.unshift(numbered(10, "clearance.reminded"));
     const result = selectEntries(list(), " öSTbY   116 ", "clearance");
     expect(result.counts).toMatchObject({ all: 7, clearance: 2, refused: 0 });
     expect(result.selected.map((r) => r.event?.seq)).toEqual([10, 9]);
@@ -193,6 +212,6 @@ describe("Historiska sträckor och spår (#373)", () => {
   it("does not guess an old station or track from the current timetable", () => {
     const old = { ...event(1, "train.set_aside"), version: 1 };
     const rows = entries({ events: [old], refusals: [] }, { ...now, version: 2 }, [], null);
-    expect(rows[0]).toMatchObject({ train: "a", place: "oby", detail: "Undanställd" });
+    expect(rows[0]).toMatchObject({ train: "", place: "oby", detail: "Undanställd" });
   });
 });

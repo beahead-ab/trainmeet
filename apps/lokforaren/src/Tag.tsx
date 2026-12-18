@@ -1,5 +1,5 @@
 import type { Package } from "@trainmeet/hubben";
-import type { ChangeEvent } from "react";
+import { useLayoutEffect, useRef, type ChangeEvent } from "react";
 import { LEVELS, refKey, trainsOf, type Level, type ServiceOffer } from "./api";
 import { serviceSeconds, serviceTime } from "./clock";
 import { wholeMinutes } from "./korplan";
@@ -7,9 +7,9 @@ import { paperStatusText, RejectedCard, runningPaper } from "./Papper";
 import type { Lok, LokState } from "./store";
 import { type Text } from "./text";
 import { driverText } from "./trainText";
-import { Bangardar, Fordon } from "./OmTjansten";
+import { Bangardar, Fordon, ForstaLok } from "./OmTjansten";
 import { Tidtabell } from "./Tidtabell";
-import { Topologi, usePackage } from "./Topologi";
+import { mapPosition, Topologi, usePackage } from "./Topologi";
 import { Icon, PageHead, Problem } from "./ui";
 
 // Tåg (LOK-17, LOK-18, LOK-19, LOK-25, LOK-29, LOK-31, LOK-32, LOK-40; valj-tjanst.jpg,
@@ -432,6 +432,16 @@ export function TjanstKort({ lok, state, now, initialPackage }: { lok: Lok; stat
   const fetched = usePackage(state.me?.driver.id, state.me?.planRevision);
   const pkg = initialPackage !== undefined ? initialPackage : fetched;
   const offer = state.selected ?? state.me?.service ?? null;
+  const map = state.route === "banan";
+  const main = useRef<HTMLElement>(null);
+  const read = useRef<HTMLButtonElement>(null);
+  const details = useRef<HTMLElement>(null);
+  const previous = useRef(map);
+  useLayoutEffect(() => {
+    if (map === previous.current) return;
+    previous.current = map;
+    main.current?.querySelector<HTMLButtonElement>(map ? ".lok-tillbaka" : ".lok-till-banan")?.focus();
+  }, [map]);
   if (!offer) {
     return (
       <main className="lok-sida" id="innehall">
@@ -447,57 +457,97 @@ export function TjanstKort({ lok, state, now, initialPackage }: { lok: Lok; stat
   // Instead of the paper that waits for Trafikledningen (LF16): the paper is let go.
   const instead = !isMine && me?.service?.paper === "waiting";
   const back = () => lok.navigate(isMine ? "korplan" : instead || state.comparison ? "papper" : "tag");
+  const mode = lok.clock.mode();
+  const position = pkg && !state.planUnavailable && (mode === "running" || mode === "stopped") &&
+    lok.clock.gameDay() === me?.clock.game_day ? mapPosition(pkg, offer, me, state.korplan) : null;
+  const line = <Topologi pkg={pkg} offer={offer} text={text} position={position} standalone={map} />;
+  if (map) {
+    return (
+      <main ref={main} className="lok-sida lok-banan" id="innehall">
+        <PageHead title={text.layout} sub={state.meetName} back onBack={() => lok.navigate("tjanst")} backLabel={text.back} />
+        {pkg ? (
+          <div className="lok-bankort">
+            {line}
+            <Bangardar pkg={pkg} text={text} />
+          </div>
+        ) : <p role="status">{text.loadingLayout}</p>}
+      </main>
+    );
+  }
   return (
-    <main className="lok-sida" id="innehall">
+    <main ref={main} className="lok-sida lok-tjanstekort" id="innehall">
       <PageHead
         title={trains ? text.trainNumber(offer.number) : text.serviceNumber(offer.number)}
+        aside={<button type="button" className="lok-knapp lok-till-banan" onClick={() => lok.navigate("banan")}>{text.layout}</button>}
         sub={[!trains && trainsOf(offer).length ? text.trains(trainsOf(offer).join(", ")) : null, offer.operator].filter(Boolean).join(" · ")}
         back
         onBack={back}
         backLabel={text.back}
       />
       <Problem text={state.problem} />
-      <Front offer={offer} text={text} paper={paper} now={now} />
-      <Fordon pkg={pkg} offer={offer} text={text} />
-      <Tidtabell pkg={pkg} offer={offer} paper={isMine ? me?.paper : null} text={text} />
-      <Topologi pkg={pkg} offer={offer} text={text} />
-      <Bangardar pkg={pkg} text={text} />
-      <ul className="lok-lankar">
-        {isMine && me?.assignment && offer.service.kind === "duty" &&
-          pkg?.duties?.find(duty => duty.id === offer.service.id)?.original_sha256 && (
-            <li>
-              <a href={"/api/drift/1/drivers/original.pdf?assignment=" + encodeURIComponent(me.assignment)} download="koruppdrag.pdf">
-                <span>{text.originalPdf}</span>
-              </a>
-            </li>
+      <div className="lok-tjanstval">
+        <Front offer={offer} text={text} paper={paper} now={now} />
+        <ForstaLok pkg={pkg} offer={offer} text={text} />
+        <ul className="lok-lankar">
+          <li>
+            <button type="button" onClick={() => lok.navigate("instruktioner")}>
+              <span className="lok-rod">{Icon.warning}</span>
+              <span>{text.readInstructions}</span>
+              {Icon.chevron}
+            </button>
+          </li>
+          <li>
+            <button type="button" ref={read} aria-controls="lok-hela" onClick={() => {
+              details.current?.focus({ preventScroll: true });
+              details.current?.scrollIntoView({ block: "start" });
+            }}>
+              {Icon.korplan}
+              <span>{text.readAll}</span>
+              {Icon.chevron}
+            </button>
+          </li>
+          {isMine && me?.assignment && offer.service.kind === "duty" &&
+            pkg?.duties?.find(duty => duty.id === offer.service.id)?.original_sha256 && (
+              <li>
+                <a href={"/api/drift/1/drivers/original.pdf?assignment=" + encodeURIComponent(me.assignment)} download="koruppdrag.pdf">
+                  {Icon.paper}
+                  <span>{text.originalPdf}</span>
+                  {Icon.chevron}
+                </a>
+              </li>
+            )}
+        </ul>
+        <div className="lok-knappar">
+          {isMine ? (
+            <button type="button" className="lok-knapp primar stor" onClick={() => lok.navigate("korplan")}>
+              {text.toKorplan}
+            </button>
+          ) : offer.done ? (
+            <p className="lok-upplysning">{text.done}</p>
+          ) : takenByOther ? (
+            <p className="lok-upplysning">{offer.driver_name ? text.drives(offer.driver_name) : text.taken}</p>
+          ) : (
+            <button type="button" className="lok-knapp primar stor" disabled={state.busy || !lok.mayTake()} onClick={() => void lok.claim(offer, state.paper)}>
+              {instead ? text.takeInstead : offer.released_on_line ? text.takeOver : trains ? text.takeTrain : text.takeIt}
+            </button>
           )}
-        <li>
-          <button type="button" onClick={() => lok.navigate("instruktioner")}>
-            <span className="lok-rod">{Icon.warning}</span>
-            <span>{text.readInstructions}</span>
-            {Icon.chevron}
+          <button type="button" className="lok-knapp stor" onClick={back}>
+            {text.back}
           </button>
-        </li>
-      </ul>
-      <div className="lok-knappar">
-        {isMine ? (
-          <button type="button" className="lok-knapp primar stor" onClick={() => lok.navigate("korplan")}>
-            {text.toKorplan}
-          </button>
-        ) : offer.done ? (
-          <p className="lok-upplysning">{text.done}</p>
-        ) : takenByOther ? (
-          <p className="lok-upplysning">{offer.driver_name ? text.drives(offer.driver_name) : text.taken}</p>
-        ) : (
-          <button type="button" className="lok-knapp primar stor" disabled={state.busy || !lok.mayTake()} onClick={() => void lok.claim(offer, state.paper)}>
-            {instead ? text.takeInstead : offer.released_on_line ? text.takeOver : trains ? text.takeTrain : text.takeIt}
-          </button>
-        )}
-        <button type="button" className="lok-knapp stor" onClick={back}>
-          {text.back}
-        </button>
+        </div>
+        {instead && <p className="lok-not">{offer.done || takenByOther ? text.paperStatus.waiting : text.paperGoes}</p>}
       </div>
-      {instead && <p className="lok-not">{offer.done || takenByOther ? text.paperStatus.waiting : text.paperGoes}</p>}
+      <section ref={details} className="lok-hela" id="lok-hela" aria-label={text.readAll} tabIndex={-1}>
+        {!pkg && me?.driver.id && <p className="lok-upplysning" role="status">{text.loadingPlan}</p>}
+        <Fordon pkg={pkg} offer={offer} text={text} />
+        <Tidtabell pkg={pkg} offer={offer} paper={isMine ? me?.paper : null} text={text} />
+        {line}
+        <Bangardar pkg={pkg} text={text} />
+        <button type="button" className="lok-knapp stor" onClick={() => {
+          read.current?.focus({ preventScroll: true });
+          window.scrollTo(0, 0);
+        }}>{text.backToCard}</button>
+      </section>
     </main>
   );
 }

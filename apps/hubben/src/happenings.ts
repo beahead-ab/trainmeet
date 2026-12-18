@@ -1,5 +1,6 @@
 import type { Now } from "./api";
-import { between, minutesOf, type Leg, type Traffic } from "./bana";
+import type { Package } from "./andringar";
+import { between, currentLegs, minutesOf, type Leg, type Traffic } from "./bana";
 
 // The next things that happen on the whole line, and the numbers above the line: the same on the
 // screens' Översikt (SKARM-18) and on the participant page (DELT-01), in the page's language.
@@ -8,6 +9,7 @@ export type Happening = { minute: number; number: string; text: string; note: st
 
 export type Words = {
   arrives: (place: string, track: string | null) => string;
+  stables: (place: string, track: string | null) => string;
   departs: (from: string, to: string) => string;
   waiting: string;
   cleared: string;
@@ -18,6 +20,7 @@ export type Words = {
 
 export const SWEDISH: Words = {
   arrives: (place, track) => `ankommer ${place}${track ? ` spår ${track}` : ""}`,
+  stables: (place, track) => `ställs undan i ${place}${track ? `, spår ${track} släpps` : ""}`,
   departs: (from, to) => `avgår ${from} mot ${to}`,
   waiting: "väntar på svar",
   cleared: "klart",
@@ -28,6 +31,7 @@ export const SWEDISH: Words = {
 
 export const ENGLISH: Words = {
   arrives: (place, track) => `arrives ${place}${track ? ` track ${track}` : ""}`,
+  stables: (place, track) => `stabled at ${place}${track ? `, track ${track} released` : ""}`,
   departs: (from, to) => `leaves ${from} for ${to}`,
   waiting: "waiting for an answer",
   cleared: "cleared",
@@ -37,12 +41,19 @@ export const ENGLISH: Words = {
 };
 
 /** The next things that happen, from now on: departures, the trains that wait for an answer,
- * and arrivals of those on the line. */
-export function nextHappenings(seen: Now, names: Map<string, string>, count = 4, words: Words = SWEDISH): Happening[] {
+ * arrivals of those on the line and automatic stabling at their final stop. */
+export function nextHappenings(seen: Now, names: Map<string, string>, count = 4, words: Words = SWEDISH, pkg?: Package | null): Happening[] {
   const clock = minutesOf(seen.clock.time) ?? 0;
   const name = (id: string) => names.get(id) ?? id;
   const found: Happening[] = [];
+  // Keep Drift's order for events at the same minute.
+  const current = new Set([...currentLegs(seen.legs, pkg).values()].flat());
   for (const leg of seen.legs) {
+    if (!current.has(leg)) continue;
+    if (leg.state === "arrived" && leg.terminus?.stabling_at && !leg.terminus.set_aside) {
+      const minute = minutesOf(leg.terminus.stabling_at);
+      if (minute !== null) found.push({ minute, number: leg.train_number, text: words.stables(name(leg.to_place), leg.track ?? null), note: null, leg });
+    }
     if (leg.state === "on_the_way" && leg.arrival) found.push({ minute: minutesOf(leg.arrival) ?? 0, number: leg.train_number, text: words.arrives(name(leg.to_place), leg.track ?? null), note: null, leg });
     else if ((leg.state === "planned" || leg.state === "requested" || leg.state === "cleared") && leg.departure) {
       found.push({ minute: minutesOf(leg.departure) ?? 0, number: leg.train_number, text: words.departs(name(leg.from_place), name(leg.to_place)), note: leg.state === "requested" ? words.waiting : leg.state === "cleared" ? words.cleared : null, leg });

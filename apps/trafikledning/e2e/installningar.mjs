@@ -15,7 +15,7 @@ try {
     page.setDefaultTimeout(5000);
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
-    await page.goto(server.resolvedUrls.local[0] + "apps/trafikledning/e2e/installningar.html");
+    await page.goto(server.resolvedUrls.local[0] + "apps/trafikledning/e2e/installningar.html#automatik");
     const seconds = page.locator("#set-answer");
     const phone = page.locator("#phone-mly");
     const save = page.locator("#settings-save");
@@ -41,10 +41,52 @@ try {
     await page.evaluate(() => document.fonts.ready.then(() => true));
     await clean("3", "201");
 
+    // Nu links to Automatik and Planering links to AI. The sections appear after the first read.
+    const current = page.locator('.hogar a[aria-current="location"]');
+    const selected = async id => {
+      await settle();
+      const top = await page.locator("#" + id + " h2").boundingBox();
+      const header = await page.locator(".hubbhuvud").boundingBox();
+      assert.ok(top.y >= header.height && top.y + top.height <= height, width + " #" + id + " at " + top.y);
+      assert.equal(await current.count(), 1);
+      assert.equal(await current.getAttribute("href"), "#" + id);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    };
+    await selected("automatik");
+    if (width === 1920) {
+      const menu = await page.locator(".hogar").boundingBox();
+      const card = await page.locator("#automatik").boundingBox();
+      assert.ok(menu.width >= 320 && menu.x + menu.width < card.x && card.width >= 1440);
+    }
+    if (process.env.PROV_BILDER) await page.screenshot({ path: join(process.env.PROV_BILDER, "direkt-" + width + ".png") });
+    await page.locator('.hogar a[href="#ai"]').press("Enter");
+    await selected("ai");
+    await page.goBack();
+    await selected("automatik");
+    // The Pi has one meet at home and follows another. All three actions must
+    // be readable even when the name and address need several lines (#917).
+    const actions = page.locator("#clouds button");
+    assert.deepEqual(await actions.allTextContents(), ["Lämna tillbaka", "Ta hem träffen hit", "Koppla bort"]);
+    assert.deepEqual(await actions.evaluateAll(buttons => buttons.flatMap(button => {
+      const broken = [];
+      for (const word of button.textContent.matchAll(/\S+/g)) {
+        const range = document.createRange();
+        range.setStart(button.firstChild, word.index);
+        range.setEnd(button.firstChild, word.index + word[0].length);
+        if (range.getClientRects().length > 1) broken.push(word[0]);
+      }
+      return broken;
+    })), [], width + " px, ord som bryts mitt i knapparna för träffens hem");
+    assert.ok(await page.locator("#clouds").evaluate(list => list.scrollWidth <= list.clientWidth));
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await settle();
+    assert.equal(await current.getAttribute("href"), "#traffen");
+    assert.deepEqual(await page.evaluate(() => window.sent), []);
+
     // Keyboard anchors after account controls wrap and with a short viewport.
     for (const id of ["dygnsskifte", "hubben", "automatik"]) {
       await page.locator('.hogar a[href="#' + id + '"]').press("Enter");
-      await settle();
+      await selected(id);
       const bounds = await page.locator("#" + id).evaluate(section => ({
         header: document.querySelector(".hubbhuvud").getBoundingClientRect().bottom,
         top: section.querySelector("h2").getBoundingClientRect().top,
@@ -53,6 +95,14 @@ try {
       assert.ok(bounds.top >= bounds.header && bounds.control <= height, JSON.stringify({ width, ...bounds }));
     }
     if (process.env.PROV_BILDER) await page.screenshot({ path: join(process.env.PROV_BILDER, "installningar-" + width + ".png") });
+
+    // Back into the time editor. Its native subfields can end up behind the sticky header.
+    await phone.focus();
+    await time.evaluate(input => window.scrollBy(0, input.getBoundingClientRect().top - 8));
+    await page.keyboard.press("Shift+Tab");
+    assert.ok(await time.evaluate(input => input === document.activeElement));
+    const bar = await page.locator(".hubbhuvud").boundingBox();
+    assert.ok((await time.boundingBox()).y >= bar.height, "Tiden döljs av sidhuvudet");
 
     await seconds.fill("7");
     await phone.fill("208");

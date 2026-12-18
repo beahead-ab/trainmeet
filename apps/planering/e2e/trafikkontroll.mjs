@@ -5,6 +5,7 @@ import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { nightTrain } from "./nattag.mjs";
+import { printedGraph } from "./utskrift.mjs";
 
 const baseURL = process.env.PROV_ADRESS;
 assert.match(baseURL ?? "", /^http:\/\/(?:127\.0\.0\.1|localhost):\d+$/);
@@ -167,6 +168,48 @@ try {
   await target.press("Enter");
   await reader.locator("#choice h2").filter({ hasText: /Tjärby.*Rotebro/ }).waitFor();
   assert.equal(await target.getAttribute("aria-pressed"), "true");
+  // The reader can see all 31 places without editing. The first 1440 px
+  // viewport of the card has room for only part of the line (#845).
+  const whole = reader.getByRole("button", { name: "Hela banan", exact: true });
+  const dialog = reader.getByRole("dialog", { name: "Hela banan" });
+  await whole.press("Enter");
+  const overview = dialog.getByRole("region", { name: "Banan" });
+  await overview.waitFor();
+  assert.equal(await overview.locator(".plats").count(), 31);
+  assert.ok(await overview.evaluate(el => {
+    const frame = el.getBoundingClientRect();
+    return Array.from(el.querySelectorAll(".plats")).every(p => {
+      const b = p.getBoundingClientRect();
+      return b.left >= frame.left && b.top >= frame.top && b.right <= frame.right && b.bottom <= frame.bottom;
+    });
+  }));
+  await dialog.getByRole("button", { name: "Förstora" }).click();
+  await dialog.getByRole("combobox").selectOption({ label: "Gårdsjö" });
+  assert.ok(await overview.evaluate(el => {
+    const frame = el.getBoundingClientRect(), place = el.querySelector(".plats.vald .ruta").getBoundingClientRect();
+    return el.scrollWidth > el.clientWidth && place.left >= frame.left && place.right <= frame.right;
+  }));
+  await dialog.getByRole("button", { name: "Visa uppgifter" }).click();
+  await reader.locator("#choice h2").filter({ hasText: /Gårdsjö/ }).waitFor();
+  await reader.setViewportSize({ width: 390, height: 844 });
+  await reader.locator("#map .plats").last().press("Enter");
+  await whole.click();
+  const list = dialog.getByRole("list", { name: "Driftplatser" });
+  await list.waitFor();
+  const visible = () => reader.waitForFunction(() => {
+    const selected = document.querySelector("dialog[open] .kartlista li button[aria-pressed=true]");
+    if (!selected) return false;
+    const row = selected.getBoundingClientRect(), box = selected.closest("ul").getBoundingClientRect();
+    return row.height > 0 && row.top >= box.top - 1 && row.bottom <= box.bottom + 1;
+  });
+  assert.equal(await list.getByRole("button").count(), 31);
+  await visible();
+  await reader.setViewportSize({ width: 844, height: 390 });
+  await list.waitFor({ state: "hidden" });
+  await reader.setViewportSize({ width: 320, height: 640 });
+  await visible();
+  await reader.keyboard.press("Escape");
+  await reader.setViewportSize({ width: 1440, height: 900 });
   await reader.goto(open("versioner"));
   await reader.locator("#findings .pill").first().waitFor();
   assert.equal(await reader.locator("#publish,#double-track button,#deviations button").count(), 0);
@@ -198,10 +241,28 @@ try {
   }
   for (const [selector, labels] of [["#print-line", [main]], ["#print-all", names]]) {
     await reader.locator(selector).press("Enter");
-    await reader.waitForFunction(() => window.printed);
-    const print = reader.locator("#print");
-    await print.evaluate(el => { el.innerHTML = window.printed; window.printed = null; });
+    const print = await printedGraph(reader);
     assert.deepEqual(await print.locator("h2").allTextContents(), labels.map(l => meet.name + " · " + l + " · Lördag"));
+    // A short stop can be the only part of a train on the branch sheet.
+    // Paper has no hover text. Every run on these nine sheets needs its number.
+    const runs = await print.locator(".tagg").evaluateAll(els => els.map(el => ({
+      train: el.querySelector("title").textContent.split(" · ")[0],
+      number: el.querySelector(".nr")?.textContent,
+    })));
+    if (labels.length === 9) {
+      assert.equal(runs.length, 554);
+      assert.ok(runs.some(r => r.train === "RE 54205"));
+    }
+    assert.deepEqual(runs.filter(r => !r.number || r.train.split(" ").at(-1) !== r.number), []);
+    // On the main line, 20:37–20:43 and 20:47–20:48 used to print as one number, 34.
+    const sheet = print.locator(".utskriftssida").nth(labels.indexOf(main));
+    const rings = await sheet.locator(".intervall circle").evaluateAll(els => els.map(el => ({
+      n: el.closest("[data-fynd]").dataset.fynd, x: el.cx.baseVal.value, y: el.cy.baseVal.value, r: el.r.baseVal.value,
+    })));
+    assert.deepEqual(rings.map(k => k.n), ["1", "3", "4"]);
+    for (const [i, a] of rings.entries()) {
+      for (const b of rings.slice(i + 1)) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > a.r + b.r + 2, JSON.stringify([a, b]));
+    }
     const bytes = await reader.pdf({ preferCSSPageSize: true, printBackground: true });
     const pdf = await PDFDocument.load(bytes);
     assert.equal(pdf.getPageCount(), labels.length);
@@ -211,12 +272,39 @@ try {
     }
     await print.evaluate(el => el.replaceChildren());
   }
+  await reader.setViewportSize({ width: 320, height: 790 });
+  await line.selectOption({ label: "2 · Industrispor" });
+  const smaller = reader.locator("#zoom-out");
+  for (let i = 0; i < 7 && await smaller.isEnabled(); i++) await smaller.press("Enter");
+  const branch = reader.locator("#graph .graf-rulla");
+  const stop = branch.locator(".tagg").filter({ hasText: "RE 54205" });
+  const number = stop.locator(".nr");
+  const link = stop.locator(".hanvisning");
+  assert.equal(await number.textContent(), "54205");
+  assert.equal(await stop.locator("path").getAttribute("d"), "M369.0,36.0 L371.0,36.0");
+  assert.equal(await link.evaluate(el => el.points[0].x), 370);
+  // The complete number and its leader appear together. Never leave half a
+  // number or a line pointing at a different train when scrolling sideways.
+  const start = await number.evaluate(el => el.x.baseVal[0].value);
+  await branch.evaluate((el, x) => { el.scrollLeft = x + 4; }, start);
+  await number.waitFor({ state: "hidden" });
+  await link.waitFor({ state: "hidden" });
+  await branch.evaluate((el, x) => { el.scrollLeft = x - 20; }, start);
+  await number.waitFor();
+  await link.waitFor();
+  await reader.setViewportSize({ width: 1440, height: 900 });
   assert.deepEqual(writes, []);
   assert.deepEqual(await get(path), draft);
   console.log("Läsning utan inloggning · Tjärby–Rotebro, fredag och lördag, 113 tåg i Sverige, 61 i Danmark, 1 och 9 liggande A3-sidor");
   await nightTrain({ page, reader, open, get, path });
   assert.deepEqual(writes, []);
   assert.deepEqual(errors, []);
+} catch (error) {
+  // Only a known test file and a line number in the annotation. No page or request data.
+  const frame = error?.stack?.match(/^\s*at [^\n]*?\/(trafikkontroll|nattag)\.mjs:(\d+):\d+\)?$/m);
+  const source = frame ? frame[1] + ".mjs,line=" + frame[2] : "trafikkontroll.mjs";
+  console.log("::error file=apps/planering/e2e/" + source + "::Planering · Graf, Data och Versioner");
+  throw error;
 } finally {
   await browser.close();
 }

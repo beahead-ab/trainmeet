@@ -35,8 +35,11 @@ try {
   async function settings(page) {
     await page.getByRole("button", { name: "Skärmar och ljud" }).click();
   }
-  async function verify(page, expected) {
-    const boxes = page.getByRole("checkbox");
+  function card(page, n = new URL(page.url()).searchParams.get("skarm") ?? "1") {
+    return page.getByRole("region", { name: new RegExp("^Skärm " + n + "(?: |$)") });
+  }
+  async function verify(page, expected, n) {
+    const boxes = card(page, n).getByRole("checkbox");
     await boxes.first().waitFor();
     assert.deepEqual(await boxes.evaluateAll((items) => items.map((item) => item.checked)), expected, station + " " + page.url());
   }
@@ -55,10 +58,15 @@ try {
   await settings(b);
   await verify(a, original);
   await verify(b, original);
-  await a.getByRole("checkbox", { name: "Begäran" }).uncheck();
+  await verify(a, original, 2);
+  await card(a).getByRole("checkbox", { name: "Begäran" }).uncheck();
   await reload(b, original);
-  await b.getByRole("checkbox", { name: "Tåg på väg hit" }).check();
-  await b.getByRole("checkbox", { name: "Larm" }).uncheck();
+  await card(a, 2).getByRole("checkbox", { name: "Tåg på väg hit" }).check();
+  await card(b).getByRole("checkbox", { name: "Tåg på väg hit", checked: true }).waitFor();
+  await card(b).getByRole("checkbox", { name: "Larm" }).uncheck();
+  await card(a, 2).getByRole("checkbox", { name: "Larm", checked: false }).waitFor();
+  await verify(a, [true, true, false], 2);
+  await verify(b, [false, false, true], 1);
   await reload(a, [false, false, true]);
   await reload(b, [true, true, false]);
   await b.getByRole("link", { name: "Ställverket", exact: true }).first().click();
@@ -69,13 +77,26 @@ try {
 
   station = "mellana";
   await reload(b, original);
-  await b.getByRole("checkbox", { name: "Larm" }).uncheck();
+  await card(b).getByRole("checkbox", { name: "Larm" }).uncheck();
   await reload(b, [true, false, false]);
   station = "asen";
   await reload(b, [true, true, false]);
   await a.goto(url.origin + "/installningar");
   await settings(a);
   await verify(a, [false, false, true]);
+  // Level zero has no track plan. It can still set a menu theme and keep
+  // both the window number and its sound settings through a reload.
+  await b.getByRole("button", { name: "Utseende" }).click();
+  await b.getByText(/ingen spårplan/).waitFor();
+  assert.equal(await b.getByRole("radio").count(), 0);
+  assert.equal(new URL(b.url()).search, "?skarm=2");
+  await b.getByRole("button", { name: "Mörkt" }).press("Enter");
+  await b.getByRole("button", { name: "Spara", exact: true }).click();
+  await b.reload();
+  await b.locator("html[data-tkl-theme=dark]").waitFor();
+  assert.equal(await a.locator("html").getAttribute("data-tkl-theme"), null);
+  await settings(b);
+  await verify(b, [true, true, false]);
   assert.deepEqual(errors, []);
   console.log("Ljudval per station och skärm, äldre inställning, två flikar och omladdning OK.");
 } finally {

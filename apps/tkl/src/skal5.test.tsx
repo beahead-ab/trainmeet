@@ -9,8 +9,9 @@ import type { FunctionShown, Interlocking, InterlockingAnswer, Manover, Panel, T
 import { along, ease, fotoScene, gaugeOf, hasRealForm, placeTrain, rollOf, trainKind, trainLength, trainsOf, vehicles, type Pt } from "./foto";
 import { Foto } from "./Foto.tsx";
 import { cleaned } from "./ManoverInstallningar";
+import { nearestRail, softPanel } from "./mjuk";
 import { Panelen } from "./Panelen";
-import { changeScreen, ownerChoices, skinOf, STANDARD, type Screen, type SkinId } from "./skal";
+import { changeScreen, ownerChoices, readScreen, skinOf, STANDARD, type Screen, type SkinId } from "./skal";
 import { Stallverk12 } from "./Stallverk12";
 import { drawing, filled, functionCall, lengthOf, NOTHING, routeEnds, tables, type Calls, type Filled } from "./stallverk";
 import { text, type Say } from "./texter";
@@ -124,6 +125,86 @@ const page = {
 const owners = (extra: Partial<Manover> = {}): Manover => ({ symbols: "85", shown: { track_names: true, switch_numbers: true, signal_ids: true, train_numbers: true, functions: true }, labels: { tracks: {}, signals: {}, switches: {} }, ...extra });
 const screen = (skin: SkinId): Screen => ({ view: "all", skin, proportion: 50 });
 
+describe("Utan adress på panelen (TKL26, STV-17)", () => {
+  const manual = { ...quiet.switches!["1"]!, position: null, control: "manual", state: "without" } as const;
+  const virtual = { ...quiet.signals!.In!, state: "without" } as const;
+  const state: Interlocking = {
+    ...quiet, level: 3,
+    switches: { "1": manual, "3": { ...manual, control: "planned" }, "4": { ...manual, control: "not_laid" } },
+    signals: { In: virtual, Ut: { ...virtual, state: "yellow" } },
+  };
+  const render = (s: Interlocking, skin: SkinId = "95", language: "sv" | "en" = "sv", manover?: Manover) =>
+    renderToStaticMarkup(<Stallverk12 {...page} level={s.level} plan={plan} panel={provby} state={s}
+      initial={{ plan, state: s, screen: screen(skin), language, manover }} />);
+
+  it("shows only the manual switch and virtual signal, also with the bus disconnected", () => {
+    for (const skin of ["95", "85", "59", "manover", "foto"] as const) {
+      const html = render(state, skin);
+      expect(html).toContain("Utan adress");
+      expect(html).toContain("Manuell växel 1<");
+      expect(html).toContain("Virtuell signal In<");
+      expect(html).not.toContain("Okänd beläggning");
+      expect(html).not.toContain("Virtuell signal Ut");
+      expect(render(quiet, skin)).not.toContain("Utan adress");
+    }
+  });
+
+  it("keeps a manual derailer separate from the switches", () => {
+    const panel: Panel = { ...provby, derailers: [
+      { number: "D1", node: "D", cell: [16, 5], real: null, label: [16, 5.45], laid: false },
+    ] };
+    const withStop = { ...state, switches: { ...state.switches, D1: manual } };
+    const html = renderToStaticMarkup(
+      <Stallverk12 {...page} level={3} plan={plan} panel={panel} state={withStop} initial={{ plan, state: withStop }} />
+    );
+    expect(html).toContain("Manuell spårspärr D1<");
+    expect(html).toContain("Manuell växel 1<");
+  });
+
+  it("distinguishes the owner's names from the identifiers and from a missing report", () => {
+    const active: Interlocking = { ...state, field: {
+      mode: "pretend", since: "2026-12-17T10:00:00Z", sections: { "Spår A": null },
+    } };
+    const html = render(active, "manover", "en", owners({ labels: {
+      tracks: {}, switches: { "1": "Norra" }, signals: { In: "23" },
+    } }));
+    expect(html).toContain("Without address");
+    expect(html).toContain("Manual switch Norra (1)");
+    expect(html).toContain("Virtual signal 23 (In)");
+    expect(html).toContain("Occupancy unknown</strong> Spår A");
+    expect(render(active, "85")).toContain("Manuell växel 1<");
+  });
+
+  it("omits unassigned and unconfirmed addresses, and keeps the full list behind a summary", () => {
+    for (const status of ["grey", "yellow", "green", null] as const) {
+      expect(render({ ...quiet, level: 3, signals: { In: { ...virtual, state: status } } })).not.toContain("Utan adress");
+    }
+    const signals = Object.fromEntries(Array.from({ length: 20 }, (_, i) => ["S" + (i + 1), virtual]));
+    const html = render({ ...state, switches: {}, signals });
+    expect(html).toMatch(/<summary>[^<]*Utan adress[^<]*20[^<]*<\/summary>/);
+    expect(html).toContain("Virtuella signaler S1, S2, S3,");
+    expect(html).toContain(", S19, S20<");
+    expect(html).not.toContain("Manuell växel");
+  });
+});
+
+describe("Givare på nivå 3 (STV-29)", () => {
+  it("names only the circuits whose occupancy is unknown, on every screen", () => {
+    const state: Interlocking = { ...quiet, level: 3, field: {
+      mode: "pretend", since: "2026-12-17T10:00:00Z",
+      sections: { "Vx1": false, "Spår A": null, "Spår B": true },
+    } };
+    for (const skin of ["95", "85", "59", "manover", "foto"] as const) {
+      const render = (s: Interlocking) => renderToStaticMarkup(
+        <Stallverk12 {...page} plan={plan} panel={provby} state={s} initial={{plan, state:s, screen:screen(skin)}} />
+      );
+      expect(render(state)).toContain("Okänd beläggning</strong> Spår A</p>");
+      expect(render({ ...state, field: null })).not.toContain("Okänd beläggning");
+      expect(render({ ...state, field: { ...state.field!, sections: { "Spår A": false } } })).not.toContain("Okänd beläggning");
+    }
+  });
+});
+
 describe("Manöver: the owner's free panel (STV-46)", () => {
   it("draws with each of the three standard skins' symbols, their very entries", () => {
     for (const symbols of ["85", "95", "59"] as const) {
@@ -172,6 +253,59 @@ describe("Manöver: the owner's free panel (STV-46)", () => {
     expect(drawing(provby, filled(quiet), new Set(), ends).signals.map((s) => s.name)).toEqual(["In", "Ut"]);
     // What the settings page sends: trimmed, without empty labels or labels that repeat the id.
     expect(cleaned(owners({ labels: { tracks: { "1": " ", "2": " Godsspåret " }, signals: { In: "In" }, switches: {} } })).labels).toEqual({ tracks: { "2": "Godsspåret" }, signals: {}, switches: {} });
+  });
+});
+
+describe("Track names and the numbers actually shown in each view (STV-46, STV-57)", () => {
+  const here = { ...quiet.numbers![0]!, track: "1", estimated: false };
+  const ahead = { ...here, colour: "green" as const, track: "2", section: "Spår 2", pieces: ["c"] };
+  const state = filled({ ...quiet, numbers: [here, ahead] });
+  const drawn = drawing(provby, state, new Set(), ends);
+  const one = 'data-track-name="1"';
+  const two = 'data-track-name="2"';
+
+  it("keeps the name of the expected track in 59 without affecting the other skins", () => {
+    for (const id of ["85", "59", "95"] as const) {
+      const html = renderToStaticMarkup(<Panelen panel={provby} drawn={drawn} skin={skinOf(id)} say={say} />);
+      expect(html).not.toContain(one);
+      expect(html.includes(two)).toBe(id === "59");
+      expect(html.includes('data-colour="green"')).toBe(id !== "59");
+    }
+  });
+
+  it.each(["59", "85", "95"] as const)("honours the owner's names with symbols from %s", (symbols) => {
+    const custom = ownerChoices(owners({ labels: { tracks: { "1": "Lastspår", "2": "Godsspåret" }, switches: {}, signals: {} } }));
+    const render = (track_names: boolean, train_numbers: boolean) => renderToStaticMarkup(
+      <Panelen panel={provby} drawn={drawn} skin={skinOf("manover", symbols)} say={say}
+        owner={{ ...custom, shown: { ...custom.shown, track_names, train_numbers } }} />
+    );
+    const names = render(true, false);
+    expect(names).toMatch(symbols === "59" ? /data-track-name="1"[^>]*>LASTSPÅR</ : /data-track-name="1"[^>]*>Lastspår</);
+    expect(names).toMatch(symbols === "59" ? /data-track-name="2"[^>]*>GODSSPÅRET</ : /data-track-name="2"[^>]*>Godsspåret</);
+    expect(render(false, false)).not.toContain("data-track-name=");
+    expect(render(true, true)).not.toContain(one);
+    expect(render(true, true).includes(two)).toBe(symbols === "59");
+  });
+
+  it("keeps the Foto sign until a numbered train can be drawn there and restores it after departure", () => {
+    const p: Panel = {
+      ...provby,
+      real_box: [0, 0, 1200, 300],
+      lines: provby.lines.map(l => l.track ? { ...l, real: [[0, +l.track * 100], [1200, +l.track * 100]] } : l),
+      track_names: provby.track_names!.map(t => ({ ...t, real: [600, +t.name * 100] })),
+    };
+    const render = (...numbers: Filled["numbers"]) => {
+      const now = filled({ ...quiet, numbers });
+      return renderToStaticMarkup(<Foto panel={p} drawn={drawing(p, now, new Set(), ends)} state={now} skin={skinOf("foto")} say={say} />);
+    };
+    expect(render(here, ahead)).not.toContain(one);
+    expect(render(here, ahead)).toContain(two);
+    const arrived = render({ ...ahead, colour: "red" });
+    expect(arrived).toContain(one);
+    expect(arrived).not.toContain(two);
+    expect(render({ ...here, pieces: [] })).toContain(one);
+    expect(render({ ...here, number: null })).toContain(one);
+    expect(render()).toContain(two);
   });
 });
 
@@ -285,9 +419,285 @@ function onTheRoute(model: Model, at: 0 | 1): Interlocking {
   };
 }
 
+describe("Spårens form (STD-12, TKL42)", () => {
+  const p = realPanel(referenceStation());
+  const frame = (panel: Panel, settings: Screen, language: "sv" | "en" = "sv") => renderToStaticMarkup(
+    <Stallverk12 {...page} plan={plan} panel={panel} state={quiet}
+      initial={{ plan, state: quiet, screen: settings, language }} />,
+  );
+
+  it("offers the grid's own fields even at normal cell spacing, only on the schematic panel (#979)", () => {
+    const wide = { ...p, fields: [
+      { name: "Fält 1", start: 0, end: 72 },
+      { name: "Fält 2", start: 72, end: 134 },
+      { name: "Depån", start: 134, end: 163 },
+    ] };
+    const saved = structuredClone(wide);
+    for (const skin of ["85", "95", "59", "manover"] as const) {
+      const normal = frame(wide, screen(skin));
+      expect(normal).toContain(">Fält 1</button>");
+      expect(normal).toContain(">Fält 2</button>");
+      expect(normal).toContain(">Depån</button>");
+      expect(normal).toContain("Närbild");
+      expect(normal).toContain('aria-pressed="true">Hela stationen');
+      expect(frame(wide, { ...screen(skin), form: "soft" })).not.toContain(">Fält 1</button>");
+    }
+    expect(frame(wide, screen("95"), "en")).toContain(">Field 2</button>");
+    expect(frame(wide, screen("foto"))).not.toContain(">Fält 1</button>");
+    expect(frame(p, screen("95"))).not.toContain(">Fält 1</button>");
+    expect(wide).toEqual(saved);
+  });
+
+  it.each(["85", "95", "59", "manover"] as const)("uses the grid first and shows the drawing in %s", skin => {
+    const normal = frame(p, screen(skin));
+    expect(normal).toContain('aria-pressed="true">Schematisk');
+    expect(normal).toContain('data-form="schematic"');
+    const soft = frame(p, { ...screen(skin), form: "soft" });
+    expect(soft).toContain('data-form="soft"');
+    expect(soft).toContain('aria-pressed="true">Mjuk');
+    expect(soft).toContain('Hela stationen');
+    expect(soft).toContain('Närbild');
+    expect(soft).not.toContain("NaN");
+    expect(soft).not.toContain("Infinity");
+    expect(soft.match(/data-signal-id=/g)).toHaveLength(p.signals!.length);
+  });
+
+  it("uses the measured curve and retains train colours, sections and owner choices without changing the model", () => {
+    const saved = structuredClone(p);
+    const soft = softPanel(p)!;
+    const [x, y] = p.real_box!;
+    const scale = gaugeOf(p) * 1.2;
+    for (const line of soft.panel.lines) {
+      expect(line.cells).toEqual(line.real!.map(([a, b]) => [(a - x) / scale, (b - y) / scale]));
+    }
+    const state = filled(onTheRoute(referenceStation(), 0));
+    const route = new Set<string>();
+    const actual = drawing(soft.panel, state, route, ends);
+    const original = drawing(p, state, route, ends);
+    expect(actual.lines.map(l => [l.piece, l.state])).toEqual(original.lines.map(l => [l.piece, l.state]));
+    expect(actual.numbers.map(n => [n.number, n.colour])).toEqual([["41", "red"], ["9103", "red"]]);
+    const first = p.signals![0]!.name;
+    const owner = owners({ symbols: "95", labels: { ...owners().labels, signals: { [first]: "Syd" } } });
+    owner.shown = { ...owners().shown!, train_numbers: false, switch_numbers: false };
+    const html = renderToStaticMarkup(<Panelen panel={soft.panel} soft={soft} drawn={actual} skin={skinOf("95")} say={say} owner={ownerChoices(owner)} />);
+    expect(html).toContain("Syd");
+    expect(html).not.toContain("data-jump-train=");
+    expect(html).not.toContain("data-number=");
+    expect(html).not.toContain("data-switch-number=");
+    expect(p).toEqual(saved);
+  });
+
+  it("offers only current, visible numbers, in the skin's notation, even when the goal has a number", () => {
+    const soft = softPanel(p)!;
+    const state = filled(onTheRoute(referenceStation(), 0));
+    const red = state.numbers[0]!;
+    const other = state.numbers[1]!;
+    const frame = (skin: "85" | "95" | "59" | "foto", numbers = state.numbers) => {
+      const current = { ...state, numbers };
+      const drawn = drawing(soft.panel, current, new Set(), ends);
+      const props = { panel: soft.panel, skin: skinOf(skin), say, drawn };
+      return renderToStaticMarkup(skin === "foto" ? <Foto {...props} state={current} /> : <Panelen {...props} soft={soft} />);
+    };
+    for (const skin of ["85", "95", "59", "foto"] as const) {
+      const both = frame(skin, [{ ...other, colour: "green" }, red, other]);
+      expect(both.match(/data-jump-train=/g)).toHaveLength(2);
+      expect(both).toContain(skin === "85" ? "Visa tåg 00041 i närbild" : "Visa tåg 41 i närbild");
+      expect(frame(skin, [{ ...red, colour: "green" }, { ...other, number: null }])).not.toContain("data-jump-train=");
+      expect(frame(skin, [])).not.toContain("data-jump-train=");
+    }
+  });
+
+  it("shows one inert overview of the track and its current states in a close-up only", () => {
+    const state = filled(onTheRoute(referenceStation(), 0));
+    const drawn = drawing(p, state, new Set(), ends);
+    const photo = (zoom: "near" | "whole") => renderToStaticMarkup(<Foto panel={p} state={state} zoom={zoom} drawn={drawn} skin={skinOf("foto")} say={say} />);
+    const near = photo("near");
+    expect(near.match(/aria-label="Översikt av hela stationen"/g)).toHaveLength(1);
+    expect(near).toContain('data-mini-state="occupied"');
+    expect(near).toContain('data-mini-state="train"');
+    expect(near.match(/data-mini-state=/g)).toHaveLength(p.lines.length);
+    expect(photo("whole")).not.toContain('data-mini-state=');
+    expect(frame(p, { ...screen("95"), form: "soft" })).not.toContain('data-mini-state=');
+  });
+
+  it("centres on the track in a bend and avoids showing an incomplete control panel", () => {
+    const line = p.lines[0]!;
+    expect(nearestRail([{ ...line, cells: [[1, 5], [2, 7], [22, 7], [23, 5]] }], [12, 3])).toEqual([12, 7]);
+    expect(softPanel({ ...p, nodes: p.nodes.map(n => ({ ...n, real: null })) })).toBeNull();
+    const flat: Panel = { ...p, lines: [{ ...line, real: [[0, 0], [0, 0]] }, ...p.lines.slice(1)] };
+    expect(softPanel(flat)?.missing.has(line.piece)).toBe(true);
+    expect(frame(flat, { ...screen("95"), form: "soft" })).toContain("Utan egen längd");
+  });
+
+  it("keeps the choice local to a screen and recognises old settings", () => {
+    const kept = new Map<string, string>();
+    const local = { setItem: (k: string, v: string) => kept.set(k, v), getItem: (k: string) => kept.get(k) ?? null };
+    changeScreen(1, screen("85"), { form: "soft" }, local);
+    expect(readScreen(1, local).form).toBe("soft");
+    expect(readScreen(2, local).form).toBeUndefined();
+    expect(readScreen(1, { getItem: () => '{"form":"unknown"}' }).form).toBeUndefined();
+    expect(frame(p, screen("foto"))).not.toContain(">Schematisk<");
+    const noDrawing = frame(provby, { ...screen("95"), form: "soft" });
+    expect(noDrawing).toContain('data-form="schematic"');
+    expect(noDrawing).toContain("Mjuk kräver en ritning");
+    expect(frame(p, { ...screen("59"), form: "soft" }, "en")).toContain("Schematic");
+  });
+});
+
 describe("Foto: the station from above in its real shape (STV-06, STV-18)", () => {
   const model = referenceStation();
   const panel = realPanel(model);
+
+  it.each([null, 16.5])("gives each switch at a common joint its own numbered key, gauge %s", (gauge) => {
+    const sample = panel.switches![0]!;
+    const at: Pt = [300, 160];
+    const alone: Pt = [460, 160];
+    const switches = ["172", "174", "173", "7"].map((number, i) => ({
+      ...sample, number, real: i === 3 ? alone : at,
+    }));
+    const state = filled(quiet);
+    const positions = (reverse: boolean) => {
+      const p = { ...panel, switches: reverse ? [...switches].reverse() : switches };
+      const drawn = drawing(p, state, new Set(), new Set());
+      const scene = fotoScene(p, drawn, state, { gauge, boards: [] })!;
+      const keys = scene.switches.filter((s) => s.number !== "7");
+      expect(keys).toHaveLength(3);
+      const u = scene.u;
+      for (const s of keys) {
+        expect(s.at).toEqual(at);
+        expect(Math.hypot(s.label[0] - at[0], s.label[1] - at[1])).toBeGreaterThan(20 * u);
+        for (const other of keys) {
+          if (other !== s) expect(Math.abs(s.label[0] - other.label[0])).toBeGreaterThan(30 * u);
+        }
+      }
+      const html = renderToStaticMarkup(<Foto panel={p} drawn={drawn} state={state} skin={skinOf("foto")} say={say} />);
+      expect(html.match(/data-switch-joint=/g)).toHaveLength(1);
+      expect(html.match(/data-switch-key=/g)).toHaveLength(3);
+      expect(html).toContain('aria-label="Växel 7"');
+      expect(html).not.toContain('data-switch-key="7"');
+      return Object.fromEntries(keys.map((s) => [s.number, s.label]));
+    };
+    expect(positions(true)).toEqual(positions(false));
+  });
+
+  it.each([null, 16.5])("leaves room for white signs, lamps and exits with gauge %s", (gauge) => {
+    const sample = panel.signals![0]!;
+    const end: Panel = {
+      ...panel,
+      signals: [134, 184, 236].flatMap((y, i) => [
+        { ...sample, type: "hsi" as const, name: "A" + (2 + i), real: [0, y], real_toward: [1, 0] },
+        { ...sample, type: "hsi" as const, name: "UtA" + (2 + i), real: [0, y], real_toward: [-1, 0] },
+      ]),
+      labels: [134, 184, 236].map((y, i) => ({ text: "A" + (2 + i), kind: "exit", anchor: "end", cell: [0, 0], real: [-62, y] })),
+    };
+    for (const p of [end, ...Object.values(MODELS).map(realPanel)]) {
+      const state = filled(quiet);
+      const drawn = drawing(p, state, new Set(), new Set());
+      const { signals, labels, u } = fotoScene(p, drawn, state, { gauge, boards: [] })!;
+      const rects: { name: string; at: Pt; w: number; h: number }[] = [];
+      const add = (name: string, at: Pt, w: number, h: number) => {
+        for (const r of rects) {
+          const x = Math.abs(at[0] - r.at[0]) / u - (w + r.w) / 2;
+          const y = Math.abs(at[1] - r.at[1]) / u - (h + r.h) / 2;
+          expect(Math.max(x, y), name + " / " + r.name).toBeGreaterThan(0);
+        }
+        rects.push({ name, at, w, h });
+      };
+      for (const s of signals) {
+        const [dx, dy] = s.heading;
+        const lamp = (at: Pt, w: number, h: number) => add("Lamp " + s.name, at, w * Math.abs(dx) + h * Math.abs(dy), h * Math.abs(dx) + w * Math.abs(dy));
+        add(s.name, s.sign, 6 * s.name.length + 7, 11);
+        if (s.type !== "dvsi") lamp(s.post, 9, 6);
+        if (s.type === "dvsi" || s.type === "hdvsi") lamp([s.post[0] - 12 * u * dx, s.post[1] - 12 * u * dy], 6, 5);
+      }
+      for (const l of labels) if (l.kind === "exit") add(l.text, l.at, 6.2 * l.text.length + 12, 15);
+    }
+  });
+
+  it("keeps every signal reachable even where two pieces have zero length in the drawing", () => {
+    const state = filled(quiet);
+    for (const m of Object.values(MODELS)) {
+      const p = realPanel(m);
+      const drawn = drawing(p, state, new Set(), new Set());
+      const { signals, switches, points, u, box: [x, y, w, h] } = fotoScene(p, drawn, state)!;
+      for (const s of signals) {
+        expect(s.track).toEqual(p.signals!.find(t => t.name === s.name)!.real);
+        const [bx, by] = s.button;
+        expect(Math.min(bx - x, x + w - bx, by - y, y + h - by)).toBeGreaterThanOrEqual(13 * u);
+        for (const other of signals) {
+          if (s === other) continue;
+          expect(Math.hypot(bx - other.button[0], by - other.button[1]), s.name + " / " + other.name).toBeGreaterThan(26 * u);
+        }
+        for (const { at } of [...switches, ...points]) {
+          expect(Math.hypot(bx - at[0], by - at[1]), s.name).toBeGreaterThan(13 * u);
+        }
+      }
+    }
+  });
+
+  it.each([[1, 0], [0, 1], [0.6, -0.8]])("selects the visible signal of an opposing pair along (%s, %s)", (x, y) => {
+    const signal = panel.signals![0]!;
+    const p: Panel = {
+      ...panel,
+      signals: [
+        { ...signal, name: "A7", real: [500, 500], real_toward: [x, y] },
+        { ...signal, name: "UtA7", real: [500, 500], real_toward: [-x, -y] },
+      ],
+    };
+    const state = filled(quiet);
+    const drawn = drawing(p, state, new Set(), new Set());
+    const u = fotoScene(p, drawn, state)!.u;
+    const target = { end: "UtA7", kind: "train" as const, via: [], pieces: [], possible: true, reason: null, route: null };
+    const html = renderToStaticMarkup(
+      <Foto panel={p} drawn={drawn} state={state} skin={skinOf("foto")} say={say}
+        choice={{ start: "A7", kind: "train", kinds: ["train"], targets: [target] }} chosen={{ id: 1, start: "UtA7" }} />,
+    );
+    const centre = (element: string) => {
+      const match = html.slice(html.indexOf(element)).match(/cx="([^"]+)" cy="([^"]+)" r="([^"]+)"/);
+      expect(html).toContain(element);
+      return match!.slice(1).map(Number) as [number, number, number];
+    };
+    for (const [name, direction] of [["A7", 1], ["UtA7", -1]] as const) {
+      const [cx, cy, radius] = centre(`aria-label="Signal ${name}"`);
+      // The lamp and sign are on this side of the track, the other signal is opposite.
+      for (const offset of [11, 20]) {
+        const dx = direction * (9 * x + offset * y) * u;
+        const dy = direction * (9 * y - offset * x) * u;
+        expect(Math.hypot(cx - 500 - dx, cy - 500 - dy)).toBeLessThan(radius);
+        expect(Math.hypot(cx - 500 + dx, cy - 500 + dy)).toBeGreaterThan(radius);
+      }
+      for (const mark of name === "A7" ? ["start"] : ["goal", "chosen"]) {
+        expect(centre(`data-${mark}="${name}"`).slice(0, 2)).toEqual([cx, cy]);
+      }
+    }
+  });
+
+  it("fits the whole station to the available height without shrinking the pannable close-up", () => {
+    const state = filled(quiet);
+    const drawn = drawing(panel, state, new Set(), new Set());
+    const show = (zoom: "near" | "whole") => renderToStaticMarkup(
+      <Foto panel={panel} state={state} drawn={drawn} skin={skinOf("foto")} say={say} height="30vh" zoom={zoom} />
+    ).match(/<svg class="stv-panel skal-foto"[^>]+>/)?.[0];
+    expect(show("whole")).toContain("max-height:calc(30vh - 2px)");
+    expect(show("whole")).toContain('preserveAspectRatio="xMidYMid meet"');
+    expect(show("near")).not.toContain("max-height");
+    expect(show("near")).toContain("max-width:none");
+  });
+
+  it("keeps the entire pit in frame even when its centre is at the edge of the track drawing", () => {
+    const [x, y, w, h] = panel.real_box!;
+    const p: Panel = {
+      ...panel,
+      tables: [{ id: "T", node: "T", cell: [0, 0], radius: 2, real: [x + w, y], real_radius: 200 }],
+    };
+    const state = filled(quiet);
+    const drawn = drawing(p, state, new Set(), new Set());
+    const [left, top, width, height] = fotoScene(p, drawn, state)!.box;
+    expect(top).toBeLessThan(y - 200);
+    expect(left + width).toBeGreaterThan(x + w + 200);
+    expect(left).toBeLessThan(x);
+    expect(top + height).toBeGreaterThan(y + h);
+  });
 
   it("draws rails, sleepers and ballast from the real geometry, at the station's own gauge", () => {
     expect(hasRealForm(panel)).toBe(true);
@@ -391,6 +801,58 @@ describe("A skin change sends nothing (STV-18)", () => {
 
 describe("The turntable in the panel (RS4, STV-04)", () => {
   const turned = (piece: string | null): Filled => filled({ ...quiet, turntables: { T: piece } });
+
+  it.each([-1, 1])("keeps names apart on a fan of stall tracks on side %s", (side) => {
+    const stops: Pt[] = [0.12, 0.4, 0.62, 0.86].map(a => [24 + side * 2.5 * Math.cos(a), 5 + 2.5 * Math.sin(a)]);
+    const panel: Panel = {
+      ...provby,
+      source: "engine",
+      lines: [...provby.lines, ...stops.map((at, i) => ({ piece: "s" + i, track: null, cells: [[24, 5] as Pt, at], free: true }))],
+      nodes: [...provby.nodes, ...stops.map((cell, i) => ({ id: "Stall" + i, type: "buffer_stop" as const, cell, real: null }))],
+      labels: stops.map(([x, y], i) => ({ kind: "point", text: "Stall" + i, cell: [x + 0.8 * side, y + 0.3], anchor: side < 0 ? "end" : "start", real: null })),
+    };
+    const saved = JSON.stringify(panel);
+    const drawn = drawing(panel, turned(null), new Set(), ends);
+    const names = (id: SkinId) => {
+      const html = renderToStaticMarkup(<Panelen panel={panel} drawn={drawn} skin={skinOf(id)} say={say} />);
+      return Array.from(html.matchAll(/<text [^>]* y="([.0-9]+)"[^>]*>Stall(\d)<\/text>/gi), m => Number(m[1]));
+    };
+    for (const skin of ["85", "95", "59"] as const) {
+      const rows = names(skin);
+      expect(rows).toHaveLength(stops.length);
+      for (let i = 1; i < rows.length; i++) expect(rows[i]! - rows[i - 1]!).toBeGreaterThan(0.9 * panel.cell[1]);
+    }
+    expect(JSON.stringify(panel)).toEqual(saved);
+  });
+
+  it("selects the turntable by its route name at its own node, in both directions and in Foto", () => {
+    const panel: Panel = {
+      ...provby,
+      lines: provby.lines.map((l) => l.piece === "t1" ? { ...l, real: [[800, 250], [1100, 250]] } : l),
+      real_box: [0, 0, 1500, 500],
+      tables: [{ id: "Vändskivan", node: "T", cell: [24, 5], radius: 1, real: [1200, 250], real_radius: 100 }],
+    };
+    const state = filled({ ...quiet, turntables: { Vändskivan: "t1" } });
+    for (const [start, end] of [["S", "Vändskivan"], ["Vändskivan", "S"]] as const) {
+      const drawn = drawing(panel, state, new Set(), routeEnds([{ start, end }]));
+      expect(drawn.points.map((p) => p.name)).toEqual(["S", "Vändskivan"]);
+      expect(drawn.points[1]?.cell).toEqual([24, 5]);
+      expect(fotoScene(panel, drawn, state)?.points).toEqual([{ name: "Vändskivan", at: [1200, 250] }]);
+      const schematics = renderToStaticMarkup(<Panelen panel={panel} drawn={drawn} skin={skinOf("95")} say={say} onTable={() => undefined} />);
+      const foto = renderToStaticMarkup(<Foto panel={panel} drawn={drawn} state={state} skin={skinOf("foto")} say={say} onTable={() => undefined} />);
+      for (const html of [schematics, foto]) {
+        expect(html.match(/aria-label="Mål Vändskivan"/g)).toHaveLength(1);
+        expect(html).not.toContain('aria-label="Mål T"');
+        expect(html).toContain('aria-label="Vrid Vändskivan mot Stall 1"');
+      }
+    }
+    // A bridge that only carries a through route can still turn, but is not a route end.
+    const through = drawing(panel, state, new Set(), ends);
+    expect(through.points).toEqual([]);
+    expect(through.tables[0]?.function).toBe("Vändskivan");
+    const same = drawing(provby, turned("t1"), new Set(), new Set(["T"]));
+    expect(same.points.map((p) => p.name)).toEqual(["T"]);
+  });
 
   it("draws the pit and the bridge at the angle of the track it points at, in every skin", () => {
     const [toStall1] = tables(provby, turned("t1"));

@@ -585,17 +585,19 @@ class Drift:
         elif train is None and leg is not None:
             train = leg.train.id
             call = leg.arrival.id if kind in _AT_ARRIVAL else leg.departure.id
-        if leg is not None and (
-            kind in _AT_ARRIVAL
-            or kind
-            in {
-                events.EventKind.CLEARANCE_REQUESTED,
-                events.EventKind.CLEARANCE_ANSWERED,
-                events.EventKind.CLEARANCE_REMINDED,
-                events.EventKind.TRAIN_DEPARTED,
-            }
-        ):
+        if kind in events.ON_A_CALL and call is not None:
+            # Use the same end points as the station filter. At the last
+            # stop, keep the arrival call even though the leg starts elsewhere.
+            leg = self.legs.get(call) or self.by_arrival.get(call)
+            if leg is None:
+                _, stop = self.calls[call]
+                name = next(p.name for p in self.package.places if p.id == stop.place)
+                data = {**data, "place_name": name}
+        if leg is not None:
             data = {**data, "leg_at_event": self._log_leg(leg)}
+        elif train and not data.get("train_number") and (number := self._number(train)):
+            # Driver reports, deferred changes and visits without a section.
+            data = {**data, "train_number": number}
         stamp = self.clock.at(now) if seconds is None else seconds
         self._apply(
             events.DriftEvent(
@@ -2610,6 +2612,22 @@ class Drift:
     def ended_here(self, key: str) -> bool:
         """A train that arrived on this leg and goes no further today."""
         return key in self.arrived and key not in self.next_leg and key not in self.set_aside
+
+    def stabling_at(self, key: str) -> float | None:
+        """When the automation will put this train away, in model seconds (H41, H42).
+
+        Arrival reports set the start of the wait. A time jump places the train by the
+        timetable instead, with no arrival report. A stopped clock also stops the wait.
+        """
+        if not self.automation.enabled or not self.automation.stabling or not self.ended_here(key):
+            return None
+        leg = self.legs[key]
+        if leg.train.manual or not self.automatic(leg.arrival.place):
+            return None
+        times = leg_times(leg)
+        if times is None:
+            return None
+        return self.arrived_seconds.get(key, times[2]) + self.automation.stabling_minutes * 60
 
     def track_names(self, place: str) -> list[str]:
         found = next(p for p in self.package.places if p.id == place)

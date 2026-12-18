@@ -52,6 +52,7 @@ from contracts.tkl import (
     TklObjectChange,
     TklPort,
     TklReport,
+    TklSensor,
 )
 from tkl.loconet.learning import LearnError, Learning
 from tkl.loconet.link import Link, LinkError
@@ -78,9 +79,11 @@ from tkl.loconet.objects import (
     SwitchReported,
     Wired,
     changed,
+    detection_for,
     explicit,
     find,
     objects,
+    state_of,
 )
 from tkl.loconet.simulator import MOVEMENT_SECONDS, PretendLoconet
 from tkl.loconet.transports import (
@@ -99,6 +102,7 @@ from tkl.store import InterlockingBusy, NoModel, TklStore, WiringChanged
 
 T = TypeVar("T")
 TICK_SECONDS: Final = 0.5
+INTERROGATION_SECONDS: Final = 15.0  # STV-29, real seconds, independent of the meet clock.
 ROUNDS: Final = 100
 """At most this many reads in one pump: a message, its echo and its answers, and the next."""
 STEP_SECONDS: Final = 0.05
@@ -194,6 +198,7 @@ class Service:
         self._bus: tuple[str, Bus] | None = None
         self._replies: list[Sv] | None = None
         self._last_tick = 0.0
+        self._next_interrogation = 0.0
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
         self._share_seq = -1
@@ -283,8 +288,7 @@ class Service:
             kept.update({"type": kind.value, "port": port, "channel": channel})
             self.store.save_loconet(self.slot, kept)
             try:
-                for frame in interrogation():
-                    self.link.send(frame)
+                self._interrogate(self.link)
             except LinkError as error:
                 self._close(str(error))
                 raise Refused(str(error)) from error
@@ -370,6 +374,7 @@ class Service:
         if self.link is not None:
             self.link.close()
         self.link, self.pretend, self.since = None, None, None
+        self._bus = None
         self.error = error
         self.learning.forget()
         self._interlock(lambda made: made.field_connect(None), need_field=True)
@@ -381,6 +386,7 @@ class Service:
         or broken. Connecting again after a break takes the field anew, so nothing reported
         before counts.
         """
+        self._bus = None  # New connection or wiring: forget the previous pair of inputs.
         if model.level != 3 or self.kind is None:
             return
         share = self._bus_state()
@@ -405,6 +411,12 @@ class Service:
 
     # --- messages both ways ---------------------------------------------------------------
 
+    def _interrogate(self, link: Link) -> None:
+        for frame in interrogation():
+            link.send(frame)
+        # A late poll does not build up a backlog of questions.
+        self._next_interrogation = self.settings.clock() + INTERROGATION_SECONDS
+
     def pump(self, timeout: float = 0.0) -> None:
         """Read what has come, pass it on, and send what follows; tick the link and the
         interlocking's time. A failed link disconnects with the reason."""
@@ -416,6 +428,13 @@ class Service:
                 return
             try:
                 model = self.store.station_model(self.slot)
+                if model is not None and model.level == 3:
+                    if self._bus is not None and (lost := self._bus[1].expired_inputs()):
+                        reports += self._interlock(_reported(lost))
+                        if self.link is not link:
+                            return  # A failed stop order closed the connection.
+                    if self.settings.clock() >= self._next_interrogation:
+                        self._interrogate(link)
                 for round_ in range(ROUNDS):
                     frames = link.receive(timeout if round_ == 0 else 0.0)
                     field: list[FieldReport] = []
@@ -429,6 +448,8 @@ class Service:
                             self._read(model, message, field)
                     if field:
                         reports += self._interlock(_reported(field))
+                        if self.link is not link:
+                            return
                     link.tick()
                     if not frames and link.idle:
                         break
@@ -455,7 +476,7 @@ class Service:
             mode = (
                 TklFieldMode.PRETEND if self.kind == LoconetType.PRETEND else TklFieldMode.LOCONET
             )
-            self._bus = (fingerprint, Bus(model, RUNNING[mode]))
+            self._bus = (fingerprint, Bus(model, RUNNING[mode], clock=self.settings.clock))
         return self._bus[1]
 
     def _deliver(self, reports: list[TklReport]) -> None:
@@ -748,15 +769,31 @@ class Service:
             kept["modules"] = {str(k): v for k, v in modules.items()}
             self.store.save_loconet(self.slot, kept)
 
-    def pretend_wagon(self, track_circuit: str, occupied: bool) -> None:
+    def pretend_wagon(
+        self,
+        track_circuit: str,
+        occupied: bool,
+        sensor: int | None = None,
+        expected: str | None = None,
+    ) -> None:
         """Låtsas-LocoNet: a wagon put on a track circuit, or lifted off."""
         with self._lock:
             if self.pretend is None:
                 raise Refused("Det går bara med låtsas-LocoNet.")
-            try:
-                self.pretend.occupy(track_circuit, occupied)
-            except KeyError as error:
-                raise Refused(f"{track_circuit} finns inte på låtsas-LocoNet.", 404) from error
+            if sensor is None:
+                try:
+                    self.pretend.occupy(track_circuit, occupied)
+                except KeyError as error:
+                    raise Refused(f"{track_circuit} finns inte på låtsas-LocoNet.", 404) from error
+            else:
+                o = find(self._model(expected), ObjectKind.TRACK_CIRCUIT, track_circuit)
+                if o is None or not any(a.number == sensor for a in o.sensors):
+                    raise Refused("Givaren hör inte till den valda spårledningen.")
+                wired = self.pretend.wiring.circuits.get(track_circuit)
+                polarity = dict(wired.sensors).get(sensor) if wired else None
+                if polarity is None:
+                    raise Refused("Kopplingen har ändrats. Anslut låtsas-LocoNet igen före provet.")
+                self.pretend.touch_sensor(sensor, occupied != polarity)
         self.pump()
 
     def listen(self) -> TklListen:
@@ -896,6 +933,14 @@ def _row(o: Wired, cards: list[TklCard]) -> TklKopplaObject:
         diverging=feedback.diverging.number if feedback and feedback.diverging else None,
         control=o.control,
         drop_delay=o.drop_delay if o.kind == ObjectKind.TRACK_CIRCUIT else None,
+        sensors=[
+            TklSensor(
+                address=a.number,
+                reversed=a.reversed,
+                confirmed=state_of(a, False) == AddressState.GREEN,
+            )
+            for a in o.sensors
+        ],
         card=card,
         module=module,
         channel=channel,
@@ -910,6 +955,33 @@ def object_changed(model: StationModel, ask: TklObjectChange) -> StationModel:
     o = find(model, ask.kind, ask.name)
     if o is None:
         raise Refused(f"{_cap(_said(ask.kind, ask.name))} finns inte i stationsmodellen.", 404)
+    if ask.sensors is None and len(o.sensors) > 1:
+        raise Refused(
+            "Spårledningen har flera givare. Läs in sidan igen och granska alla ingångar."
+        )
+    if ask.sensors is not None:
+        if (
+            ask.kind != ObjectKind.TRACK_CIRCUIT
+            or ask.address is not None
+            or ask.reversed is not None
+            or (ask.without and ask.sensors)
+        ):
+            raise Refused("Ange antingen spårledningens givare eller Utan adress.", 422)
+        if len({s.address for s in ask.sensors}) != len(ask.sensors):
+            raise Refused("Samma givare kan inte stå två gånger på en spårledning.", 422)
+        # A confirmation belongs to the address and its polarity, never to the row number.
+        prior = {(a.number, a.reversed): a for a in o.sensors}
+        sensors = [
+            prior.get((s.address, s.reversed)) or Address(number=s.address, reversed=s.reversed)
+            for s in ask.sensors
+        ]
+        return changed(
+            model,
+            ask.kind,
+            ask.name,
+            address=WITHOUT if ask.without else detection_for(sensors),
+            drop_delay=ask.drop_delay if ask.drop_delay is not None else KEEP,
+        )
     if ask.kind == ObjectKind.SWITCH:
         if ask.without or ask.feedback == FeedbackType.MANUAL:
             return changed(

@@ -14,9 +14,10 @@
 //    övre långsidan, priset och ja:et, och Läs av med AI.
 // 5. 4 Kontroll: längden ur fotot, AI:n frågar om ett osäkert parti (4b: en korsning), stickspårets
 //    stoppbock, och Godkänn spårplanen. 5 Klart.
-// 6. Datorn har följt med hela vägen och visar resultatet; Klar i mobilen avslutar telefonens session.
+// 6. Datorn visar samma godkända version, mått och spår som telefonen även efter omladdning.
 // 7. Från modulens sida gäller koden bara modulen och går direkt till 3 Fota; datorn avslutar den.
 import { execFileSync } from "node:child_process";
+import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -41,10 +42,19 @@ export async function mobil(page, { base, shot, check, chrome }) {
     args: ["--no-sandbox", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", `--use-file-for-fake-video-capture=${camera.file}`],
   });
   const problems = [];
+  const closed = Promise.withResolvers();
+  const status = "**/api/cad/1/mobile/handoffs/*";
+  const afterClose = async (route) => {
+    await closed.promise;
+    await route.continue();
+  };
   try {
     // 1. Datorn: Fota med mobilen.
     await page.goto(`${base}/moduler/ny`);
     await page.getByRole("heading", { name: "Ny modul", exact: true }).waitFor();
+    const balance = async () => (await (await page.request.get(base + "/api/cad/1/session")).json()).tokens;
+    const startingBalance = await balance();
+    assert.ok(Number.isInteger(startingBalance));
     await page.getByRole("button", { name: "Visa QR-koden" }).click();
     await page.getByRole("img", { name: "QR-kod till CAD i mobilen" }).waitFor();
     await page.getByText("Väntar på mobilen …").waitFor();
@@ -173,6 +183,10 @@ export async function mobil(page, { base, shot, check, chrome }) {
       .first()
       .waitFor();
     await page.getByText("Steg 4 Kontroll").waitFor();
+    const after = await balance();
+    assert.equal(after, startingBalance - 12);
+    await page.locator("header").getByText(`◎ ${after} tokens`, { exact: true }).waitFor();
+    await page.getByText(`◎ ${after} tokens kvar`, { exact: true }).waitFor();
     await phone.getByRole("heading", { name: "Längden ur fotot" }).waitFor();
     const length = Number(((await phone.locator(".cad-stortal b").textContent()) ?? "0").replace(",", "."));
     check(Math.abs(length - 1500) <= 6, `Längden ur fotot ska vara nära 1500 mm, inte ${length}.`);
@@ -201,21 +215,57 @@ export async function mobil(page, { base, shot, check, chrome }) {
     for (let i = 0; i < (await keep.count()); i += 1) await keep.nth(i).click();
     await phone.getByRole("radio", { name: "Det är en stoppbock" }).scrollIntoViewIfNeeded();
     await mshot("49-mobil-4-att-kolla");
+    // The phone approves and ends before the desktop sees the last step (#913).
+    await page.route(status, afterClose);
+    const approval = phone.waitForResponse(r =>
+      r.request().method() === "POST" && new URL(r.url()).pathname.endsWith("/drawing/approve"),
+    );
     await phone.getByRole("button", { name: "Godkänn spårplanen" }).click();
     await phone.getByRole("heading", { name: "Modulen är godkänd" }).waitFor({ timeout: 30_000 });
+    const saved = await (await approval).json();
+    assert.equal(saved.status, "approved");
+    assert.equal(saved.shape.length, length);
+    assert.equal(saved.shape.width, 600);
+    assert.equal(saved.graph.switches.length, 3);
+    for (const type of ["crossing", "buffer_stop"]) {
+      assert.equal(saved.graph.nodes.filter(n => n.type === type).length, 1, type);
+    }
+    const photo = phone.getByRole("img", { name: "Mätbilden av Mobilstation" });
+    const image = await photo.locator("image").getAttribute("href");
+    assert.ok(image);
     await phone.getByText("tokens använda").waitFor();
     await mshot("50-mobil-5-klart");
 
     // 6. The computer followed: the result, and the phone's session ends.
+    await phone.getByRole("button", { name: "Klar i mobilen" }).click();
+    await phone.getByRole("heading", { name: "Klart i mobilen" }).waitFor();
+    closed.resolve();
+    await page.getByText("Mobilen är klar").waitFor();
     await page.getByText("Steg 5 Klart").waitFor();
     await page.getByText(/Mobilstation · M-\d+ · godkänd/).waitFor();
     await page.getByRole("link", { name: "Foto och kontroll" }).waitFor();
     await shot(page, "51-dator-foljde-mobilen");
-    await phone.getByRole("button", { name: "Klar i mobilen" }).click();
-    await phone.getByRole("heading", { name: "Klart i mobilen" }).waitFor();
-    await page.getByText("Mobilen är klar").waitFor();
+    assert.equal(await balance(), after);
     await page.getByRole("link", { name: "Foto och kontroll" }).click();
     await page.getByRole("heading", { name: "Foto och kontroll" }).waitFor();
+    for (const reload of [false, true]) {
+      if (reload) await page.reload();
+      await page.getByText(`Version ${saved.version} godkänd`, { exact: true }).waitFor();
+      assert.equal(await page.getByRole("button", { name: "Godkänn spårplanen" }).count(), 0);
+      const drawing = page.getByRole("img", { name: "Uträtad ritning" });
+      for (const [end, positions] of [["A", [140, 197, 450]], ["B", [140, 197, 260]]]) {
+        assert.deepEqual(saved.gables.find(g => g.end === end).tracks, positions);
+        for (const [i, offset] of positions.entries()) {
+          const mark = drawing.locator(`[data-matt="gavel.${end.toLowerCase()}.${i + 1}"]`).first();
+          assert.equal(await mark.getAttribute("data-egen"), String(offset));
+        }
+      }
+      await page.getByRole("button", { name: "Fotot under" }).press("Enter");
+      assert.equal(await drawing.locator("image").getAttribute("href"), image);
+      await page.getByRole("button", { name: "Fotot under" }).press("Enter");
+      assert.equal(await drawing.locator("image").count(), 0);
+    }
+    await shot(page, "51-mobilens-matt-pa-datorn");
 
     // 7. From the module's page: a code for a photo of this module only, straight to 3 Fota.
     await page.goto(`${new URL(page.url()).origin}${new URL(page.url()).pathname.replace(/\/foto\/[^/]+$/, "")}/foto`);
@@ -231,7 +281,7 @@ export async function mobil(page, { base, shot, check, chrome }) {
     check(!(await second.getByText("Hur vill du börja?").count()), "En kod från modulens sida ska gå direkt till 3 Fota.");
     await page.getByText("Steg 3 Fota").waitFor();
     await page.getByRole("button", { name: "Avsluta i mobilen" }).click();
-    await page.getByText("Mobilen är klar").waitFor();
+    await page.getByText("Mobilen är frånkopplad").waitFor();
     check(problems.length === 0, `Fel i telefonens webbläsare: ${problems.join(" | ")}`);
     console.log(`CAD i mobilen gick igenom på ${Math.round((Date.now() - started) / 1000)} s.`);
   } catch (error) {
@@ -241,6 +291,8 @@ export async function mobil(page, { base, shot, check, chrome }) {
     if (problems.length) throw new Error(`Fel i telefonens webbläsare: ${problems.join(" | ")}`);
     throw error;
   } finally {
+    closed.resolve();
+    await page.unroute(status, afterClose);
     await phoneBrowser.close();
     camera.done();
   }

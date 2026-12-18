@@ -1,7 +1,7 @@
 import type { Package } from "@trainmeet/hubben";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { Bangardar, consistsOf, Fordon, yardsOf } from "./OmTjansten";
+import { Bangardar, consistsOf, Fordon, ForstaLok, yardsOf } from "./OmTjansten";
 import { TjanstKort } from "./Tag";
 import { lokWith, me, offer } from "./testdata";
 import { TEXT } from "./text";
@@ -35,6 +35,32 @@ const PKG = {
 } as unknown as Package;
 
 describe("vehicles and yards in the service (LOK-28)", () => {
+  it("only puts the first leg's locomotive and the relevant day on the short card", () => {
+    const pkg = structuredClone(PKG);
+    const legs = pkg.duties![0]!.legs!;
+    Object.assign(legs[1]!, { locomotive: "Du 2", dcc_address: "78" });
+    const card = (day?: "sun" | "mon") => {
+      const plan = { ...pkg, trafficDay: day };
+      return renderToStaticMarkup(<ForstaLok pkg={plan} offer={offer("1")} text={TEXT.sv} />);
+    };
+    expect(card("mon")).toBe("");
+    Object.assign(legs[0]!, { locomotive: "Rc 1", dcc_address: "0031" });
+    expect(card("mon")).not.toContain("Du 2");
+    Object.assign(pkg.trains![2]!, { number: "101", days: ["sun"] });
+    expect(card("mon")).toMatch(/Rc 1.*Norrby.*0031/);
+    expect(card("sun")).toMatch(/Du 2.*Åsen.*78/);
+    expect(card()).toBe("");
+  });
+
+  it("puts the choices before the timetable even for a service with an original PDF", () => {
+    const pkg = structuredClone(PKG);
+    pkg.duties![0]!.original_sha256 = "a".repeat(64);
+    const lok = lokWith({ me: me({ assignment: "test" }), selected: offer("1") });
+    const html = renderToStaticMarkup(<TjanstKort lok={lok} state={lok.state} now={null} initialPackage={pkg} />);
+    const index = ["Allmänna instruktioner", "Läs hela tjänsten", "original.pdf", 'id="lok-hela"', 'id="topologi"', "Tillbaka till kortet"].map(item => html.indexOf(item));
+    expect(index.every((n, i) => n > (index[i-1] ?? -1))).toBe(true);
+  });
+
   it("uses only the public equipment of the requested duty, part and day", () => {
     const pkg = structuredClone(PKG);
     const legs = pkg.duties![0]!.legs!;

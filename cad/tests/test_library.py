@@ -131,6 +131,41 @@ def test_approve_makes_the_newest_version_approved_and_a_new_save_a_draft_again(
     ]
 
 
+def test_a_second_approval_keeps_the_first_editor_time_and_history(world: World) -> None:
+    world.id.join(A.id, CLUB, "Västby MJK", "admin")
+    world.id.join(B.id, CLUB, "Västby MJK", "member")
+    world.id.join(C.id, CLUB, "Västby MJK", "admin")
+    made = make(world, straight(owner=str(CLUB), visibility="club"))
+    base = f"{API}/modules/{made['id']}"
+    approved = world.as_(A.id).post(base + "/drawing/approve", json={"base": 1, "operations": []})
+    assert approved.status_code == 200, approved.text
+    first = approved.json()
+    version = first["version"]
+    assert first["status"] == "approved" and first["approved_by"] == "Provkonto A"
+    history = world.as_(A.id).get(base + "/history").json()
+    assert [e["version"] for e in history if e["kind"] == "approved"] == [version]
+    for path, body in (
+        ("/drawing/approve", {"base": version, "operations": []}),
+        ("/approve", {"version": version}),
+    ):
+        assert world.as_(B.id).post(base + path, json=body).status_code == 403
+        again = world.as_(C.id).post(base + path, json=body)
+        assert again.status_code == 200, again.text
+        for key in ("version", "status", "approved_by", "approved_at", "graph", "gables"):
+            assert again.json()[key] == first[key]
+        assert world.as_(C.id).get(base + "/history").json() == history
+
+    draft = save(world, first, C, name="Västby").json()
+    assert draft["status"] == "draft"
+    client = world.as_(A.id)
+    stale = client.post(base + "/drawing/approve", json={"base": version, "operations": []})
+    assert stale.status_code == 409
+    approved = client.post(base + "/approve", json={"version": draft["version"]})
+    assert approved.json()["approved_version"] == draft["version"]
+    history = client.get(base + "/history").json()
+    assert [e["version"] for e in history if e["kind"] == "approved"] == [draft["version"], version]
+
+
 def test_a_removed_module_is_gone_but_its_history_stays_in_the_database(world: World) -> None:
     made = make(world, straight())
     client = world.as_(A.id)

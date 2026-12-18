@@ -12,25 +12,37 @@ export const WEEKDAYS: [Weekday, string][] = [
   ["sun", "Söndag"],
 ];
 const SHORT_DAYS: Record<Weekday, string> = { mon: "mån", tue: "tis", wed: "ons", thu: "tor", fri: "fre", sat: "lör", sun: "sön" };
+const SHORT_DAYS_EN: Record<Weekday, string> = { mon: "Mon", tue: "Tue", wed: "Wed", thu: "Thu", fri: "Fri", sat: "Sat", sun: "Sun" };
 
 const pad = (value: number) => String(value).padStart(2, "0");
+
+/** The browser can reach this hub even when the hub no longer hears the one
+ * running the meet. Same threshold as LEADER_SILENCE in Drift (TRAFIK-08). */
+export function leaderSilent(now: Now | null | undefined): boolean {
+  return (now?.leader?.silent ?? 0) >= 45;
+}
 
 /** The meet clock: it runs on between the hub's answers, at the meet's speed, over midnight. */
 export function clockText(now: Now | null, elapsedMs: number): string {
   if (!now) return "--:--";
   const { clock } = now;
-  const passed = clock.running ? (elapsedMs / 1000) * clock.speed : 0;
+  const passed = clock.running && !leaderSilent(now) ? (elapsedMs / 1000) * clock.speed : 0;
   const minutes = Math.floor((clock.seconds + passed) / 60) % 1440;
   return `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
 }
 
 /** The small text after the clock in the header: the traffic day and the speed. */
-export const clockNote = (now: Now) => `${SHORT_DAYS[now.traffic_day]} · ×${now.clock.speed}`;
+export const clockNote = (now: Now, language: "sv" | "en" = "sv") =>
+  `${(language === "en" ? SHORT_DAYS_EN : SHORT_DAYS)[now.traffic_day]} · ×${now.clock.speed}`;
 
 export const dayName = (day: Weekday) => (WEEKDAYS.find(([key]) => key === day)?.[1] ?? day).toLowerCase();
 
 /** The meet's name in the header: Provbanan as it is, a meet from Planering with its version. */
-export const meetTitle = (now: Now) => (now.meet_id === "provbanan" ? now.name : `${now.name} · version ${now.version}`);
+export const meetVersion = (now: Now) => now.meet_id === "provbanan" ? null : `version ${now.version}`;
+export const meetTitle = (now: Now) => {
+  const version = meetVersion(now);
+  return version ? `${now.name} · ${version}` : now.name;
+};
 
 /** One meet the hub can run: a published version from Planering, or Provbanan (steg 4a). */
 export type MeetChoice = { value: string; meet: string; version: number; name: string; note: string; startDay?: Weekday };

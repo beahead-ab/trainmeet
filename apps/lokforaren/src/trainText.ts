@@ -6,6 +6,7 @@ import { TEXT, type Text, type Language } from "./text";
 
 const sv = {
   yours: "Ditt", yourService: "Ditt tåg", wholeService: "Tågets kort",
+  readAll: "Läs om tåget",
   noService: "Inget tåg valt", noServiceNote: "Välj ett tåg under Tåg eller vänta på att trafikledningen delar ut ett.",
   taken: "Tåget är upptaget. Någon annan hann före.",
   serviceEnds: "Slutstation", finish: "Körningen är klar",
@@ -31,6 +32,7 @@ const sv = {
 
 const en: typeof sv = {
   yours: "Yours", yourService: "Your train", wholeService: "Train details",
+  readAll: "Read about the train",
   noService: "No train selected", noServiceNote: "Choose a train under Trains or wait for the dispatcher to assign one.",
   taken: "Another driver has taken the train.",
   serviceEnds: "Last stop", finish: "Finish the run",
@@ -56,6 +58,7 @@ const en: typeof sv = {
 
 const da: typeof sv = {
   yours: "Dit", yourService: "Dit tog", wholeService: "Togets oplysninger",
+  readAll: "Læs om toget",
   noService: "Intet tog valgt", noServiceNote: "Vælg et tog under Tog, eller vent på, at trafikledelsen tildeler dig et.",
   taken: "En anden fører har allerede taget toget.",
   serviceEnds: "Endestation", finish: "Afslut kørslen",
@@ -81,6 +84,7 @@ const da: typeof sv = {
 
 const nb: typeof sv = {
   yours: "Ditt", yourService: "Ditt tog", wholeService: "Om toget",
+  readAll: "Les om toget",
   noService: "Ingen tog valgt", noServiceNote: "Velg et tog under Tog, eller vent til trafikkledelsen tildeler deg et.",
   taken: "En annen fører har allerede tatt toget.",
   serviceEnds: "Endestasjon", finish: "Avslutt kjøringen",
@@ -106,6 +110,7 @@ const nb: typeof sv = {
 
 const de: typeof sv = {
   yours: "Dein Zug", yourService: "Dein Zug", wholeService: "Zugdetails",
+  readAll: "Zugdetails lesen",
   noService: "Kein Zug gewählt", noServiceNote: "Wähle unter Züge einen Zug aus oder warte auf die Zuteilung durch die Betriebsleitung.",
   taken: "Jemand anderes hat den Zug bereits übernommen.",
   serviceEnds: "Endstation", finish: "Fahrt beenden",

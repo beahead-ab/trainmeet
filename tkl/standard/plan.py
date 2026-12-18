@@ -57,6 +57,7 @@ from tkl.standard.graph import SLIP_TYPES, Graph
 from tkl.standard.graph import length as piece_length
 from tkl.standard.grid import cell_text, derailers, describe, hits, straight
 from tkl.standard.routes import derive
+from tkl.standard.turntable import drawing_centres
 
 TOLERANCE_MM = 6.0
 """Piece ends this close in the drawing are joined (tools/panel.py)."""
@@ -465,6 +466,7 @@ class _Builder:
             cells.setdefault(piece.start, path[0])
             cells.setdefault(piece.end, path[-1])
         real = _node_points(model)
+        real.update(drawing_centres(self.graph))
         lines = [
             PanelLine(
                 piece=p.id,

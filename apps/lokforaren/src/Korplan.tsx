@@ -1,13 +1,13 @@
-import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { MESSAGE_KINDS, rowsOf, trainsOf, UNKNOWN_PLACE, type Korplan, type KorplanRow, type MessageKind, type TrainPosition } from "./api";
 import { clockText, DAY, timeSeconds } from "./clock";
-import { activeDeparture, axisNow, countdown, frammeAllowed, frammeRow, momentsOf, nextStop, nuPosition, onLineByPlan, reported, wholeMinutes, type Moment, type NextStop } from "./korplan";
+import { activeDeparture, axisNow, countdown, frammeAllowed, frammeRow, momentsOf, nextStop, nuPosition, onAxis, onLineByPlan, reported, wholeMinutes, type Moment, type NextStop } from "./korplan";
 import { PaperBanner, RejectedCard, runningPaper } from "./Papper";
 import type { Lok, LokState, Then } from "./store";
 import { GivenCard } from "./Tag";
 import { speedText, type Text } from "./text";
 import { driverText } from "./trainText";
-import { Icon, PageHead, Problem, Sheet, TrainMark } from "./ui";
+import { chooseWithArrow, Icon, PageHead, Problem, Sheet, TrainMark } from "./ui";
 
 // Körplan (LOK-03, LOK-12, LOK-20–LOK-24, LOK-38, LOK-39, LOK-41): before the start the
 // countdown on the meet clock with the real time beside it (fore-start.jpg); then the plan as a
@@ -18,6 +18,13 @@ import { Icon, PageHead, Problem, Sheet, TrainMark } from "./ui";
 // stands with Trafikledningen; a time that could not be read is shown as unknown, never guessed.
 
 const OPENS_BEFORE = 10 * 60;
+
+const messageIcons: Record<MessageKind, ReactNode> = {
+  delayed: Icon.clock,
+  stopped_on_line: Icon.stopped,
+  needs_help: Icon.help,
+  engine_trouble: Icon.wrench,
+};
 
 const hhmm = (seconds: number) => clockText(seconds, false);
 
@@ -116,17 +123,43 @@ function TrainLine({ position, korplan, text }: { position: TrainPosition; korpl
   );
 }
 
-function NuLine({ now, fraction }: { now: number; fraction: number }) {
+function readSection(selector: ".lok-nasta" | ".lok-nu") {
+  const section = document.querySelector<HTMLElement>(selector);
+  section?.focus({ preventScroll: true });
+  section?.scrollIntoView({ block: selector === ".lok-nu" ? "center" : "start" });
+}
+
+function NuLine({ now, fraction, text }: { now: number; fraction: number; text: Text }) {
   return (
-    <li className="lok-nu" aria-label={`NU ${clockText(now)}`} data-fraction={fraction.toFixed(2)}>
+    <li className="lok-nu" tabIndex={-1} aria-label={`NU ${clockText(now)}`} data-fraction={fraction.toFixed(2)}>
       <span className="lok-nu-tid tm-mono">{clockText(now)}</span>
       <span className="lok-nu-linje" aria-hidden="true" />
+      <button type="button" className="lok-lank lok-till-nasta" onClick={() => readSection(".lok-nasta")}>{text.next}</button>
     </li>
   );
 }
 
 function Moments({ lok, state, korplan, moments, now, text }: { lok: Lok; state: LokState; korplan: Korplan; moments: Moment[]; now: number; text: Text }) {
   const nu = nuPosition(moments, now);
+  const active = runningPaper(state);
+  const paper = active && korplan.paper && korplan.service.kind === "paper" && korplan.service.id === active.paper ? active : null;
+  const start = paper?.start;
+  const first = moments[0];
+  const seconds = start && !start.unreadable ? timeSeconds(start.time) : null;
+  const begins = first && !first.unknown && seconds !== null ? onAxis(seconds, first.t) : null;
+  // A start on the cover can precede the first call (also across midnight).
+  // This is not a call: no check-in, departure or change to NÄSTA.
+  const started = begins !== null && begins <= now;
+  const preparation = start && first && begins !== null && begins < first.t ? (
+    <li key="start" className={`lok-moment lok-forbered${started ? " passerad" : ""}`}>
+      <span className="lok-tid tm-mono">{start.time}</span>
+      <span className="lok-axel"><span className="lok-prick" /></span>
+      <span className="lok-innehall">
+        <b>{text.serviceBegins}</b>
+        <span className="lok-vad">{start.place_name}</span>
+      </span>
+    </li>
+  ) : null;
   const reality = korplan.settings.reality;
   const position = reality ? korplan.position : null;
   const mark = markIndex(moments, position);
@@ -135,27 +168,54 @@ function Moments({ lok, state, korplan, moments, now, text }: { lok: Lok; state:
   // Follow the NU-line when it passes a moment, unless the driver has just scrolled.
   const touched = useRef(0);
   useEffect(() => {
-    if (Date.now() - touched.current < 8000) return;
-    const line = lineRef.current?.querySelector(".lok-nu");
-    if (!line) return;
-    const header = line.closest(".lok")?.querySelector(".tm-sidhuvud");
-    const panel = line.closest("main")?.querySelector(".lok-nasta");
-    const top = header?.getBoundingClientRect().bottom ?? 0;
-    const bottom = Math.min(innerHeight, panel?.getBoundingClientRect().top ?? innerHeight);
-    if (bottom <= top) return;
-    // Keep the heading in view when the next pair of moments already fits.
-    const next = line.nextElementSibling;
-    const last = next?.nextElementSibling ?? next ?? line;
-    const y = line.getBoundingClientRect().top;
-    if (y >= top && last.getBoundingClientRect().bottom + 8 <= bottom) return;
-    const offset = y - top - (bottom - top) * 0.4;
-    if (offset > 0 || y < top) window.scrollBy({
-      top: offset, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
-    });
-  }, [nu.index]);
+    const axis = lineRef.current;
+    if (!axis) return;
+    const panel = axis.closest("main")?.querySelector(".lok-nasta");
+    // The first observation follows NU. If the font changes how many lines
+    // fit, NÄSTA can subsequently go from a plain section to a sticky panel.
+    const follow = () => {
+      if (Date.now() - touched.current < 8000) return;
+      const line = axis.querySelector(".lok-nu");
+      if (!line || document.querySelector("dialog[open]") || panel === document.activeElement) return;
+      const header = line.closest(".lok")?.querySelector(".tm-sidhuvud");
+      const top = header?.getBoundingClientRect().bottom ?? 0;
+      const bottom = Math.min(innerHeight, panel?.getBoundingClientRect().top ?? innerHeight);
+      if (bottom <= top || (panel?.contains(document.activeElement) && getComputedStyle(panel).position === "static")) return;
+      // Keep the heading in view when the next pair of moments already fits.
+      const next = line.nextElementSibling;
+      const last = next?.nextElementSibling ?? next ?? line;
+      const y = line.getBoundingClientRect().top;
+      // Before the first call the driver needs the approval status and photo
+      // button above NU. Don't scroll them out of view to show later calls.
+      if (paper && nu.index === 0 && y >= top) {
+        const banner = line.closest("main")?.querySelector(".lok-papper-banner");
+        const room = (banner?.getBoundingClientRect().top ?? top) - top;
+        const shift = Math.min(room, line.getBoundingClientRect().bottom + 4 - bottom);
+        if (shift > 0) window.scrollBy({ top: shift, behavior: "instant" });
+        return;
+      }
+      if (y >= top && last.getBoundingClientRect().bottom + 8 <= bottom) return;
+      const offset = y - top - (bottom - top) * 0.4;
+      if (offset > 0 || y < top) window.scrollBy({
+        top: offset, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+      });
+    };
+    // Observing the time axis as well would produce a resize loop when
+    // the "Next" shortcut on that axis appears or disappears.
+    if (!panel) return follow();
+    const observer = new ResizeObserver(follow);
+    observer.observe(panel);
+    window.addEventListener("resize", follow);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", follow);
+    };
+  }, [nu.index, started, paper?.paper]);
   const items: ReactNode[] = [];
   const extra = (index: number) => {
-    if (nu.index === index) items.push(<NuLine key={`nu-${index}`} now={now} fraction={nu.fraction} />);
+    if (index === 0 && started) items.push(preparation);
+    if (nu.index === index) items.push(<NuLine key={`nu-${index}`} now={now} fraction={nu.fraction} text={text} />);
+    if (index === 0 && !started) items.push(preparation);
     if (mark === index && position) items.push(<TrainLine key={`tag-${index}`} position={position} korplan={korplan} text={text} />);
   };
   const severalTrains = moments.some(moment => moment.row.train !== moments[0]?.row.train);
@@ -163,7 +223,7 @@ function Moments({ lok, state, korplan, moments, now, text }: { lok: Lok; state:
     extra(index);
     const row = moment.row;
     const firstOfRow = index === 0 || moments[index - 1]!.row.call !== row.call;
-    if (severalTrains && row.first_of_train && firstOfRow) {
+    if ((severalTrains || (paper && row.train_number)) && row.first_of_train && firstOfRow) {
       const ofTrain = rowsOf(korplan).filter((r) => r.train === row.train);
       items.push(
         <li key={`train-${row.call}`} className="lok-moment lok-tagbricka">
@@ -299,6 +359,21 @@ export function clearanceFor(moments: Moment[], next: NextStop, position?: Train
 /** NÄSTA at the bottom (korplan-plan.jpg): the next stop, its track, what is passed on the way,
  * the clearance's word, check-in, Framme where it may be said, and the four messages. */
 export function NextPanel({ lok, state, korplan, moments, now }: { lok: Lok; state: LokState; korplan: Korplan; moments: Moment[]; now: number }) {
+  const panel = useRef<HTMLElement>(null);
+  // At large text sizes a sticky panel can hide the entire running order.
+  // Let it scroll with the page and offer shortcuts in both directions.
+  useLayoutEffect(() => {
+    const element = panel.current!;
+    const fit = () => element.toggleAttribute("data-long", element.offsetHeight > innerHeight * 0.38);
+    const observer = new ResizeObserver(fit);
+    observer.observe(element);
+    window.addEventListener("resize", fit);
+    fit();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", fit);
+    };
+  }, []);
   const text = driverText(state);
   const position = korplan.settings.reality ? korplan.position : null;
   const next = nextStop(moments, now, position);
@@ -308,7 +383,7 @@ export function NextPanel({ lok, state, korplan, moments, now }: { lok: Lok; sta
   const mayFramme = frammeAllowed(framme, korplan.settings.arrival) && framme !== null && !reported(korplan, state.framme, framme.call);
   const lastRow = rowsOf(korplan)[rowsOf(korplan).length - 1];
   const inProgress = position?.state === "on_the_way" || position?.state === "at";
-  const finishing = !inProgress && !mayFramme && lastRow && (framme?.call === lastRow.call || !next);
+  const finishing = !state.planUnavailable && !inProgress && !mayFramme && lastRow && (framme?.call === lastRow.call || !next);
   const place = next?.moment.row ?? lastRow;
   const clearance = next && korplan.settings.clearances ? clearanceFor(moments, next, position) : null;
   const placeName = (id: string) => rowsOf(korplan).find((row) => row.place === id)?.place_name ?? id;
@@ -317,13 +392,17 @@ export function NextPanel({ lok, state, korplan, moments, now }: { lok: Lok; sta
   const unknown = Boolean(next?.moment.unknown);
   const paper = runningPaper(state);
   // A place on the paper the meet does not have cannot be checked in at: choose one instead.
-  const checkInHere = place && place.place !== UNKNOWN_PLACE ? place : null;
+  const checkInHere = !state.planUnavailable && place && place.place !== UNKNOWN_PLACE ? place : null;
   return (
-    <section className="lok-nasta" aria-label={text.next}>
+    <section className="lok-nasta" ref={panel} tabIndex={-1} aria-label={text.next}>
       {next ? (
         <>
           <div className="lok-nasta-rad">
-            <span className="lok-overrubrik">{next.moment.kind === "departure" ? text.departure : text.next}</span>
+            {state.planUnavailable ? (
+              <span className="lok-overrubrik lok-enligt-plan">{text.timetableOnly}</span>
+            ) : (
+              <span className="lok-overrubrik">{next.moment.kind === "departure" ? text.departure : text.next}</span>
+            )}
             <span className={delay > 0 ? "lok-sen" : undefined}>{unknown ? text.unreadableTime : delay > 0 && next.moment.kind === "departure" ? text.late(delay) : text.inMinutes(minutes)}</span>
           </div>
           <div className="lok-nasta-rad stor">
@@ -360,7 +439,7 @@ export function NextPanel({ lok, state, korplan, moments, now }: { lok: Lok; sta
         </>
       ) : (
         <div className="lok-nasta-rad stor">
-          <b>{text.serviceEnds}</b>
+          {state.planUnavailable ? <b className="lok-enligt-plan">{text.timetableOnly}</b> : <b>{text.serviceEnds}</b>}
         </div>
       )}
       {mayFramme && framme && <p className="lok-not">{text.frammeNote(framme.place_name)}</p>}
@@ -532,6 +611,7 @@ export function KorplanTab({ lok, state, now }: { lok: Lok; state: LokState; now
             </button>
           </p>
           <NextPanel lok={lok} state={state} korplan={korplan} moments={moments} now={at} />
+          <button type="button" className="lok-lank lok-till-nu" onClick={() => readSection(".lok-nu")}>{text.toKorplan}</button>
         </>
       )}
     </main>
@@ -540,32 +620,26 @@ export function KorplanTab({ lok, state, now }: { lok: Lok; state: LokState; now
 
 // --- The sheets ----------------------------------------------------------------------------
 
-/** Tab reaches the selected choice, arrow keys move the selection in the group. */
-function chooseWithArrow(event: KeyboardEvent<HTMLDivElement>) {
-  const step = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 :
-    event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 0;
-  if (!step || event.altKey || event.ctrlKey || event.metaKey) return;
-  const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]'));
-  const index = buttons.findIndex(button => button === event.target);
-  if (index < 0) return;
-  event.preventDefault();
-  const next = buttons[(index + step + buttons.length) % buttons.length]!;
-  next.focus();
-  next.click();
-}
-
 /** Säg till trafikledningen (LOK-23, meddela.jpg): four ready messages, one tap and Skicka. */
 export function MessageSheet({ lok, state }: { lok: Lok; state: LokState }) {
   const text = driverText(state);
   const [kind, setKind] = useState<MessageKind>("delayed");
   const service = state.me?.service;
+  const plan = state.korplan;
+  const position = plan?.settings.reality && plan.service.kind === service?.service.kind && plan.service.id === service.service.id
+    ? plan.position : null;
+  const station = (id?: string | null) => id ? rowsOf(plan).find(row => row.place === id)?.place_name : null;
+  const from = station(position?.from_place);
+  const to = station(position?.to_place);
+  const line = position?.state === "on_the_way" && from && to ? text.between(from, to) : null;
   const sub = service ? [service.service.kind === "train" ? text.trainNumber(service.number) : text.serviceNumber(service.number), trainsOf(service).length && service.service.kind !== "train" ? text.trains(trainsOf(service).join(", ")) : null].filter(Boolean).join(" · ") : null;
   return (
     <Sheet title={text.messageTitle} onClose={() => lok.open(null)} text={text}>
-      {sub && <p className="lok-ark-under">{sub}</p>}
+      {sub && <p className="lok-ark-under">{sub}{line && <span> · {line}</span>}</p>}
       <div className="lok-meddelanden" role="radiogroup" aria-label={text.messageTitle} onKeyDown={chooseWithArrow}>
         {MESSAGE_KINDS.map((choice) => (
           <button key={choice} type="button" role="radio" tabIndex={kind === choice ? 0 : -1} aria-checked={kind === choice} className="lok-meddelande" onClick={() => setKind(choice)}>
+            {messageIcons[choice]}
             <b>{text.kinds[choice]}</b>
             <span>{text.kindNotes[choice]}</span>
           </button>

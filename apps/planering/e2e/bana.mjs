@@ -36,10 +36,57 @@ try {
     }
     const c = page.getByRole("button", { name: /^Sträcka C Mellby – Östby/ });
     assert.equal(await c.count(), 1);
+    const whole = page.getByRole("button", { name: "Hela banan" });
+    const dialog = page.getByRole("dialog", { name: "Hela banan" });
+    await whole.press("Enter");
+    await dialog.waitFor({ timeout: 4000 });
+    assert.equal(await dialog.locator(".platser .plats").count(), 8);
+    assert.equal(await dialog.locator(".lank.double.vald").count(), 2);
+    const area = dialog.getByRole("region", { name: "Banan" });
+    assert.ok(await area.evaluate(el => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1));
+    await shot("hel");
+    await dialog.getByRole("button", { name: "Förstora" }).press("Enter");
+    await dialog.getByRole("button", { name: "Sjöhagen", exact: true }).press("Space");
+    assert.equal(await dialog.locator(".plats.vald .kod").textContent(), "Sjö");
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "detached" });
+    assert.ok(await whole.evaluate(el => el === document.activeElement));
+    assert.equal(await c.getAttribute("aria-pressed"), "true");
+    await whole.click();
+    if (width <= 390) {
+      await dialog.getByRole("button", { name: "Driftplatser" }).click();
+      await dialog.getByRole("list").getByRole("button", { name: /Sjöhagen/ }).click();
+    } else {
+      await dialog.getByRole("combobox").selectOption({ label: "Sjöhagen" });
+    }
+    await dialog.getByRole("button", { name: "Visa uppgifter" }).click();
+    assert.ok(await page.locator("#choice").evaluate(el => el === document.activeElement));
+    assert.match(await page.locator("#choice h2").innerText(), /Sjöhagen/);
+    assert.equal(await page.evaluate(() => window.sent.length), 0);
+    const inMap = () => page.locator("#map").evaluate(el => {
+      const frame = el.getBoundingClientRect();
+      const items = [...el.querySelectorAll(".plats.vald, .lank.vald .traff")];
+      return items.length > 0 && items.every(item => {
+        const b = item.getBoundingClientRect();
+        return b.left >= frame.left - 1 && b.right <= frame.right + 1;
+      });
+    });
+    // From the far left of the ordinary map, select the opposite end
+    // in Hela banan. The map and the details must agree on return.
+    await page.locator("#map").evaluate(el => { el.scrollLeft = 0; });
+    await whole.click();
+    await dialog.getByRole("button", { name: "Förstora" }).click();
+    await dialog.getByRole("combobox").selectOption({ label: "Fy Syd" });
+    await dialog.getByRole("button", { name: "Visa uppgifter" }).click();
+    await page.locator("#map .plats.vald").getByText("Fy Syd", { exact: true }).waitFor();
+    assert.match(await page.locator("#choice h2").innerText(), /Fy Syd/);
+    assert.ok(await inMap(), "Fy Syd måste synas i kartan när vi läser uppgifterna");
+    assert.equal(await page.evaluate(() => window.sent.length), 0);
     const other = page.getByRole("button", { name: /^Sträcka A / });
     await other.press("Enter");
     assert.equal(await other.getAttribute("aria-pressed"), "true");
     await c.press("Space");
+    assert.ok(await inMap(), "Båda delarna av C ska synas");
     assert.equal(await c.getAttribute("aria-pressed"), "true");
     assert.equal(await other.getAttribute("aria-pressed"), "false");
     const exits = page.locator("#section-exits");
@@ -76,6 +123,24 @@ try {
     assert.equal(await page.locator("#unsure, #confirm-all, #confirm-choice").count(), 0);
     assert.equal((await exits.innerText()).match(/utfart saknas/g)?.length, 2);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    await whole.click();
+    await dialog.getByRole("button", { name: "Visa uppgifter" }).click();
+    assert.equal(await page.locator("#choice button, #choice select").count(), 0);
+    assert.equal(await page.evaluate(() => window.sent.length), 0);
+    for (const mode of ["picture", "incomplete", "cad", "other"]) {
+      await open(mode);
+      if (mode === "incomplete") assert.match(await page.locator("#map-fallback").innerText(), /Sjöhagen/);
+      if (mode === "cad") assert.match(await page.locator("#cad-legend").innerText(), /Provhallen/);
+      const shown = mode === "picture";
+      assert.equal(await page.locator("#picture-legend").count(), shown ? 1 : 0);
+      await whole.click();
+      assert.equal(await page.locator("#picture").count(), shown ? 1 : 0);
+      assert.equal(await dialog.locator(".banbild line.dubbel").count(), shown ? 1 : 0);
+      assert.equal(await dialog.locator(".plats").count(), 8);
+      if (mode === "incomplete") assert.match(await dialog.innerText(), /Placeringen av Sjöhagen/);
+      await page.keyboard.press("Escape");
+      assert.equal(await page.evaluate(() => window.sent.length), 0);
+    }
     await page.close();
   }
 } finally {

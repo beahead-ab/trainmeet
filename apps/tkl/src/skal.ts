@@ -447,37 +447,41 @@ export function codeIn(codes: Record<string, string> | undefined, skin: SkinId):
 
 // --- Per screen (STV-05): which view, skin and proportion, kept in this browser -----------------
 
-export type ScreenView = "all" | "panel" | "row";
-export type Screen = { view: ScreenView; skin: SkinId; proportion: number };
+export type ScreenView = "all" | "panel" | "row" | "clock";
+export type MenuTheme = "system" | "light" | "dark";
+export type Screen = { view: ScreenView; skin: SkinId; proportion: number; theme?: MenuTheme; form?: "soft" | "schematic" };
 export const PROPORTION = { min: 30, max: 90, start: 62 } as const;
+export const SCREEN_NUMBERS = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
 const DEFAULT: Screen = { view: "all", skin: "85", proportion: PROPORTION.start };
 
 /** The screen this window is: ?skarm=2 for a second screen, else the first. */
 export function screenNumber(search: string): number {
   const found = Number(new URLSearchParams(search).get("skarm"));
-  return Number.isInteger(found) && found >= 1 && found <= 9 ? found : 1;
+  return SCREEN_NUMBERS.find(n => n === found) ?? 1;
 }
 
-const key = (screen: number) => `tkl.skarm.${screen}`;
+export const screenKey = (screen: number) => `tkl.skarm.${screen}`;
 
 /** A screen's settings. A skin TKL does not have, or anything unreadable, is 85. */
 export function readScreen(screen: number, storage: Pick<Storage, "getItem"> | null): Screen {
   let found: Partial<Screen> = {};
   try {
-    const raw = storage?.getItem(key(screen));
-    found = raw ? (JSON.parse(raw) as Partial<Screen>) : {};
+    const raw = storage?.getItem(screenKey(screen));
+    found = raw ? (JSON.parse(raw) as Partial<Screen> | null) ?? {} : {};
   } catch {
     found = {};
   }
-  const view: ScreenView = found.view === "panel" || found.view === "row" ? found.view : DEFAULT.view;
+  const view: ScreenView = found.view === "panel" || found.view === "row" || found.view === "clock" ? found.view : DEFAULT.view;
   const skin: SkinId = isSkin(found.skin) ? found.skin : DEFAULT.skin;
   const number = Number(found.proportion);
   const proportion = Number.isFinite(number) ? Math.min(PROPORTION.max, Math.max(PROPORTION.min, Math.round(number))) : DEFAULT.proportion;
-  return { view, skin, proportion };
+  const theme = found.theme === "light" || found.theme === "dark" ? found.theme : undefined;
+  const form = found.form === "soft" || found.form === "schematic" ? found.form : undefined;
+  return { view, skin, proportion, ...(theme ? { theme } : {}), ...(form ? { form } : {}) };
 }
 
 export function saveScreen(screen: number, settings: Screen, storage: Pick<Storage, "setItem"> | null): void {
-  storage?.setItem(key(screen), JSON.stringify(settings));
+  storage?.setItem(screenKey(screen), JSON.stringify(settings));
 }
 
 /** A change of the screen's settings: kept in this browser, and nothing else. A skin change

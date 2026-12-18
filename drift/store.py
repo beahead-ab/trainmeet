@@ -56,6 +56,7 @@ from drift.terminal_text import COUNTRY_LANGUAGE
 from drift.track_display import base_order, checked, shown
 
 RUN_LIFETIME: Final = timedelta(days=1)
+LEADER_SILENCE: Final = timedelta(seconds=45)  # TRAFIK-08, also leaderSilent in traff.ts.
 MAX_RUNS: Final = 256
 MAX_ACTIONS: Final = 2000
 MAX_CLIENTS: Final = 16  # boxes, station clients and screens of each kind in a Provbanan run
@@ -200,6 +201,18 @@ END;
 )
 
 
+@dataclass(frozen=True)
+class ScreenState:
+    """The assignment and the traffic observed by one screen in a single read."""
+
+    name: str
+    view: str | None
+    drift: Drift
+    run_id: str
+    at: datetime
+    leader_silent: bool
+
+
 class MissingRun(Exception):
     """The browser has no live preview run."""
 
@@ -218,6 +231,10 @@ class UnknownClient(Exception):
 
 class NotApproved(Exception):
     """The client is not approved for that place."""
+
+
+class LeaderHeard(Exception):
+    """Nu offered a takeover, but the other hub has made contact since."""
 
 
 class ExitAnswered(Exception):
@@ -570,10 +587,10 @@ class PreviewStore:
 
     @contextmanager
     def _picture_state(self, db: sqlite3.Connection, run_id: str, now: datetime) -> Iterator[Drift]:
-        """Only for polls under _writer. Keep one replay, never an answer or credentials.
+        """Borrow one replay under _writer. Never share an answer or credentials.
         A higher epoch can replace events without changing their count or the last
         event. The log stamp changes even then. Recompute time, contact, permissions
-        and the picture itself on every poll.
+        and the picture itself on every call. Do not return the borrowed engine.
         """
         previous, self._last_picture = self._last_picture, None
         if self._boot(db, run_id, now) != self.boot:
@@ -588,7 +605,8 @@ class PreviewStore:
             history, size = self._picture_events(db, run_id)
             state = self._replay(history, now)
         yield state
-        # A first contact can man a place. Never keep a changed or failed poll.
+        # Contact, a command or a timer can add events. Never retain a changed
+        # or failed operation, even if the transaction is later rolled back.
         if stamp is not None and size is not None and len(state.history) == size:
             self._last_picture = (run_id, stamp, state)
             self._last_clock = (run_id, stamp, state.clock, size)
@@ -638,8 +656,10 @@ class PreviewStore:
     def now_picture(self, run_id: str) -> events.Now:
         """Share a replay with the station polls, never return the mutable engine."""
         with self._transaction() as db, self._picture_state(db, run_id, now_utc()) as drift:
-            return traffic_now(drift, now_utc()).model_copy(
+            at, leader, _ = _picture_time(db, run_id)
+            return traffic_now(drift, at).model_copy(
                 update={
+                    "leader": leader,
                     "run_started": drift.history[0].wall_time,
                     "switch_revision": switch_revision(run_id, drift),
                 }
@@ -2245,10 +2265,10 @@ class PreviewStore:
         """One command from an approved client, answered with the place's snapshot. The same
         message id answers the same, without a second effect (v2). The client's level is the
         one its station connected with; a reconnect brings the new one."""
-        with self._transaction() as db:
+        with self._transaction() as db, ExitStack() as borrow:
             client_id, run_id, places, _ = self._approved(db, key)
             now = now_utc()
-            drift = self._load(db, run_id, now)
+            drift = borrow.enter_context(self._picture_state(db, run_id, now))
             if command.client_id != client_id or command.place not in self._reach(
                 drift, client_id, places
             ):
@@ -2336,11 +2356,11 @@ class PreviewStore:
         """One round every second or so while the hub runs: the reminders of unanswered
         requests (H39), the automatic day change (F7) and the automation (F14). Nothing
         happens while the clock stands, nor in a run another hub leads."""
-        with self._transaction() as db:
+        with self._transaction() as db, ExitStack() as borrow:
             if _mirrored(db, run_id):
                 return
             now = now_utc()
-            drift = self._load(db, run_id, now)
+            drift = borrow.enter_context(self._picture_state(db, run_id, now))
             if drift.locked is not None:
                 return
             size = len(drift.history)
@@ -2443,8 +2463,8 @@ class PreviewStore:
         the last one here. One already here is passed over; after a gap nothing more is
         taken, so the leader sends again from the answer. The last seq kept, and the events
         taken now."""
-        now = now_utc()
         with self._transaction() as db:
+            now = now_utc()
             row = db.execute("SELECT package FROM preview_run WHERE id=?", (run_id,)).fetchone()
             if row is None:
                 db.execute(
@@ -2476,13 +2496,19 @@ class PreviewStore:
             )
             return int(last), taken
 
-    def take_over(self, run_id: str, hub_name: str) -> Drift:
+    def take_over(self, run_id: str, hub_name: str, *, heard: datetime | None = None) -> Drift:
         """Ta över i molnet (H8, H9): the run this hub followed is led from here, with an epoch
         one higher. Done in one write, so it is either done or not at all (DRIFT-47)."""
-        now = now_utc()
         with self._transaction() as db:
-            if not _mirrored(db, run_id):
+            # Check under the same write lock as receive(). A new contact cancels the old
+            # choice even if the leader has since fallen silent for another 45 seconds.
+            row = db.execute("SELECT heard FROM mirror_run WHERE run_id=?", (run_id,)).fetchone()
+            if row is None:
                 raise Refused(Reason.ALREADY_LEADER)
+            last = datetime.fromtimestamp(row[0], UTC)
+            now = now_utc()
+            if now - last < LEADER_SILENCE or (heard is not None and heard != last):
+                raise LeaderHeard()
             drift = self._load(db, run_id, now)
             db.execute("DELETE FROM mirror_run WHERE run_id=?", (run_id,))
             size = len(drift.history)
@@ -2540,10 +2566,7 @@ class PreviewStore:
     def leader(self, run_id: str) -> tuple[str, datetime] | None:
         """The hub that leads the run, and when it was last heard; None if this hub leads."""
         with self._reading() as db:
-            row = db.execute(
-                "SELECT leader, heard FROM mirror_run WHERE run_id=?", (run_id,)
-            ).fetchone()
-        return None if row is None else (str(row[0]), datetime.fromtimestamp(row[1], UTC))
+            return _leader(db, run_id)
 
     def events_after(self, run_id: str, seq: int) -> list[events.DriftEvent]:
         """The run's events after seq, read as they are stored: no replay, so a stream can ask
@@ -2633,28 +2656,24 @@ class PreviewStore:
                 for e in batch
             )
             plan = None
-            ids: set[str] = set()
 
             def needs_plan(event: events.DriftEvent) -> bool:
-                leg = event.data.get("leg_at_event")
-                if (
-                    number is not None
-                    and event.train is not None
-                    and event.kind != events.EventKind.CHANGE_MADE
-                    and (not isinstance(leg, dict) or not leg.get("train_number"))
-                ):
-                    return True
-                return place is not None and event.call is not None and not isinstance(leg, dict)
+                # Only to find the other end of an old call. A train's current
+                # number cannot prove its number at the time, even in one plan.
+                return (
+                    place is not None
+                    and event.call is not None
+                    and event.kind not in events.ON_A_CALL
+                    and not isinstance(event.data.get("leg_at_event"), dict)
+                )
 
-            if reset or train is not None or any(needs_plan(e) for e in batch):
+            if reset or any(needs_plan(e) for e in batch):
                 plan = self._load(db, run_id, now, restart=False)
-                if number:
-                    ids = {t.id for t in plan.package.trains if t.number == number}
                 if reset:
                     after = 0
                     batch = list(reversed(plan.history))
             found = [
-                event for event in batch if self.matches_log(plan, event, place, train, number, ids)
+                event for event in batch if self.matches_log(plan, event, place, train, number)
             ]
             return found, marker, bool(after)
 
@@ -2666,7 +2685,6 @@ class PreviewStore:
         place: str | None,
         train: str | None,
         number: str | None,
-        ids: set[str],
     ) -> bool:
         """Match a whole event. All filters must refer to the same corrected visit (F5)."""
         if not (place or train or number):
@@ -2680,14 +2698,12 @@ class PreviewStore:
             )
         return (
             (not place or event.place == place or cls._touches(plan, event, place))
-            and (not train or event.train == train or cls._numbered(plan, event, train))
-            and (not number or cls._matches_number(plan, event, number, ids))
+            and (not train or event.train == train or cls._matches_number(event, train))
+            and (not number or cls._matches_number(event, number))
         )
 
     @staticmethod
-    def _matches_number(
-        drift: Drift | None, event: events.DriftEvent, number: str, ids: set[str]
-    ) -> bool:
+    def _matches_number(event: events.DriftEvent, number: str) -> bool:
         leg = event.data.get("leg_at_event")
         if isinstance(leg, dict) and leg.get("train_number"):
             return bool(leg["train_number"] == number)
@@ -2698,23 +2714,19 @@ class PreviewStore:
             change = event.data.get("change")
             if isinstance(change, dict) and change.get("kind") == "extra":
                 return bool(change.get("number") == number)
-            return bool(event.data.get("train_number") == number)
-        return drift is not None and event.version == drift.version and event.train in ids
+        return bool(event.data.get("train_number") == number)
 
     @staticmethod
     def _touches(drift: Drift | None, event: events.DriftEvent, place: str) -> bool:
         snapshot = event.data.get("leg_at_event")
         if isinstance(snapshot, dict):
             return place in (snapshot.get("from_place"), snapshot.get("to_place"))
+        if event.kind in events.ON_A_CALL:
+            return False
         if drift is None or event.call is None or event.version != drift.version:
             return False
         leg = drift.legs.get(event.call) or drift.by_arrival.get(event.call)
         return leg is not None and place in {leg.departure.place, leg.arrival.place}
-
-    @staticmethod
-    def _numbered(drift: Drift | None, event: events.DriftEvent, number: str) -> bool:
-        found = drift.calls.get(event.call or "") if drift else None
-        return found is not None and found[0].number == number
 
     # --- Refused commands, for Logg (B15) -------------------------------------------------
 
@@ -3141,8 +3153,7 @@ class PreviewStore:
                 raise UnknownClient()
         return self.clients(run_id)
 
-    def screen_picture(self, key: str) -> tuple[str, str | None, Drift, str]:
-        """The screen's name, view, state and internal run id from the same read."""
+    def screen_picture(self, key: str) -> ScreenState:
         with self._transaction() as db:
             row = db.execute(
                 "SELECT s.name, s.view, s.run_id, s.client_id FROM screen s "
@@ -3155,7 +3166,29 @@ class PreviewStore:
             run_id = str(row[2])
             state = self._load(db, run_id, now_utc())
             self.automatik(run_id).touch(str(row[3]))  # A screen never operates a place.
-            return str(row[0]), row[1], state, run_id
+            at, _, silent = _picture_time(db, run_id)
+            return ScreenState(str(row[0]), row[1], state, run_id, at, silent)
+
+
+def _picture_time(
+    db: sqlite3.Connection, run_id: str
+) -> tuple[datetime, events.Leader | None, bool]:
+    """Nu, Deltagarna and the screens read the heartbeat with the events. A follower
+    that lost its leader shows the last known picture, including on a first visit."""
+    at = now_utc()
+    contact = _leader(db, run_id)
+    if contact is None:
+        return at, None, False
+    name, heard = contact
+    age = at - heard
+    leader = events.Leader(hub_name=name, heard=heard, silent=max(0, int(age.total_seconds())))
+    silent = age >= LEADER_SILENCE
+    return (heard if silent else at), leader, silent
+
+
+def _leader(db: sqlite3.Connection, run_id: str) -> tuple[str, datetime] | None:
+    row = db.execute("SELECT leader, heard FROM mirror_run WHERE run_id=?", (run_id,)).fetchone()
+    return None if row is None else (str(row[0]), datetime.fromtimestamp(row[1], UTC))
 
 
 def _mirrored(db: sqlite3.Connection, run_id: str) -> bool:

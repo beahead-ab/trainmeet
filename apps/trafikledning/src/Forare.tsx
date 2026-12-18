@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, Problem, type DriverAlarm, type DriverOverview, type DriverRow, type DriverSettings, type Joining, type Now, type PaperRow, type PaperService, type ServiceOffer, type ServiceRef } from "./api";
 import { languageOf, type Language } from "./Deltagare";
 import { placeName } from "./drift";
+import { LoginLink } from "./ui";
 
 // Förare in Drift (TRAFIK-33, LOK-30): the drivers, their services, check-ins and latest
 // messages; hand out and take back a service; the game's two settings and Framme; the alarm
@@ -17,6 +18,7 @@ export const TEXT = {
     board: "Tjänster och förare",
     trainBoard: "Tåg och förare",
     count: (n: number, all: number) => `${n} av ${all} har förare`,
+    awaiting: (n: number) => `${n} väntar på godkännande`,
     route: "Sträcka", start: "Börjar", driver: "Förare", status: "Läge",
     duty: "Tjänst", noDriver: "Saknar förare", without: "Förare utan tjänst",
     overdue: (t: string) => `Skulle ha börjat ${t}`,
@@ -31,7 +33,8 @@ export const TEXT = {
     alarms: "Tåg utan förare",
     alarm: (train: string, from: string, to: string, number: string, since: string) => `Tåg ${train} står utan förare mellan ${from} och ${to} · tjänst ${number} · sedan ${since}`,
     clear: "Kvittera",
-    settings: "Vad förarna ser i trafikspelet",
+    settings: "Det här trafikspelet väljer",
+    choices: { reality: "Tågens läge och förseningar", clearances: "Tågklareringens besked", arrival: "Förarens Framme som ankomst" },
     settingsNote: "Allt är av från början. Bara trafikledningen ändrar valen.",
     reality: "Förarna ser verkligheten: var tåget är enligt stationerna, förseningen och sena mötande tåg",
     clearances: "Förarna ser tågklareringens besked: sträckan klar, spåret och att stationen väntar",
@@ -60,6 +63,7 @@ export const TEXT = {
     give: "Ge en kod",
     leadRole: "Lokledare",
     codeFailed: "Det gick inte att ge en kod. Försök igen.",
+    codeChanged: "Kontrollera träffen och din behörighet innan du försöker igen.",
     who: "Vem, om du vill",
     given: (code: string) => `${code.slice(0, 3)} ${code.slice(3)}`,
     lead: "Du är lokledare: du ser förarna och delar ut tjänster.",
@@ -73,6 +77,9 @@ export const TEXT = {
     papers: "Efter pappret",
     papersNote: "Tjänster som saknas i planen och körs efter förarens papper. Tågklarerarna ser tåget först när du har godkänt det.",
     paperMark: "Efter pappret",
+    onPaper: "på pappret",
+    frontPage: "Papprets framsida",
+    pictures: "Fotona",
     paperTitle: (name: string) => `${name} kör efter pappret`,
     paperStates: { waiting: "Väntar på dig", approved: "Godkänd", rejected: "Avslagen", withdrawn: "Släppt" } as Record<string, string>,
     front: (number: string | null | undefined) => `Tjänst ${number ?? "?"} på pappret`,
@@ -81,12 +88,13 @@ export const TEXT = {
     ends: "Slutar",
     operator: "Bolag",
     trainOnPaper: "Tåg",
+    approvedTrain: "Godkänt tåg",
     photos: (pages: number, time: string, paidBy: string) => `${pages === 1 ? "En sida" : `${pages} sidor`} fotade ${time}. ${paidBy}.`,
     paidBy: { meet: "Lästa med träffens tokens", driver: "Lästa med förarens egna tokens", hub: "Lästa med hubbens egen AI" } as Record<string, string>,
     photo: (page: number) => `Foto ${page}`,
     timetable: "Avläst tidtabell",
-    arrives: (time: string) => `ank ${time}`,
-    leaves: (time: string) => `avg ${time}`,
+    arrives: "ank",
+    leaves: "avg",
     track: (track: string) => `spår ${track}`,
     unreadable: "tid gick inte att läsa",
     notInMeet: "finns inte i träffen",
@@ -106,6 +114,7 @@ export const TEXT = {
     board: "Services and drivers",
     trainBoard: "Trains and drivers",
     count: (n: number, all: number) => `${n} of ${all} assigned`,
+    awaiting: (n: number) => `${n} awaiting approval`,
     route: "Route", start: "Starts", driver: "Driver", status: "Status",
     duty: "Duty", noDriver: "No driver", without: "Drivers without a service",
     overdue: (t: string) => `Due to start at ${t}`,
@@ -120,7 +129,8 @@ export const TEXT = {
     alarms: "Trains without a driver",
     alarm: (train: string, from: string, to: string, number: string, since: string) => `Train ${train} stands without a driver between ${from} and ${to} · service ${number} · since ${since}`,
     clear: "Acknowledge",
-    settings: "What the drivers see in this game",
+    settings: "Options for this game",
+    choices: { reality: "Train positions and delays", clearances: "Clearance messages", arrival: "Counting a driver’s arrival" },
     settingsNote: "All are off to begin with. Only the dispatcher changes them.",
     reality: "The drivers see reality: where the train is according to the stations, the delay and late oncoming trains",
     clearances: "The drivers see the clearances: the section is clear, the track and that the station waits",
@@ -149,6 +159,7 @@ export const TEXT = {
     give: "Give a code",
     leadRole: "Loco lead",
     codeFailed: "Could not issue a code. Try again.",
+    codeChanged: "Check the meet and your access before trying again.",
     who: "Who, if you like",
     given: (code: string) => `${code.slice(0, 3)} ${code.slice(3)}`,
     lead: "You are loco lead: you see the drivers and hand out services.",
@@ -162,6 +173,9 @@ export const TEXT = {
     papers: "After the paper",
     papersNote: "Services missing from the plan, run after the driver's paper. The stations see the train only once you have approved it.",
     paperMark: "After the paper",
+    onPaper: "on the paper",
+    frontPage: "Front page",
+    pictures: "Photos",
     paperTitle: (name: string) => `${name} runs after the paper`,
     paperStates: { waiting: "Waiting for you", approved: "Approved", rejected: "Rejected", withdrawn: "Released" } as Record<string, string>,
     front: (number: string | null | undefined) => `Service ${number ?? "?"} on the paper`,
@@ -170,12 +184,13 @@ export const TEXT = {
     ends: "Ends",
     operator: "Operator",
     trainOnPaper: "Train",
+    approvedTrain: "Approved train",
     photos: (pages: number, time: string, paidBy: string) => `${pages === 1 ? "One page" : `${pages} pages`} photographed at ${time}. ${paidBy}.`,
     paidBy: { meet: "Read with the meet's tokens", driver: "Read with the driver's own tokens", hub: "Read with the hub's own AI" } as Record<string, string>,
     photo: (page: number) => `Photo ${page}`,
     timetable: "The timetable as read",
-    arrives: (time: string) => `arr ${time}`,
-    leaves: (time: string) => `dep ${time}`,
+    arrives: "arr",
+    leaves: "dep",
     track: (track: string) => `track ${track}`,
     unreadable: "time could not be read",
     notInMeet: "is not in the meet",
@@ -231,10 +246,35 @@ export function serviceText(offer: ServiceOffer, text: Text): string {
 }
 
 /** A row of the timetable as read, with what could not be read said plainly (LOK-29). */
-export function paperRowText(row: PaperRow, text: Text): string {
-  const times = [row.arrival ? text.arrives(row.arrival) : null, row.departure ? text.leaves(row.departure) : null].filter(Boolean).join(" · ");
-  const extra = [row.track ? text.track(row.track) : null, row.stops === false ? text.noStop : null, row.note ?? null, row.unreadable ? text.unreadable : null, row.place ? null : text.notInMeet].filter(Boolean);
-  return [row.place_name, times || null, ...extra].filter(Boolean).join(" · ");
+export function paperStop(row: PaperRow, text: Text) {
+  const track = row.track && text.track(row.track);
+  const notes = [row.stops === false && text.noStop, row.note, row.unreadable && text.unreadable, !row.place && text.notInMeet]
+    .filter(Boolean).join(" · ");
+  const times = [
+    { label: text.arrives, time: row.arrival },
+    { label: text.leaves, time: row.departure },
+  ].filter(entry => entry.time);
+  const line = [row.place_name, ...times.map(entry => entry.label + " " + entry.time), track, notes].filter(Boolean).join(" · ");
+  return { line, track, notes, times };
+}
+
+function ReadStop({ row, text }: { row: PaperRow; text: Text }) {
+  const { line, track, notes, times } = paperStop(row, text);
+  return (
+    <li className={row.unreadable || !row.place ? "uppsikt" : undefined}>
+      <span className="stopprad">{line}</span>
+      <div className="stoppkolumner" aria-hidden="true">
+        {(times.length ? times : [{ label: "", time: null }]).map(({ label, time }, index) => (
+          <div key={label}>
+            <span>{label}</span>
+            <span><b>{row.place_name}</b>{index === 0 && notes ? " · " + notes : null}</span>
+            <span>{track}</span>
+            {time && <time>{time}</time>}
+          </div>
+        ))}
+      </div>
+    </li>
+  );
 }
 
 /** A service's state in the drivers' list: Efter pappret and where it stands (LOK-13). */
@@ -245,7 +285,7 @@ export function paperMark(offer: ServiceOffer | null | undefined, text: Text): s
 
 export function ForarePage(props: ForareProps) {
   // Clear names, paper photos, local choices and the invitation synchronously on switch.
-  const key = JSON.stringify([props.loggedIn, props.now?.meet_id, props.now?.version]);
+  const key = JSON.stringify([props.loggedIn, props.now?.meet_id, props.now?.version, props.now?.run_key]);
   return <DriverSession key={key} {...props} />;
 }
 
@@ -329,15 +369,7 @@ function DriverSession({ loggedIn, now, navigate, onMessage, language = language
         <h1>{text.title}</h1>
         <p className="ingress">{text.logIn}</p>
         <p>
-          <a
-            href="/"
-            onClick={(event) => {
-              event.preventDefault();
-              navigate("/");
-            }}
-          >
-            {text.toLogIn}
-          </a>
+          <LoginLink navigate={navigate}>{text.toLogIn}</LoginLink>
         </p>
       </section>
     );
@@ -351,13 +383,14 @@ function DriverSession({ loggedIn, now, navigate, onMessage, language = language
     );
   }
   if (!overview) return null;
-  return <DriverBoard {...{ overview, now, text, joining, act, say }} />;
+  return <DriverBoard {...{ overview, now, text, joining, act, say, deny }} />;
 }
 
 type Action = (doing: () => Promise<DriverOverview>) => Promise<void>;
 
-function DriverBoard({ overview, now, text, joining, act, say }: {
+function DriverBoard({ overview, now, text, joining, act, say, deny }: {
   overview: DriverOverview; now: Now; text: Text; joining: Joining | null; act: Action; say: (error: unknown) => void;
+  deny: () => void;
 }) {
   const papers = overview.papers ?? [];
   const waiting = papers.filter((p) => p.status === "waiting");
@@ -371,8 +404,11 @@ function DriverBoard({ overview, now, text, joining, act, say }: {
   }, [selected, current]);
   function review(id: string) {
     select(id);
-    panel.current?.focus({ preventScroll: true });
-    panel.current?.scrollIntoView({ block: "start" });
+    const target = panel.current;
+    if (!target) return;
+    target.focus({ preventScroll: true });
+    const header = document.querySelector(".hubbhuvud")?.getBoundingClientRect().bottom ?? 0;
+    window.scrollBy(0, target.getBoundingClientRect().top - Math.max(0, header) - 12);
   }
   const drivers = overview.drivers ?? [];
   const spare = drivers.filter((row) => !row.service);
@@ -424,6 +460,7 @@ function DriverBoard({ overview, now, text, joining, act, say }: {
               <span className="liten">
                 {starts.length > 0 && <>{starts[0]}–{starts.at(-1)} · </>}
                 {text.count(offers.filter((s) => s.taken).length, offers.length)}
+                {waiting.length > 0 && <span className="uppsikt"> · {text.awaiting(waiting.length)}</span>}
               </span>
             </div>
             <div className="tjanstrad kolumner" aria-hidden="true">
@@ -460,13 +497,13 @@ function DriverBoard({ overview, now, text, joining, act, say }: {
               )}
             </ul>
           </section>
-          {papers.length > 0 && <p className="liten">{text.papersNote}</p>}
+          {papers.length > 0 && <p className="pappersnot">{text.papersNote}</p>}
         </div>
         {!!papers.length && (
           <section ref={panel} tabIndex={-1} id="efter-pappret" className={waiting.length ? "kort granskar" : "kort"} aria-label={text.papers}>
             {(papers.length > 1 || !current) && (
               <label className="pappersval">
-                {text.otherPapers} ({waiting.length})
+                {text.otherPapers} ({papers.length})
                 <select value={current?.paper ?? ""} onChange={(e) => select(e.target.value)}>
                   {!current && <option value="">{text.otherPapers}</option>}
                   {papers.map((p) => <option key={p.paper} value={p.paper}>
@@ -491,7 +528,7 @@ function DriverBoard({ overview, now, text, joining, act, say }: {
         )}
         <div className="forarval">
           <Settings settings={overview.settings} disabled={!overview.may_set} text={text} onChange={(settings) => void act(() => api.driverSettings(settings))} />
-          {overview.may_set && <LetInLead text={text} onMessage={say} />}
+          {overview.may_set && <LetInLead text={text} onMessage={say} run={now.run_key} deny={deny} />}
           {(spare.length > 0 || !drivers.length) && (
             <section className="kort">
               <h2>{text.without} <span className="antal">{spare.length}</span></h2>
@@ -503,14 +540,16 @@ function DriverBoard({ overview, now, text, joining, act, say }: {
           )}
           <section id="forar-qr" className="kort" aria-labelledby="forar-qr-rubrik">
             <h2 id="forar-qr-rubrik">{text.qr}</h2>
-            <p className="liten">{text.qrNote}</p>
-            {joining && (
-              <>
-                <img src="/api/drift/1/drivers/connect.svg" alt={joining.url} width={180} height={180} />
-                <p className="koden tm-mono">{text.code(joining.code)}</p>
-                <p className="liten tm-mono">{joining.url}</p>
-              </>
-            )}
+            <div className="forarinbjudan">
+              {joining && <img src="/api/drift/1/drivers/connect.svg" alt={joining.url} width={180} height={180} />}
+              <div>
+                <p className="liten">{text.qrNote}</p>
+                {joining && <>
+                  <p className="koden tm-mono">{text.code(joining.code)}</p>
+                  <p className="liten tm-mono">{joining.url}</p>
+                </>}
+              </div>
+            </div>
           </section>
         </div>
       </div>
@@ -521,7 +560,8 @@ function DriverBoard({ overview, now, text, joining, act, say }: {
 function Settings({ settings, disabled, text, onChange }: { settings: DriverSettings; disabled: boolean; text: Text; onChange: (settings: DriverSettings) => void }) {
   const box = (key: "reality" | "clearances" | "arrival", label: string) => (
     <label className="val">
-      <input type="checkbox" name={key} checked={Boolean(settings[key])} disabled={disabled} onChange={(event) => onChange({ ...settings, [key]: event.target.checked })} /> {label}
+      <input type="checkbox" name={key} checked={Boolean(settings[key])} disabled={disabled} onChange={(event) => onChange({ ...settings, [key]: event.target.checked })} />
+      <span><b>{text.choices[key]}</b><span className="liten block">{label}</span></span>
     </label>
   );
   return (
@@ -675,7 +715,7 @@ function Paper({ paper, text, decides, onApprove, onReject, onHandOut }: { paper
   const rows = paper.rows ?? [];
   const candidates = paper.candidates ?? [];
   function stop(row: PaperRow, index: number) {
-    return <li key={index} className={row.unreadable || !row.place ? "uppsikt" : undefined}>{paperRowText(row, text)}</li>;
+    return <ReadStop key={index} row={row} text={text} />;
   }
   function candidate(offer: ServiceOffer) {
     return (
@@ -697,8 +737,12 @@ function Paper({ paper, text, decides, onApprove, onReject, onHandOut }: { paper
         <h2>{text.paperTitle(paper.driver_name ?? paper.driver)}</h2>
         <span className="markt" role="status">{waiting && !decides ? text.unconfirmed : text.paperStates[paper.status]}</span>
       </header>
+      <h3 className="pappersrubrik">{text.frontPage}</h3>
       <div className="pappershuvud">
-        <b>{text.front(paper.number)}</b>
+        <div className="pappersnummer">
+          <span className="osynlig">{text.front(paper.number)}</span>
+          <span aria-hidden="true">{text.duty}<b>{paper.number ?? "?"}</b>{text.onPaper}</span>
+        </div>
         <dl className="framsida">
           <dt>{text.starts}</dt>
           <dd>{text.end(paper.start.time, paper.start.place_name)}</dd>
@@ -712,12 +756,13 @@ function Paper({ paper, text, decides, onApprove, onReject, onHandOut }: { paper
           )}
           {paper.train_number && (
             <>
-              <dt>{text.trainOnPaper}</dt>
+              <dt>{paper.status === "approved" ? text.approvedTrain : text.trainOnPaper}</dt>
               <dd>{paper.train_number}</dd>
             </>
           )}
         </dl>
       </div>
+      <h3 className="pappersrubrik">{text.pictures}</h3>
       <div className="foton">
         {(paper.photos ?? []).map((photo, index) => <PagePhoto key={photo} src={photo} label={text.photo(index + 1)} text={text} />)}
         {!paper.photos?.length && <span>{text.missing}</span>}
@@ -765,8 +810,18 @@ function Paper({ paper, text, decides, onApprove, onReject, onHandOut }: { paper
   );
 }
 
-function LetInLead({ text, onMessage }: { text: Text; onMessage: (error: unknown) => void }) {
-  const { name, setName, given, busy, give, dismiss } = useOneTimeCode(api.locoLeadCode, () => onMessage(text.codeFailed));
+function LetInLead({ text, onMessage, run, deny }: {
+  text: Text; onMessage: (error: unknown) => void; run: Now["run_key"]; deny: () => void;
+}) {
+  const { name, setName, given, busy, give, dismiss } = useOneTimeCode(
+    name => api.locoLeadCode(name, run),
+    error => {
+      if (error instanceof Problem && [401, 403, 412].includes(error.status)) {
+        deny();
+        onMessage(text.codeChanged);
+      } else onMessage(text.codeFailed);
+    },
+  );
   return (
     <section id="slapp-in-lokledare" className="kort" aria-labelledby="lokledare-rubrik">
       <h2 id="lokledare-rubrik">{text.letIn}</h2>

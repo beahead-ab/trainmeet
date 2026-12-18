@@ -127,6 +127,75 @@ async function useGardsjo(page) {
   await page.locator(".ruta .overrad", { hasText: "Min station" }).waitFor();
 }
 
+// TKL85, TKL86, STV-05. Five read-only samples. A menu theme belongs to
+// this window number even when the station uses one skin on several screens.
+async function appearance(page) {
+  const context = page.context();
+  const writes = [];
+  const record = req => {
+    if (req.method() !== "GET" && req.url().startsWith(TKL + "/api/")) writes.push(new URL(req.url()).pathname);
+  };
+  context.on("request", record);
+  const radio = (p, name) => p.getByRole("radio", { name, exact: true });
+  const button = (p, name) => p.getByRole("button", { name, exact: true });
+  const both = button(page, "Alla skärmar med spårplan (2)");
+  const url = TKL + "/installningar/utseende";
+  await page.setViewportSize({ width: 1440, height: 1354 });
+  await page.goto(url);
+  await radio(page, "85").waitFor();
+  check(await radio(page, "85").isChecked(), "85 ska vara valt från början.");
+  check(await page.locator(".skalprov-bild[inert] svg.stv-panel").count() === 5, "Gårdsjö saknar en förhandsbild.");
+  const colours = () => page.locator(".skalprov-bild svg.stv-panel").evaluateAll(els => els.map(el => el.innerHTML).join(""));
+  const before = await colours();
+  await radio(page, "85").press("ArrowRight");
+  check(await radio(page, "95").isChecked(), "Piltangenten valde inte 95.");
+  await button(page, "Avbryt").click();
+  check(await radio(page, "85").isChecked() && await button(page, "Spara").isDisabled(), "Avbryt behöll ändringen.");
+
+  const other = await context.newPage();
+  other.on("pageerror", e => errors.push("Utseende 2: " + e.message));
+  await other.goto(url + "?skarm=2");
+  await both.click();
+  await radio(page, "95").click();
+  await radio(other, "59").click();
+  await button(other, "Spara").click();
+  await page.getByRole("alert").filter({ hasText: "annat fönster" }).waitFor();
+  check(await button(page, "Spara").isDisabled(), "Ett gammalt val kan skriva över den andra skärmen.");
+  await button(page, "Avbryt").click();
+  check(await radio(other, "59").isChecked() && !await page.locator(".skalprov input:checked").count(), "Två olika skal visas som ett.");
+  await button(page, "Skärm 1 · Ställverket").click();
+  await button(page, "Mörkt").click();
+  await radio(page, "95").click();
+  await both.click();
+  await button(page, "Spara").press("Enter");
+  await other.locator('.skalprov input[value="95"]:checked').waitFor();
+  check(!await other.locator("html").getAttribute("data-tkl-theme"), "Mörkt slog igenom på skärm 2.");
+  await page.reload();
+  await radio(page, "95").waitFor();
+  check(await radio(page, "95").isChecked() && await page.locator("html[data-tkl-theme=dark]").count(), "Valen tappades vid omladdning.");
+  check(await colours() === before, "Menyernas färgtema ändrade spårplanen.");
+  await page.setViewportSize({ width: 320, height: 702 });
+  check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Utseende är för brett.");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await button(page, "Ljust").click();
+  await button(page, "Spara").click();
+  await page.locator("html[data-tkl-theme=light]").waitFor();
+  check(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme) === "light", "Ljust förlorade mot datorns färgtema.");
+
+  await both.click();
+  await radio(page, "85").click();
+  await button(page, "Följ datorn").click();
+  await button(page, "Spara").click();
+  await other.locator('.skalprov input[value="85"]:checked').waitFor();
+  check(!await page.locator("html").getAttribute("data-tkl-theme"), "Följ datorn behöll föregående färgtema.");
+  await other.close();
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.setViewportSize({ width: 1600, height: 1100 });
+  context.off("request", record);
+  check(!writes.length, "Utseende skrev till " + writes.join(", "));
+  console.log("Fem miniatyrer, två fönster, samtidiga val, ljus och mörk meny utan order.");
+}
+
 /** Studio › Prova (STUDIO-05, STUDIO-27): Ställverket says the station is not tried; Prova runs a
  * train through every route in the background, every one passes, and the station is Klart. A
  * click on a route lights it on the panel. Returns how many routes passed. */
@@ -389,6 +458,70 @@ async function rangerbangarden(browser, page) {
   await yardContext.close();
 }
 
+// STV-05, STV-18, SKARM-13. One station, three windows. A view or a
+// proportion changes the browser alone. The hub's own clock stays in charge.
+async function displays(page, second) {
+  const context = page.context();
+  const writes = [];
+  const record = req => {
+    if (req.method() !== "GET" && req.url().startsWith(TKL + "/api/")) writes.push(new URL(req.url()).pathname);
+  };
+  context.on("request", record);
+  await page.goto(TKL + "/installningar/ljud");
+  const card = n => page.getByRole("region", { name: new RegExp("^Skärm " + n + "(?: |$)") });
+  const view = n => card(n).getByRole("combobox", { name: "Visar" });
+  await card(1).locator("svg:has(polyline)").waitFor();
+  check(await view(2).inputValue() === "row", "Inställningar tappade skärm 2:s val i Ställverket.");
+  await page.setViewportSize({ width: 1920, height: 1200 });
+  await second.setViewportSize({ width: 1280, height: 800 });
+  await card(2).getByText("1280 × 800").waitFor();
+  const opened = context.waitForEvent("page");
+  await page.getByRole("link", { name: "Öppna skärm 3" }).click();
+  const third = await opened;
+  third.setDefaultTimeout(7500);
+  third.on("pageerror", e => errors.push("skärm 3: " + e.message));
+  await third.setViewportSize({ width: 1024, height: 768 });
+  await third.getByRole("group", { name: "Skärm 3" }).waitFor();
+  await view(3).selectOption("clock");
+  const clock = third.getByRole("region", { name: "Klocka" });
+  await clock.locator("time").waitFor();
+  check((await clock.locator("time").innerText()) === (await card(3).locator(".skarm-tid").innerText()), "Olika klockslag på klockan och i Inställningar.");
+  await card(1).getByRole("combobox", { name: "Skal" }).selectOption("95");
+  const ratio = card(1).getByRole("slider");
+  await ratio.press("End");
+  for (let i = 0; i < 6; i++) await ratio.press("ArrowLeft");
+  check(await ratio.inputValue() === "78", "Proportionen följde inte tangentbordet.");
+  await card(2).getByRole("checkbox", { name: "Tåg på väg hit" }).uncheck();
+  for (const box of await card(3).getByRole("checkbox").all()) await box.uncheck();
+  await screenshot(page, "skarmar-och-ljud");
+  await screenshot(third, "stor-klocka");
+  await page.getByRole("button", { name: "Identifiera skärmar" }).press("Enter");
+  await Promise.all([page, second, third].map((p, i) => p.locator(".skarmnummer", { hasText: "Skärm " + (i + 1) }).waitFor()));
+  await third.reload();
+  await clock.locator("time").waitFor();
+  await page.getByRole("button", { name: "Sök skärmar igen" }).click();
+  await card(3).getByText("1024 × 768").waitFor();
+  await view(3).selectOption("panel");
+  await third.locator("svg.stv-panel").waitFor();
+  check(!(await third.locator("#kol-handelser").count()), "Tredje skärmen skulle bara visa spårplanen.");
+  await third.getByRole("group", { name: "Skärm 3" }).getByRole("combobox").selectOption("clock");
+  await clock.locator("time").waitFor();
+  await third.close();
+  await card(3).waitFor({ state: "detached" });
+  await page.getByRole("link", { name: "Ställverket", exact: true }).first().click();
+  await page.locator("svg.stv-panel.skal-95").waitFor();
+  const bar = page.getByRole("group", { name: "Skärm 1" });
+  check(await bar.getByRole("slider").inputValue() === "78", "Ställverket tappade proportionen.");
+  await bar.getByRole("button", { name: "85", exact: true }).click();
+  await bar.getByRole("slider").press("Home");
+  for (let i = 0; i < 16; i++) await bar.getByRole("slider").press("ArrowRight");
+  await page.setViewportSize({ width: 1600, height: 1100 });
+  await second.setViewportSize({ width: 1600, height: 1100 });
+  context.off("request", record);
+  check(!writes.length, "Ett skärmval skickade en ändring till " + writes.join(", "));
+  console.log("Tre numrerade fönster, identifiering, skal, proportion, ljud och klocka utan order.");
+}
+
 const errors = [];
 const browser = await chromium.launch(CHROME ? { executablePath: CHROME } : {});
 try {
@@ -402,6 +535,7 @@ try {
   await firstStart(page);
   await useGardsjo(page);
   await screenshot(page, "sparplan-gardsjo");
+  await appearance(page);
   const tried = await prova(page);
   await studioDeck(page);
   const catalogue = await fjarrStudio(page);
@@ -424,6 +558,7 @@ try {
   await second.getByRole("group", { name: "Skärm 2" }).getByRole("combobox").selectOption("row");
   await second.locator("#kol-handelser").waitFor();
   check(!(await second.locator("svg.stv-panel").count()), "Skärm 2 visar panelen fast den ska visa nederraden.");
+  await displays(page, second);
 
   // Mellanå begär klart för 102 hit; Åsen ger klart i Klarering, som på nivå 0; 102 avgår.
   const mellana = await neighbour(hub, code);
@@ -432,7 +567,32 @@ try {
   await request.waitFor();
   const line = page.locator(".stv-linjer li", { hasText: "Mellanå" });
   await line.getByText("Begäran för tåg 102").waitFor();
-  await request.getByRole("button", { name: "Ge klart" }).click();
+  // Only the station picture fails. The local panel still works and the
+  // second screen still reaches the hub. No answer is sent on either one.
+  const placeUrl = "**/api/tkl/1/places/asn";
+  await page.route(placeUrl, route => route.abort("connectionreset"));
+  const warning = page.locator(".gammal", { hasText: "Ingen kontakt med TKL" });
+  await warning.waitFor({ timeout: 25_000 });
+  const approveHere = request.getByRole("button", { name: "Ge klart" });
+  check(await approveHere.isDisabled(), "Ställverket kunde ge klart på den gamla bilden.");
+  check(!(await line.count()), "Den gamla sträckan syns fortfarande som aktuell.");
+  const approveThere = second.locator(".kort.begaran", { hasText: "102" }).getByRole("button", { name: "Ge klart" });
+  await approveThere.waitFor();
+  check(await approveThere.isEnabled(), "Den andra skärmen har kontakt med Hubben.");
+  const localStop = page.getByRole("button", { name: /^Signalstopp väster/ });
+  await localStop.click();
+  await page.locator(".stv-svar", { hasText: "Signalstopp väster kopplades in" }).waitFor();
+  await screenshot(page, "avbrott-pa-en-skarm");
+  await localStop.click();
+  await page.locator(".stv-svar", { hasText: "Signalstopp väster kopplades ur" }).waitFor();
+  await page.unroute(placeUrl);
+  await warning.waitFor({ state: "detached", timeout: 25_000 });
+  await line.getByText("Begäran för tåg 102").waitFor();
+  check(await approveHere.isEnabled(), "Ge klart är spärrad efter ett nytt besked.");
+  // A tablet on the meet's HTTP network can receive this request but
+  // cannot use the secure-context-only crypto.randomUUID to answer it.
+  await page.evaluate(() => { delete Crypto.prototype.randomUUID; });
+  await approveHere.click();
   await request.waitFor({ state: "detached" });
   await line.getByText("Klart för tåg 102").waitFor();
   await mellana.send("train.departed", { call: "t102-mla" });
@@ -503,6 +663,21 @@ try {
       const titles = page.locator(".kolumner > .kolumn > h2");
       check(await titles.count() === 3 && await titles.evaluateAll(nodes => nodes.every(h => h.getBoundingClientRect().bottom + 30 <= innerHeight)), "Nederraden syns inte samtidigt med panelen.");
       await screenshot(page, "95-liten-skarm");
+      // The headings alone fit even if the train and both status rows are
+      // below the screen. Read the running panel with both routes set (#918).
+      await page.evaluate(() => document.fonts.ready);
+      const firstRows = page.locator([
+        '.kolumn [data-train="102"]',
+        '[aria-labelledby="kol-klarering"] .chip.gron',
+        '.stv-handelser li:first-child',
+      ].join(", "));
+      for (const [width, height] of [[1024, 768], [1280, 720]]) {
+        await page.setViewportSize({ width, height });
+        check(await firstRows.count() === 3 && await firstRows.evaluateAll(nodes => nodes.every(node => {
+          const box = node.getBoundingClientRect();
+          return box.height > 0 && box.top >= 0 && box.bottom <= innerHeight;
+        })), `Tåg 102, Linjen fri och senaste händelsen ska synas samtidigt på ${width} × ${height}.`);
+      }
       await page.setViewportSize({ width: 320, height: 844 });
       check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Ställverket blir bredare än skärmen utanför spårplanen.");
       await screenshot(page, "95-smal");
@@ -538,6 +713,30 @@ try {
   await skin("Foto").click();
   const train = page.locator('svg.stv-panel.skal-foto g[data-train="102"]');
   await train.waitFor();
+  // 23 and 44 share the same point at Gren. A real click at 23 must
+  // select that signal, not the last button painted at the point.
+  for (const view of ["Hela stationen", "Närbild"]) {
+    await page.getByRole("button", { name: view, exact: true }).click();
+    await signal(page, "23").click();
+    const start = panel(page).locator('circle[data-start="23"]');
+    await start.waitFor();
+    // #976. A jump from the overview and another one while already in
+    // close-up must preserve the route choice. Kör still rolls 102 below.
+    const find = page.getByRole("button", { name: "Visa tåg 102 i närbild", exact: true });
+    const beforeJump = await revision();
+    if (view === "Hela stationen") await find.press("Enter");
+    else await find.click();
+    await start.waitFor();
+    check(await page.getByRole("button", { name: "Närbild", exact: true }).getAttribute("aria-pressed") === "true", "Tåg 102 gav ingen närbild i Foto.");
+    check(await train.evaluate(g => {
+      const area = g.closest(".stv-ram").getBoundingClientRect();
+      const { x, y } = new DOMPoint(+g.dataset.x, +g.dataset.y).matrixTransform(g.getScreenCTM());
+      return x >= area.left && x <= area.right && y >= area.top && y <= area.bottom;
+    }), "Tåg 102 syns inte i Närbild.");
+    check(await revision() === beforeJump, "Tågvalet ändrade ställverket.");
+    await page.keyboard.press("Escape");
+    await start.waitFor({ state: "detached" });
+  }
   const where = () => train.evaluate((g) => `${g.dataset.x},${g.dataset.y}`);
   const onTheLineInFoto = await where();
   await page.getByRole("button", { name: /^Tågväg 52 → 62/ }).click();

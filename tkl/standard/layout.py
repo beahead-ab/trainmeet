@@ -90,6 +90,7 @@ from contracts.tkl import (
 )
 from tkl.standard.graph import SLIP_TYPES, Graph, length
 from tkl.standard.grid import Hit, derailers, describe, hits
+from tkl.standard.turntable import drawing_centres
 
 CELL_PX = 24
 ROW = 3
@@ -1090,10 +1091,16 @@ def _order(
                     )
                 else:
                     relate(owner, strand.id, 1e6)
-    # Side by side, or next to each other.
+    # A connector may join a crossing in the middle of one strand to
+    # another beyond its east-west extent. They still have a drawing order.
+    links = _connections(shape)
     for i, a in enumerate(rowed):
         for b in rowed[i + 1 :]:
-            if not _overlap(shape, reach, a, b) and not _near(shape, a, b):
+            if not (
+                _overlap(shape, reach, a, b)
+                or _near(shape, a, b)
+                or (shape.geometry and (a.id, b.id) in links)
+            ):
                 continue
             if (a.id, b.id) in relations or (b.id, a.id) in relations:
                 continue
@@ -1336,6 +1343,10 @@ def _lines_out(
             if (up and lower == strand.id and other.id == upper)
             or (down and upper == strand.id and other.id == lower)
         ]
+        # A new outer row is no escape if the line would jump over
+        # a neighbour joined to it. That would reverse the connector.
+        if any((strand.id, other.id) in links for other in must):
+            continue
         if clear and not must:
             strand.row = edge
         elif up:
@@ -1919,10 +1930,29 @@ def _separate(layout: _Layout) -> list[tuple[str, str, float, str]]:
         for piece in section.pieces:
             item[piece] = (a, b) if a_west else (b, a)
     column = layout.column
+    stall_table = {
+        piece: table.node
+        for table in shape.model.turntables
+        for track in table.tracks
+        if track.piece in shape.stall
+        for piece in [track.piece, *shape.rays.get(track.piece, [])]
+    }
     extra: list[tuple[str, str, float, str]] = []
     for hit in found:
         if hit.kind == "through":
             continue
+        # A ray is fixed to the turntable. If a transition to that table
+        # cuts it, leave the whole ray behind before starting the diagonal.
+        for piece, ray in ((hit.a, hit.b), (hit.b, hit.a)):
+            if piece not in item or ray not in stall_table:
+                continue
+            west, east = item[piece]
+            if stall_table[ray] not in (west, east):
+                continue
+            rows = abs(plan.node_row[west] - plan.node_row[east])
+            gap = SIDEWAYS[layout.angle] * rows + TABLE_SPAN
+            if column[east] - column[west] < gap:
+                extra.append((west, east, gap, TABLE_WAY + "plats för stallspåren"))
         pair = []
         for piece in (hit.a, hit.b):
             if piece in item:
@@ -2270,8 +2300,9 @@ def _panel(layout: _Layout, paths: dict[str, list[Cell]], cells: dict[str, Cell]
         for piece in shape.model.pieces
         if piece.id in paths
     ]
+    real = shape.real | drawing_centres(shape.graph)
     nodes = [
-        PanelNode(id=n.id, type=n.type, cell=cells[n.id], real=shape.real.get(n.id))
+        PanelNode(id=n.id, type=n.type, cell=cells[n.id], real=real.get(n.id))
         for n in shape.model.nodes
         if n.id in cells
     ]
@@ -2285,7 +2316,7 @@ def _panel(layout: _Layout, paths: dict[str, list[Cell]], cells: dict[str, Cell]
                 node=table.node,
                 cell=cells[table.node],
                 radius=TABLE_RIM,
-                real=shape.real.get(table.node) or _table_centre(shape, table.node),
+                real=real.get(table.node),
                 real_radius=(table.diameter / 2) if table.diameter else None,
             )
         )
@@ -2313,19 +2344,6 @@ def _panel(layout: _Layout, paths: dict[str, list[Cell]], cells: dict[str, Cell]
         tables=tables,
         real_box=box,
     )
-
-
-def _table_centre(shape: Shape, node: str) -> Point | None:
-    """The turntable's centre in the drawing: where its tracks point to."""
-    graph = shape.graph
-    points = []
-    for piece in graph.touching.get(node, []):
-        geometry = graph.pieces[piece].geometry
-        if len(geometry) >= 2:
-            points.append(geometry[0] if graph.pieces[piece].start == node else geometry[-1])
-    if not points:
-        return None
-    return (sum(p[0] for p in points) / len(points), sum(p[1] for p in points) / len(points))
 
 
 def prepare(model: StationModel) -> tuple[Shape, _Plan, _Reach]:

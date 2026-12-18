@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
+import { testJag } from "./jag.mjs";
 
 function plan(name) {
   return {
@@ -102,6 +103,7 @@ try {
     console.log(width,"Tjänstekort, omöppning, versionsbyte, fördröjt svar och ny förare OK");
     await page.close();
   }
+  await testJag(browser, server.resolvedUrls.local[0]);
 } finally {
   await browser?.close();
   await server.close();

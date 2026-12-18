@@ -18,6 +18,7 @@ export const HEAD_H = 44;
 export const ROW_H = 27;
 export const GAP_X = 120;
 export const GAP_Y = 76;
+export const FOLD_EDGE = 24;
 export const FIELD_W = 82;
 export const FIELD_H = 22;
 const FIELD_SPACE = 16; // 8 on either side for the halt mark and the station edge.
@@ -44,36 +45,84 @@ export function linksOf(pkg: Package): Link[] {
   return [...found.values()];
 }
 
+// Some graph pages continue past the last clearance station. Keep these
+// sidings dashed, as in Planering. The halts inside a section already have
+// their own mark between its train fields, never another track box.
+function endLinks(pkg: Package, mapped?: Set<string>): Link[] {
+  const names = new Map(pkg.places.map(p => [p.id, p]));
+  const inside = new Set((pkg.sections ?? []).flatMap(section =>
+    (section.parts ?? []).flatMap(p => [p.from_place, p.to_place])));
+  const found = new Map<string, Link>();
+  for (const page of pkg.display?.graph_pages ?? []) {
+    for (const line of [page.places, [...page.places].reverse()]) {
+      const start = line.findIndex(id => !halt(names.get(id)));
+      if (start < 0 || !names.has(line[start]!)) continue;
+      for (let i = start; i > 0; i--) {
+        const a = line[i]!, b = line[i - 1]!;
+        if (inside.has(b) || a === b || (mapped && (!mapped.has(a) || !mapped.has(b)))) break;
+        found.set(pair(a, b), { a, b, section: null });
+      }
+    }
+  }
+  return [...found.values()];
+}
+
 export type Box = { place: Place; x: number; y: number; w: number; h: number; tracks: string[]; band: number };
 /** gaps: where the way back runs between one band and the next, by band. */
 export type Drawing = { boxes: Map<string, Box>; links: Link[]; width: number; height: number; gaps: number[] };
 
-const trackNames = (place: Place) => (place.kind === "shadow_yard" ? [] : (place.tracks ?? []).map((track) => track.name));
-const boxHeight = (place: Place) => HEAD_H + Math.max(trackNames(place).length, place.kind === "shadow_yard" ? 1 : 0) * ROW_H + 10;
+const trackNames = (place: Place) => (place.kind === "shadow_yard" || halt(place) ? [] : (place.tracks ?? []).map((track) => track.name));
+const boxHeight = (place: Place) => halt(place) ? 32 : HEAD_H + Math.max(trackNames(place).length, place.kind === "shadow_yard" ? 1 : 0) * ROW_H + 10;
+
+// Keep the main line and its folds when a siding has free space directly
+// below its station. If two branches need the same place use the full grid.
+function stationGrid(places: Place[], links: Link[]) {
+  const ids = places.map(place => place.id);
+  const stations = new Set(places.filter(p => !halt(p)).map(p => p.id));
+  const regular = () => ({ grid: gridOf(ids, links), verticalEnds: false });
+  if (ids.length === stations.size) return regular();
+  const grid = gridOf([...stations], links.filter(l => stations.has(l.a) && stations.has(l.b)));
+  const taken = new Set([...grid.values()].map(pos => pos.join(",")));
+  for (const { a, b } of links) {
+    if (stations.has(b)) continue;
+    const pos = grid.get(a);
+    if (!pos || grid.has(b)) return regular();
+    const slot: [number, number] = [pos[0], pos[1] + 1];
+    if (taken.has(slot.join(","))) return regular();
+    grid.set(b, slot);
+    taken.add(slot.join(","));
+  }
+  return { grid, verticalEnds: true };
+}
 
 /** Where every place that clears stands. The organiser's map when it has all of them
  * (SKARM-17); otherwise the longest way stands level and each branch hangs off on a row of its
  * own, as Bana in Planering draws it. A long line can be broken into bands, like the lines of a
  * text, so that it is drawn larger on a wide screen. */
 export function drawing(pkg: Package, bands = 1): Drawing {
-  const places = pkg.places.filter((place) => !halt(place));
-  const ids = new Set(places.map((place) => place.id));
-  const links = linksOf(pkg).filter((link) => ids.has(link.a) && ids.has(link.b));
+  const ids = new Set(pkg.places.filter(p => !halt(p)).map(p => p.id));
+  const links = linksOf(pkg).filter(link => ids.has(link.a) && ids.has(link.b));
   const reference = ((pkg.display as { reference_layout?: Record<string, { x: number; y: number }> } | undefined)?.reference_layout ?? {}) as Record<string, { x: number; y: number }>;
-  const used = places.filter((place) => links.some((link) => link.a === place.id || link.b === place.id));
+  const existing = new Set(links.flatMap(link => [link.a, link.b]));
+  const fixed = existing.size > 1 && [...existing].every(id => reference[id]);
+  // An extra halt must not switch an existing, complete plan to the
+  // automatic grid, or connect an isolated piece beyond a missing point.
+  links.push(...endLinks(pkg, fixed ? new Set(Object.keys(reference)) : undefined));
+  const used = pkg.places.filter(place => links.some(link => link.a === place.id || link.b === place.id));
   const boxes = new Map<string, Box>();
   const gaps: number[] = [];
   if (used.length > 1 && used.every((place) => reference[place.id])) {
     const xs = used.map((place) => reference[place.id]?.x ?? 0);
     const ys = used.map((place) => reference[place.id]?.y ?? 0);
     const span = Math.max(1, Math.max(...xs) - Math.min(...xs));
-    const scale = Math.max(1, ((BOX_W + GAP_X) * Math.max(2, used.length / 2)) / span);
+    const count = used.filter(p => !halt(p)).length;
+    const scale = Math.max(1, ((BOX_W + GAP_X) * Math.max(2, count / 2)) / span);
     for (const place of used) {
       const point = reference[place.id] as { x: number; y: number };
       boxes.set(place.id, { place, x: (point.x - Math.min(...xs)) * scale, y: (point.y - Math.min(...ys)) * scale, w: BOX_W, h: boxHeight(place), tracks: trackNames(place), band: 0 });
     }
   } else {
-    const grid = gridOf(used.map((place) => place.id), links);
+    const { grid, verticalEnds } = stationGrid(used, links);
     const left = Math.min(...[...grid.values()].map(([column]) => column));
     const columns = Math.max(...[...grid.values()].map(([column]) => column)) - left + 1;
     const per = Math.ceil(columns / Math.max(1, Math.min(bands, columns)));
@@ -81,49 +130,86 @@ export function drawing(pkg: Package, bands = 1): Drawing {
     // Every halt divides the section into separate number fields. Widen only the
     // gap they share. Keep branches aligned and start each new band at zero.
     const across = new Map<number, number>();
-    const down = new Map<string, number>();
+    const below = new Map<string, number>();
+    // On a folded tree, branches can use the space beside a tall station.
+    // An elbow or a long cross-link needs the full row between its ends.
+    let compact = bands > 1 || verticalEnds;
+    const doubleFolds = new Set<number>();
     for (const { a, b, section } of links) {
       const count = section?.parts?.length ?? 0;
-      if (count < 2) continue;
       const [ca, ra] = grid.get(a)!;
       const [cb, rb] = grid.get(b)!;
-      if (bandOf(ca) !== bandOf(cb)) continue;
+      if (Math.abs(ca - cb) + Math.abs(ra - rb) !== 1) compact = false;
+      if (ca === cb && Math.abs(ra - rb) === 1) {
+        // A dashed siding only needs a short stem. Keep the full space
+        // for a train field between stations on the same column.
+        below.set(`${ca},${Math.min(ra, rb)}`, !section && !ids.has(b) ? 18 : GAP_Y);
+      }
+      if (bandOf(ca) !== bandOf(cb)) {
+        if (section?.tracks === "double") doubleFolds.add(Math.min(bandOf(ca), bandOf(cb)));
+        continue;
+      }
+      if (count < 2) continue;
       if (ra === rb && Math.abs(ca - cb) === 1) {
         const col = Math.min(ca, cb);
         across.set(col, Math.max(across.get(col) ?? GAP_X, count * (FIELD_W + FIELD_SPACE)));
       } else if (ca === cb && Math.abs(ra - rb) === 1) {
-        const key = `${bandOf(ca)},${Math.min(ra, rb)}`;
-        down.set(key, Math.max(down.get(key) ?? GAP_Y, count * (FIELD_H + FIELD_SPACE)));
+        const key = `${ca},${Math.min(ra, rb)}`;
+        below.set(key, Math.max(below.get(key) ?? GAP_Y, count * (FIELD_H + FIELD_SPACE)));
       }
     }
     const x = new Map<number, number>();
     for (let col = left; col < left + columns; col++) {
       x.set(col, (col - left) % per === 0 ? 0 : x.get(col - 1)! + BOX_W + (across.get(col - 1) ?? GAP_X));
     }
-    // The rows of each band, top to bottom, each as high as its highest box.
-    const rows = new Map<string, number>();
+    // Keep each horizontal stretch level, including the two ends of a branch.
+    const rows = new Map<string, Place[]>();
     for (const place of used) {
       const [column, row] = grid.get(place.id) as [number, number];
       const key = `${bandOf(column)},${row}`;
-      rows.set(key, Math.max(rows.get(key) ?? 0, boxHeight(place)));
+      const group = rows.get(key) ?? [];
+      group.push(place);
+      rows.set(key, group);
     }
     const order = [...rows.keys()].map((key) => key.split(",").map(Number) as [number, number]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const free = new Map<number, number>();
     const top = new Map<string, number>();
-    let y = 0;
+    let bottom = 0;
+    let start = 0;
     let band = 0;
     for (const [b, row] of order) {
       if (b !== band) {
-        gaps[band] = y - GAP_Y / 2;
-        y += GAP_Y;
+        // Leave room for the clearance and reminder above the return
+        // track (104 units) and the name of a halt below it.
+        const extra = doubleFolds.has(band) ? ROW_H : 0;
+        gaps[band] = bottom + GAP_Y - 40 + extra / 2;
+        start = bottom + GAP_Y + extra;
+        bottom = start;
         band = b;
       }
-      top.set(`${b},${row}`, y);
-      y += (rows.get(`${b},${row}`) ?? 0) + (down.get(`${b},${row}`) ?? GAP_Y);
+      const group = rows.get(`${b},${row}`)!;
+      // Independent sidings need no horizontal alignment. Keep their
+      // halts close to the station, also when swiping one column at a time.
+      const independent = (p: Place) => compact && verticalEnds && halt(p);
+      const y = compact ? Math.max(start, ...group.map(p => independent(p) ? start : free.get(grid.get(p.id)![0]) ?? start)) : bottom;
+      let height = 0;
+      let clearance = GAP_Y;
+      for (const place of group) {
+        const column = grid.get(place.id)![0];
+        const h = boxHeight(place);
+        const gap = below.get(`${column},${row}`) ?? (compact && verticalEnds ? 24 : GAP_Y);
+        const at = independent(place) ? free.get(column) ?? start : y;
+        free.set(column, at + h + gap);
+        height = Math.max(height, at - y + h);
+        clearance = Math.max(clearance, gap);
+        top.set(place.id, at);
+      }
+      bottom = Math.max(bottom, y + height + (compact ? GAP_Y : clearance));
     }
+    // Keep the reading order from the plan, also when the line folds on resize.
     for (const place of used) {
-      const [column, row] = grid.get(place.id) as [number, number];
-      const b = bandOf(column);
-      boxes.set(place.id, { place, x: x.get(column)!, y: top.get(`${b},${row}`) ?? 0, w: BOX_W, h: boxHeight(place), tracks: trackNames(place), band: b });
+      const column = grid.get(place.id)![0];
+      boxes.set(place.id, { place, x: x.get(column)!, y: top.get(place.id)!, w: BOX_W, h: boxHeight(place), tracks: trackNames(place), band: bandOf(column) });
     }
   }
   const all = [...boxes.values()];
@@ -136,16 +222,44 @@ export function drawing(pkg: Package, bands = 1): Drawing {
   };
 }
 
-/** How many bands draw the line largest in a space this many times wider than high. */
-export function bestBands(pkg: Package, aspect: number, extra = 0): number {
-  let best = 1;
+/** Fit the line, including the edges of the return track and the room for requests. */
+export function fitDrawing(pkg: Package, aspect: number, extra: number, margin: (drawn: Drawing) => number): Drawing {
+  let best = drawing(pkg);
   let scale = 0;
   for (let bands = 1; bands <= 3; bands++) {
-    const drawn = drawing(pkg, bands);
-    const fits = Math.min(aspect / Math.max(1, drawn.width), 1 / Math.max(1, drawn.height + extra));
+    const drawn = bands === 1 ? best : drawing(pkg, bands);
+    if (bands > 1 && !drawn.gaps.length) break;
+    // A long section may need more fields than fit across a return
+    // track. Two links cannot share the same return track either.
+    const used = new Set<number>();
+    if (drawn.links.some(link => {
+      const a = drawn.boxes.get(link.a)!;
+      const b = drawn.boxes.get(link.b)!;
+      if (a.band === b.band) return false;
+      const [first, second] = a.band < b.band ? [a, b] : [b, a];
+      if (used.has(first.band) || second.band !== first.band + 1) return true;
+      used.add(first.band);
+      // The inner rail of a double track turns half a row sooner at each end.
+      const width = first.x + first.w + 2 * FOLD_EDGE - second.x - (link.section?.tracks === "double" ? ROW_H : 0);
+      return width < (link.section?.parts?.length || 1) * (FIELD_W + FIELD_SPACE);
+    })) continue;
+    const fits = Math.min(aspect / (drawn.width + 2 * margin(drawn)), 1 / (drawn.height + extra));
     if (fits > scale * 1.05) {
       scale = fits;
-      best = bands;
+      best = drawn;
+    }
+  }
+  // When the height sets the scale, use the remaining width for stations and
+  // approaches. Keep the rails, text and arrows at their natural proportions.
+  if (best.gaps.length) {
+    const room = aspect * (best.height + extra) - 2 * margin(best);
+    const spread = Math.min(1.5, room / best.width);
+    if (spread > 1) {
+      for (const box of best.boxes.values()) {
+        box.x *= spread;
+        box.w *= spread;
+      }
+      best.width *= spread;
     }
   }
   return best;
@@ -237,6 +351,38 @@ export const between = (a: number, b: number) => ((b - a + 2160) % 1440) - 720;
 export const SHOWN_BEFORE = 15;
 export const SHOWN_AFTER = 10;
 
+/** Drift may still list an earlier leg as planned after a later report.
+ * Match visits rather than station names (a route may return to a station).
+ * Use the package's call order when known, otherwise Drift's ordered legs.
+ * An open request or a train on the line is always shown. */
+export function currentLegs(legs: Leg[], pkg?: Package | null) {
+  const byTrain = new Map<string, Leg[]>();
+  for (const leg of legs) {
+    const trip = byTrain.get(leg.train);
+    if (trip) trip.push(leg);
+    else byTrain.set(leg.train, [leg]);
+  }
+  const trains = new Map(pkg?.trains?.map(train => [train.id, train]));
+  for (const [id, trip] of byTrain) {
+    if (trip.length < 2) continue;
+    const calls = trains.get(id)?.calls;
+    if (calls) {
+      const index = new Map(calls.map((call, i) => [call.id, i]));
+      if (trip.every(leg => index.has(leg.leg))) trip.sort((a, b) => index.get(a.leg)! - index.get(b.leg)!);
+    }
+    const end = trip.find(leg => leg.state === "arrived" && leg.terminus);
+    let last = -1;
+    trip.forEach((leg, i) => { if (leg.state !== "planned") last = i; });
+    if (end || last > 0) {
+      byTrain.set(id, trip.filter((leg, i) => {
+        if (leg.state !== "planned" && leg.state !== "arrived") return true;
+        return end ? leg === end : i >= last;
+      }));
+    }
+  }
+  return byTrain;
+}
+
 /** Where each train stands now: on a track, on a section, or nowhere on the line. */
 export function trafficOf(pkg: Package, now: Now): Traffic {
   const calls = new Map((pkg.trains ?? []).flatMap((train) => train.calls.map((call) => [call.id, call] as const)));
@@ -245,6 +391,9 @@ export function trafficOf(pkg: Package, now: Now): Traffic {
   const traffic: Traffic = { tracks: new Map(), yards: new Map(), sections: new Map(), online: [], cleared: [], requested: [], ends: [] };
   const put = (place: string, track: string | null | undefined, entry: OnTrack) => {
     if (places.get(place)?.kind === "shadow_yard") {
+      // As on a numbered track, the destination of a moving train is
+      // a prediction. Count it at the station only after arrival.
+      if (entry.state === "coming") return;
       traffic.yards.set(place, (traffic.yards.get(place) ?? 0) + 1);
       return;
     }
@@ -262,9 +411,7 @@ export function trafficOf(pkg: Package, now: Now): Traffic {
     list.push({ train: leg.train, number: leg.train_number, state, from: leg.from_place, to: leg.to_place, leg, progress });
     traffic.sections.set(leg.section, list);
   };
-  const byTrain = new Map<string, Leg[]>();
-  for (const leg of now.legs) byTrain.set(leg.train, [...(byTrain.get(leg.train) ?? []), leg]);
-  for (const legs of byTrain.values()) {
+  for (const legs of currentLegs(now.legs, pkg).values()) {
     const moving = legs.find((leg) => leg.state === "on_the_way");
     const asked = legs.find((leg) => leg.state === "requested" || leg.state === "cleared");
     const start = (leg: Leg) => calls.get(leg.leg)?.track ?? null;
@@ -281,16 +428,18 @@ export function trafficOf(pkg: Package, now: Now): Traffic {
       put(asked.from_place, start(asked), { train: asked.train, number: asked.train_number, state, toward: asked.to_place, at: asked.departure ?? null });
       continue;
     }
-    const done = legs.filter((leg) => leg.state === "arrived");
-    const last = done[done.length - 1];
+    const last = legs.find((leg) => leg.state === "arrived");
     const ahead = legs.find((leg) => leg.state === "planned");
     if (last && ahead) {
       put(last.to_place, last.track, { train: last.train, number: last.train_number, state: "here", toward: ahead.to_place, at: ahead.departure ?? null });
     } else if (last) {
-      const arrived = minutesOf(last.arrival);
+      // A stabling time is a prediction. Only the report frees the track.
+      if (last.terminus?.set_aside) continue;
+      const at = last.terminus?.arrived_at ?? last.arrival ?? null;
+      const arrived = minutesOf(at);
       if (arrived !== null && between(arrived, clock) >= 0 && between(arrived, clock) <= SHOWN_AFTER) {
         traffic.ends.push(last);
-        put(last.to_place, last.track, { train: last.train, number: last.train_number, state: "ends", toward: null, at: last.arrival ?? null });
+        put(last.to_place, last.track, { train: last.train, number: last.train_number, state: "ends", toward: null, at });
       }
     } else if (ahead) {
       const leaves = minutesOf(ahead.departure);

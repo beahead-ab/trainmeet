@@ -96,6 +96,35 @@ def test_the_dispatcher_lets_someone_in_with_a_code(made: Any, admin: TestClient
     assert given.code not in listed.text
 
 
+def test_the_issuer_must_still_see_the_selected_run(made: Any, admin: TestClient) -> None:
+    """An old tab cannot issue, list or remove admission for a new run of the same meet."""
+    people = "/api/drift/1/let-in"
+    now = "/api/drift/1/now"
+    old = {"X-TrainMeet-Run": admin.get(now).json()["run_key"]}
+    assert start_meet(admin).status_code == 201
+    current = {"X-TrainMeet-Run": admin.get(now).json()["run_key"]}
+    assert old != current
+    user = let_in(made, give(admin, "Sara").code)
+    active = admin.get(people, headers=current)
+    assert active.status_code == 200
+    assert active.headers["cache-control"] == "no-store"
+    person = active.json()[0]["person"]
+    remove = f"{people}/{person}/remove"
+    guest = TestClient(made)
+    for client, marker, expected in ((guest, old, 401), (admin, old, 412)):
+        assert client.get(people, headers=marker).status_code == expected
+        for role in ("dispatcher", "loco_lead"):
+            response = client.post(CODES, headers=marker, json={"role": role})
+            assert response.status_code == expected
+            assert "code" not in response.json()
+        assert client.post(remove, headers=marker, json={}).status_code == expected
+    assert info(user).may_run
+    assert admin.post(CODES, headers=current, json={}).status_code == 201
+    assert admin.post(remove, headers=current, json={}).status_code == 204
+    assert not info(user).may_run
+    assert admin.get(people, headers=current).json() == []
+
+
 def test_a_code_works_once(made: Any, admin: TestClient) -> None:
     given = give(admin)
     let_in(made, given.code)

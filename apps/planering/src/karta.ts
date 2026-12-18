@@ -71,7 +71,7 @@ export function layout(pkg: Package): Layout {
   };
   main.forEach((place, i) => claim(place, i, 0));
   const queue = [...main];
-  const rows = [1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6];
+  const branches: { column: number; row: number; target: number; step: number; chain: string[] }[] = [];
   while (queue.length) {
     const from = queue.shift() as string;
     const [column, row] = at.get(from) as [number, number];
@@ -87,22 +87,51 @@ export function layout(pkg: Package): Layout {
         previous = last;
         chain.push(onward[0] as string);
       }
-      const right = column < (main.length - 1) / 2 || column === 0 ? 1 : -1;
+      // At the centre either side fits. Continue to the right as in hub/bana.jpg.
+      const right = column <= (main.length - 1) / 2 ? 1 : -1;
       const free = (step: number, branchRow: number) => chain.every((_, k) => !taken.has(`${column + step * (k + 1)},${branchRow}`));
-      let chosen: [number, number] | null = null;
-      for (const offset of rows) {
-        const candidate = row + (row < 0 ? -Math.abs(offset) : offset);
-        for (const step of [right, -right]) {
-          if (free(step, candidate)) {
-            chosen = [step, candidate];
-            break;
+      const findSpace = (): [number, number] => {
+        for (let distance = 1; ; distance++) {
+          const candidates = row < 0 ? [row - distance] : [row + distance, row - distance];
+          for (const candidate of candidates) {
+            for (const step of [right, -right]) if (free(step, candidate)) return [step, candidate];
           }
         }
-        if (chosen) break;
-      }
-      const [step, branchRow] = chosen ?? [right, row + 7];
+      };
+      const [step, branchRow] = findSpace();
+      if (Math.abs(branchRow - row) === 1) branches.push({ column, row, target: branchRow, step, chain });
       chain.forEach((place, k) => claim(place, column + step * (k + 1), branchRow));
       queue.push(...chain);
+    }
+  }
+  // A diagonal from x to x+1 can cut across a branch coming the
+  // other way from x+1. Try turning one terminal branch outwards, then
+  // both, then running straight out first. Do not move a junction or
+  // a loop, and reserve the whole chain before moving anything.
+  for (const left of branches) {
+    if (left.step !== 1) continue;
+    const right = branches.find(b => b.row === left.row && b.target === left.target &&
+      b.column === left.column + 1 && b.step === -1);
+    if (!right) continue;
+    const terminal = (ids: string[]) => next.get(ids[ids.length - 1]!)?.length === 1;
+    // Offsets of the first stops from the two junctions. A null
+    // leaves that branch alone, including its direction along the row.
+    // Last resort for two interlocking chains: reuse their exact run of
+    // occupied cells, putting the left branch first and the right last.
+    const shift = left.chain.length - right.chain.length;
+    const offsets = [[-1, null], [null, 1], [-1, 1], [0, 0], [-1, -1], [1, 1], [shift, shift]] as const;
+    for (const [a, b] of offsets) {
+      if ((a !== null && !terminal(left.chain)) || (b !== null && !terminal(right.chain))) continue;
+      const moves = [
+        ...(a === null ? [] : left.chain.map((id, i) => ({ id, x: left.column + a - i }))),
+        ...(b === null ? [] : right.chain.map((id, i) => ({ id, x: right.column + b + i }))),
+      ];
+      const old = new Set(moves.map(({ id }) => at.get(id)!.join(",")));
+      const free = (key: string) => !taken.has(key) || old.has(key);
+      if (!moves.every(({ x }) => free(`${x},${left.target}`))) continue;
+      for (const key of old) taken.delete(key);
+      for (const { id, x } of moves) claim(id, x, left.target);
+      break;
     }
   }
   // A part of a station that no link reaches stands right by its station (PLAN-34): under it,
@@ -126,6 +155,24 @@ export function layout(pkg: Package): Layout {
   return { at, left, top, width: (columns.length ? Math.max(...columns) : 0) - left + 1, height: (used.length ? Math.max(...used) : 0) - top + 1 };
 }
 
-/** A section's short name: the plan's number for its clearance section. */
+// If two diagonals still cross in a grid cell, the second one is
+// drawn over a small gap. Distinct links never share both endpoints.
+export function crossings(plan: Layout, shown: Link[]): Map<Link, "over" | "under"> {
+  const first = new Map<string, Link>();
+  const result = new Map<Link, "over" | "under">();
+  for (const link of shown) {
+    const [x, y] = plan.at.get(link.a)!;
+    const [u, v] = plan.at.get(link.b)!;
+    if (Math.abs(u - x) !== 1 || Math.abs(v - y) !== 1) continue;
+    const cell = `${Math.min(x, u)},${Math.min(y, v)}`;
+    const other = first.get(cell);
+    if (other) {
+      result.set(other, "under");
+      result.set(link, "over");
+    } else first.set(cell, link);
+  }
+  return result;
+}
+
 /** The plan's number for the section; a section derived from the station lists has none. */
 export const sectionLabel = (section: Section) => (section.source_ids as Record<string, string> | undefined)?.["planning_json"] ?? "";

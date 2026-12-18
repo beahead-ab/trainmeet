@@ -10,9 +10,9 @@ import { DeltagarePage } from "../src/Deltagare";
 import { grimslov } from "../../skarmar/e2e/grimslov";
 
 const root = createRoot(document.getElementById("root"));
-window.visa = (meet_id = "grimslov", access = true, language = "sv", version = 1, minute) => {
+window.visa = (meet_id = "grimslov", access = true, language = "sv", version = 1, minute, run_key = "a", nowStatus = "ready", traffic_day = "sat") => {
   const now = meet_id ? {
-    meet_id, name: meet_id === "grimslov" ? "Grimslöv 2027" : "Vårträffen", version, switch_revision: "revision-" + version, traffic_day: "sat", game_day: 2,
+    meet_id, name: meet_id === "grimslov" ? "Grimslöv 2027" : "Vårträffen", version, switch_revision: "revision-" + version, traffic_day, game_day: 2,
     clock: { time: "14:32", seconds: 52320, running: true, speed: 4, game_day: 2 },
     places: [], legs: [
       { leg: "l1", train: "t116", train_number: "116", from_place: "nby", to_place: "asn", section: "nby-asn", state: "planned", departure: "14:33", arrival: "14:40" }
@@ -24,15 +24,25 @@ window.visa = (meet_id = "grimslov", access = true, language = "sv", version = 1
     now.legs = [{ leg: "l2", train: "t8042", train_number: "8042", section: "s-asn-mla",
       from_place: "mla", to_place: "asn", state: "on_the_way", departure: "14:29", arrival: "14:40" }];
   }
-  root.render(<DeltagarePage now={now} elapsedMs={0} message="" accessKey={access} language={language} onLogIn={() => {}} />);
+  if (now) now.run_key = run_key;
+  root.render(<DeltagarePage now={now} nowStatus={nowStatus} elapsedMs={0} message="" accessKey={access} language={language} onLogIn={() => {}} />);
 };
 window.visa();
 
 // The same trains, time and input data as Översikt (images 11 and 12).
-window.bildprov = (participant) => {
+window.bildprov = (participant, { language = "sv", nowStatus, run_key, version = 1, branch, double, missingSection, arrived, time } = {}) => {
   const { now, pkg } = grimslov();
-  root.render(<DeltagarePage now={now} elapsedMs={0} message="" language="sv"
-    initial={{ participant, pkg }} onLogIn={() => {}} />);
+  Object.assign(now, { version, run_key });
+  if (branch) Object.assign(now.legs.find(l => l.train_number === "5502"), { state: "on_the_way", departure: "14:29", arrival: "14:39" });
+  if (double) Object.assign(now.legs.find(l => l.train_number === "177"), { state: "on_the_way", departure: "14:24", arrival: "14:34" });
+  if (missingSection) now.legs.find(l => l.train_number === "177").section = "unknown";
+  if (arrived) now.legs.find(l => l.train_number === "8042").state = "arrived";
+  if (time) {
+    now.clock.time = time;
+    now.clock.seconds = Number(time.slice(0, 2)) * 3600 + Number(time.slice(3)) * 60;
+  }
+  root.render(<DeltagarePage now={now} nowStatus={nowStatus} elapsedMs={0} message="" language={language}
+    initial={{ participant, pkg }} accessKey={participant.full} onLogIn={() => {}} />);
 };
 
 window.events = (count, language) => {

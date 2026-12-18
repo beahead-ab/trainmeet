@@ -566,7 +566,13 @@ def test_the_hub_delivers_lokforaren_where_the_qr_code_leads(tmp_path: Path) -> 
             BuildInfo(version="0.1.0"), preview_db=tmp_path / "p.db", web_root=tmp_path / "web"
         )
     )
-    for address in ("/lokforaren", "/lokforaren/", "/lokforaren/korplan", "/lokforaren/jag"):
+    for address in (
+        "/lokforaren",
+        "/lokforaren/",
+        "/lokforaren/korplan",
+        "/lokforaren/jag",
+        "/lokforaren/banan",
+    ):
         page = hub.get(address)
         assert page.status_code == 200 and "Lokföraren" in page.text, address
         assert "connect-src 'self'" in page.headers["content-security-policy"]

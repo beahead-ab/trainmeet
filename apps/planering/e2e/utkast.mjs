@@ -51,7 +51,8 @@ try {
     const response = await result;
     assert.equal(response.status(), expected, endpoint);
     if (expected === 412) {
-      await tab.locator("#message").filter({ hasText: "Granska det nya underlaget" }).waitFor();
+      const notice = endpoint === "changes" ? "Någon annan har sparat utkastet" : "Granska det nya underlaget";
+      await tab.locator("#message").filter({ hasText: notice }).waitFor();
       assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, endpoint);
     }
     return response;
@@ -124,9 +125,27 @@ try {
   };
   const upload = b.locator("#add-source");
   const applyPreview = b.locator("#apply:enabled");
-  const compare = async (choice = file) => {
+  const compare = async (choice = file, pickOne = false) => {
     await upload.press("Enter");
-    const result = await send(b, "sources", 201, () => b.locator("#file").setInputFiles(choice));
+    const input = b.locator("#file");
+    if (pickOne) {
+      // Two local files, only Åsen should reach the Hub.
+      await input.setInputFiles([
+        { name: "varnamo.json.gz", mimeType: "application/gzip", buffer: await readFile("integrationer/tests/fixtures/varnamo.json.gz") },
+        choice,
+      ]);
+      await b.locator("#filval:focus").waitFor();
+      assert.equal(attempts.length, 2);
+      assert.ok(await b.locator("#apply").isDisabled());
+      await snapshot("underlag-filval");
+    }
+    const result = await send(b, "sources", 201, () => pickOne
+      ? b.locator("#valj-fil button").filter({ hasText: choice.name }).press("Enter")
+      : input.setInputFiles(choice));
+    if (pickOne) {
+      assert.equal(attempts.length, 3);
+      assert.equal(new URL(attempts[2].url()).searchParams.get("name"), choice.name);
+    }
     const compared = await result.json();
     await b.locator("#preview-revision").filter({ hasText: "revision " + compared.review.revision + "." }).waitFor();
     await applyPreview.waitFor();
@@ -168,7 +187,7 @@ try {
   assert.deepEqual(attempts[1].postDataJSON(), first.review);
   await snapshot("underlag-efter");
 
-  const second = await compare();
+  const second = await compare(file, true);
   assert.equal(await notice.count(), 0);
   assert.equal(second.review.revision, saved.revision);
   assert.notEqual(first.review.fingerprint, second.review.fingerprint);
@@ -177,6 +196,11 @@ try {
   assert.deepEqual(attempts[3].postDataJSON(), second.review);
   assert.equal(added.revision, saved.revision + 1);
   assert.equal(added.sources.filter(s => s.id === second.source.id).length, 1);
+  // Chromium may omit the File payload from request events. Check the
+  // original saved by the Hub, before the later replacement of Åsen.
+  const selected = await b.request.get(path + "/sources/" + second.source.id);
+  assert.equal(selected.status(), 200);
+  assert.deepEqual(await selected.body(), file.buffer);
   assert.equal(added.package.places.find(p => p.id === "p4").phone, "317");
   assert.deepEqual(await (await a.request.get(path + "/versions/1")).json(), pkg);
   console.log("Lägg till underlag · gammal jämförelse stoppad, nummer 317 kvar, filen inlagd efter nytt val, version 1 orörd");
@@ -232,6 +256,76 @@ try {
   assert.equal(await readonly.locator("a").count(), 0);
   assert.ok([401, 403].includes((await reader.request.get(original)).status()));
   console.log("Underlag · planens rapport, rätt utgåva av Åsen, originalfil bara för planeraren");
+
+  // #856, #858. Two changes to the same translation need two separate decisions.
+  await b.goto("/planering/" + meet + "/forarna");
+  const language = b.locator("#forarna-instruktioner select");
+  const field = b.locator("#instruktioner-text");
+  const save = b.locator("#forarna-instruktioner button[type=submit]");
+  const reviewText = b.locator("#jamfor-instruktioner");
+  const otherText = (revision, text) => post(path + "/changes", { data: {
+    revision, changes: [{ instructions: "text", language: "de", text, pdf: null }],
+  } });
+  const mine = "Vor der Abfahrt\nDienstplan kontrollieren.";
+  const theirs = "Vor der Abfahrt\nPlan Nummer neun lesen.";
+  await language.selectOption("nb");
+  await field.fill("Før avgang");
+  await language.selectOption("de");
+  await field.fill(mine);
+  const other = await otherText(won.revision, theirs);
+  await send(b, "changes", 412, () => save.click());
+  await reviewText.filter({ hasText: theirs }).waitFor();
+  assert.equal(await field.inputValue(), mine);
+  assert.equal(await save.isDisabled(), true);
+  assert.ok(await reviewText.evaluate(el => el.clientWidth >= el.scrollWidth &&
+    el.getBoundingClientRect().bottom <= innerHeight &&
+    document.querySelector("#instruktioner-text").getBoundingClientRect().top >= document.querySelector(".hubbhuvud").getBoundingClientRect().bottom));
+  await snapshot("sprak-jamfor");
+  await language.selectOption("nb");
+  assert.equal(await field.inputValue(), "Før avgang");
+  assert.equal(await reviewText.count(), 0);
+  await language.selectOption("de");
+  await reviewText.getByRole("button", { name: "Behåll min text" }).press("Enter");
+  assert.equal(await field.inputValue(), mine);
+  assert.equal(await save.isEnabled(), true);
+  assert.deepEqual(await (await a.request.get(path)).json(), other);
+  const empty = await otherText(other.revision, null);
+  await send(b, "changes", 412, () => save.press("Enter"));
+  await reviewText.filter({ hasText: "Texten har tagits bort" }).waitFor();
+  assert.equal(await save.isDisabled(), true);
+  await snapshot("sprak-borta");
+  await reviewText.getByRole("button", { name: "Använd det tomma fältet" }).click();
+  assert.equal(await field.inputValue(), "");
+  assert.deepEqual(await (await a.request.get(path)).json(), empty);
+  assert.equal(await b.locator("#osparat-sprak").innerText(), "Osparad text · Norska");
+  await field.fill(mine);
+  const latestText = await otherText(empty.revision, theirs);
+  await send(b, "changes", 412, () => save.click());
+  await reviewText.getByRole("button", { name: "Behåll min text" }).click();
+  const chosen = await (await send(b, "changes", 200, () => save.click())).json();
+  assert.equal(chosen.revision, latestText.revision + 1);
+  assert.equal(chosen.package.about.de.instructions, mine);
+  assert.deepEqual(chosen.package.about.nb, won.package.about.nb);
+  await language.selectOption("nb");
+  assert.equal(await field.inputValue(), "Før avgang");
+  // Saving the same words independently must not leave a hidden stale edit.
+  await language.selectOption("de");
+  await field.fill(theirs);
+  const same = await otherText(chosen.revision, theirs);
+  await send(b, "changes", 412, () => save.click());
+  await b.locator("#osparat-sprak").filter({hasText: /^Osparad text · Norska$/}).waitFor();
+  assert.ok(await save.isDisabled());
+  assert.equal(await reviewText.count(), 0);
+  await language.selectOption("nb");
+  const later = await otherText(same.revision, mine);
+  await send(b, "changes", 412, () => save.click());
+  await language.selectOption("de");
+  await b.waitForFunction(text => document.querySelector("#instruktioner-text").value === text, mine);
+  assert.equal(await reviewText.count(), 0);
+  assert.ok(await save.isDisabled());
+  assert.deepEqual(await (await a.request.get(path)).json(), later);
+  assert.deepEqual(await (await a.request.get(path + "/versions/1")).json(), pkg);
+  console.log("Förarna · ny text, borttagning, eget val, norsk text kvar lokalt och version 1 orörd");
 } finally {
   await browser.close();
 }

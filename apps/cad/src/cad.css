@@ -86,6 +86,103 @@
   white-space: nowrap;
 }
 
+/* Keep the library and scale reachable when the selected club has a long name. */
+.tm-sidhuvud .tm-plats,
+.cad-bibliotek > :first-child {
+  min-width: 0;
+}
+.cad-bibliotek,
+.cad-bibliotek select {
+  max-width: 100%;
+}
+.cad-bibliotek select,
+.cad-bibliotek b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cad-bibliotek label:last-child {
+  flex: none;
+}
+@media (max-width: 1199px) {
+  .tm-sidhuvud {
+    flex-wrap: wrap;
+    gap: 0 12px;
+    padding: 8px 16px 0;
+  }
+  .tm-sidhuvud .tm-plats {
+    flex: 1;
+  }
+  .tm-sidhuvud .tm-fyll {
+    display: none;
+  }
+  .tm-sidhuvud .tm-flikar {
+    display: flex;
+    order: 1;
+    margin-left: 0;
+    width: 100%;
+    min-height: 44px;
+  }
+  .tm-sidhuvud .tm-panel {
+    max-height: calc(100dvh - 80px);
+    overflow: auto;
+  }
+}
+@media (max-width: 760px) {
+  .tm-sidhuvud {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 4px 8px;
+    padding: 6px 12px 0;
+  }
+  .tm-sidhuvud .tm-hoger {
+    display: contents;
+  }
+  .tm-sidhuvud .tm-marke {
+    width: fit-content;
+    gap: 8px;
+  }
+  .tm-sidhuvud .tm-ikonknapp {
+    display: inline-grid;
+  }
+  .tm-sidhuvud .tm-vaxlare {
+    position: fixed;
+    inset: 56px 0 auto;
+    margin: auto;
+  }
+  .tm-sidhuvud .tm-plats {
+    display: block;
+    grid-area: 2 / 1 / 3 / 2;
+  }
+  .cad-bibliotek b,
+  .cad-bibliotek select {
+    font-size: 15px;
+  }
+  .tm-sidhuvud .cad-saldo {
+    display: inline-flex;
+    justify-self: end;
+    grid-area: 2 / 2 / 3 / 4;
+    font-size: 13px;
+    padding: 0 8px;
+    min-height: 36px;
+  }
+  .tm-sidhuvud .tm-flikar {
+    grid-column: 1 / -1;
+    justify-content: space-between;
+    gap: 0;
+  }
+  .tm-sidhuvud .tm-flikar a {
+    justify-content: center;
+    padding: 0 3px;
+    font-size: clamp(13px, 4vw, 16px);
+    flex: 1 auto;
+  }
+}
+@media (max-height: 550px) {
+  .tm-sidhuvud {
+    position: relative;
+  }
+}
+
 /* Pages. */
 .cad-sida {
   max-width: 1840px;
@@ -908,9 +1005,6 @@
   .cad-tabell td:nth-child(n + 4) {
     display: none;
   }
-  .cad-saldo {
-    display: none;
-  }
 }
 .cad-profil footer {
   align-items: flex-end;
@@ -1475,6 +1569,7 @@
 .cad-kontrollbild .cad-egetvarde text { fill: var(--tm-blue-text); }
 .cad-kontrollbild .cad-fotovarde text,
 .cad-kontrollbild .cad-rit-ord { fill: var(--cad-orange); }
+.cad-kontrollbild[data-status="approved"] .cad-rit-ord { fill: var(--cad-track); }
 .cad-kontrollbild .cad-rit-ord {
   stroke: var(--cad-board);
   stroke-width: .4em;

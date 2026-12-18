@@ -65,7 +65,7 @@ try {
         else {
           assert.match(words, /Granska · 14/);
           assert.doesNotMatch(words, /Ta tjänsten/);
-          for (const selector of [".lok-tillbaka", "main > .lok-knappar button:last-child"]) {
+          for (const selector of [".lok-tillbaka", ".lok-tjanstval .lok-knappar button:last-child"]) {
             await offers.first().getByRole("button").click();
             await page.locator(".lok-framsida-nummer").waitFor();
             assert.equal(await page.locator(".lok-framsida-nummer").innerText(), "14");

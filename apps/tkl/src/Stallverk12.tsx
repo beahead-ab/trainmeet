@@ -24,13 +24,16 @@ import { kopplaIn, type Loconet } from "./kopplain";
 import { DriftformBar, Stationsrad } from "./Fjarrstyrning";
 import { arrowsOf, controlled, specsOf } from "./fjarrstation";
 import { Foto, FotoGreyed } from "./Foto.tsx";
+import { revealAfterChange } from "./HittaTag";
 import { hasRealForm } from "./foto";
+import { softPanel } from "./mjuk";
 import type { Happening } from "./handelser";
 import { Linjer } from "./Linjer";
-import { trackLabel, trains as trainsOf } from "./niva0";
+import { exitLabel, trackLabel, trains as trainsOf } from "./niva0";
 import { Panelen } from "./Panelen";
-import { changeScreen, codeIn, ownerChoices, PROPORTION, readScreen, screenNumber, SKIN_NAMES, SKIN_ORDER, skinOf, type Screen, type ScreenView, type Skin, type SkinId, type StandardId } from "./skal";
-import { Klarering, Questions, Stallverket, type Send } from "./Stallverket";
+import { changeScreen, codeIn, ownerChoices, PROPORTION, readScreen, screenNumber, SCREEN_NUMBERS, SKIN_NAMES, SKIN_ORDER, skinOf, type Screen, type ScreenView, type Skin, type SkinId, type StandardId } from "./skal";
+import { browserStorage as storage } from "./browserStorage";
+import { Klarering, Questions, StalePicture, Stallverket, type Send } from "./Stallverket";
 import { DeckPanel } from "./Deck.tsx";
 import { PartBox, PartPlaces } from "./Delar.tsx";
 import { attention, rings } from "./delar";
@@ -61,6 +64,7 @@ import { readLanguage, saveLanguage, text, type Language, type Say } from "./tex
 import { play, type Sounds } from "./ljud";
 
 type Props = {
+  display?: { settings: Screen; change: (patch: Partial<Screen>) => void };
   level: number;
   view: View | null;
   /** Why the hub's part is missing, when TKL is not connected and approved. */
@@ -77,7 +81,6 @@ type Props = {
   initial?: { plan: TrackPlan | null; state: Interlocking | null; valet?: Valet; refusals?: Said[]; screen?: Screen; language?: Language; manover?: Manover | null; automats?: AutomatSpec[]; under?: ImageUnder | null };
 };
 
-const storage = (): Storage | null => (typeof localStorage === "undefined" ? null : localStorage);
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 /** The Ställverket page: level 0 exactly as before for a station without a model, else the
@@ -177,9 +180,53 @@ export function StallverketSida(props: Props) {
 
 type PanelProps = Props & { plan: TrackPlan; panel: NonNullable<TrackPlan["panel"]>; state: Interlocking; manover?: Manover | null; automats?: AutomatSpec[]; onState: (state: Interlocking) => void };
 
-export function Stallverk12({ plan, panel, state: raw, manover = null, automats = [], onState, view, hubNote, connection = null, outside, journal, sounds, busy, onSend, onExit, initial }: PanelProps) {
+/** TKL26: show deliberate exceptions even with the bus disconnected. A planned switch or
+ * one outside TKL's control can also have state "without". Neither is a manual switch. */
+function WithoutAddress({ state, panel, owner, say }: {
+  state: Filled; panel: PanelProps["panel"]; owner: ReturnType<typeof ownerChoices> | null; say: Say;
+}) {
+  const manual = Object.keys(state.switches).filter((name) => {
+    const sw = state.switches[name]!;
+    return sw.state === "without" && sw.control === "manual";
+  });
+  const virtual = Object.keys(state.signals).filter((name) => state.signals[name]?.state === "without");
+  const n = manual.length + virtual.length;
+  if (!n) return null;
+
+  const stops = new Set(panel.derailers?.map((d) => d.number));
+  const derailers = manual.filter((name) => stops.has(name));
+  const switches = manual.filter((name) => !stops.has(name));
+  const names = (parts: string[], labels?: Record<string, string>) =>
+    parts.map((name) => {
+      const label = labels?.[name];
+      return label && label !== name ? `${label} (${name})` : name;
+    }).join(", ");
+  const long = n > 5;
+  const list = (
+    <div className="stv-utan-lista" tabIndex={long ? 0 : undefined}>
+      {!long && <strong>{say("withoutAddress")}</strong>}
+      {switches.length > 0 && <span>{say(switches.length === 1 ? "manualSwitch" : "manualSwitches", { names: names(switches, owner?.labels.switches) })}</span>}
+      {derailers.length > 0 && <span>{say(derailers.length === 1 ? "manualDerailer" : "manualDerailers", { names: names(derailers) })}</span>}
+      {virtual.length > 0 && <span>{say(virtual.length === 1 ? "virtualSignal" : "virtualSignals", { names: names(virtual, owner?.labels.signals) })}</span>}
+    </div>
+  );
+  return !long ? list : (
+    <details className="stv-utan">
+      <summary>{say("withoutCount", { n })}</summary>
+      {list}
+    </details>
+  );
+}
+
+const trackStatus = {
+  free: "legendFree", occupied: "legendOccupied", local: "legendLocal", train: "legendTrain",
+  shunting: "legendShunting", out_of_service: "trackClosed", programming: "trackProgramming",
+} as const;
+
+export function Stallverk12({ plan, panel, state: raw, manover = null, automats = [], onState, view, hubNote, connection = null, outside, journal, sounds, busy, onSend, onExit, initial, display }: PanelProps) {
   const [screen] = useState(() => (typeof location === "undefined" ? 1 : screenNumber(location.search)));
-  const [settings, setSettings] = useState<Screen>(() => initial?.screen ?? readScreen(screen, storage()));
+  const [local, setSettings] = useState<Screen>(() => display?.settings ?? initial?.screen ?? readScreen(screen, storage()));
+  const settings = display?.settings ?? local;
   const [language, setLanguage] = useState<Language>(() => initial?.language ?? readLanguage(storage()));
   const [valet, setValet] = useState<Valet>(initial?.valet ?? NOTHING);
   const [refusals, setRefusals] = useState<Said[]>(initial?.refusals ?? []);
@@ -188,12 +235,17 @@ export function Stallverk12({ plan, panel, state: raw, manover = null, automats 
   const [pinned, setPinned] = useState<string | null>(null);
   const say: Say = (key, vars) => text(language, key, vars);
   const state: Filled = filled(raw);
+  const unknown = Object.entries(state.field?.sections ?? {})
+    .filter(([, occupied]) => occupied === null)
+    .map(([name]) => name);
   const snapshot = view?.snapshot ?? null;
   // Manöver: the station's settings, the same on every screen (STV-46); the rest per screen.
   const symbols: StandardId = (manover ?? initial?.manover)?.symbols ?? "85";
   const owner = settings.skin === "manover" ? ownerChoices(manover ?? initial?.manover ?? null) : null;
   const skin = skinOf(settings.skin, symbols);
   const fotoReady = hasRealForm(panel);
+  const projection = useMemo(() => softPanel(panel), [panel]);
+  const soft = settings.form === "soft" && settings.skin !== "foto" ? projection : null;
   // Mätbilden under (#89 del d4): the station's choice, read when Foto is shown on this screen.
   const [under, setUnder] = useState<ImageUnder | null>(initial?.under ?? null);
   const fotoShown = settings.skin === "foto" && fotoReady;
@@ -214,7 +266,13 @@ export function Stallverk12({ plan, panel, state: raw, manover = null, automats 
       .then(setUnder)
       .catch(() => api.imageUnder().then(setUnder, () => undefined));
   const ends = useMemo(() => routeEnds(plan.route_list ?? []), [plan]);
-  const drawn = drawing(panel, state, busyLines(state, snapshot), ends, skin.id === "95" ? "95" : "85");
+  const lines = busyLines(state, snapshot);
+  const mark = skin.id === "95" ? "95" : "85";
+  const drawn = drawing(panel, state, lines, ends, mark);
+  const shown = soft ? drawing(soft.panel, state, lines, ends, mark) : drawn;
+  const gridNumbers = soft?.missing.size && owner?.shown.train_numbers !== false
+    ? drawn.numbers.filter(n => skin.numbers[n.colour] && !shown.numbers.some(a => a.key === n.key))
+    : [];
   // Fjärrstyrning (#36 del b): while remote-controlled the station's own panel only shows.
   const remote = controlled(snapshot, raw.fjarr);
   const arrows = arrowsOf(outside, automats, raw.fjarr, remote);
@@ -251,7 +309,7 @@ export function Stallverk12({ plan, panel, state: raw, manover = null, automats 
   };
   // A skin, a proportion or a view: this screen's own, kept in the browser; it sends no order
   // (STV-05, STV-18).
-  const change = (next: Partial<Screen>) => setSettings(changeScreen(screen, settings, next, storage()));
+  const change = display?.change ?? ((next: Partial<Screen>) => setSettings(changeScreen(screen, settings, next, storage())));
   const operate = (ask: FunctionAsk) => void run(() => functionCall(valet, ask, api));
   // A panel function's button in the plan, and a track at the turntable: the same functions.
   const button = (name: string) => {
@@ -274,9 +332,9 @@ export function Stallverk12({ plan, panel, state: raw, manover = null, automats 
     <div className={darkPanel ? "stv stv-svart" : "stv"} lang={language}>
       <div className="niva">
         <span className="niva-chip">{say("level", { n: state.level })}</span>
-        {!combined && <span>{say("levelText")}</span>}
+        {!combined && state.level !== 3 && <span>{say("levelText")}</span>}
         <span className="tm-fyll" />
-        <ScreenBar screen={screen} settings={settings} say={say} fotoReady={fotoReady} symbols={symbols} onChange={change} onLanguage={() => {
+        <ScreenBar screen={screen} settings={settings} say={say} clock={!!display} fotoReady={fotoReady} softReady={!!projection} symbols={symbols} onChange={change} onLanguage={() => {
           const next: Language = language === "sv" ? "en" : "sv";
           setLanguage(next);
           saveLanguage(next, storage());
@@ -295,6 +353,12 @@ export function Stallverk12({ plan, panel, state: raw, manover = null, automats 
           {say("deck")}
         </button>
       </div>
+      {view?.stale ? <StalePicture view={view} /> : null}
+      {unknown.length > 0 && (
+        <p className="stv-okand" role="status">
+          <strong>{say("occupancyUnknown")}</strong> {unknown.join(", ")}
+        </p>
+      )}
       <div className="stv-station">
         <DriftformBar snapshot={snapshot} busy={busy} onSend={onSend} />
         <Stationsrad
@@ -320,6 +384,8 @@ export function Stallverk12({ plan, panel, state: raw, manover = null, automats 
       ) : null}
       {settings.view !== "row" ? (
         <section className="stv-ruta" aria-label={say("panel")}>
+          {state.level === 3 && <WithoutAddress state={state} panel={panel} owner={owner} say={say} />}
+          {settings.skin !== "foto" && !projection && <div className="stv-form-note">{say("softNeedsDrawing")}</div>}
           {settings.skin === "foto" ? (
             fotoReady ? (
               <Foto
@@ -344,8 +410,9 @@ export function Stallverk12({ plan, panel, state: raw, manover = null, automats 
             )
           ) : (
             <Panelen
-              panel={panel}
-              drawn={drawn}
+              panel={soft?.panel ?? panel}
+              drawn={shown}
+              soft={soft}
               skin={skin}
               say={say}
               title={plan.summary.name}
@@ -361,6 +428,22 @@ export function Stallverk12({ plan, panel, state: raw, manover = null, automats 
               onButton={button}
               onTable={turn}
             />
+          )}
+          {soft && soft.missing.size > 0 && (
+            <div className="stv-form-note stv-grid-only">
+              <span>{say("gridOnly")}</span>
+              {drawn.lines.filter(l => soft.missing.has(l.piece)).map(l => {
+                return (
+                  <span key={l.piece} data-piece={l.piece} data-state={l.state}>
+                    <i style={{ borderColor: skin.tracks[l.state], borderStyle: l.state === "out_of_service" ? "dashed" : "solid" }} />
+                    {l.piece} · {say(trackStatus[l.state])}
+                    {gridNumbers.filter(n => state.numbers.some(t => t.train === n.train && t.colour === n.colour && t.pieces?.includes(l.piece))).map(n => (
+                      <b key={n.key} style={{ color: skin.numbers[n.colour] ?? undefined, background: skin.ground }}>{n.number ? skin.numberText(n.number) : "-----"}</b>
+                    ))}
+                  </span>
+                );
+              })}
+            </div>
           )}
           {showLines && <Linjer snapshot={snapshot} outside={outside} say={say} />}
           <details className="stv-nyckel" open={!combined}>
@@ -408,11 +491,11 @@ export function Stallverk12({ plan, panel, state: raw, manover = null, automats 
       ) : null}
       {settings.view !== "panel" ? (
         <>
-          {snapshot ? <Questions questions={snapshot.questions} onExit={onExit} /> : null}
+          {snapshot ? <Questions questions={snapshot.questions} busy={busy || !!view?.stale} onExit={onExit} /> : null}
           <div className="kolumner">
             <Trains state={state} outside={outside} view={view} hubNote={hubNote ?? null} working={working} say={say} onPut={put} />
             {snapshot ? (
-              <Klarering snapshot={snapshot} outside={outside} busy={busy} onSend={onSend} />
+              <Klarering snapshot={snapshot} outside={outside} busy={busy} stale={view?.stale} onSend={onSend} />
             ) : (
               <section className="kolumn" aria-labelledby="kol-klarering">
                 <h2 id="kol-klarering">{say("clearance")}</h2>
@@ -571,7 +654,7 @@ function FunctionRow({ functions, skin, working, say, remote = false, onOperate 
   );
 }
 
-function ScreenBar({ screen, settings, say, fotoReady, symbols, onChange, onLanguage }: { screen: number; settings: Screen; say: Say; fotoReady: boolean; symbols: StandardId; onChange: (next: Partial<Screen>) => void; onLanguage: () => void }) {
+function ScreenBar({ screen, settings, say, clock, fotoReady, softReady, symbols, onChange, onLanguage }: { screen: number; settings: Screen; say: Say; clock: boolean; fotoReady: boolean; softReady: boolean; symbols: StandardId; onChange: (next: Partial<Screen>) => void; onLanguage: () => void }) {
   const views: [ScreenView, string][] = [
     ["all", say("viewAll")],
     ["panel", say("viewPanel")],
@@ -588,6 +671,7 @@ function ScreenBar({ screen, settings, say, fotoReady, symbols, onChange, onLang
               {name}
             </option>
           ))}
+          {clock ? <option value="clock">{say("viewClock")}</option> : null}
         </select>
       </label>
       <span className="spar-val" role="group" aria-label={say("skin")}>
@@ -597,12 +681,21 @@ function ScreenBar({ screen, settings, say, fotoReady, symbols, onChange, onLang
           const ready = id !== "foto" || fotoReady;
           const title = !ready ? `${SKIN_NAMES[id]} · ${say("fotoGreyed")}` : id === "manover" ? say("skinTitleManover", { skin: symbols }) : SKIN_NAMES[id];
           return (
-            <button key={id} type="button" aria-pressed={settings.skin === id} className={ready ? undefined : "gratt"} onClick={() => onChange({ skin: id })} title={title}>
+            <button key={id} type="button" aria-pressed={settings.skin === id} className={ready ? undefined : "gratt"} onClick={e => {
+              onChange({ skin: id });
+              if (id === "foto" && ready) revealAfterChange(e.currentTarget);
+            }} title={title}>
               {SKIN_NAMES[id]}
             </button>
           );
         })}
       </span>
+      {settings.skin !== "foto" && settings.view !== "row" && (
+        <span className="spar-val" role="group" aria-label={say("panelForm")}>
+          <button type="button" onClick={() => onChange({ form: "schematic" })} aria-pressed={!softReady || settings.form !== "soft"}>{say("schematic")}</button>
+          <button type="button" onClick={softReady ? () => onChange({ form: "soft" }) : undefined} aria-disabled={!softReady} className={softReady ? undefined : "gratt"} title={softReady ? undefined : say("softNeedsDrawing")} aria-pressed={softReady && settings.form === "soft"}>{say("soft")}</button>
+        </span>
+      )}
       {settings.view === "all" ? (
         <label>
           {say("proportion")}{" "}
@@ -610,7 +703,7 @@ function ScreenBar({ screen, settings, say, fotoReady, symbols, onChange, onLang
           <span className="tm-mono">{settings.proportion} %</span>
         </label>
       ) : null}
-      <button type="button" className="lank" onClick={() => window.open(`${location.pathname}?skarm=${screen + 1}`, "_blank")}>
+      <button type="button" className="lank" disabled={screen >= SCREEN_NUMBERS.length} onClick={() => window.open(`${location.pathname}?skarm=${screen + 1}`, "_blank", "noopener")}>
         {say("newScreen")}
       </button>
       <button type="button" className="lank" onClick={onLanguage}>
@@ -753,7 +846,7 @@ function Trains({ state, outside, view, hubNote, working, say, onPut }: { state:
           <div key={train.call} className="kort kommer">
             <div className="rad">
               <b className="tm-mono">{train.train_number}</b> <span>{say("from", { place: from })}</span>
-              {exit ? <span className="liten"> · {exit}</span> : null}
+              {exit ? <span className="liten"> · {exitLabel(outside, exit)}</span> : null}
               <span className="tm-fyll" />
               {inside(train.call, train.train_number) ? (
                 <span className="chip">{say("alreadyIn")}</span>

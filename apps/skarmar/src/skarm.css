@@ -38,21 +38,73 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 12px;
+  justify-content: safe center;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  gap: 0.75em;
   text-align: center;
-  padding: 24px;
+  padding: clamp(12px, 3vmin, 48px);
+}
+.anslut {
+  font-size: clamp(16px, 2vmin, 36px);
+}
+.vantar {
+  font-size: clamp(18px, 2.8vmin, 60px);
+}
+.anslut .skylt,
+.vantar .skylt {
+  flex: none;
+  height: 2.5em;
+  max-width: 80vw;
 }
 .anslut h1,
 .vantar h1 {
-  font-size: 32px;
-  margin: 12px 0 0;
+  font-size: 2em;
+  line-height: 1.15;
+  margin: 0.35em 0 0;
 }
 .anslut p,
 .vantar p {
   color: var(--mute);
   margin: 0;
-  max-width: 520px;
+  max-width: 32em;
+  text-wrap: balance;
+}
+#waiting b {
+  color: var(--text);
+}
+#waiting span {
+  display: block;
+  margin-top: 0.4em;
+}
+.anslut form {
+  width: min(20em, 100%);
+  gap: 0.75em;
+}
+.anslut label {
+  min-width: 0;
+  font-size: 0.875em;
+}
+.anslut input {
+  min-width: 0;
+  font-size: 1.15em;
+  padding: 0.6em 0.75em;
+}
+@media (min-width: 560px) and (max-height: 460px) {
+  .anslut {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 22em));
+    justify-items: center;
+    align-content: safe center;
+  }
+  .anslut form {
+    grid-column: 2;
+    grid-row: 1 / 4;
+    margin: 0;
+  }
+  .anslut #message {
+    grid-column: 1 / 3;
+  }
 }
 form {
   display: grid;
@@ -166,6 +218,42 @@ button:disabled {
   color: var(--blue);
 }
 
+/* Give the unlocked controls their own space below the code and waiting screens.
+   A low window can scroll to the last control even at large text sizes. */
+main:has(> :is(.anslut, .vantar) + .las-rad) {
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+}
+main:has(> .las-rad) > :is(.anslut, .vantar) {
+  flex: 1 0 auto;
+  height: auto;
+  overflow: visible;
+}
+:is(.anslut, .vantar) + .las-rad {
+  flex: none;
+  position: static;
+  transform: none;
+  flex-wrap: wrap;
+  justify-content: center;
+  width: min(58em, 96%);
+  margin: 0 auto min(2vmin, 24px);
+  padding: 0.625em;
+  gap: 0.5em;
+  font-size: clamp(14px, 1.5vmin, 24px);
+}
+:is(.anslut, .vantar) + .las-rad p {
+  flex: 1 1 16em;
+}
+@media (max-height: 600px) {
+  main:has(> .las-rad) .anslut {
+    gap: 8px;
+  }
+  .anslut #message:empty {
+    min-height: 0;
+  }
+}
+
 /* Klockskärmen (SKARM-23, H74): the meet and its day top left, the clock in the middle. When
    the clock stands still, that is said in red glass over the lower half. */
 .klocka {
@@ -271,6 +359,16 @@ button:disabled {
   content: "● ";
   color: var(--green);
 }
+.klocka .lage.kontaktbortfall,
+.klocka.ljust .lage.kontaktbortfall {
+  background: var(--yellow);
+  color: #171512;
+  padding: 0.4em 0.8em;
+  border-radius: 0.4em;
+  font-size: min(3.2vh, 4.4vw);
+  font-weight: 700;
+  text-align: center;
+}
 .klocka.star .tid,
 .klocka.star .visare {
   opacity: 0.75;
@@ -368,8 +466,8 @@ button:disabled {
 }
 .remsa {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 2vw;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1vh 2vw;
   padding: 1.6vh 1.7vw;
   background: var(--panel);
   border-top: 1px solid var(--line);
@@ -388,8 +486,30 @@ button:disabled {
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 0.8vh;
+  gap: 0.8vh 2vw;
 }
+.remsa-del .fler { display: block; grid-column: 1 / -1; overflow-wrap: anywhere; }
+.remsa-tomma {
+  display: grid;
+  align-content: start;
+  gap: 1.2vh 2vw;
+}
+.remsa-tomma .remsa-del {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.8em;
+  padding-bottom: 0.6vh;
+  border-bottom: 1px solid var(--line);
+}
+.remsa-tomma h2 { border: 0; padding: 0; margin: 0; }
+.remsa-tomma.under {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+}
+.remsa-tomma.under .remsa-del { padding: 0; border: 0; }
 .remsa-del li {
   display: flex;
   gap: 0.8vw;
@@ -468,30 +588,40 @@ button:disabled {
 .teckning.slutar::before {
   border-top: 3px dotted var(--mute);
 }
-@media (max-width: 700px) {
+@media (max-width: 900px), (max-aspect-ratio: 1/1) {
   .bana-vy {
-    grid-template-rows: auto minmax(124px, 1fr) auto auto;
+    grid-template-rows: auto max-content auto auto;
     grid-template-columns: minmax(0, 1fr);
+    align-content: start;
     overflow-y: auto;
   }
-  .bana-rubrik { padding: 14px 12px 0; gap: 8px; }
-  .bana-rubrik h1 { font-size: 20px; overflow-wrap: anywhere; }
-  .bana-klocka .tid-liten { font-size: 32px; }
-  .bana-rubrik p { font-size: 13px; }
-  .bana-ritning { overflow-x: auto; }
-  .bana-ritning .banoversikt { display: block; min-width: 720px; }
-  .remsa { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 12px; gap: 14px; }
-  .remsa-del:has(.bricka) { grid-column: 1 / -1; }
+  .bana-ritning { min-width: 0; padding: 0 12px 12px; }
+  .bana-vy .bana-rubrik { gap: 8px; padding: 14px 12px 0; }
+  .bana-vy h1 { font-size: clamp(20px, 3.5vw, 26px); overflow-wrap: anywhere; }
+  .bana-vy .bana-rubrik p { font-size: clamp(13px, 2vw, 15px); }
+  .bana-vy .bana-klocka .tid-liten { font-size: clamp(32px, 5vw, 40px); }
+  .bana-vy .bana-klocka { min-width: 6rem; }
+  .remsa { padding: 12px; gap: 14px; }
   .remsa-del li { gap: 10px; font-size: 14px; }
   .remsa-del h2 { font-size: 11px; }
   .remsa-del .liten, .remsa-del .tom { font-size: 13px; }
   .remsa-del .bricka { font-size: 16px; padding: 3px 6px; }
+  .bana-vy .bana-fot { padding: 10px 12px; flex-wrap: wrap; gap: 8px; font-size: 12px; }
+}
+@media (max-width: 700px) {
+  .bana-rubrik { padding: 14px 12px 0; gap: 8px; }
+  .bana-rubrik h1 { font-size: 20px; overflow-wrap: anywhere; }
+  .bana-klocka .tid-liten { font-size: 32px; }
+  .bana-rubrik p { font-size: 13px; }
+  .remsa { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .remsa-del:has(.bricka) { grid-column: 1 / -1; }
   .bana-fot { padding: 10px 12px; flex-wrap: wrap; gap: 8px; font-size: 12px; }
   .bana-fot > span:first-child { flex-basis: 100%; }
 }
 
 /* Skärm · Tågdiagram (SKARM-18): run in blue, planned in grey, now in yellow. */
 .diagram-vy {
+  --dubbel: #191d23;
   height: 100%;
   display: grid;
   grid-template-rows: auto 1fr auto;
@@ -507,6 +637,21 @@ button:disabled {
   stroke: var(--line);
   stroke-width: 1;
 }
+.diagram .dubbel-bana {
+  fill: var(--dubbel);
+}
+.diagram .platslinje .namnledare,
+.diagram-platser .namnledare {
+  stroke: var(--mute);
+  stroke-width: 1.5;
+}
+.teckning.dubbel-teckning::before {
+  background: var(--dubbel);
+  border: 1px solid #6b7380;
+  width: 1.5em;
+  height: 0.7em;
+  margin-right: 0.4em;
+}
 .diagram .tidslinje text {
   fill: var(--mute);
   font-size: 18px;
@@ -515,6 +660,14 @@ button:disabled {
   fill: var(--text);
   font-size: 20px;
   font-weight: 600;
+}
+.diagram .platslinje .hallplatsnamn,
+.diagram-platser .hallplatsnamn {
+  fill: var(--mute);
+  font-weight: 500;
+}
+.diagram .platslinje[data-hallplats] line:not(.namnledare) {
+  stroke-dasharray: 4 5;
 }
 .diagram .tag {
   fill: none;
@@ -561,6 +714,44 @@ button:disabled {
   border-left: 4px solid var(--yellow);
 }
 
+/* The full chart is still one image. On a phone only the time axis scrolls. */
+@media (max-width: 900px), (max-aspect-ratio: 1/1) {
+  .diagram-vy {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto max-content auto;
+    align-content: start;
+    overflow-y: auto;
+  }
+  .diagram-vy .bana-rubrik { flex-wrap: wrap; padding: 14px 12px 0; gap: 6px; overflow-wrap: anywhere; }
+  .diagram-vy .bana-rubrik h1 { font-size: clamp(20px, 3.5vw, 26px); }
+  .diagram-vy .bana-rubrik p { font-size: 14px; }
+  .diagram-vy .bana-fot { padding: 12px; font-size: 14px; gap: 8px 14px; flex-wrap: wrap; }
+  .diagram-vy .bana-fot > span:first-child { flex-basis: 100%; }
+  .diagram-hjalp { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; color: var(--mute); font-size: 14px; }
+  .diagram-hjalp button {
+    background: var(--panel);
+    color: var(--blue);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    font: 600 14px/1.25 Inter, sans-serif;
+    min-height: 44px;
+    padding: 4px 12px;
+    cursor: pointer;
+  }
+  .diagram-tid { min-width: 0; overflow-x: auto; }
+  .diagram-yta { display: grid; width: 1440px; }
+  .diagram-yta .diagram, .diagram-platser { display: block; grid-area: 1 / 1; height: auto; }
+  .diagram-platser {
+    position: sticky;
+    left: 0;
+    background: var(--bg);
+    fill: var(--text);
+    font-size: 20px;
+    font-weight: 600;
+  }
+  :is(.diagram-vy, .diagram-tid, .diagram-hjalp button):focus-visible { outline: 3px solid var(--blue); outline-offset: -3px; }
+}
+
 /* Skärm · Översikt (SKARM-18): the clock and four numbers, Banöversikten, the next things that
    happen and the trains on the line. */
 .oversikt-vy {
@@ -584,6 +775,7 @@ button:disabled {
   gap: 1vw;
 }
 .klock-kort {
+  container-type: inline-size;
   display: flex;
   align-items: center;
   gap: 1.5vw;
@@ -592,11 +784,15 @@ button:disabled {
 .klock-kort .tid-stor {
   margin: 0;
   color: var(--text);
-  font-size: 9vh;
+  /* Keep HH:MM whole on 5:4 displays, leaving room for the day and status. */
+  font-size: min(9vh, 19cqi);
+  white-space: nowrap;
+  flex-shrink: 0;
   font-weight: 800;
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
+.klock-kort > div { min-width: 0; }
 .klock-kort h1 {
   margin: 0;
   font-size: min(2.8vh, 1.55vw);
@@ -612,7 +808,13 @@ button:disabled {
 .klock-kort .gar::before {
   content: "● ";
 }
+.bana-rubrik .kontaktbortfall,
+.klock-kort .kontaktbortfall {
+  color: var(--yellow);
+  font-weight: 700;
+}
 .tal-kort {
+  container-type: inline-size;
   padding: 1.6vh 1.2vw;
 }
 .tal-kort .tal {
@@ -627,7 +829,8 @@ button:disabled {
 .tal-kort p {
   margin: 0.4vh 0 0;
   color: var(--mute);
-  font-size: 1.9vh;
+  /* Fit the longest word, “driftplatserna”, on nearly square screens. */
+  font-size: min(1.9vh, 15cqi);
 }
 .oversikt-bana {
   min-height: 0;
@@ -694,9 +897,34 @@ button:disabled {
   color: var(--mute);
   font-size: 1.9vh;
 }
+#online.tva-kolumner {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 1vw;
+}
+#online.tva-kolumner li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.08vh 0.7vw;
+  padding: 0.46vh 0;
+  font-size: 1.7vh;
+  line-height: 1.18;
+}
+#online.tva-kolumner b { grid-row: span 2; min-width: 3.7vw; }
+#online.tva-kolumner .not {
+  grid-column: 2;
+  font-size: 1.42vh;
+  max-width: none;
+  text-align: left;
+}
+#online.tva-kolumner .tom { grid-column: 1 / -1; display: block; }
 
 .oversikt-ritning .banoversikt { display: block; }
 /* SKARM-22: the line is at its natural scale on narrow screens. */
+@media (max-width: 760px) {
+  .bana-svep > div { display: flow-root; overflow: clip; }
+  .bana-svep .banoversikt { margin-block: var(--tomt-uppe, 0) var(--tomt-nere, 0); }
+}
 @media (max-width: 900px), (max-aspect-ratio: 1/1) {
   .oversikt-vy {
     grid-template-rows: auto auto auto;
@@ -715,11 +943,15 @@ button:disabled {
   .oversikt-bana { display: block; min-height: auto; }
   .oversikt-bana h2, .lista-kort h2 { font-size: 18px; }
   .oversikt-bana .liten, .lista-kort .liten { display: block; }
-  .oversikt-ritning { min-width: 0; }
-  .oversikt-ritning .bana-svep { overflow-x: auto; }
-  .oversikt-ritning .banoversikt { height: auto; }
-  .oversikt-ritning .bana-grannar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
-  .oversikt-ritning .bana-grannar button {
+  .oversikt-ritning { min-width: 0; min-height: 200px; }
+  .bana-svep { overflow-x: auto; }
+  .bana-svep .banoversikt { display: block; height: auto; }
+  :is(.bana-vy, .oversikt-vy, .bana-svep, .bana-grannar button):focus-visible {
+    outline: 3px solid var(--blue);
+    outline-offset: -3px;
+  }
+  .bana-grannar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
+  .bana-grannar button {
     display: block;
     margin-top: 4px;
     width: 100%;
@@ -733,8 +965,8 @@ button:disabled {
     overflow-wrap: anywhere;
     cursor: pointer;
   }
-  .oversikt-ritning .bana-hoger button { text-align: right; }
-  .oversikt-ritning button span { display: block; color: var(--mute); font-size: 13px; }
+  .bana-hoger button { text-align: right; }
+  .bana-grannar button span { display: block; color: var(--mute); font-size: 13px; }
   .oversikt-botten { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .lista-kort li { font-size: 16px; padding-block: 8px; gap: 10px; }
   .lista-kort li.tom { font-size: 15px; }

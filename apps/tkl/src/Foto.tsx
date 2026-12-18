@@ -9,9 +9,13 @@
 // d4, CAD-33): for a station from CAD, the modules' measuring images under the tracks, each clipped
 // to its board, where Foto leaves out its own landscape, ballast and sleepers; the station's
 // choice, off by default, and grey with the reason without images.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { ImageUnder, Panel } from "./api";
+import { HittaTag, revealAfterChange, revealPanel } from "./HittaTag";
+import { nearestRail } from "./mjuk";
+import { Oversikt } from "./Oversikt";
 import { along, ease, FOTO, fotoScene, imagesOf, middleOf, offset, onPhoto, placeIn, placeTrain, PX_PER_UNIT, ROLL_MS, rollOf, trackOnPhoto, type FotoImage, type FotoScene, type FotoTrain, type Pt, type Roll } from "./foto";
+import { exitWidth, signalWidth, trackWidth } from "./fotoSkyltar";
 import type { Skin } from "./skal";
 import { round } from "./sparplan";
 import { angleOf, goals, slice, type Choice, type Drawing, type Filled, type TrackState } from "./stallverk";
@@ -47,7 +51,6 @@ const RED = "#ff3b30";
 const GREEN = "#39e46b";
 const pts = (path: Pt[]) => path.map((p) => `${round(p[0])},${round(p[1])}`).join(" ");
 const degrees = (v: Pt) => round((Math.atan2(v[1], v[0]) * 180) / Math.PI);
-const left = (v: Pt): Pt => [v[1], -v[0]];
 
 /** A train's vehicles, in units: a passenger coach rounded with a red line under the windows, a
  * goods train's locomotive and square wagons (the skins document, TKL29). */
@@ -136,17 +139,38 @@ export function Foto({ panel, drawn, state, skin, say, choice = null, chosen = n
     div.scrollTo({ left: fx * div.scrollWidth - div.clientWidth / 2, top: fy * div.scrollHeight - div.clientHeight / 2, behavior: smooth ? "smooth" : "auto" });
   };
   const { rolls, t } = useRolling(scene?.trains ?? [], scene?.u ?? 1, (to) => follow(to));
-  // Närbild opens at the first train, or mid-station without one.
-  useEffect(() => {
+  const requested = useRef<number | null>(null);
+  const showTrain = (train: FotoTrain, explicit: boolean) => {
+    const roll = rolls.get(train.train);
+    const s = roll ? roll.from + (roll.to - roll.from) * ease(t) : train.at;
+    follow(along(roll?.path ?? train.path, s).at, false);
+    const div = frame.current;
+    const target = explicit && div?.querySelector(`[data-train-id="${train.train}"]`);
+    if (div && target) revealPanel(div, target);
+  };
+  const goToTrain = (id: number) => {
+    const train = scene?.trains.find(x => x.train === id);
+    if (!train) return;
+    if (zoom === "near") showTrain(train, true);
+    else {
+      requested.current = id;
+      setZoom("near");
+    }
+  };
+  // Consume the request once. A state update must not pull the view back.
+  useLayoutEffect(() => {
     if (!scene || zoom !== "near") return;
-    const train = scene.trains[0];
+    const chosenTrain = scene.trains.find(x => x.train === requested.current);
+    const train = chosenTrain ?? scene.trains[0];
+    requested.current = null;
     const [x, y, w, h] = scene.box;
-    follow(train ? along(train.path, train.at).at : [x + w / 2, y + h / 2], false);
+    if (train) showTrain(train, !!chosenTrain);
+    else follow(nearestRail(scene.tracks.map(k => ({ cells: k.path })), [x + w / 2, y + h / 2]), false);
   }, [zoom, scene === null]);
   if (!scene) return null;
   const { u, box } = scene;
   const lit = goals(choice);
-  const at = (name: string): Pt | undefined => scene.signals.find((s) => s.name === name)?.track ?? scene.points.find((p) => p.name === name)?.at;
+  const at = (name: string): Pt | undefined => scene.signals.find((s) => s.name === name)?.button ?? scene.points.find((p) => p.name === name)?.at;
   const start = choice ? at(choice.start) : undefined;
   const chosenAt = chosen ? at(chosen.start) : undefined;
   const press = (work: () => void) => (event: KeyboardEvent) => {
@@ -157,12 +181,29 @@ export function Foto({ panel, drawn, state, skin, say, choice = null, chosen = n
   };
   const place = (where: Pt, heading: Pt = [1, 0]) => `translate(${round(where[0])} ${round(where[1])}) rotate(${degrees(heading)}) scale(${round(u * 1000) / 1000})`;
   const width = zoom === "near" ? `${Math.round((box[2] / u) * PX_PER_UNIT)}px` : "100%";
+  // Whole station: fit the SVG itself inside the frame's two 1px borders.
+  // In the close-up only the frame is limited so the track remains pannable.
+  const maxHeight = zoom === "whole" && height ? `calc(${height} - 2px)` : undefined;
   // On a photographed board the photo has the ballast and the sleepers.
   const bedded = scene.tracks.filter((k) => !trackOnPhoto(images, k.path));
   return (
     <div className="stv-foto">
       <div className="stv-foto-rad" role="group" aria-label={say("fotoZoom")}>
-        <button type="button" aria-pressed={zoom === "near"} onClick={() => setZoom("near")}>
+        <HittaTag trains={scene.trains} say={say} onChoose={goToTrain} />
+        {zoom === "near" && (
+          <Oversikt frame={frame} say={say} ground={skin.ground} box={box}
+            rails={scene.tracks.map(k => ({ piece: k.piece, cells: k.path, state: k.state, colour: GLOW[k.state] ?? "#454338" }))}
+            marks={[
+              ...lit.flatMap(g => {
+                const cell = at(g.end);
+                return cell ? [{ at: cell, colour: g.possible ? skin.rings.goal : skin.rings.blocked }] : [];
+              }),
+              ...(start ? [{ at: start, colour: skin.rings.train }] : []),
+              ...(chosenAt ? [{ at: chosenAt, colour: skin.rings.chosen }] : []),
+            ]}
+          />
+        )}
+        <button type="button" aria-pressed={zoom === "near"} onClick={e => { setZoom("near"); revealAfterChange(e.currentTarget); }}>
           {say("fotoNear")}
         </button>
         <button type="button" aria-pressed={zoom === "whole"} onClick={() => setZoom("whole")}>
@@ -194,7 +235,7 @@ export function Foto({ panel, drawn, state, skin, say, choice = null, chosen = n
           aria-label={say("panel")}
           preserveAspectRatio="xMidYMid meet"
           data-zoom={zoom}
-          style={{ fontFamily: skin.font, width, maxWidth: zoom === "near" ? "none" : undefined }}
+          style={{ fontFamily: skin.font, width, maxWidth: zoom === "near" ? "none" : undefined, maxHeight }}
         >
           <defs>
             <pattern id="foto-gras" width={14 * u} height={14 * u} patternUnits="userSpaceOnUse">
@@ -298,12 +339,12 @@ export function Foto({ panel, drawn, state, skin, say, choice = null, chosen = n
           </g>
           <g className="signaler">
             {scene.signals.map((s) => {
-              const post: Pt = [s.track[0] + s.heading[0] * 9 * u + left(s.heading)[0] * 11 * u, s.track[1] + s.heading[1] * 9 * u + left(s.heading)[1] * 11 * u];
               const main = s.aspect === "proceed" ? GREEN : s.type === "fsi" ? "#ffb020" : RED;
               const dwarf = s.aspect === "local" ? "#4da3ff" : (s.type === "dvsi" ? s.aspect !== "stop" : s.aspect === "shunt" || s.aspect === "proceed") ? GREEN : RED;
               return (
                 <g key={s.name} data-signal={s.name} data-aspect={s.aspect} data-end={s.end ? "ja" : undefined} data-blocked={s.blocked ? "ja" : undefined} opacity={s.planned ? 0.4 : 1}>
-                  <g transform={place(post, s.heading)}>
+                  {s.shifted ? <line x1={s.track[0]} y1={s.track[1]} x2={s.post[0]} y2={s.post[1]} stroke="#30352b" strokeWidth={1.2 * u} /> : null}
+                  <g transform={place(s.post, s.heading)}>
                     <circle cx={0} cy={1.5} r={2.2} fill="#2a2a2a" />
                     {s.type === "dvsi" ? null : s.type === "stop_lamp" ? (
                       <>
@@ -327,6 +368,12 @@ export function Foto({ panel, drawn, state, skin, say, choice = null, chosen = n
               );
             })}
           </g>
+          {scene.joints.map(({ at, to }) => (
+            <g key={at.join(",")} stroke="#383326" pointerEvents="none">
+              <line x1={at[0]} y1={at[1]} x2={to[0]} y2={to[1]} strokeWidth={1.5 * u} />
+              <circle cx={at[0]} cy={at[1]} r={3 * u} fill="#fff0bd" strokeWidth={1.4 * u} />
+            </g>
+          ))}
           <Texts scene={scene} />
           <g className="tag">
             {scene.trains.map((train) => {
@@ -410,11 +457,18 @@ export function Foto({ panel, drawn, state, skin, say, choice = null, chosen = n
               return (
                 <g key={s.number} role="button" tabIndex={0} aria-label={say("switchLabel", { name: s.number })} data-position={s.position ?? ""} onClick={() => part && onSwitch?.(part)} onKeyDown={press(() => part && onSwitch?.(part))} style={{ cursor: "pointer" }}>
                   <title>{`${say("switchLabel", { name: s.number })} · ${s.position ?? "?"}`}</title>
-                  <circle cx={round(s.at[0])} cy={round(s.at[1])} r={round(12 * u)} fill="transparent" />
+                  {s.keyWidth ? (
+                    <g transform={place(s.label)} data-switch-key={s.number} data-switch-number={s.number}>
+                      <rect x={-s.keyWidth / 2} y={-10} width={s.keyWidth} height={20} rx={4} fill="#fff0bd" stroke="#383326" strokeWidth={1.2} />
+                      <text x={0} y={3.7} textAnchor="middle" fontSize={11} fontWeight={800} fill="#231e15">{s.number}</text>
+                    </g>
+                  ) : (
+                    <circle cx={round(s.at[0])} cy={round(s.at[1])} r={round(12 * u)} fill="transparent" />
+                  )}
                 </g>
               );
             })}
-            {[...scene.signals.map((s) => ({ name: s.name, at: s.track, label: say("signal", { name: s.name }) })), ...scene.points.map((p) => ({ name: p.name, at: p.at, label: say("point", { name: p.name }) }))].map((p) => {
+            {[...scene.signals.map((s) => ({ name: s.name, at: s.button, label: say("signal", { name: s.name }) })), ...scene.points.map((p) => ({ name: p.name, at: p.at, label: say("point", { name: p.name }) }))].map((p) => {
               const click = () => onPoint?.(p.name);
               return (
                 <g key={`k${p.name}`} role="button" tabIndex={0} aria-label={p.label} onClick={click} onKeyDown={press(click)} style={{ cursor: "pointer" }}>
@@ -422,6 +476,10 @@ export function Foto({ panel, drawn, state, skin, say, choice = null, chosen = n
                 </g>
               );
             })}
+            {/* Never send a switch or underlying route order at the shared point. */}
+            {scene.joints.map(({ at }) => (
+              <circle key={at.join(",")} data-switch-joint="" cx={round(at[0])} cy={round(at[1])} r={round(12 * u)} fill="transparent" />
+            ))}
           </g>
           <g className="ringar" fill="none" pointerEvents="none">
             {lit.map((g) => {
@@ -521,11 +579,9 @@ function Texts({ scene }: { scene: FotoScene }) {
   return (
     <g className="texter" fontWeight={700}>
       {scene.signals.map((s) => {
-        const side = left(s.heading);
-        const sign: Pt = [s.track[0] + s.heading[0] * 9 * u + side[0] * 20 * u, s.track[1] + s.heading[1] * 9 * u + side[1] * 20 * u];
-        const w = 6 * s.name.length + 7;
+        const w = signalWidth(s.name);
         return at(
-          sign,
+          s.sign,
           <>
             <rect x={-w / 2} y={-5.5} width={w} height={11} rx={2.5} fill="#ffffff" opacity={0.9} />
             <text x={0} y={3} textAnchor="middle" fontSize={8.5} fill="#1f2421">
@@ -536,7 +592,7 @@ function Texts({ scene }: { scene: FotoScene }) {
           { "data-signal-id": s.name, opacity: s.planned ? "0.4" : "1" },
         );
       })}
-      {scene.switches.map((s) =>
+      {scene.switches.filter((s) => !s.keyWidth).map((s) =>
         at(
           s.label,
           <text x={0} y={3} textAnchor="middle" fontSize={8.5} fill="#1f2421" stroke="#f3f1ea" strokeWidth={2.6} style={{ paintOrder: "stroke" }} opacity={s.laid ? 1 : 0.55}>
@@ -549,7 +605,7 @@ function Texts({ scene }: { scene: FotoScene }) {
       {scene.names
         .filter((n) => !n.hidden)
         .map((n) => {
-          const w = 7.5 * n.name.length + 8;
+          const w = trackWidth(n.name);
           return at(
             n.at,
             <>
@@ -572,9 +628,9 @@ function Texts({ scene }: { scene: FotoScene }) {
             `p${l.text}`,
           );
         }
-        const w = 6.2 * l.text.length + 12;
+        const w = exitWidth(l.text);
         return at(
-          [l.at[0], l.at[1] - 18 * u],
+          l.at,
           <>
             <rect x={-w / 2} y={-7.5} width={w} height={15} rx={7.5} fill="#1f2421" opacity={0.82} />
             <text x={0} y={3.4} textAnchor="middle" fontSize={9.5} fill="#ffffff">

@@ -37,6 +37,20 @@ describe("Nu, Klienter and Logg (S6)", () => {
     expect(show(true, "annan")).not.toContain("Banan just nu");
   });
 
+  it("freezes a lost leader's time without blocking a deliberate takeover (#900)", () => {
+    const quiet = { ...now, clock: { ...now.clock, running: true },
+      leader: { hub_name: "Pi:n hemma", heard: "2026-11-16T05:00:00Z", silent: 45 } };
+    const read = (stale: boolean) => renderToStaticMarkup(<NuPage admin stale={stale} elapsedMs={60000}
+      now={quiet} clients={[]} choices={meetChoices([])} asked={null} automation={null} />);
+    const html = read(false);
+    expect(html).toContain("senast bekräftad tid");
+    expect(html).toContain('dateTime="06:00"');
+    expect(html).toContain("Kontakt saknas med Pi:n hemma");
+    expect(html).toContain('id="take-over-name"');
+    expect(html).not.toMatch(/klockan går|Går ·|clock-toggle/);
+    expect(read(true)).not.toContain('id="take-over-name"');
+  });
+
   it("shows everyone Nu, and the administrator the clock's buttons", () => {
     const looking = renderToStaticMarkup(<NuPage admin={false} now={now} clients={[]} choices={meetChoices([])} asked={null} automation={null} />);
     expect(looking).toContain("Trafikdag måndag · dag 1 · klockan står still");
@@ -193,6 +207,20 @@ describe("the start page (S1, H52)", () => {
     expect(logged).toContain('href="/provbanan">Öppna Provbanan');
   });
 
+  it("keeps the PIN and name in one form and offers a separate practice run (SYNK-01, H51)", () => {
+    const html = page(info({ set_up: false }));
+    expect(html.match(/<form /g)).toHaveLength(1);
+    expect(html.match(/Ruta [123] av 3/g)).toEqual(["Ruta 1 av 3", "Ruta 2 av 3", "Ruta 3 av 3"]);
+    expect(html).toMatch(/id="pin".*id="pin-again".*id="hub-name".*Spara och logga in.*href="\/provbanan"/s);
+    expect(html).toContain("Övningen hör till din webbläsare");
+    expect(html).toContain("Starta provkörning");
+    expect(html).not.toContain('id="start"');
+    expect(html).not.toContain("Provbanan är igång");
+    const line = html.split('class="prov-linje"')[1]?.split("</ol>")[0] ?? "";
+    expect(line).toMatch(/Norrby.*Åsen.*hallplats.*Lövhult.*Mellanå.*Sjövik/);
+    expect(html).not.toContain("Logga ut");
+  });
+
   it("logs in with a one-time code from the dispatchers, and says what it gives (H56)", () => {
     const login = renderToStaticMarkup(<StartPage info={info({})} version={null} message="" navigate={go} onLogIn={() => undefined} onLogInWithCode={() => undefined} />);
     expect(login).toContain("eller med en engångskod från trafikledningen");
@@ -211,6 +239,8 @@ describe("the start page (S1, H52)", () => {
     const person = page(info({ logged_in: true, person: "Provare Ett", id_login: true }));
     expect(person).toContain("Du är inloggad med TrainMeet ID som Provare Ett.");
     expect(person).not.toContain("Planera en träff");
+    expect(person).toContain('href="/drift">Se träffen');
+    expect(person).not.toContain("Kör träffen");
   });
 
   it("keeps the hub's own settings to the one with the PIN (H18, H56)", () => {

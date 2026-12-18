@@ -23,10 +23,11 @@ from contracts import drift, hub, screen
 from contracts.common import Id, Text
 from contracts.id import MeetRole
 from contracts.reasons import TEXT_SV, Reason
-from drift.engine import IncompatibleChange, Refused, now_utc
+from drift.engine import IncompatibleChange, Refused
 from drift.station_tracks import TrackConflict
 from drift.store import (
     ExitAnswered,
+    LeaderHeard,
     MissingRun,
     NotApproved,
     PreviewStore,
@@ -205,7 +206,12 @@ def router(
             name = store.package.meet.name
             if request.confirm.strip().casefold() != name.casefold():
                 raise HTTPException(422, f"Skriv träffens namn, {name}, för att ta över.")
-            state = store.take_over(run_id, login.state().name)
+            try:
+                state = store.take_over(run_id, login.state().name, heard=request.heard)
+            except LeaderHeard as error:
+                raise HTTPException(
+                    409, "Hubben fick kontakt igen. Ingen tog över. Kontrollera läget i Nu."
+                ) from error
         return state.history[-1].model_dump(mode="json")
 
     @routes.post("/clock")
@@ -494,13 +500,6 @@ def router(
             _error(error)
         if running.withdrawn(seen.meet_id, seen.version):
             seen = seen.model_copy(update={"withdrawn": True})
-        led = store.leader(run_id)
-        if led is not None:
-            hub_name, heard = led
-            silent = max(0, int((now_utc() - heard).total_seconds()))
-            seen = seen.model_copy(
-                update={"leader": drift.Leader(hub_name=hub_name, heard=heard, silent=silent)}
-            )
         if clock_source is not None:
             seen = seen.model_copy(update={"external_clock": clock_source.now(run_id)})
         if tellurian is not None:
@@ -808,25 +807,30 @@ def router(
         response: Response,
         session: SessionCookie = None,
         authorization: Authorization = None,
+        expected: RunHeader = None,
     ) -> dict[str, Any]:
         """Six digits, once, for 15 minutes, for this meet. The administrator and a dispatcher
         give Trafikledare, or Lokledare from Förare (LOK-30): at most the giver's own role on the
         meet."""
         response.headers["Cache-Control"] = "no-store"
-        run_id = dispatching(session, authorization)
         role = LOCO_LEAD if request.role == "loco_lead" else DISPATCHER
-        code, expires = login.issue_code(run_id, role, request.name)
+        with dispatched(session, authorization, expected) as (_, run_id):
+            code, expires = login.issue_code(run_id, role, request.name)
         return hub.OneTimeCode(code=code, role=MeetRole(role), expires=expires).model_dump(
             mode="json"
         )
 
     @routes.get("/let-in")
     def let_in(
-        response: Response, session: SessionCookie = None, authorization: Authorization = None
+        response: Response,
+        session: SessionCookie = None,
+        authorization: Authorization = None,
+        expected: RunHeader = None,
     ) -> list[dict[str, Any]]:
         """Vem som är inne med en engångskod, och tills när. Never the code or the key."""
         response.headers["Cache-Control"] = "no-store"
-        run_id = dispatching(session, authorization)
+        with dispatched(session, authorization, expected) as (_, run_id):
+            people = login.let_in(run_id)
         return [
             hub.LetIn(
                 person=found.person,
@@ -835,17 +839,20 @@ def router(
                 since=found.since,
                 until=found.until,
             ).model_dump(mode="json")
-            for found in login.let_in(run_id)
+            for found in people
         ]
 
     @routes.post("/let-in/{person}/remove", status_code=204)
     def take_away(
-        person: str, session: SessionCookie = None, authorization: Authorization = None
+        person: str,
+        session: SessionCookie = None,
+        authorization: Authorization = None,
+        expected: RunHeader = None,
     ) -> None:
         """Ta bort: the role ends at once (H56)."""
-        run_id = dispatching(session, authorization)
-        if not login.take_away(run_id, person):
-            raise HTTPException(404, "Den inloggningen finns inte i träffen.")
+        with dispatched(session, authorization, expected) as (_, run_id):
+            if not login.take_away(run_id, person):
+                raise HTTPException(404, "Den inloggningen finns inte i träffen.")
 
     return routes
 

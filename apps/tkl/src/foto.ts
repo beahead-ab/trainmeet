@@ -23,6 +23,8 @@
 // spec docs/tkl-tag-och-tagnummer.md). The number stands on the roof. Kör rolls the train along
 // the route's pieces from the section it was on to the next (STV-06).
 import type { ImageUnder, Panel } from "./api";
+import { FotoSigns, trackWidth } from "./fotoSkyltar";
+import { round } from "./sparplan";
 import { lengthOf, slice, type Cell, type Drawing, type DrawnSignal, type DrawnSwitch, type DrawnTable, type Filled, type TrackState } from "./stallverk";
 
 export type Pt = [number, number];
@@ -216,7 +218,7 @@ export function trainLength(kind: TrainKind): number {
 
 /** A train where it stands: on the real geometry of its section, its centre `at` along `path`,
  * which runs in the train's direction. `key` says where it stands, so a move shows. */
-export type FotoTrain = { train: number; number: string | null; kind: TrainKind; key: string; path: Pt[]; at: number };
+export type FotoTrain = { train: number; number: string | null; track: string | null; kind: TrainKind; key: string; path: Pt[]; at: number };
 
 /** A vehicle placed: its centre, its heading and its length, all in the drawing's units. */
 export type Placed = { at: Pt; heading: Pt; length: number; index: number };
@@ -258,7 +260,7 @@ export function trainsOf(panel: Panel, state: Filled): FotoTrain[] {
     path = facing(path, towards);
     if (path.length < 2) continue;
     const key = n.section ? `s:${n.section}` : `e:${n.exit ?? ""}:${pieces.join(",")}`;
-    found.push({ train: n.train, number: n.number ?? null, kind: trainKind(n.number ?? null), key, path, at: lengthOf(path) / 2 });
+    found.push({ train: n.train, number: n.number ?? null, track: n.track ?? null, kind: trainKind(n.number ?? null), key, path, at: lengthOf(path) / 2 });
   }
   return found;
 }
@@ -302,8 +304,9 @@ export const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) *
 // --- the scene ----------------------------------------------------------------------------------
 
 export type FotoTrack = { piece: string; path: Pt[]; state: TrackState; route: number | null; line: boolean };
-export type FotoSignal = DrawnSignal & { track: Pt; heading: Pt };
-export type FotoSwitch = DrawnSwitch & { at: Pt; label: Pt };
+export type FotoSignal = DrawnSignal & { track: Pt; heading: Pt; post: Pt; sign: Pt; button: Pt; shifted: boolean };
+
+export type FotoSwitch = DrawnSwitch & { at: Pt; label: Pt; keyWidth?: number };
 export type FotoBuffer = { id: string; at: Pt; heading: Pt };
 export type FotoPoint = { name: string; at: Pt };
 export type FotoName = { name: string; at: Pt; hidden: boolean };
@@ -319,6 +322,7 @@ export type FotoScene = {
   tracks: FotoTrack[];
   signals: FotoSignal[];
   switches: FotoSwitch[];
+  joints: { at: Pt; to: Pt }[];
   buffers: FotoBuffer[];
   points: FotoPoint[];
   names: FotoName[];
@@ -509,23 +513,15 @@ export function fotoScene(panel: Panel, drawn: Drawing, state: Filled, photo: Fo
   const [bx, by, bw, bh] = panel.real_box;
   const pad = 40 * u;
   let box: [number, number, number, number] = [bx - pad, by - pad, bw + 2 * pad, bh + 2 * pad];
+  const tables: FotoTable[] = drawn.tables.flatMap((t) => (t.real && t.realRadius ? [{ ...t, at: t.real as Pt, r: t.realRadius, heading: (t.realToward ?? [1, 0]) as Pt }] : []));
+  // The track ends need not cover the whole pit. Include its rim and the
+  // normal drawing margin even if the rays all meet on one side.
   const corners = (photo?.boards ?? []).flat();
-  if (corners.length) {
-    const x0 = Math.min(box[0], ...corners.map((p) => p[0]));
-    const y0 = Math.min(box[1], ...corners.map((p) => p[1]));
-    const x1 = Math.max(box[0] + box[2], ...corners.map((p) => p[0]));
-    const y1 = Math.max(box[1] + box[3], ...corners.map((p) => p[1]));
-    box = [x0, y0, x1 - x0, y1 - y0];
+  for (const { at: [x, y], r } of tables) {
+    corners.push([x - r - pad, y - r - pad], [x + r + pad, y + r + pad]);
   }
   const real = new Map(panel.lines.map((l) => [l.piece, (l.real ?? []) as Pt[]]));
   const tracks: FotoTrack[] = drawn.lines.filter((l) => (real.get(l.piece) ?? []).length > 1).map((l) => ({ piece: l.piece, path: real.get(l.piece) as Pt[], state: l.state, route: l.route, line: l.line }));
-  const panelSignals = new Map((panel.signals ?? []).map((s) => [s.name, s]));
-  const signals: FotoSignal[] = [];
-  for (const s of drawn.signals) {
-    const found = panelSignals.get(s.name);
-    if (!found?.real) continue;
-    signals.push({ ...s, track: found.real as Pt, heading: unit((found.real_toward ?? [1, 0]) as Pt) });
-  }
   const switchReal = new Map((panel.switches ?? []).map((s) => [s.number, s]));
   const switches: FotoSwitch[] = [];
   for (const s of drawn.switches) {
@@ -539,17 +535,73 @@ export function fotoScene(panel: Panel, drawn: Drawing, state: Filled, photo: Fo
     const way = nodeWay(panel, b.id);
     return way ? [{ id: b.id, at: way.at, heading: way.heading }] : [];
   });
-  const points: FotoPoint[] = drawn.points.flatMap((p) => {
-    const node = panel.nodes.find((n) => n.id === p.name);
-    return node?.real ? [{ name: p.name, at: node.real as Pt }] : [];
+  const points: FotoPoint[] = drawn.points.flatMap((p) => p.real ? [{ name: p.name, at: p.real }] : []);
+  const panelSignals = new Map((panel.signals ?? []).map((s) => [s.name, s]));
+  const signals: FotoSignal[] = [];
+  const signs = new FotoSigns(u, [...switches, ...points].map(s => s.at));
+  // Leave the track name's space free even when a train covers it, so
+  // the signals do not move as the train arrives and leaves.
+  for (const t of panel.track_names ?? []) {
+    if (t.real) signs.reserve(t.real as Pt, trackWidth(t.name) + 1, 14);
+  }
+  // Use the coordinates as drawn. A slip with two parts is still one
+  // switch, whereas distinct switches can occupy the very same point.
+  const groups = new Map<string, FotoSwitch[]>();
+  for (const s of switches) {
+    const key = s.at.map(round).join(",");
+    const group = groups.get(key);
+    if (group) group.push(s);
+    else groups.set(key, [s]);
+  }
+  for (const [s, other] of groups.values()) {
+    if (s && !other) signs.reserve(s.label, 6 * s.number.length + 3, 12);
+  }
+  for (const s of drawn.signals) {
+    const found = panelSignals.get(s.name);
+    if (!found?.real) continue;
+    const toward = found.real_toward;
+    const heading: Pt = toward && (toward[0] || toward[1]) ? unit(toward as Pt) : [1, 0];
+    const placed = signs.signal(s, found.real as Pt, heading);
+    signals.push(placed);
+    const [x, y] = placed.button;
+    corners.push([x - 20 * u, y - 20 * u], [x + 20 * u, y + 20 * u]);
+  }
+  const labels: FotoLabel[] = (panel.labels ?? []).flatMap(l => {
+    if (!l.real) return [];
+    const edge = l.real[0] <= bx + u ? -1 : l.real[0] >= bx + bw - u ? 1 : 0;
+    const at = l.kind === "exit" ? signs.exit(l.text, l.real as Pt, edge) : l.real as Pt;
+    return [{ text: l.text, kind: l.kind, at }];
   });
+  const joints: FotoScene["joints"] = [];
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    group.sort((a, b) => a.number.localeCompare(b.number, "sv", { numeric: true }));
+    const at = group[0]!.at;
+    const width = Math.max(32, ...group.map(s => 7 * s.number.length + 11));
+    const stride = width + 3;
+    const to = signs.switchKeys(at, group.length * stride - 3);
+    joints.push({ at, to });
+    group.forEach((s, i) => {
+      s.keyWidth = width;
+      s.label = [to[0] + (i - (group.length - 1) / 2) * stride * u, to[1]];
+    });
+  }
+  corners.push(...signs.corners);
+  if (corners.length) {
+    const x0 = Math.min(box[0], ...corners.map((p) => p[0]));
+    const y0 = Math.min(box[1], ...corners.map((p) => p[1]));
+    const x1 = Math.max(box[0] + box[2], ...corners.map((p) => p[0]));
+    const y1 = Math.max(box[1] + box[3], ...corners.map((p) => p[1]));
+    box = [x0, y0, x1 - x0, y1 - y0];
+  }
   const trackNames = new Map((panel.track_names ?? []).map((t) => [t.name, t]));
+  // Foto shows a number on a train, never on its expected destination (STV-57).
+  const trains = trainsOf(panel, state);
+  const numberedTracks = new Set(trains.filter((t) => t.number).map((t) => t.track));
   const names: FotoName[] = drawn.names.flatMap((n) => {
     const found = trackNames.get(n.name)?.real;
-    return found ? [{ name: n.name, at: found as Pt, hidden: n.hidden }] : [];
+    return found ? [{ name: n.name, at: found as Pt, hidden: numberedTracks.has(n.name) }] : [];
   });
-  const labels: FotoLabel[] = (panel.labels ?? []).flatMap((l) => (l.real ? [{ text: l.text, kind: l.kind, at: l.real as Pt }] : []));
-  const tables: FotoTable[] = drawn.tables.flatMap((t) => (t.real && t.realRadius ? [{ ...t, at: t.real as Pt, r: t.realRadius, heading: (t.realToward ?? [1, 0]) as Pt }] : []));
   const nodeReal = new Map(panel.nodes.map((n) => [n.id, n.real]));
   const functionAt = new Map((panel.functions ?? []).map((f) => [f.name, f.node]));
   const buttons: FotoButton[] = drawn.buttons.flatMap((b) => {
@@ -558,7 +610,7 @@ export function fotoScene(panel: Panel, drawn: Drawing, state: Filled, photo: Fo
   });
   const { platforms, building } = platformsOf(panel, u);
   const trees = treesOf(box, tracks, building ? [...platforms, building] : platforms, u);
-  return { box, u, tracks, signals, switches, buffers, points, names, labels, tables, buttons, platforms, building, trees, trains: trainsOf(panel, state) };
+  return { box, u, tracks, signals, switches, joints, buffers, points, names, labels, tables, buttons, platforms, building, trees, trains };
 }
 
 // --- Mätbilden under (#89 del d4) -----------------------------------------------------------------

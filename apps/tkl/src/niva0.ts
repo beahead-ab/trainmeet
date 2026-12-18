@@ -7,6 +7,18 @@ import type { Action, CallHere, Clearance, DriverMessage, Neighbour, Outside, Se
 export const SIDE: Record<string, string> = { left: "Väster", right: "Öster" };
 export const TRACKS: Record<string, string> = { single: "enkelspår", double: "dubbelspår" };
 
+/** Only for the station's display. Commands and the wiring question need the exit id. */
+export function exitLabel(outside: Outside | null, id: string): string {
+  return outside?.exits.find(e => e.id === id)?.name?.trim() || id;
+}
+
+/** An exit can itself be named Enkelspår. Keep the line type in the heading just once. */
+export function lineLabel(type: string, exit: string | null, typeFirst = false): string {
+  if (!exit) return type;
+  if (exit.toLowerCase() === type.toLowerCase()) return exit;
+  return typeFirst ? `${type} · ${exit}` : `${exit} · ${type}`;
+}
+
 /** H27. Commands go back to the hub in the plan's names. An unanswered
  * question is never permission to send a coincidentally similar station id. */
 export function trackChoices(snapshot: Snapshot, outside: Outside | null): string[] {
@@ -120,6 +132,7 @@ function mine(snapshot: Snapshot, call: CallHere): Clearance | undefined {
 export type Block = {
   section: SectionHere;
   neighbour: Neighbour | undefined;
+  exitName: string | null;
   heading: string;
   /** Requests from here, waiting for the neighbour's answer: Återta. */
   asked: Clearance[];
@@ -156,11 +169,13 @@ export function blocks(snapshot: Snapshot, outside: Outside | null): Block[] {
         allows(call, "clearance.request"),
     );
     const name = neighbour?.name ?? section.other_code;
-    const exitName = section.exit ? ` ${section.exit}` : "";
+    const exitName = section.exit ? exitLabel(outside, section.exit) : null;
+    const line = lineLabel(TRACKS[section.tracks] ?? section.tracks, exitName);
     return {
       section,
       neighbour,
-      heading: `${name}${exitName} · ${TRACKS[section.tracks] ?? section.tracks}${exit?.side ? ` · ${SIDE[exit.side]?.toLowerCase()}` : ""}${section.clearance_mode === "direct" ? " · direkt" : ""}`,
+      exitName,
+      heading: `${name} · ${line}${exit?.side ? ` · ${SIDE[exit.side]?.toLowerCase()}` : ""}${section.clearance_mode === "direct" ? " · direkt" : ""}`,
       asked,
       cleared,
       clearedIn,

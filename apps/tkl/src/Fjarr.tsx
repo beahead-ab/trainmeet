@@ -19,19 +19,21 @@
 // for its answer, and every ten while the page is hidden: Hubben's overview has no revision
 // counter yet, and reading it keeps the one who remote-controls heard (FR28). Every button sends a station
 // command; Hubben's answer and the stations' reports are what the screen shows (FR13).
-import { BottomNav, Header, type NavItem } from "@trainmeet/design";
+import { BottomNav, commandId, Header, type NavItem } from "@trainmeet/design";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { api, full, Problem, type Action, type CallHere, type Clearance, type Connection, type FoundHub, type State, type View } from "./api";
+import { api, Problem, type Action, type CallHere, type Clearance, type Connection, type FoundHub, type State, type View } from "./api";
+import { usePlaceView } from "./usePlaceView";
+import { useConnection } from "./useConnection";
 import { choose, drawPicture, fjarrHappenings, myRoutes, partAsks, partRings, readyLists, reasonText, routeLabel, routeOf, sentState, type Choice, type FjarrHappening, type Hit, type Sent } from "./fjarr";
 import { fjarrApi, type Fjarr, type RemoteAreas } from "./fjarrapi";
 import { FjarrbildView, KlaraAttSkicka, Lagda, Teckenforklaring, Vantar, type Notice } from "./Fjarrbild";
-import { FirstStart } from "./Forsta";
+import { FirstStart, type SetUpStation } from "./Forsta";
 import { happenings, type Happening } from "./handelser";
 import { Pin } from "./Installningar";
 import { Uppdatering, useProgram } from "./Uppdatering";
 import { revisionOf } from "./niva0";
 import { screenNumber } from "./skal";
-import { Handelser, Klarering, Tag } from "./Stallverket";
+import { Handelser, Klarering, StalePicture, Tag } from "./Stallverket";
 import { DeckPanel } from "./Deck.tsx";
 import { tone } from "./ljud";
 import { readDeck, REMOTE_ROLE, saveDeck } from "./deck";
@@ -53,26 +55,39 @@ export function clockOf(clock: { seconds: number; running: boolean; speed: numbe
   return `${String(Math.floor(minutes / 60) % 24).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 }
 
-const requestId = () => `fj-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-const messageId = () => `fj-${typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : requestId()}`;
+const remoteId = () => `fj-${commandId()}`;
 
 // --- Första start ------------------------------------------------------------------------------
 
 /** Första start: the station's interlocking, or a remote interlocking with no station (FR1). */
-export function FirstStartChoice({ cloud, onSetUp, onRemote }: { cloud: boolean; onSetUp: (name: string, stationId: string, pin: string) => Promise<void>; onRemote: (name: string, area: string | null, places: string[], pin: string) => Promise<void> }) {
+export function FirstStartChoice({ cloud, onSetUp, onRemote }: { cloud: boolean; onSetUp: SetUpStation; onRemote: (name: string, area: string | null, places: string[], pin: string) => Promise<void> }) {
   const [role, setRole] = useState<"station" | "remote">("station");
+  const [starting, setStarting] = useState(false);
+  const once = async (start: () => Promise<void>) => {
+    if (starting) return;
+    setStarting(true);
+    try { await start(); } finally { setStarting(false); }
+  };
   return (
-    <>
-      <div className="fj-roll" role="radiogroup" aria-label="Vad den här datorn blir">
-        <button type="button" role="radio" aria-checked={role === "station"} onClick={() => setRole("station")}>
-          Stationens ställverk
-        </button>
-        <button type="button" role="radio" aria-checked={role === "remote"} onClick={() => setRole("remote")}>
-          Fjärrställverk (ingen egen station)
-        </button>
+    <div className={role === "station" ? "startvalj" : "fjarrvalj"}>
+      <div className="fj-roll" role="radiogroup" aria-label="Välj ställverk" onKeyDown={event => {
+        if (starting || !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
+        event.preventDefault();
+        const first = event.key === "Home" || (event.key !== "End" && role === "remote");
+        setRole(first ? "station" : "remote");
+        event.currentTarget.querySelectorAll("button")[first ? 0 : 1]?.focus();
+      }}>
+        {(["station", "remote"] as const).map(value => (
+          <button key={value} type="button" role="radio" disabled={starting} tabIndex={role === value ? 0 : -1}
+            aria-checked={role === value} onClick={() => setRole(value)}>
+            {value === "station" ? "Stationens ställverk" : "Fjärrställverk (ingen egen station)"}
+          </button>
+        ))}
       </div>
-      {role === "station" ? <FirstStart cloud={cloud} onSetUp={onSetUp} /> : <FirstStartRemote cloud={cloud} onSetUp={onRemote} />}
-    </>
+      {role === "station"
+        ? <FirstStart cloud={cloud} onSetUp={(...args) => once(() => onSetUp(...args))} />
+        : <FirstStartRemote cloud={cloud} onSetUp={(...args) => once(() => onRemote(...args))} />}
+    </div>
   );
 }
 
@@ -159,17 +174,11 @@ const remotePageOf = (path: string): RemotePage => (path.startsWith("/klarering"
 /** TKL in the remote role: Fjärrbild, Tåg och klarering and Inställningar under one header. */
 export function FjarrApp({ state, path, navigate, onLocked }: { state: State; path: string; navigate: (href: string) => void; onLocked: (state: State) => void }) {
   const page = remotePageOf(path);
-  const [connection, setConnection] = useState<Connection | null>(null);
+  const { connection, readConnection, changedConnection } = useConnection();
   const [notice, setNotice] = useState("");
   useEffect(() => {
-    api.connection().then(setConnection).catch(() => undefined);
-  }, []);
-  useEffect(() => {
-    if (!connection?.connected || (connection.status !== "waiting" && connection.status !== "approved")) return;
-    const every = connection.status === "waiting" ? 3000 : 15_000;
-    const following = setInterval(() => api.connection().then(setConnection).catch(() => undefined), every);
-    return () => clearInterval(following);
-  }, [connection?.connected, connection?.status]);
+    void readConnection().catch(() => undefined);
+  }, [readConnection]);
   const tabs: NavItem[] = [
     { href: REMOTE_PAGES.bild, label: "Fjärrbild", current: page === "bild" },
     { href: REMOTE_PAGES.klarering, label: "Tåg och klarering", current: page === "klarering" },
@@ -181,7 +190,7 @@ export function FjarrApp({ state, path, navigate, onLocked }: { state: State; pa
       void api.state().then(onLocked);
       return;
     }
-    if (error instanceof Problem && (error.status === 401 || error.status === 409)) void api.connection().then(setConnection);
+    if (error instanceof Problem && (error.status === 401 || error.status === 409)) void readConnection().catch(() => undefined);
     setNotice(error instanceof Error ? error.message : "Något gick fel.");
   };
   return (
@@ -212,7 +221,7 @@ export function FjarrApp({ state, path, navigate, onLocked }: { state: State; pa
           </p>
         ) : null}
         {page === "installningar" ? (
-          <FjarrInstallningar state={state} connection={connection} onConnection={setConnection} />
+          <FjarrInstallningar state={state} connection={connection} onConnection={changedConnection} />
         ) : !approved ? (
           <div className="tom-sida">
             <p>{!connection?.connected ? "Fjärrställverket är inte anslutet till en träff." : connection.status === "waiting" ? "Väntar på att trafikledningen godkänner fjärrställverket i Klienter." : (connection.message ?? "Fjärrställverket är inte godkänt. Anslut igen.")}</p>
@@ -493,7 +502,7 @@ export function FjarrSida({ part, onProblem: given }: { part: "bild" | "klarerin
     if (!context) return null;
     setBusy(true);
     try {
-      return await fjarrApi.command({ message_id: messageId(), place, context, action, expected_revision: revisionOf(action, call, clearance), payload });
+      return await fjarrApi.command({ message_id: remoteId(), place, context, action, expected_revision: revisionOf(action, call, clearance), payload });
     } catch (error) {
       onProblem(error);
       return null;
@@ -505,7 +514,7 @@ export function FjarrSida({ part, onProblem: given }: { part: "bild" | "klarerin
   /** Lägg tågvägen: route.request with TKL's own id (FR11). Hubben's no comes back at once;
    * out of contact it may be tried again (FR28). */
   const lay = async (place: string, route: string) => {
-    const id = requestId();
+    const id = remoteId();
     const reply = await command(place, "route.request", { request_id: id, route });
     if (!reply) return;
     setChoice(null);
@@ -683,13 +692,10 @@ export function FjarrKlarering({ fjarr, onProblem: given }: { fjarr: Fjarr; onPr
   const names = new Map((fjarr.overview?.places ?? []).map((p) => [p.place.place, p.place.name]));
   const [chosen, setChosen] = useState<string | null>(null);
   const place = chosen && controlled.includes(chosen) ? chosen : (controlled[0] ?? null);
-  const [view, setView] = useState<View | null>(null);
   const [journal, setJournal] = useState<Record<string, Happening[]>>({});
-  const [busy, setBusy] = useState(false);
   const last = useRef<Record<string, View["snapshot"]>>({});
 
   const take = useCallback((at: string, next: View) => {
-    setView(next);
     const snapshot = next.snapshot;
     if (!snapshot || next.stale) return;
     const found = happenings(last.current[at] ?? null, snapshot);
@@ -697,22 +703,17 @@ export function FjarrKlarering({ fjarr, onProblem: given }: { fjarr: Fjarr; onPr
     if (found.length) setJournal((before) => ({ ...before, [at]: [...found, ...(before[at] ?? [])].slice(0, 200) }));
   }, []);
 
+  const readFailed = useCallback((error: unknown) => {
+    // The picture itself reports read failures until it is fresh again.
+    if (error instanceof Problem && [401, 403, 409].includes(error.status)) onProblem(error);
+  }, [onProblem]);
+  const { view, busy, read, command } = usePlaceView(place, fjarrApi.place, take, readFailed);
   useEffect(() => {
     if (!place) return;
-    let stop = false;
-    const read = () =>
-      fjarrApi
-        .place(place)
-        .then((next) => !stop && take(place, next))
-        .catch((error: unknown) => !stop && !(error instanceof Problem && error.status === 0) && onProblem(error));
-    setView(null);
     void read();
     const every = setInterval(() => void read(), PLACE_MS);
-    return () => {
-      stop = true;
-      clearInterval(every);
-    };
-  }, [place, take, onProblem]);
+    return () => clearInterval(every);
+  }, [place, read]);
 
   if (!place) return <p className="tom">Fjärrställverket styr ingen station just nu. En station som lämnar över syns i Fjärrbild, under Väntar på dig.</p>;
   const snapshot = view?.snapshot ?? null;
@@ -720,16 +721,9 @@ export function FjarrKlarering({ fjarr, onProblem: given }: { fjarr: Fjarr; onPr
   const outside = (fjarr.overview?.places ?? []).find((p) => p.place.place === place)?.outside ?? null;
   const send = async (action: Action, payload: Record<string, unknown>, call?: CallHere, clearance?: Clearance) => {
     if (!snapshot) return;
-    setBusy(true);
-    try {
-      const reply = await fjarrApi.command({ message_id: messageId(), place, context: snapshot.context, action, expected_revision: revisionOf(action, call, clearance), payload });
-      take(place, { snapshot: full(reply.snapshot), stale: false, heard: new Date().toISOString(), message: null });
-      if (reply.status === "rejected") onProblem(new Error(reply.message ?? "Hubben sa nej."));
-    } catch (error) {
-      onProblem(error);
-    } finally {
-      setBusy(false);
-    }
+    await command(() => fjarrApi.command({
+      message_id: remoteId(), place, context: snapshot.context, action, expected_revision: revisionOf(action, call, clearance), payload,
+    }), onProblem);
   };
   return (
     <div className="fj-klarering">
@@ -741,20 +735,16 @@ export function FjarrKlarering({ fjarr, onProblem: given }: { fjarr: Fjarr; onPr
         ))}
       </nav>
       <p className="liten">Den som fjärrstyr klarerar för hela stationen. Styrs båda ändarna av en sträcka härifrån går sträckan direkt.</p>
-      {view?.stale ? (
-        <p className="gammal" role="status">
-          {view.message ?? "Ingen kontakt med hubben."}
-        </p>
-      ) : null}
+      {view?.stale ? <StalePicture view={view} /> : null}
       {snapshot ? (
         <div className="kolumner">
-          <Tag snapshot={snapshot} outside={outside} busy={busy} onSend={(a, p, c, cl) => void send(a, p, c, cl)} />
-          <Klarering snapshot={snapshot} outside={outside} busy={busy} onSend={(a, p, c, cl) => void send(a, p, c, cl)} />
+          <Tag snapshot={snapshot} outside={outside} busy={busy} stale={view?.stale} onSend={(a, p, c, cl) => void send(a, p, c, cl)} />
+          <Klarering snapshot={snapshot} outside={outside} busy={busy} stale={view?.stale} onSend={(a, p, c, cl) => void send(a, p, c, cl)} />
           <Handelser journal={journal[place] ?? []} />
         </div>
-      ) : (
+      ) : !view?.stale ? (
         <p className="tom">Hämtar {names.get(place) ?? place} från hubben …</p>
-      )}
+      ) : null}
     </div>
   );
 }

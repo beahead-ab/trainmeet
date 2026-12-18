@@ -50,7 +50,6 @@ from threading import Lock
 from typing import Final, Literal
 
 from contracts.station_model import (
-    Address,
     Derailer,
     NodeType,
     PanelFunction,
@@ -68,6 +67,7 @@ from tkl.loconet.objects import states
 from tkl.stallverk.parts import Part
 from tkl.stallverk.parts import resolve as resolve_parts
 from tkl.standard import PointKind, Route, RouteKind, alternatives, chains
+from tkl.standard.conflicts import detector_keys
 from tkl.standard.graph import Graph, Step, opposite, parts
 from tkl.standard.levers import Levers, own_parts
 from tkl.standard.outside import exit_ids, track_ids
@@ -104,7 +104,7 @@ class Section:
     name: str
     pieces: tuple[str, ...]
     circuit: bool
-    detector: str
+    detectors: tuple[str, ...]
     """Two track circuits on the same detector are one for locking (conflicts.detectors)."""
     drop: float = 0.0
     """The circuit's släpptid in seconds (STUDIO-35): occupied until its sensor has been free
@@ -281,15 +281,12 @@ class Plant:
         graph = self.graph
         for circuit in self.model.track_circuits:
             own = tuple(p for p in circuit.pieces if p in graph.pieces)
-            detector = (
-                f"{circuit.detection.bus}:{circuit.detection.number}"
-                if isinstance(circuit.detection, Address)
-                else circuit.name
-            )
             if circuit.name in self.sections:
                 continue
-            drop = circuit.drop_delay if isinstance(circuit.detection, Address) else 0.0
-            self.sections[circuit.name] = Section(circuit.name, own, True, detector, drop)
+            drop = circuit.drop_delay if circuit.sensors else 0.0
+            self.sections[circuit.name] = Section(
+                circuit.name, own, True, detector_keys(circuit), drop
+            )
             for piece in own:
                 self.section_of.setdefault(piece, circuit.name)
         rest = [p.id for p in self.model.pieces if p.id not in self.section_of]
@@ -316,7 +313,7 @@ class Plant:
             name = found[0]
             while name in self.sections:
                 name += "*"
-            self.sections[name] = Section(name, tuple(found), False, name)
+            self.sections[name] = Section(name, tuple(found), False, (name,))
             for piece in found:
                 self.section_of[piece] = name
 

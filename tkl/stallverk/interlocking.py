@@ -427,7 +427,8 @@ class _Locks:
         for _, piece in route.locked_pieces():
             self.pieces.setdefault(piece, route)
         for name in route.locked_sections():
-            self.detectors.setdefault(plant.sections[name].detector, (name, route))
+            for detector in plant.sections[name].detectors:
+                self.detectors.setdefault(detector, (name, route))
         for part, position in route.locked_parts().items():
             self.parts.setdefault(part, []).append((route, position))
         for crossing in route.crossings():
@@ -505,16 +506,16 @@ class Interlocking:
         return next((r for r in self.routes if r.train == train.id and r.at >= 0), None)
 
     def _under_train(self, part: str, occupied: dict[str, _Train]) -> str | None:
-        """The section at the switch with a train in it: its number, or at level 3 its
-        circuit's occupancy."""
+        """Why the switch is not known to be clear."""
         node = self.plant.part_node.get(part)
         if node is None:
             return None
         for section in sorted(self.plant.touching(node)):
-            if section in occupied:
-                return section
-            if self.field is not None and self.field.sections.get(section):
-                return section
+            detected = self._detected(section)
+            if section in occupied or detected:
+                return f"{self.plant.said(section)} är belagd."
+            if detected is None:
+                return f"{self.plant.said(section)} har okänd beläggning."
         return None
 
     def _next_id(self) -> int:
@@ -558,18 +559,16 @@ class Interlocking:
                 holder = locks.pieces.get(piece)
                 if holder is not None:
                     return f"{_cap(plant.said(name))} är låst i vägen {holder.name}."
-            taken = locks.detectors.get(plant.sections[name].detector)
-            if taken is not None:
-                return f"{_cap(plant.said(name))} är låst i vägen {taken[1].name}."
+            for detector in plant.sections[name].detectors:
+                taken = locks.detectors.get(detector)
+                if taken is not None:
+                    return f"{_cap(plant.said(name))} är låst i vägen {taken[1].name}."
             train = occupied.get(name)
             towards = way.kind == RouteKind.SHUNTING and last and i == way.last
             if train is None and not towards and name not in starting:
                 detected = self._detected(name)
                 if detected is None:
-                    return (
-                        f"{_cap(plant.said(name))} har okänd beläggning: givaren har inte "
-                        "rapporterat än."
-                    )
+                    return f"{_cap(plant.said(name))} har okänd beläggning. Väntar på givaren."
                 if detected:
                     return f"{_cap(plant.said(name))} är belagd."
             if train is None or name in starting:
@@ -601,10 +600,7 @@ class Interlocking:
             if self.positions.get(part) != position and not locks.parts.get(part):
                 under = self._under_train(part, occupied)
                 if under is not None:
-                    return (
-                        f"{self.plant.what(part)} kan inte läggas om: "
-                        f"{plant.said(under)} är belagd."
-                    )
+                    return f"{self.plant.what(part)} kan inte läggas om: {under}"
         shown = [way.start] if way.route.start.kind == PointKind.SIGNAL else []
         for signal in [*shown, *way.route.passed]:
             holder = locks.showing.get(signal)
@@ -797,7 +793,7 @@ class Interlocking:
                 inside += [
                     self.plant.said(n)
                     for n in sorted(function.sections)
-                    if self.field.sections.get(n)
+                    if self._detected(n) is not False
                 ]
             if inside:
                 return Outcome(False, f"{_cap(name)} är inte tomt: {_listed(inside)}.")
@@ -924,6 +920,16 @@ class Interlocking:
         if self.field is not None:
             for route in parts:
                 why = self._not_running(route.way)
+                if why is not None:
+                    return Outcome(False, why)
+            # A held route still owns its locks. They do not prove that the
+            # circuits ahead still report free when the signal is cleared again.
+            pending = [route for route in parts if route.at < 0]
+            if pending:
+                _, why = self._plan(
+                    tuple(route.way for route in pending),
+                    (r for r in self.routes if r not in pending),
+                )
                 if why is not None:
                     return Outcome(False, why)
         before = self.exit_aspects()
@@ -1211,7 +1217,7 @@ class Interlocking:
                     )
             under = self._under_train(part, occupied)
             if under is not None:
-                return f"{self.plant.what(part)} kan inte läggas om: {plant.said(under)} är belagd."
+                return f"{self.plant.what(part)} kan inte läggas om: {under}"
         return None
 
     def _train_for(self, route: _Route) -> tuple[_Train | None, str]:
@@ -1394,8 +1400,12 @@ class Interlocking:
                 f"det kommer fram till {self.plant.said(ahead[-1])}, och löser ut vägen efter "
                 "passagen (STV-16)."
             )
+        if self._detected(names[-1]) is None:
+            return None, f"{_cap(self.plant.said(names[-1]))} har okänd beläggning."
         behind = [*names[: route.way.last], *([route.came_from] if route.came_from else [])]
         for name in behind:
+            if self._detected(name) is None:
+                return None, f"{_cap(self.plant.said(name))} har okänd beläggning."
             if self._detects(name) and field_.sections.get(name) is not False:
                 return None, (
                     f"{_cap(self.plant.said(name))} är belagd: {train.said.lower()} är inte "
@@ -2321,11 +2331,7 @@ class Interlocking:
                 return Outcome(False, f"{self.plant.what(part)} är låst i vägen {held[0][0].name}.")
             under = self._under_train(part, occupied)
             if under is not None:
-                return Outcome(
-                    False,
-                    f"{self.plant.what(part)} kan inte läggas om: "
-                    f"{self.plant.said(under)} är belagd.",
-                )
+                return Outcome(False, f"{self.plant.what(part)} kan inte läggas om: {under}")
         before = self.exit_aspects()
         self.positions.update(moving)
         self.on[name] = True
@@ -2438,8 +2444,14 @@ class Interlocking:
     def _laid(self) -> list[str]:
         return [p for p, c in self.plant.control.items() if c == SwitchControl.TKL]
 
-    def _circuits(self) -> list[str]:
-        return [n for n, section in self.plant.sections.items() if section.circuit]
+    def _circuits(self, mode: TklFieldMode) -> list[str]:
+        """Only show inputs that can actually report on this bus. A circuit
+        intentionally without an address is not a missing reply."""
+        return [
+            n
+            for n, section in self.plant.sections.items()
+            if section.circuit and self._state(ObjectKind.TRACK_CIRCUIT, n) in RUNNING[mode]
+        ]
 
     def field_connect(self, mode: TklFieldMode | None) -> Outcome:
         """LocoNet connected, against the layout or the pretend LocoNet, or disconnected (None).
@@ -2466,7 +2478,7 @@ class Interlocking:
             mode=mode,
             since=self.now(),
             switches=dict.fromkeys(self._laid()),
-            sections=dict.fromkeys(self._circuits()),
+            sections=dict.fromkeys(self._circuits(mode)),
             ordered_switches=dict(self.positions),
         )
         for route in self.routes:
@@ -2498,6 +2510,26 @@ class Interlocking:
             self.revision += 1
         return orders
 
+    def _stable_reports(self, reports: Iterable[FieldReport]) -> Iterable[FieldReport]:
+        """A tail leaving one sensor and reaching the next in the same read must
+        not release a route or report arrival in between (STV-16, STV-29).
+
+        Keep every occupied or unknown reading and the order relative to the
+        other circuits. Between separate reads the ordinary släpptid applies.
+        """
+        later: set[str] = set()
+        keep: list[FieldReport] = []
+        for report in reversed(list(reports)):
+            if isinstance(report, SectionReported):
+                section = self.plant.sections.get(report.section)
+                if section and len(section.detectors) > 1:
+                    if report.occupied is not False:
+                        later.add(report.section)
+                    elif report.section in later:
+                        continue
+            keep.append(report)
+        return reversed(keep)
+
     def field_reports(self, reports: Iterable[FieldReport]) -> Outcome:
         """What the layout reported. Accepted with what it led to; the revision only moves when
         something changed."""
@@ -2509,11 +2541,13 @@ class Interlocking:
         changed = False
         said: list[str] = []
         up: list[TklReport] = []
-        for report in reports:
+        for report in self._stable_reports(reports):
             if isinstance(report, SwitchReported):
                 moved, lines = self._switch_reported(report.part, report.position)
             elif isinstance(report, SectionReported):
-                moved, lines, sent = self._section_reported(report.section, report.occupied)
+                moved, lines, sent = self._section_reported(
+                    report.section, report.occupied, resumed=report.resumed
+                )
                 up += sent
             else:
                 moved, lines = self._signal_reported(report)
@@ -2601,7 +2635,7 @@ class Interlocking:
         return True, []
 
     def _section_reported(
-        self, section: str, occupied: bool, *, waited: bool = False
+        self, section: str, occupied: bool | None, *, waited: bool = False, resumed: bool = False
     ) -> tuple[bool, list[str], list[TklReport]]:
         """A circuit's occupancy: the train number follows it (STV-15).
 
@@ -2612,14 +2646,32 @@ class Interlocking:
         assert field_ is not None
         if section not in field_.sections:
             return False, [], []
-        if occupied and field_.dropping.pop(section, None) is not None:
-            return True, [], []
+        if occupied is None:
+            # Silence is neither a front nor a tail. Never send a free line,
+            # complete a delayed release, or clear a signal on this evidence.
+            cancelled = field_.dropping.pop(section, None) is not None
+            if field_.sections[section] is None:
+                return cancelled, [], []
+            field_.sections[section] = None
+            reason = f"{self.plant.said(section)} har okänd beläggning"
+            lines = [f"{_cap(reason)}. Givaren har slutat svara."]
+            for route in self.routes:
+                if route.at < 0 and not route.held and section in route.locked_sections():
+                    route.held = reason
+                    lines.append(f"Vägen {route.name} står i stopp.")
+            return True, lines, []
+        cancelled = occupied and field_.dropping.pop(section, None) is not None
         if field_.sections[section] == occupied:
-            return False, [], []
+            return cancelled, [], []
         drop = self.plant.sections[section].drop
-        if not occupied and field_.sections[section] and not waited and drop > 0:
-            field_.dropping[section] = self.now()
-            return True, [], []
+        # A gap broke any run of free time. From the first free reply we
+        # wait for the full delay again, keeping the state unknown meanwhile.
+        if not occupied and not waited and drop > 0:
+            if section in field_.dropping:
+                return False, [], []
+            if field_.sections[section] or resumed:
+                field_.dropping[section] = self.now()
+                return True, [], []
         field_.sections[section] = occupied
         up: list[TklReport] = []
         line = self.plant.exit_of_section(section)
@@ -2708,14 +2760,23 @@ class Interlocking:
                 route.came_from = None
             behind = [i for i, name in enumerate(names) if name == section and i < route.at]
             if behind:
-                newly = [j for j in range(max(behind) + 1) if not route.released[j]]
+                newly = [
+                    j
+                    for j in range(max(behind) + 1)
+                    if not route.released[j] and self._detected(names[j]) is False
+                ]
                 for j in newly:
                     route.released[j] = True
                 if newly:
                     who = train.said.lower() if train is not None else "tåget"
                     said.append(f"{_cap(self.plant.said(section))} utlöst efter {who}.")
             at_end = route.at == route.way.last
-            if at_end and names[-1] == section and self._out_on_line(route):
+            if (
+                at_end
+                and names[-1] == section
+                and self._out_on_line(route)
+                and all(self._detected(name) is not None for name in route.locked_sections())
+            ):
                 if train is not None:
                     text, report = self._leave(route, train)
                     said.append(text)
@@ -2778,7 +2839,7 @@ class Interlocking:
         """The train stands wholly in the route's last section: every section behind it with a
         circuit that can say is released, and the one it came from is free. A train with a set
         route on from there goes on instead."""
-        if route.came_from is not None:
+        if route.came_from is not None or self._detected(route.way.sections[-1][0]) is None:
             return False
         for i in range(route.way.last):
             if not route.released[i] and self._detects(route.way.sections[i][0]):
@@ -3301,14 +3362,16 @@ class Interlocking:
                 mode=kept.mode,
                 since=kept.since,
                 switches={p: kept.switches.get(p) for p in self._laid()},
-                sections={n: kept.sections.get(n) for n in self._circuits()},
+                sections={n: kept.sections.get(n) for n in self._circuits(kept.mode)},
                 signals={n: a for n, a in kept.signals.items() if n in plant.signals},
                 ordered_switches=dict(kept.ordered_switches),
                 ordered_signals=dict(kept.ordered_signals),
                 dropping={
                     n: t
                     for n, t in kept.dropping.items()
-                    if n in plant.sections and plant.sections[n].drop > 0 and kept.sections.get(n)
+                    if n in self._circuits(kept.mode)
+                    and plant.sections[n].drop > 0
+                    and kept.sections.get(n) is not False
                 },
             )
 

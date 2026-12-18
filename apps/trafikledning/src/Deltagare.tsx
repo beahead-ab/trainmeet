@@ -1,7 +1,9 @@
-import { BanaSvep, clockText, ENGLISH, hub, nextHappenings, numbers, SWEDISH, trafficOf, type Now, type Package, type Participant, type Weekday, type Words } from "@trainmeet/hubben";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { BanaSvep, DeladeSpar, clockText, ENGLISH, hub, leaderSilent, LOGIN_FRAGMENT, nextHappenings, numbers, SWEDISH, trafficOf, type Leg, type Now, type Package, type Participant, type Weekday, type Words } from "@trainmeet/hubben";
+import { useEffect, useId, useImperativeHandle, useLayoutEffect, useReducer, useRef, useState, type FormEvent, type ReactNode, type Ref } from "react";
 import { usePackage } from "./usePackage";
 import { IdLogIn } from "./StartPage";
+import { HelaBanan } from "./HelaBanan";
+import { Tidtabell } from "./Tidtabell";
 
 // Deltagarna (DELT-01–DELT-20): the page everyone sees without logging in, telephone first and
 // two columns on a computer. The clock, the line and the next happenings come from Drift's open
@@ -26,7 +28,9 @@ export const TEXT = {
     title: "Träffen",
     live: "Live",
     loading: "Hämtar träffen",
+    checkingLogin: "Väntar på besked om inloggningen.",
     reconnecting: "Återansluter",
+    pausedUpdates: "Trafiken uppdateras inte",
     last: "Senast bekräftad tid",
     noMeet: "Ingen träff körs just nu.",
     noMeetHint: "Sidan visar träffen så fort den har startat.",
@@ -35,9 +39,15 @@ export const TEXT = {
     day: (day: string, game: number) => `${day} · dag ${game}`,
     share: "Dela träffen",
     onTheLine: "På banan nu",
+    lastView: (time: string) => `Banan kl. ${time}`,
     swipe: "svep i sidled",
+    chooseTrain: "Välj tåg",
+    showTrain: "Visa tåg",
+    missingTrain: "Tågnumret syns inte på banan just nu.",
     noMap: "Det gick inte att hämta banan. Sidan försöker igen.",
     happenings: "Nästa händelser",
+    planned: (time: string) => `Planerat från ${time}`,
+    noUpdates: "Inga händelser i senaste beskedet.",
     jump: "Händelser",
     showAll: (total: number) => `Visa alla ${total}`,
     showTwo: "Visa bara de två närmaste",
@@ -83,7 +93,9 @@ export const TEXT = {
     title: "The meet",
     live: "Live",
     loading: "Loading the meet",
+    checkingLogin: "Checking your sign-in status.",
     reconnecting: "Reconnecting",
+    pausedUpdates: "No traffic updates",
     last: "Last confirmed time",
     noMeet: "No meet is running just now.",
     noMeetHint: "The page shows the meet as soon as it has started.",
@@ -92,9 +104,15 @@ export const TEXT = {
     day: (day: string, game: number) => `${day} · day ${game}`,
     share: "Share the meet",
     onTheLine: "On the line now",
+    lastView: (time: string) => `Layout at ${time}`,
     swipe: "swipe sideways",
+    chooseTrain: "Choose train",
+    showTrain: "Show train",
+    missingTrain: "The train number is not visible on the layout right now.",
     noMap: "Could not load the track layout. This page will try again.",
     happenings: "Next events",
+    planned: (time: string) => `Scheduled from ${time}`,
+    noUpdates: "No events in the last update.",
     jump: "Events",
     showAll: (total: number) => `Show all ${total}`,
     showTwo: "Show only the next two",
@@ -150,6 +168,9 @@ export type DeltagareProps = {
   initial?: { participant: Participant; pkg: Package | null };
   /** Changes as soon as the hub changes this browser's authentication state. */
   accessKey?: string | number | boolean | null;
+  /** Do not ask with the old session while a logout is pending. */
+  checkingLogin?: boolean;
+  showLogin?: Ref<() => void>;
   onLogIn: (pin: string) => void;
   /** Engångskoden från trafikledningen (H56). */
   onLogInWithCode?: (code: string) => void;
@@ -182,22 +203,62 @@ export class ParticipantReads {
   }
 }
 
+type LoginChoice = { access: DeltagareProps["accessKey"]; withCode: boolean };
+
 export function DeltagarePage(props: DeltagareProps) {
+  // The line is public (S8). Keep it during a change of login. A new run,
+  // version or driftändring still invalidates it in usePackage.
+  const line = usePackage(props.initial ? null : props.now, props.now?.run_key ?? "");
+  // When the very first traffic picture arrives we remount below, even if
+  // the visitor has already opened the login. Carry only the choice of field.
+  const [early, remember] = useState<LoginChoice | null>(null);
+  const waiting = !props.now;
+  useLayoutEffect(() => {
+    if (!waiting) remember(null);
+  }, [waiting]);
   // Drop the open sheet and its contents on the very render that changes access or meet.
-  return <ParticipantView key={JSON.stringify([props.now?.meet_id, props.accessKey])} {...props} />;
+  return <ParticipantView key={JSON.stringify([props.now?.meet_id, props.accessKey])} {...props} line={line}
+    firstChoice={early?.access === props.accessKey ? early?.withCode : undefined}
+    remember={waiting ? remember : undefined} />;
 }
 
-function ParticipantView({ now, nowStatus = "ready", elapsedMs, message, language = languageOf(typeof navigator === "undefined" ? ["sv"] : navigator.languages ?? [navigator.language]), initial, onLogIn, onLogInWithCode, idLogin = false, ticketName = null, onLogInAgain }: DeltagareProps) {
+type ParticipantProps = DeltagareProps & {
+  line: ReturnType<typeof usePackage>;
+  firstChoice?: boolean;
+  remember?: (choice: LoginChoice) => void;
+};
+
+function ParticipantView({
+  now, nowStatus = "ready", elapsedMs, message,
+  language = languageOf(typeof navigator === "undefined" ? ["sv"] : navigator.languages ?? [navigator.language]),
+  initial, line, showLogin, accessKey, checkingLogin, firstChoice, remember, onLogIn, onLogInWithCode,
+  idLogin = false, ticketName = null, onLogInAgain,
+}: ParticipantProps) {
   const t = TEXT[language];
+  const quiet = leaderSilent(now);
+  const stale = nowStatus !== "ready" || quiet;
   const [participant, setParticipant] = useState<Participant | null>(initial?.participant ?? null);
   const [sheet, setSheet] = useState<"share" | "connect" | null>(null);
-  // Back from ID with a login that did not go through: the login is open, with the reason.
-  const [loggingIn, setLoggingIn] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("inloggning"));
-  const { pkg: current, failed } = usePackage(initial ? null : now);
-  const pkg = initial ? initial.pkg : current;
+  // Both ways in use the same form. A repeated request focuses the current
+  // input without resetting the choice of one-time code or submitting it.
+  const [loginRequest, openLogin] = useReducer((n: number) => n + 1, 0, () =>
+    firstChoice !== undefined || (typeof window !== "undefined" && (window.location.hash === LOGIN_FRAGMENT ||
+      new URLSearchParams(window.location.search).has("inloggning"))) ? 1 : 0);
+  const [withCode, setWithCode] = useState(firstChoice ?? false);
+  useLayoutEffect(() => {
+    if (loginRequest) remember?.({ access: accessKey, withCode });
+  }, [loginRequest, remember, accessKey, withCode]);
+  useEffect(() => {
+    const follow = () => { if (window.location.hash === LOGIN_FRAGMENT) openLogin(); };
+    window.addEventListener("hashchange", follow);
+    return () => window.removeEventListener("hashchange", follow);
+  }, []);
+  useImperativeHandle(showLogin, () => openLogin, [openLogin]);
+  const { failed } = line;
+  const pkg = initial ? initial.pkg : line.pkg;
 
   useEffect(() => {
-    if (initial) return;
+    if (initial || checkingLogin) return;
     const reads = new ParticipantReads();
     const hide = () => {
       reads.cancel();
@@ -224,29 +285,46 @@ function ParticipantView({ now, nowStatus = "ready", elapsedMs, message, languag
       document.removeEventListener("visibilitychange", read);
       reads.cancel();
     };
-  }, [initial]);
+  }, [initial, checkingLogin]);
 
   useEffect(() => {
+    const previous = document.documentElement.lang;
     document.documentElement.lang = language;
+    return () => { document.documentElement.lang = previous; };
   }, [language]);
 
   const full = participant?.full ?? false;
+  const login = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (!loginRequest) return;
+    const field = login.current?.querySelector("input");
+    field?.focus({ preventScroll: true });
+    field?.scrollIntoView({ block: "center" });
+  }, [loginRequest]);
+  // When arriving from another page the map can load after the login.
+  // Only bring back a field that still has focus and slipped off the bottom.
+  useLayoutEffect(() => {
+    const field = login.current?.querySelector("input");
+    if (field && field === document.activeElement && field.getBoundingClientRect().bottom > window.innerHeight)
+      field.scrollIntoView({ block: "center" });
+  }, [!!pkg, full]);
   return (
     <div className="deltagarsida" lang={language}>
       <section className="kort deltagare-klocka" aria-labelledby="deltagare-traff">
         {(now || nowStatus !== "ready") && (
-          <p className="liten deltagare-live" role="status">
-            {nowStatus === "stale" ? t.reconnecting : nowStatus === "loading" ? t.loading : <><span className="prick" aria-hidden="true" /> {t.live}</>}
+          <p className="liten deltagare-live" role="status" data-waiting={stale}>
+            {nowStatus === "stale" ? t.reconnecting : nowStatus === "loading" ? t.loading
+              : quiet ? t.pausedUpdates : <><span className="prick" aria-hidden="true" /> {t.live}</>}
           </p>
         )}
         <h1 id="deltagare-traff">{now?.name ?? t.title}</h1>
         {now ? (
           <>
             <p className="stor-klocka" aria-live="off">
-              {clockText(now, elapsedMs)}
+              {clockText(now, stale ? 0 : elapsedMs)}
             </p>
             <p className="liten">
-              <span data-running={nowStatus === "ready" && now.clock.running}>{nowStatus === "stale" ? t.last : now.clock.running ? t.running(now.clock.speed) : t.stopped}</span>{" "}
+              <span data-running={!stale && now.clock.running}>{stale ? t.last : now.clock.running ? t.running(now.clock.speed) : t.stopped}</span>{" "}
               {t.day(DAYS[language][now.traffic_day], now.game_day)}
             </p>
           </>
@@ -279,29 +357,33 @@ function ParticipantView({ now, nowStatus = "ready", elapsedMs, message, languag
         )}
       </section>
 
-      {now && pkg && <Line now={now} pkg={pkg} t={t} language={language} />}
+      {now && pkg && <TrafficLine now={now} pkg={pkg} t={t} language={language} elapsedMs={elapsedMs} stale={stale} />}
       {now && !pkg && failed && <p role="status">{t.noMap}</p>}
-      {now && <Happenings now={now} pkg={pkg} t={t} />}
+      {now && <Happenings now={now} pkg={pkg} t={t} stale={stale}>
+        {pkg && <Tidtabell key={JSON.stringify([now.run_key, now.game_day, now.traffic_day, now.version, now.switch_revision])}
+          now={now} pkg={pkg} language={language} stale={stale} />}
+      </Happenings>}
 
-      <section className="kort deltagare-anslut">
-        {full ? (
+      <section className="kort deltagare-anslut" ref={login}>
+        {checkingLogin ? <p role="status">{t.checkingLogin}</p> : full ? (
           <button id="anslut-box" type="button" className="tm-knapp primar bred" onClick={() => setSheet("connect")}>
             {t.connect}
           </button>
         ) : (
           <p id="bara-trafiken">{t.onlyTraffic}</p>
         )}
-        {participant?.logged_in ? (
+        {checkingLogin ? null : participant?.logged_in ? (
           <p className="lankar">
             <a href="/drift">{t.toDrift}</a>
           </p>
-        ) : loggingIn || ticketName ? (
+        ) : loginRequest || ticketName ? (
           <>
-            <LogIn t={t} message={message} onLogIn={onLogIn} onLogInWithCode={onLogInWithCode} />
-            {idLogin && <IdLogIn label={t.idLogIn} failedText={t.idFailed} ticketName={ticketName} againLabel={t.again} againNote={t.againNote} onAgain={onLogInAgain} />}
+            <LogIn t={t} message={message} onLogIn={onLogIn} onLogInWithCode={onLogInWithCode}
+              withCode={withCode} onSwitch={() => setWithCode(!withCode)} />
+            {idLogin && <IdLogIn language={language} label={t.idLogIn} failedText={t.idFailed} ticketName={ticketName} againLabel={t.again} againNote={t.againNote} onAgain={onLogInAgain} />}
           </>
         ) : (
-          <button id="deltagare-logga-in" type="button" className="tm-knapp" onClick={() => setLoggingIn(true)}>
+          <button id="deltagare-logga-in" type="button" className="tm-knapp" onClick={openLogin}>
             {t.logIn}
           </button>
         )}
@@ -316,15 +398,28 @@ function ParticipantView({ now, nowStatus = "ready", elapsedMs, message, languag
   );
 }
 
-function Line({ now, pkg, t, language }: { now: Now; pkg: Package; t: Text; language: Language }) {
+export function TrafficLine({ now, pkg, t, language, elapsedMs, stale }: {
+  now: Now; pkg: Package; t: Text; language: Language; elapsedMs: number; stale: boolean;
+}) {
   const traffic = trafficOf(pkg, now);
+  const prefix = useId();
   const shortLabels = language === "sv" ? ["på linjen", "inne"] : [];
+  const label = stale ? t.lastView(now.clock.time) : t.onTheLine;
   return (
     <section className="kort deltagare-bana" aria-labelledby="deltagare-bana">
-      <h2 id="deltagare-bana">
-        {t.onTheLine} <span className="liten bana-tips">{t.swipe}</span>
-      </h2>
-      <BanaSvep pkg={pkg} now={now} traffic={traffic} label={t.onTheLine} language={language} />
+      <div className="banrubrik">
+        <h2 id="deltagare-bana">
+          {label} <span className="liten bana-tips">{t.swipe}</span>
+        </h2>
+        <HelaBanan label={language === "en" ? "Whole layout" : "Hela banan"} language={language}
+          now={now} pkg={pkg} traffic={traffic} elapsedMs={elapsedMs} stale={stale} />
+        {!stale && traffic.online.length > 0 && (
+          <FindTrain key={JSON.stringify([now.run_key, now.version, now.switch_revision, now.game_day, traffic.online.map(l => l.leg)])}
+            prefix={prefix} trains={traffic.online} pkg={pkg} t={t} />
+        )}
+      </div>
+      <BanaSvep pkg={pkg} now={now} traffic={traffic} label={label} language={language} sectionPrefix={prefix} trimEmpty />
+      <DeladeSpar pkg={pkg} traffic={traffic} language={language} />
       <ul className="chips" id="deltagare-tal">
         {numbers(traffic, t.words)
           .slice(0, 3)
@@ -340,15 +435,69 @@ function Line({ now, pkg, t, language }: { now: Now; pkg: Package; t: Text; lang
   );
 }
 
-function Happenings({ now, pkg, t }: { now: Now; pkg: Package | null; t: Text }) {
+// H49. Move the existing strip just once, when asked. A section may have
+// several fields, and an occupied field can only display one train number.
+function FindTrain({ trains, prefix, pkg, t }: { trains: Leg[]; prefix: string; pkg: Package; t: Text }) {
+  const [open, setOpen] = useState(false);
+  const [missing, setMissing] = useState(false);
+  const jump = (leg: Leg) => {
+    const section = document.getElementById(prefix + leg.section);
+    const field = section && Array.from(section.querySelectorAll("rect[data-leg]"))
+      .find(r => r.getAttribute("data-leg") === leg.leg);
+    setMissing(!field);
+    if (!field) return;
+    const pan = field.closest<HTMLElement>(".bana-svep");
+    pan?.focus({ preventScroll: true });
+    field.scrollIntoView({ block: "center", inline: "center" });
+    // On a divided horizontal line leave room for the station at this end
+    // of the section. Keep the number and the adjacent halt in view.
+    const rail = section.querySelector("polyline.spar")?.getBoundingClientRect();
+    if (!pan || !rail || rail.height > 1) return;
+    const box = field.getBoundingClientRect();
+    const side = (box.left + box.right - rail.left - rail.right) / 2;
+    // Aim for a third of the width, with space on both sides of the number.
+    const shift = Math.min(pan.clientWidth / 6, (pan.clientWidth - box.width) / 2 - 36);
+    if (Math.abs(side) > 1 && shift > 0) pan.scrollLeft += Math.sign(side) * shift;
+  };
+  const single = trains.length === 1 ? trains[0] : undefined;
+  const names = new Map(pkg.places.map(p => [p.id, p.name]));
+  return (
+    <>
+      {single ? (
+        <button className="tm-knapp hitta-tag" type="button" onClick={() => jump(single)}>
+          {t.showTrain} {single.train_number}
+        </button>
+      ) : (
+        <button className="tm-knapp hitta-tag" type="button" aria-expanded={open} onClick={() => {
+          setOpen(!open);
+          setMissing(false);
+        }}>{t.chooseTrain} ({trains.length})</button>
+      )}
+      {open && (
+        <ul className="hitta-stracka">
+          {trains.map(leg => (
+            <li key={leg.leg}>
+              <button className="tm-knapp" type="button" onClick={() => jump(leg)}>
+                <span><b>{t.showTrain} {leg.train_number}</b> · {names.get(leg.from_place)} – {names.get(leg.to_place)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {missing && <p className="hitta-saknas liten" role="status">{t.missingTrain}</p>}
+    </>
+  );
+}
+
+function Happenings({ now, pkg, t, stale, children }: { now: Now; pkg: Package | null; t: Text; stale: boolean; children: ReactNode }) {
   const names = new Map((pkg?.places ?? []).map((place) => [place.id, place.name]));
-  const found = nextHappenings(now, names, 8, t.words);
+  const found = nextHappenings(now, names, 8, t.words, pkg);
   const [expanded, setExpanded] = useState(false);
   const time = (minute: number) => `${String(Math.floor(minute / 60) % 24).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
   return (
     <section className="kort deltagare-handelser" aria-labelledby="deltagare-handelser">
       <h2 id="deltagare-handelser" tabIndex={-1}>
-        {t.happenings} <span className="liten">· {t.wholeLine}</span>
+        {stale ? t.planned(now.clock.time) : t.happenings} <span className="liten">· {t.wholeLine}</span>
       </h2>
       {found.length ? (
         <ol id="nasta-handelser" className="handelser" data-all={expanded}>
@@ -357,12 +506,12 @@ function Happenings({ now, pkg, t }: { now: Now; pkg: Package | null; t: Text })
               <span>{time(item.minute)}</span>
               <b>{item.number}</b>
               <span>{item.text}</span>
-              {item.note && <span className="liten" data-waiting={item.leg.state === "requested"}>{item.note}</span>}
+              {!stale && item.note && <span className="liten" data-waiting={item.leg.state === "requested"}>{item.note}</span>}
             </li>
           ))}
         </ol>
       ) : (
-        <p className="liten">{t.nothing}</p>
+        <p className="liten">{stale ? t.noUpdates : t.nothing}</p>
       )}
       {found.length > 2 && (
         <button id="fler-handelser" className="tm-knapp" type="button" aria-controls="nasta-handelser"
@@ -370,16 +519,19 @@ function Happenings({ now, pkg, t }: { now: Now; pkg: Package | null; t: Text })
           {expanded ? t.showTwo : t.showAll(found.length)}
         </button>
       )}
+      {children}
     </section>
   );
 }
 
-function LogIn({ t, message, onLogIn, onLogInWithCode }: { t: Text; message: string; onLogIn: (pin: string) => void; onLogInWithCode?: (code: string) => void }) {
+function LogIn({ t, message, onLogIn, onLogInWithCode, withCode, onSwitch }: {
+  t: Text; message: string; onLogIn: (pin: string) => void; onLogInWithCode?: (code: string) => void;
+  withCode: boolean; onSwitch: () => void;
+}) {
   const [pin, setPin] = useState("");
   const [code, setCode] = useState("");
   // The PIN, or the one-time code the dispatchers gave (H56): one at a time, so a wrong guess
   // never counts twice.
-  const [withCode, setWithCode] = useState(false);
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (withCode) onLogInWithCode?.(code);
@@ -402,7 +554,7 @@ function LogIn({ t, message, onLogIn, onLogInWithCode }: { t: Text; message: str
         {t.logIn}
       </button>
       {onLogInWithCode && (
-        <button id="deltagare-kodval" type="button" className="tm-knapp" onClick={() => setWithCode(!withCode)}>
+        <button id="deltagare-kodval" type="button" className="tm-knapp" onClick={onSwitch}>
           {withCode ? t.usePin : t.useCode}
         </button>
       )}

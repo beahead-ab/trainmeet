@@ -16,6 +16,7 @@ export type Automation = Schemas["trainmeet.drift-1.automation"];
 export type AutomationSettings = Schemas["trainmeet.drift-1.automation-settings"];
 export type AutomationPlace = Schemas["trainmeet.drift-1.automation.AutomationPlaceStatus"];
 export type ClockControl = Schemas["trainmeet.drift-1.clock"];
+export type TakeOver = Schemas["trainmeet.drift-1.take-over"] & { heard: string };
 export type NewDay = Schemas["trainmeet.drift-1.new-day"];
 export type DaySettings = Schemas["trainmeet.drift-1.day-settings"];
 export type DayStatus = Schemas["trainmeet.drift-1.day"];
@@ -81,7 +82,7 @@ export const api = {
   callOffSwitch: (check: SwitchCheck) => call<DriftEvent>(`${DRIFT}/switch/call-off`, check),
   unlock: (run?: string | null) => call<DriftEvent>(`${DRIFT}/unlock`, {}, runHeaders(run)),
   // Ta över i molnet (TRAFIK-08, H8, H9): only by hand, with the meet's name written.
-  takeOver: (confirm: string, run?: string | null) => call<DriftEvent>(`${DRIFT}/takeover`, { confirm }, runHeaders(run)),
+  takeOver: (choice: TakeOver, run?: string | null) => call<DriftEvent>(`${DRIFT}/takeover`, choice, runHeaders(run)),
   assign: (change: Assign) => call<Client>(`${DRIFT}/clients/assign`, change),
   approve: (change: Approve) => call<Client>(`${DRIFT}/clients/approve`, change),
   /** Neka a driftplats, each on its own (TRAFIK-35). */
@@ -123,32 +124,52 @@ export const api = {
   rejectPaper: (paper: string, reason: string) => call<DriverOverview>(`${DRIFT}/drivers/paper/${encodeURIComponent(paper)}/reject`, { reason }),
   driverJoining: () => call<Joining>(`${DRIFT}/drivers/connect`),
   /** Släpp in en lokledare (LOK-30): a one-time code with that role. */
-  locoLeadCode: (name: string) => call<OneTimeCodeAnswer>(`${DRIFT}/codes`, { name: name.trim() || null, role: "loco_lead" }),
+  locoLeadCode: (name: string, run?: string | null) =>
+    call<OneTimeCodeAnswer>(`${DRIFT}/codes`, { name: name.trim() || null, role: "loco_lead" }, runHeaders(run)),
 };
 export type OneTimeCodeAnswer = Schemas["trainmeet.hub-1.one-time-code"];
 
 const PROV = "/api/provbanan";
+export const PREVIEW_TIMEOUT = 8000; // Four missed updates, as in Nu.
+
+// A broken or empty response is a loss of contact, not permission to start over.
+async function preview(path: string, body?: unknown): Promise<Preview> {
+  const next = await call<Preview>(path, body, {}, undefined, AbortSignal.timeout(PREVIEW_TIMEOUT));
+  if (!next?.context || !next.places || !next.sections || !Array.isArray(next.legs) ||
+      !Array.isArray(next.cases) || !Array.isArray(next.stations) ||
+      !Number.isFinite(next.clock?.seconds) || !Number.isFinite(next.clock?.speed) ||
+      typeof next.clock?.running !== "boolean") throw new Problem("Hubbens svar om provkörningen kunde inte läsas.", 0);
+  return next;
+}
+
+async function previewClients(path: string, body?: unknown): Promise<PreviewClients> {
+  const next = await call<PreviewClients>(path, body, {}, undefined, AbortSignal.timeout(PREVIEW_TIMEOUT));
+  if (!Array.isArray(next?.clients) || typeof next.code !== "string" || !next.code) {
+    throw new Problem("Hubbens svar om boxarna kunde inte läsas.", 0);
+  }
+  return next;
+}
 
 /** Provbanan: this browser's own run, in a cookie of its own (H51). */
 export const provbanan = {
   /** The run, or null when this browser has none. */
   state: async (): Promise<Preview | null> => {
     try {
-      return await call<Preview>(PROV);
+      return await preview(PROV);
     } catch (error) {
       if (error instanceof Problem && error.status === 404) return null;
       throw error;
     }
   },
-  start: () => call<Preview>(`${PROV}/start`, { version: 1 }),
-  clock: (control: ClockControl) => call<Preview>(`${PROV}/clock`, control),
-  command: (command: Command) => call<Preview>(`${PROV}/command`, command),
-  clients: () => call<PreviewClients>(`${PROV}/clients`),
-  assign: (change: Assign) => call<PreviewClients>(`${PROV}/clients/assign`, change),
-  approve: (change: Approve) => call<PreviewClients>(`${PROV}/clients/approve`, change),
-  refuse: (change: Refuse) => call<PreviewClients>(`${PROV}/clients/refuse`, change),
-  revoke: (change: Revoke) => call<PreviewClients>(`${PROV}/clients/revoke`, change),
-  coupleExit: (change: CoupleExit) => call<PreviewClients>(`${PROV}/clients/exit`, change),
-  coupleTrack: (change: CoupleTrack) => call<PreviewClients>(`${PROV}/clients/track`, change),
+  start: () => preview(`${PROV}/start`, { version: 1 }),
+  clock: (control: ClockControl) => preview(`${PROV}/clock`, control),
+  command: (command: Command) => preview(`${PROV}/command`, command),
+  clients: () => previewClients(`${PROV}/clients`),
+  assign: (change: Assign) => previewClients(`${PROV}/clients/assign`, change),
+  approve: (change: Approve) => previewClients(`${PROV}/clients/approve`, change),
+  refuse: (change: Refuse) => previewClients(`${PROV}/clients/refuse`, change),
+  revoke: (change: Revoke) => previewClients(`${PROV}/clients/revoke`, change),
+  coupleExit: (change: CoupleExit) => previewClients(`${PROV}/clients/exit`, change),
+  coupleTrack: (change: CoupleTrack) => previewClients(`${PROV}/clients/track`, change),
 };
 

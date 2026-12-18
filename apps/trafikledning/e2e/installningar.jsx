@@ -45,7 +45,12 @@ hub.now = async () => ({
   legs: [], clearances: [],
 });
 hub.clients = async () => Array.from({ length: 3 }, () => ({ status: "waiting" }));
-hub.meets = hub.cloud = async () => [];
+hub.meets = async () => [];
+const cloud = { cloud_name: "Molnet", address: "https://hub.example.org", versions: 2, heard: "2026-12-16T08:00:00Z" };
+hub.cloud = async () => [
+  { ...cloud, meet: "varnamo", meet_name: "Värnamo Moduldagar", home_here: true },
+  { ...cloud, meet: "grimslov", meet_name: "Grimslöv med moduljärnvägsföreningarna i södra Sverige", home_here: false },
+];
 hub.ai = hub.wifi = async () => null;
 hub.update = async () => ({ available: false, reason: "Prov" });
 hub.clockSource = async () => ({ source: "drift", clock_name: "", url: "", user: "", poll_interval: 2 });
@@ -73,5 +78,5 @@ api.setPhone = change => {
   return answer("phone", phones().map(row => row.place === change.place ? change : row));
 };
 api.daySettings = async settings => { window.sent.push([meet, settings]); };
-history.replaceState(null, "", "/installningar");
+history.replaceState(null, "", "/installningar" + location.hash);
 createRoot(document.getElementById("root")).render(<App />);

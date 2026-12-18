@@ -1,11 +1,13 @@
 import { useState, type ReactNode } from "react";
-import type { Automation, ChangePlace, Client, ClockControl, Leg, NewDay, Now, Package, Weekday } from "./api";
+import type { Automation, ChangePlace, Client, ClockControl, Leg, NewDay, Now, Package, TakeOver, Weekday } from "./api";
 import { Klockkort } from "./Klockkort";
+import { PlaceActions } from "./PlaceActions";
+import { HelaBanan } from "./HelaBanan";
 import { Strackor } from "./Strackor";
 import { Andringar } from "./Andringar";
 import { Följer, Rattelser, Spärrad, Tillbakadragen } from "./Versionsbyte";
 import type { DriftChange } from "./changes";
-import { BanaSvep, numbers, reminderMinutes, sectionLabel, SWEDISH, trafficOf, type MeetChoice } from "@trainmeet/hubben";
+import { BanaSvep, DeladeSpar, leaderSilent, numbers, reminderMinutes, sectionLabel, SWEDISH, trafficOf, type MeetChoice } from "@trainmeet/hubben";
 import { CASES, DISTURBANCES, DRIVER_MESSAGES, LOST, ORDINARY, STATES, WEEKDAYS, byStation, dayDue, dayName, dayNote, dayTitle, modeText, partText, placeCode, placeName, stationOf } from "./drift";
 import { alarmText } from "./Forare";
 import { Chip, Chips } from "./ui";
@@ -36,7 +38,8 @@ export type NuProps = {
   /** Versionsbyte (TRAFIK-03) and Lås upp (DRIFT-47). */
   switching?: ReactNode;
   onUnlock?: () => void;
-  onTakeOver?: (confirm: string) => void;
+  onTakeOver?: (choice: TakeOver) => void;
+  leaderNotice?: ReactNode;
   onStart?: (choice: MeetChoice, day: Weekday) => void;
   onPlace?: (change: ChangePlace) => void;
 };
@@ -269,16 +272,18 @@ export function FastClock({ now }: { now: Now }) {
 }
 
 /** SKARM-21: the same live track fields as Deltagarna and the room screens. */
-function Banan({ pkg, now }: { pkg: Package; now: Now }) {
+function Banan({ pkg, now, elapsedMs, stale }: { pkg: Package; now: Now; elapsedMs: number; stale: boolean }) {
   const traffic = trafficOf(pkg, now);
   const summary = numbers(traffic, SWEDISH).map(([count, label]) => `${count} ${label}`).join(" · ");
   return (
     <section className="kort nu-bana" aria-labelledby="nu-bana-title">
-      <div className="rad">
+      <div className="banrubrik">
         <h2 id="nu-bana-title">Banan just nu</h2>
         <span className="liten">{summary}</span>
+        <HelaBanan label="Öppna som skärm" now={now} pkg={pkg} traffic={traffic} elapsedMs={elapsedMs} stale={stale} />
       </div>
       <BanaSvep sectionPrefix="nu-section-" pkg={pkg} now={now} traffic={traffic} />
+      <DeladeSpar pkg={pkg} traffic={traffic} />
     </section>
   );
 }
@@ -322,7 +327,8 @@ function goToPanel(id: string) {
 
 function Meet(props: NuProps & { now: Now; leaderAdmin?: boolean }) {
   const { admin, now, onClock } = props;
-  const canSetClock = admin && !now.locked && !props.stale;
+  const stale = !!props.stale || leaderSilent(now);
+  const canSetClock = admin && !now.locked && !stale;
   const pkg = admin && props.pkg?.meet.id === now.meet_id ? props.pkg : null;
   const [picked, setPicked] = useState<View>("sections");
   const sections = pkg?.sections?.length ?? 0;
@@ -345,12 +351,12 @@ function Meet(props: NuProps & { now: Now; leaderAdmin?: boolean }) {
         <h1 id="title">{now.name}</h1>
         <p id="subtitle" className="liten">
           {`Trafikdag ${dayName(now.traffic_day)} · dag ${now.game_day} · `}
-          {props.stale || now.external_clock?.available === false ? "senast bekräftad tid" : now.clock.running ? `klockan går i ${now.clock.speed}×` : "klockan står still"}
+          {stale || now.external_clock?.available === false ? "senast bekräftad tid" : now.clock.running ? `klockan går i ${now.clock.speed}×` : "klockan står still"}
         </p>
       </div>
       {admin && <Spärrad now={now} stale={props.stale} onUnlock={props.onUnlock} />}
       <Klockkort key={JSON.stringify([now.meet_id, now.game_day, now.version, now.traffic_day, now.jump?.seq, admin, now.locked, !!now.external_clock])}
-        admin={canSetClock} now={now} choices={props.choices} elapsedMs={props.elapsedMs} stale={props.stale} onClock={onClock}
+        admin={canSetClock} now={now} choices={props.choices} elapsedMs={props.elapsedMs} stale={stale} onClock={onClock}
         pkg={pkg}>
         {canSetClock && now.day && <details className="klockbyte" open={now.day.due || now.day.waiting || undefined}>
           <summary>Nytt trafikdygn{now.day.due || now.day.waiting ? " · dags för byte" : ""}</summary>
@@ -359,7 +365,8 @@ function Meet(props: NuProps & { now: Now; leaderAdmin?: boolean }) {
       </Klockkort>
       <FastClock now={now} />
       <Tellurian now={now} />
-      <Följer now={now} admin={props.leaderAdmin} onTakeOver={props.onTakeOver} />
+      {props.leaderNotice}
+      <Följer now={now} admin={props.leaderAdmin} stale={props.stale} onTakeOver={props.onTakeOver} />
       <Tillbakadragen now={now} />
       {admin && <Rattelser now={now} />}
       <Forarna now={now} />
@@ -368,7 +375,7 @@ function Meet(props: NuProps & { now: Now; leaderAdmin?: boolean }) {
         <button type="button" onClick={() => goToPanel("nu-trafik")}>Till trafiken</button>
         <button type="button" onClick={() => goToPanel("nu-sida")}>Version och drift</button>
       </div>}
-      {pkg && <Banan pkg={pkg} now={now} />}
+      {pkg && <Banan pkg={pkg} now={now} elapsedMs={props.elapsedMs ?? 0} stale={stale} />}
       <div className="nu-spalter">
         <div id="nu-trafik" role="region" aria-label="Trafiken" tabIndex={-1}>
           {admin ? <Andringar key={JSON.stringify([now.version, now.locked])} now={now} pkg={pkg} filters={filters} showList={view === "changes"}
@@ -505,39 +512,6 @@ function Belagda({ now }: { now: Now }) {
       ))}
       {" · stoppar direktklarering och automatiken där."}
     </p>
-  );
-}
-
-type AutomationPlace = NonNullable<Automation["places"]>[number];
-
-/** What Trafikledningen may do with a place (F14, FR9): leave a manned place to the automation,
- * take a remote-controlled station over, give it back to the one who controlled it, or give it
- * to a box or TKL in contact there. */
-export function PlaceActions({ place, clientName, onPlace }: { place: AutomationPlace; clientName: (id: string) => string; onPlace?: ((change: ChangePlace) => void) | undefined }) {
-  if (place.mode !== "automatic") {
-    return (
-      <button type="button" onClick={() => onPlace?.({ place: place.place, action: "leave", client_id: null })}>
-        {place.controller ? "Ta över" : "Lämna till automatiken"}
-      </button>
-    );
-  }
-  const back = place.back_to;
-  const present = place.present?.[0];
-  return (
-    <>
-      {back && (
-        <button type="button" onClick={() => onPlace?.({ place: place.place, action: "remote", client_id: back })}>
-          {`Lämna tillbaka till ${clientName(back)}`}
-        </button>
-      )}
-      {present ? (
-        <button type="button" onClick={() => onPlace?.({ place: place.place, action: "take_back", client_id: present })}>
-          {`Ge till ${clientName(present)}`}
-        </button>
-      ) : (
-        !back && <span className="liten">Ingen box eller TKL ansluten</span>
-      )}
-    </>
   );
 }
 

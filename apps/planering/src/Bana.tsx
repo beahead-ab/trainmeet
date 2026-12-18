@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Problem } from "@trainmeet/hubben";
 import { planning, type Changes, type Draft, type TrackPicture } from "./api";
 import { CERTAINTY, Facts, KINDS, MODES, TRACKS, areaPlaces, mappedExit, modelLength, partOf, plural, prototypeLength, remoteFrom, sourceKind, type Package, type Place, type Section } from "./data";
-import { layout, links, sectionLabel, STEP_X, STEP_Y } from "./karta";
+import { WholeMap } from "./WholeMap";
+import { crossings, layout, links, sectionLabel, STEP_X, STEP_Y } from "./karta";
 
 // Bana (S6): the map with the places and the clearance sections, with their parts under. Choose
 // a section or a place to see it beside; logged in, a section's tracks and clearance mode are
@@ -13,7 +14,7 @@ import { layout, links, sectionLabel, STEP_X, STEP_Y } from "./karta";
 // modules' real geometry, with its origin, and the map stands where the assembly has the places
 // when it has them all (CAD-11, K4).
 
-type Choice = { kind: "section" | "place"; id: string } | null;
+export type Choice = { kind: "section" | "place"; id: string } | null;
 
 export type BanaProps = {
   admin: boolean;
@@ -27,15 +28,17 @@ export type BanaProps = {
 
 export function BanaPage({ admin, meet, draft, initialChoice = null, onDraft, onTell, onFail }: BanaProps) {
   const [choice, setChoice] = useState<Choice>(initialChoice);
-  const [picture, setPicture] = useState<TrackPicture | null>(null);
+  const details = useRef<HTMLElement>(null);
+  const [background, setBackground] = useState<{ meet: string; picture: TrackPicture } | null>(null);
   const drawn = draft?.sources?.find((source) => source.kind === "track_picture")?.id;
+  const picture = background && background.meet === meet && background.picture.source === drawn ? background.picture : null;
   useEffect(() => {
-    if (!drawn) return setPicture(null);
+    if (!drawn) return setBackground(null);
     let live = true;
     planning
       .picture(meet)
-      .then((found) => live && setPicture(found))
-      .catch(() => live && setPicture(null));
+      .then((found) => live && setBackground(found?.source === drawn ? { meet, picture: found } : null))
+      .catch(() => live && setBackground(null));
     return () => {
       live = false;
     };
@@ -80,6 +83,16 @@ export function BanaPage({ admin, meet, draft, initialChoice = null, onDraft, on
   }
   const section = choice?.kind === "section" ? sections.find((item) => item.id === choice.id) : undefined;
   const place = choice?.kind === "place" ? pkg.places.find((item) => item.id === choice.id) : undefined;
+  const count = `${plural(sections.length, "sträcka", "sträckor")} · ${plural(pkg.places.length, "driftplats", "driftplatser")}`;
+  const drawing = projection(pkg);
+  const fallback = (cadMap || picture) && !drawing.onPicture
+    ? schematic(pkg, drawing.missing, cadMap ? "CAD-kartan" : "banbilden") : null;
+  const map: MapProps = {
+    pkg, choice, unsure, drawing, picture: cadMap ? null : picture,
+    photo: `/api/planering/1/meets/${encodeURIComponent(meet)}/picture/photo`,
+    lengths: draft.lengths ?? [],
+    onSelect: (kind, id) => setChoice({ kind, id }),
+  };
 
   const saveNow = async (change: Changes["changes"][number] | Changes["changes"], text: string) => {
     try {
@@ -115,10 +128,18 @@ export function BanaPage({ admin, meet, draft, initialChoice = null, onDraft, on
         <section className="kort karta-kort" aria-labelledby="karta-rubrik">
           <header className="kort-rubrik">
             <h2 id="karta-rubrik">Banan</h2>
-            <span id="map-count" className="liten">{`${plural(sections.length, "sträcka", "sträckor")} · ${plural(pkg.places.length, "driftplats", "driftplatser")}`}</span>
+            <span id="map-count" className="liten">{count}</span>
+            {pkg.places.length > 0 && (
+              <WholeMap key={JSON.stringify([meet, draft.revision])} map={map} Drawing={Karta} name={draft.meet.name} count={count} fallback={fallback}
+                show={(kind, id) => {
+                  setChoice({ kind, id });
+                  details.current?.focus();
+                  details.current?.scrollIntoView({ block: "start" });
+                }} />
+            )}
           </header>
           <div id="map" className="karta-yta">
-            <Karta pkg={pkg} choice={choice} unsure={unsure} picture={cadMap ? null : picture} photo={`/api/planering/1/meets/${encodeURIComponent(meet)}/picture/photo`} lengths={draft.lengths ?? []} onSelect={(kind, id) => setChoice({ kind, id })} />
+            <Karta {...map} />
           </div>
           <footer className="forklaring">
             <span>Fyrkant = driftplats med klarering</span>
@@ -132,11 +153,12 @@ export function BanaPage({ admin, meet, draft, initialChoice = null, onDraft, on
               <span key={area.id} className="fjarromrade">{`Fjärrområdet ${area.name}: ${areaPlaces(area, (id) => nameOf(pkg, id))}`}</span>
             ))}
             <span className="bla">Blå = vald</span>
-            {picture && !cadMap && <span id="picture-legend">Grått under = banbilden</span>}
-            {cadMap && <span id="cad-legend">{`Kartan står där anläggningen ${draft.assembly?.name ?? ""} har driftplatserna`}</span>}
+            {fallback && <span id="map-fallback">{fallback}</span>}
+            {drawing.onPicture && picture && !cadMap && <span id="picture-legend">Grått under = banbilden</span>}
+            {drawing.onPicture && cadMap && <span id="cad-legend">{`Kartan står där anläggningen ${draft.assembly?.name ?? ""} har driftplatserna`}</span>}
           </footer>
         </section>
-        <aside className="kort vald" id="choice" aria-label="Valt på kartan">
+        <aside ref={details} tabIndex={-1} className="kort vald" id="choice" aria-label="Valt på kartan">
           {section ? (
             <SectionChoice admin={admin} draft={draft} pkg={pkg} section={section} facts={facts} unsure={unsure} onSave={(change, text) => void saveNow(change, text)} />
           ) : place ? (
@@ -155,22 +177,48 @@ const PICTURE_SCALE = 3;
 
 const nameOf = (pkg: Package, id: string) => pkg.places.find((place) => place.id === id)?.name ?? id;
 
-/** The map itself: an SVG fitted to the card's width, never smaller than the names can be read. */
-export function Karta({ pkg, choice, unsure, picture = null, photo, lengths = [], onSelect }: { pkg: Package; choice: Choice; unsure: Set<string>; picture?: TrackPicture | null; photo?: string; lengths?: { section: string; length: number }[]; onSelect: (kind: "section" | "place", id: string) => void }) {
-  const host = useRef<HTMLDivElement>(null);
-  const [room, setRoom] = useState(0);
-  useEffect(() => {
-    const measure = () => setRoom((host.current?.parentElement?.clientWidth ?? 0) - 24);
-    measure();
-    window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
-  }, []);
+// Both maps and the legend must agree on the coordinates. Never place an
+// unmatched station on an imported drawing by guessing its position.
+function projection(pkg: Package) {
   const plan = layout(pkg);
-  const margin = { x: 90, y: 70 };
-  // Where the organiser's picture has every place, the map stands there (PLAN-02).
   const reference = (pkg.display?.reference_layout ?? {}) as Record<string, { x: number; y: number }>;
   const drawnIds = [...plan.at.keys()];
-  const onPicture = drawnIds.length > 1 && drawnIds.every((id) => reference[id]);
+  const missing = drawnIds.filter(id => !reference[id]);
+  return { plan, reference, drawnIds, missing, onPicture: drawnIds.length > 1 && !missing.length };
+}
+
+function schematic(pkg: Package, missing: string[], source: string) {
+  const reason = missing.length === 1 && missing[0]
+    ? `Placeringen av ${nameOf(pkg, missing[0])} på ${source} är okänd.`
+    : missing.length > 1 ? `Vi saknar placering för ${missing.length} driftplatser på ${source}.` : "Kartan behöver minst två driftplatser.";
+  return reason + " Här visas sträckorna i planen.";
+}
+
+export type MapProps = {
+  drawing?: ReturnType<typeof projection>;
+  pkg: Package;
+  choice: Choice;
+  unsure: Set<string>;
+  picture?: TrackPicture | null;
+  photo?: string;
+  lengths?: { section: string; length: number }[];
+  onSelect: (kind: "section" | "place", id: string) => void;
+};
+
+export function Karta({ pkg, choice, unsure, picture = null, photo, lengths = [], onSelect, large, drawing }: MapProps & { large?: "fit" | "zoom" }) {
+  const host = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState(0);
+  useLayoutEffect(() => {
+    if (large) return;
+    const frame = host.current!.parentElement!;
+    const measure = () => setRoom(frame.clientWidth - 24);
+    const resize = new ResizeObserver(measure);
+    resize.observe(frame);
+    measure();
+    return () => resize.disconnect();
+  }, [large]);
+  const { plan, reference, drawnIds, onPicture } = drawing ?? projection(pkg);
+  const margin = { x: 90, y: 70 };
   // A photographed picture is drawn whole under the map (IMPORT-17): its corners count too.
   const corners = picture?.photo ? [{ x: 0, y: 0 }, picture.photo] : [];
   const spots = onPicture ? [...drawnIds.map((id) => reference[id] as { x: number; y: number }), ...Object.values(picture?.points ?? {}), ...corners] : [];
@@ -180,6 +228,22 @@ export function Karta({ pkg, choice, unsure, picture = null, photo, lengths = []
   const width = onPicture ? Math.max(...spots.map((spot) => at(spot)[0])) + margin.x : (plan.width - 1) * STEP_X + margin.x * 2;
   const height = onPicture ? Math.max(...spots.map((spot) => at(spot)[1])) + margin.y : (plan.height - 1) * STEP_Y + margin.y * 2;
   const scale = room > 0 ? Math.min(1.45, Math.max(0.78, room / width)) : 1;
+  useLayoutEffect(() => {
+    if (large || !choice || room <= 0) return;
+    // Visa uppgifter and the keyboard can select a place or a multipart
+    // section outside the ordinary map. Move only this map, never the
+    // page or the focused details. Leave manual panning alone afterwards.
+    const frame = host.current!.parentElement!;
+    if (frame.scrollWidth <= frame.clientWidth) return;
+    const pieces = Array.from(frame.querySelectorAll(".plats.vald, .lank.vald .traff"), el => el.getBoundingClientRect());
+    if (!pieces.length) return;
+    const x = frame.getBoundingClientRect().left;
+    const left = Math.min(...pieces.map(box => box.left)) - x;
+    const right = Math.max(...pieces.map(box => box.right)) - x;
+    const padding = 12;
+    if (left >= padding && right <= frame.clientWidth - padding) return;
+    frame.scrollLeft += (left + right - frame.clientWidth) / 2;
+  }, [choice, large, room, width, height, onPicture]);
   const places = new Map(pkg.places.map((place) => [place.id, place]));
   const point = (id: string): [number, number] => {
     if (onPicture) return at(reference[id] as { x: number; y: number });
@@ -194,6 +258,7 @@ export function Karta({ pkg, choice, unsure, picture = null, photo, lengths = []
     return `M${ax},${ay} C${middle},${ay} ${middle},${by} ${bx},${by}`;
   };
   const shown = links(pkg).filter((link) => plan.at.has(link.a) && plan.at.has(link.b));
+  const crossing = onPicture ? null : crossings(plan, shown);
   // A clearance section can span multiple paths. Give it one stop in the tab order.
   const seenSections = new Set<string>();
   const uncertainPlaces = new Set([...unsure].filter(ref => ref.startsWith("place:")).map(ref => ref.split(".")[0]));
@@ -208,12 +273,12 @@ export function Karta({ pkg, choice, unsure, picture = null, photo, lengths = []
     });
   }
   return (
-    <div ref={host}>
+    <div ref={host} data-scale={large} style={large === "zoom" ? { minWidth: width * 1.45, minHeight: height * 1.45 } : undefined}>
       <svg className="karta" viewBox={`0 0 ${width} ${height}`} width={Math.round(width * scale)} height={Math.round(height * scale)} role="group" aria-label="Banan">
         {onPicture && picture && (
-          <g className="banbild" id="picture" aria-hidden="true">
+          <g className="banbild" id={large ? undefined : "picture"} aria-hidden="true">
             {picture.photo && photo && (
-              <image href={photo} x={at({ x: 0, y: 0 })[0]} y={at({ x: 0, y: 0 })[1]} width={picture.photo.x * PICTURE_SCALE} height={picture.photo.y * PICTURE_SCALE} preserveAspectRatio="none" opacity={0.5} id="photo" />
+              <image href={photo} x={at({ x: 0, y: 0 })[0]} y={at({ x: 0, y: 0 })[1]} width={picture.photo.x * PICTURE_SCALE} height={picture.photo.y * PICTURE_SCALE} preserveAspectRatio="none" opacity={0.5} id={large ? undefined : "photo"} />
             )}
             {(picture.links ?? []).map((link) => {
               const a = picture.points?.[link.a];
@@ -256,6 +321,8 @@ export function Karta({ pkg, choice, unsure, picture = null, photo, lengths = []
                   }
                 } : undefined}
               >
+                {crossing?.get(link) === "over" &&
+                  <path d={path} pathLength={100} className="mellanrum" strokeDasharray="0 42 16 42" aria-hidden="true" />}
                 {section?.tracks === "double" ? (
                   <>
                     <path d={path} className="yttre" />
@@ -288,8 +355,12 @@ export function Karta({ pkg, choice, unsure, picture = null, photo, lengths = []
             const [ax, ay] = point(link.a);
             const [bx, by] = point(link.b);
             const chosen = choice?.kind === "section" && choice.id === section.id;
+            // On a slope a label directly above the midpoint cuts
+            // through the track. Use the side nearest the upper end.
+            const beside = !onPicture && ay !== by;
+            const shift = beside ? (Math.sign((ay - by) * (bx - ax)) || 1) * 29 : 0;
             return (
-              <text key={`${section.id}-namn`} x={(ax + bx) / 2} y={(ay + by) / 2 - 10} className={"strackanamn" + (chosen ? " vald" : "")}>
+              <text key={`${section.id}-namn`} x={(ax + bx) / 2 + shift} y={(ay + by) / 2 + (beside ? 4 : -10)} className={"strackanamn" + (chosen ? " vald" : "")}>
                 {sectionLabel(section)}
               </text>
             );

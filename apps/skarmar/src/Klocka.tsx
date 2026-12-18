@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react";
 import type { ScreenPicture } from "./api";
 
 // Klockskärmen (SKARM-23, H74, H75): analog, digital, or the meet's own face custom:<id>.
@@ -18,7 +19,7 @@ const DAYS: Record<ScreenPicture["traffic_day"], string> = {
 /** The meet clock in seconds now: the hub's time, run on at its speed since it was fetched. */
 export function clockSeconds(picture: ScreenPicture, fetchedAt: number, now: number): number {
   const { clock } = picture;
-  const passed = clock.running ? ((now - fetchedAt) / 1000) * clock.speed : 0;
+  const passed = clock.running ? (Math.max(0, now - fetchedAt) / 1000) * clock.speed : 0;
   return (clock.seconds + passed) % 86400;
 }
 
@@ -67,7 +68,7 @@ const R = 470;
 const C = 500;
 const at = (angle: number, radius: number): [number, number] => [C + radius * Math.sin((angle * Math.PI) / 180), C - radius * Math.cos((angle * Math.PI) / 180)];
 
-function Face({ seconds }: { seconds: number }) {
+function Face({ seconds, lastKnown }: { seconds: number; lastKnown?: string }) {
   const { hour, minute, second } = hands(seconds);
   const hand = (angle: number, length: number, back: number) => {
     const [x1, y1] = at(angle + 180, back);
@@ -75,7 +76,7 @@ function Face({ seconds }: { seconds: number }) {
     return { x1, y1, x2, y2 };
   };
   return (
-    <svg className="urtavla" viewBox="0 0 1000 1000" role="img" aria-label={`Klockan är ${Math.floor(seconds / 3600) % 24} och ${Math.floor(seconds / 60) % 60}`}>
+    <svg className="urtavla" viewBox="0 0 1000 1000" role="img" aria-label={lastKnown ? `Senast ${lastKnown}` : `Klockan är ${Math.floor(seconds / 3600) % 24} och ${Math.floor(seconds / 60) % 60}`}>
       <circle cx={C} cy={C} r={R} className="tavla" />
       {Array.from({ length: 60 }, (_, i) => {
         const long = i % 5 === 0;
@@ -104,17 +105,66 @@ function layerOf(face: ClockFace, name: string, theme: "morkt" | "ljust"): strin
   return (theme === "morkt" && face.dark[name]) || face.layers[name] || "";
 }
 
+/** A station clock's little recoil takes real time, even at twelve times normal speed. */
+export function minuteBounce(ms: number): number {
+  const elapsed = ms / 1000;
+  return ms > 0 && ms < 800 ? 1.8 * Math.exp(-6 * elapsed) * Math.sin(16 * Math.PI * elapsed) : 0;
+}
+
+const rotate = (angle: number) => `rotate(${angle} 100 100)`;
+export type ClockReading = { picture: ScreenPicture; fetchedAt: number; now: number; notice?: string };
+
 /** The meet's own face: layers stacked, hands turned about the centre. About 90 % of the short side. */
-function OwnFace({ face, seconds, theme }: { face: ClockFace; seconds: number; theme: "morkt" | "ljust" }) {
+function OwnFace({ face, picture, fetchedAt, now, theme }: ClockReading & { face: ClockFace; theme: "morkt" | "ljust" }) {
+  const seconds = clockSeconds(picture, fetchedAt, now);
   const { hour, minute, second } = handAngles(seconds, face.motion);
+  const dial = useRef<SVGSVGElement>(null);
+  const previous = useRef<{ minute: number; jumped: number | null } | null>(null);
+
+  // Move just the three images between the Hub's whole-second readings. Never run the
+  // whole app (maps, QR codes, screen lock) at the refresh rate of a TV.
+  useLayoutEffect(() => {
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const names = ["hour", "minute", "second"] as const;
+    const hands = names.map(name => ({ name, node: dial.current?.querySelector(`[data-hand="${name}"]`) }));
+    let frame = 0;
+    function draw() {
+      const at = Date.now();
+      const time = clockSeconds(picture, fetchedAt, at);
+      const minute = Math.floor(time / 60);
+      const last = previous.current;
+      let jumped = last?.jumped ?? null;
+      if (!picture.clock.running || !last || media.matches || !face.motion?.minute_bounce) jumped = null;
+      else if (minute !== last.minute) jumped = minute === (last.minute + 1) % 1440 ? at : null;
+      previous.current = picture.clock.running ? { minute, jumped } : null;
+      const angles = handAngles(time, face.motion, jumped === null ? 0 : minuteBounce(at - jumped));
+      for (const { name, node } of hands) {
+        const turn = rotate(angles[name]);
+        if (node && node.getAttribute("transform") !== turn) node.setAttribute("transform", turn);
+      }
+      if (picture.clock.running && !media.matches) frame = requestAnimationFrame(draw);
+    }
+    const reset = () => {
+      cancelAnimationFrame(frame);
+      draw();
+    };
+    draw();
+    if (!picture.clock.running) return;
+    media.addEventListener("change", reset);
+    return () => {
+      cancelAnimationFrame(frame);
+      media.removeEventListener("change", reset);
+    };
+  }, [face, picture, fetchedAt, now]);
+
   const image = (name: string, angle?: number) => {
     const href = layerOf(face, name, theme);
     if (!href) return null;
-    const turn = angle === undefined ? undefined : `rotate(${angle} 100 100)`;
-    return <image key={name} href={href} x="0" y="0" width="200" height="200" transform={turn} />;
+    const turn = angle === undefined ? undefined : rotate(angle);
+    return <image key={name} href={href} x="0" y="0" width="200" height="200" data-hand={turn ? name : undefined} transform={turn} />;
   };
   return (
-    <svg className="urtavla urtavla-egen" viewBox="0 0 200 200" role="img" aria-label={face.name} data-face={face.id} data-tema={theme}>
+    <svg ref={dial} className="urtavla urtavla-egen" viewBox="0 0 200 200" role="img" aria-label={face.name} data-face={face.id} data-tema={theme}>
       {image("dial")}
       {image("hour", hour)}
       {image("minute", minute)}
@@ -129,12 +179,10 @@ export function Klocka({
   picture,
   fetchedAt,
   now,
+  notice,
   face = null,
   theme = "morkt",
-}: {
-  picture: ScreenPicture;
-  fetchedAt: number;
-  now: number;
+}: ClockReading & {
   face?: ClockFace | null;
   theme?: "morkt" | "ljust";
 }) {
@@ -142,9 +190,9 @@ export function Klocka({
   const digital = picture.view === "clock_digital";
   const own = !digital && face !== null;
   const { clock } = picture;
-  const reason = !clock.running && picture.stop_reason?.trim();
+  const reason = !notice && !clock.running && picture.stop_reason?.trim();
   return (
-    <section id="clock-view" className={`klocka ${theme} ${clock.running ? "gar" : "star"} ${digital ? "digital" : own ? "egen" : "analog"}`}>
+    <section id="clock-view" className={`klocka ${theme} ${notice ? "senast" : clock.running ? "gar" : "star"} ${digital ? "digital" : own ? "egen" : "analog"}`}>
       <header className="klocka-rubrik">
         <h1 id="meet">{picture.meet}</h1>
         <p id="day">{`${DAYS[picture.traffic_day]} · dag ${clock.game_day} · ×${clock.speed}`}</p>
@@ -154,12 +202,12 @@ export function Klocka({
           {clockText(picture, fetchedAt, now)}
         </p>
       ) : own && face ? (
-        <OwnFace face={face} seconds={seconds} theme={theme} />
+        <OwnFace key={face.id} face={face} picture={picture} fetchedAt={fetchedAt} now={now} theme={theme} />
       ) : (
-        <Face seconds={seconds} />
+        <Face seconds={seconds} lastKnown={notice ? clock.time : undefined} />
       )}
-      <p id="state" role="status" className={clock.running ? "lage" : "lage stopp"}>
-        <span>{clock.running ? `Klockan går i ${clock.speed}×` : "Klockan står still"}</span>
+      <p id="state" role="status" className={notice ? "lage kontaktbortfall" : clock.running ? "lage" : "lage stopp"}>
+        <span>{notice ? `${notice} · senast ${picture.clock.time}` : clock.running ? `Klockan går i ${clock.speed}×` : "Klockan står still"}</span>
         {reason && <span className="stopporsak">{reason}</span>}
       </p>
       {picture.share && <QrCorner share={picture.share} />}

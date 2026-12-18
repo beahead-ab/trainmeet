@@ -23,6 +23,19 @@ const header = (change: Partial<HeaderProps> = {}) =>
   );
 
 describe("the header (S2, TRAFIK-12)", () => {
+  it("speaks the visitor's language on the participant page, including the clock and its state", () => {
+    const en = header({ current: "/", language: "en" });
+    for (const label of ["Settings", "Log in", "Skip to content", "Planning", "Meets", "Operations",
+      "Now", "Clients", "Log", "Drivers", "Mon · ×4", "Meet clock", "The clock is stopped."]) expect(en).toContain(label);
+    expect(en).not.toMatch(/Inställningar|Logga in|Klienter|Klockan står|Träffar|mån/);
+    const meet = header({ language: "en", now: { ...now, meet_id: "vardag", clock: { ...now.clock, running: true } } });
+    expect(meet).toContain('href="/planering/vardag/bana">Layout</a>');
+    expect(meet).toContain('href="/planering/vardag/forarna">For drivers</a>');
+    expect(meet).toContain('href="/drift/forare">Drivers</a>');
+    expect(meet).toContain("The clock is running.");
+    expect(header({ language: "en", now: null })).toContain("No meet is running.");
+  });
+
   it("does not claim that a disconnected clock is running or paused", () => {
     const lost = header({ nowStatus: "stale" });
     expect(lost).toContain("Återansluter");
@@ -38,7 +51,9 @@ describe("the header (S2, TRAFIK-12)", () => {
     expect(looking).not.toContain('id="connect"');
     expect(looking).not.toContain('id="waiting"');
     expect(looking).not.toContain("Byt träff");
-    expect(looking).toContain('href="/">Logga in</a>');
+    expect(looking).toContain('href="/#deltagare-login">Logga in</a>');
+    expect(header({ current: "/", firstStart: true })).not.toContain("Logga in");
+    expect(header({ current: "/deltagare" })).toContain('href="/deltagare#deltagare-login">Logga in</a>');
     expect(looking).toContain('id="gear" class="hknapp kugge" href="/installningar" aria-label="Inställningar"');
     const running = header({ admin: true, waiting: 2 });
     for (const part of ['id="connect"', 'id="waiting"', 'id="logout"', "Byt träff", 'id="waiting-count">2<']) expect(running).toContain(part);
@@ -60,7 +75,7 @@ describe("the header (S2, TRAFIK-12)", () => {
     expect(person).toContain('title="Inloggad som Provare Ett"');
     expect(person).toContain("Provare Ett · </span>Logga ut");
     expect(person).not.toContain('id="connect"');
-    expect(person).not.toContain('href="/">Logga in</a>');
+    expect(person).not.toContain('class="tm-knapp primar loggain"');
     expect(person).not.toContain('id="tokens"');
     const paying = header({ admin: false, owner: false, loggedIn: true, person: "Provare Ett", tokens: 1176, tokensUrl: "https://id.example/tokens" });
     // Saldot (TOKEN-01), with the way to Tokens in ID.

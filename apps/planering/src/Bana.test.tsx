@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Draft } from "./api";
 import { BanaPage, Karta } from "./Bana";
 import type { Package } from "./data";
-import { GrafPage, sheet } from "./Graf.tsx";
+import { GrafBlad, GrafPage, sheet } from "./Graf.tsx";
 import { DAY, lines, marksOf, onLine, runs, times, trafficDays } from "./graf";
 import { layout, links } from "./karta";
 
@@ -74,6 +74,59 @@ describe("Bana: the derived confirmed, on the organiser's picture (IMPORT-04, PL
 });
 
 describe("Bana (S6, H47)", () => {
+  const main = Array.from({ length: 15 }, (_, i) => "m" + i);
+  function schematic(paths: string[][]): Package {
+    return {
+      ...pkg,
+      places: Array.from(new Set(paths.flat())).map(id => ({ ...pkg.places[0], id, name: id })),
+      sections: [],
+      display: { graph_pages: paths.map((ids, i) => ({ id: "g" + i, places: ids })) },
+    } as unknown as Package;
+  }
+
+  it("keeps the branches at Nättelund and Mohult apart on the Värnamo schematic", () => {
+    // Tjärby's line occupies the lower row. A branch from the middle
+    // station normally turns right, the next one turns left.
+    const test = schematic([main, ["m5", "h1", "h2", "h3", "h4", "h5"],
+      ["m7", "Bergsgården", "Endlösa"], ["m8", "Sura by"]]);
+    const plan = layout(test);
+    const pos = (id: string) => plan.at.get(id)!;
+    main.forEach((id, i) => expect(pos(id)).toEqual([i, 0]));
+    expect(pos("Bergsgården")[1]).toBe(pos("Sura by")[1]);
+    expect(pos("Bergsgården")[0]).toBeLessThan(pos("Sura by")[0]);
+    expect(pos("Endlösa")[1]).toBe(pos("Bergsgården")[1]);
+    expect(Math.abs(pos("Endlösa")[0] - pos("Bergsgården")[0])).toBe(1);
+    expect([plan.width, plan.height]).toEqual([15, 3]);
+    expect(new Set([...plan.at.values()].map(xy => xy.join(","))).size).toBe(test.places.length);
+  });
+
+  it("can turn both branches in place when their neighbours leave no space", () => {
+    const test = schematic([main, ["m5", "a", "b"], ["m6", "c", "d", "e", "f"], ["m7", "g"]]);
+    const plan = layout(test);
+    expect(plan.at.get("a")![0]).toBeLessThan(plan.at.get("c")![0]);
+    expect(plan.at.get("g")).toEqual([8, 1]);
+    expect([plan.width, plan.height]).toEqual([15, 2]);
+    expect(new Set([...plan.at.values()].map(xy => xy.join(","))).size).toBe(test.places.length);
+  });
+
+  it("separates crossing lines without moving a junction or changing an imported picture", () => {
+    const test = schematic([main, ["m3", "a", "b", "c"], ["m9", "d"], ["m2", "e", "f", "g"],
+      ["m9", "h"], ["m7", "i", "j", "k"], ["m1", "l"]]);
+    const draw = (data: Package) => renderToStaticMarkup(<Karta pkg={data} choice={null} unsure={new Set()} onSelect={go} />);
+    expect(layout(test).at.get("m1")).toEqual([11, 1]);
+    const html = draw(test);
+    expect((html.match(/class="mellanrum"/g) ?? [])).toHaveLength(1);
+    expect((html.match(/class="traff"/g) ?? [])).toHaveLength(links(test).length);
+    const reference_layout = Object.fromEntries(test.places.map(({ id }, x) => [id, { x: x * 45, y: 50 }]));
+    expect(draw({ ...test, display: { ...test.display, reference_layout } } as Package)).not.toContain('class="mellanrum"');
+  });
+
+  it("gives every branch its own space even beyond the first six rows", () => {
+    const test = schematic(Array.from({ length: 32 }, (_, i) => ["hub", "s" + i]));
+    const plan = layout(test);
+    expect(new Set([...plan.at.values()].map(xy => xy.join(","))).size).toBe(test.places.length);
+  });
+
   it("lays the longest way level and hangs the rest off, with track without clearance dashed", () => {
     const plan = layout(pkg);
     const row = (id: string) => plan.at.get(id)?.[1];
@@ -168,6 +221,60 @@ describe("Graf (S6)", () => {
     expect(runs(train, rows, "tue")).toEqual([]);
   });
 
+  it.each([false, true])("keeps the interval numbers apart at both edges without changing the minutes (print %s)", compact => {
+    const line = lines(pkg)[0]!;
+    const spans = [[0, 1], [0, 1], [1, 2], [1237, 1243], [1247, 1248], [1438, 1440], [1439, 1440]] as const;
+    const marks = spans.map(([start, end], i) => ({
+      from: "a", to: "b", number: i + 1, severity: "observation", message: "Tätt",
+      intervals: [{ day: "fri", start, end }, { day: "sat", start: 20, end: 30 }],
+    }));
+    for (const scale of [1, 2, 3, 8]) {
+      const html = renderToStaticMarkup(
+        <GrafBlad pkg={pkg} day="fri" line={line} marks={marks} kinds={new Map()} perMinute={scale} compact={compact} />,
+      );
+      const left = compact ? 150 : 0;
+      const bands = [...html.matchAll(/<rect x="([^"]+)" y="[^"]+" width="([^"]+)" [^>]*class="band /g)];
+      expect(bands.map(m => [Number(m[1]), Number(m[2])])).toEqual(spans.map(([a, b]) => [left + scale * a, scale * (b - a)]));
+      const rings = [...html.matchAll(/<circle cx="([^"]+)" cy="([^"]+)" r="([^"]+)" class="ring /g)]
+        .map(([, x, y, r]) => ({ x: Number(x), y: Number(y), r: Number(r) }));
+      expect(rings).toHaveLength(spans.length);
+      for (const [i, a] of rings.entries()) {
+        expect(a.x - a.r).toBeGreaterThanOrEqual(left);
+        expect(a.x + a.r).toBeLessThanOrEqual(left + DAY * scale);
+        for (const b of rings.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(a.r + b.r + 2);
+      }
+    }
+  });
+
+  it.each([false, true])("keeps numbers for short stops at both ends of the day and the line (print %s)", compact => {
+    const line = lines(pkg)[0]!;
+    const stops = [
+      ["a", "00:00", "00:02"], ["a", "00:03", "00:05"], ["a", "00:06", "00:08"],
+      ["d", "23:52", "23:54"], ["d", "23:55", "23:57"], ["d", "23:58", "23:59"],
+    ] as const;
+    const trains = stops.map(([place, arrival, departure], i) => ({
+      ...pkg.trains![0]!, id: String(i), number: String(54205 + i),
+      calls: [{ ...pkg.trains![0]!.calls[1]!, place, arrival, departure }],
+    }));
+    for (const scale of [1, 3, 8]) {
+      const html = renderToStaticMarkup(
+        <GrafBlad pkg={{ ...pkg, trains }} day="fri" line={line} marks={[]} kinds={new Map()} perMinute={scale} compact={compact} />,
+      );
+      const labels = [...html.matchAll(/<text x="([^"]+)" y="([^"]+)" class="nr">(\d+)<\/text>/g)]
+        .map(([, x, y, number]) => ({ x: Number(x), y: Number(y), number }));
+      expect(labels.map(l => l.number)).toEqual(trains.map(t => t.number));
+      const left = compact ? 150 : 0;
+      const width = compact ? 40 : 50;
+      for (const [i, a] of labels.entries()) {
+        expect(a.x).toBeGreaterThanOrEqual(left);
+        expect(a.x + width).toBeLessThanOrEqual(left + DAY * scale);
+        for (const b of labels.slice(i + 1)) {
+          expect(Math.abs(a.x - b.x) >= width || Math.abs(a.y - b.y) >= (compact ? 15 : 19)).toBe(true);
+        }
+      }
+    }
+  });
+
   it("numbers the check's findings, on the line or not", () => {
     const marks = marksOf(pkg, [
       { severity: "observation", message: "Spår utan klarering", code: "no_section", refs: ["b", "e"] },
@@ -181,7 +288,8 @@ describe("Graf (S6)", () => {
     const draft = { meet: { id: "m", name: "Mellby" }, package: pkg, rulebook: { train_types: [] } } as unknown as Draft;
     const html = renderToStaticMarkup(<GrafPage draft={draft} findings={[{ id: "f1", severity: "conflict", code: "track_conflict", message: "Två tåg på spår 1", refs: ["b", "c2"] }] as never} />);
     expect(html).toContain("2 tåg på fredag på 1 · Huvudlinjen · dra i sidled för resten av dygnet");
-    expect(html).toContain('<span class="pill conflict">Konflikt</span><p>Två tåg på spår 1</p>');
+    expect(html).toContain('<span class="fyndnummer conflict">1</span><strong>Två tåg på samma spår</strong>');
+    expect(html).toContain('<span class="pill conflict">Konflikt</span></div><p>Två tåg på spår 1</p>');
     expect(html).toContain('aria-pressed="true">Fredag</button>');
     expect(html).toContain('class="ring conflict"');
   });
@@ -197,6 +305,17 @@ describe("Graf (S6)", () => {
     expect(pending).toContain("Trafikkontroll saknas");
     expect(pending).not.toContain("Inga fynd.");
     expect(clear).toContain("Inga fynd.");
+  });
+
+  it("keeps unknown findings and their numbers without guessing a heading", () => {
+    const draft = { meet: { name: "Graf" }, package: pkg } as unknown as Draft;
+    const findings = [
+      { severity: "observation", message: "Kontrollera förbindelsen", code: "no_section", refs: ["b", "e"] },
+      { severity: "observation", message: "En annan kontroll", code: "unknown", refs: [] },
+    ];
+    const html = renderToStaticMarkup(<GrafPage draft={draft} findings={findings as never} />);
+    expect(html).toContain('<span class="fyndnummer observation">1</span><strong>Sträcka saknas</strong>');
+    expect(html).toContain('<span class="fyndnummer observation">2</span><span class="pill observation">Iakttagelse</span></div><p>En annan kontroll</p>');
   });
 
   it("uses the supplied A and C intervals, preserving numbers and rejecting an unrelated branch", () => {

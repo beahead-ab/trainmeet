@@ -1,6 +1,35 @@
 # TrainMeet hos Centrera
 
-Centrera är produktionsmiljön för nästa generation (ST26). Centrera bygger varje tjänst med
+Centrera är produktionsmiljön för nästa generation (ST26).
+
+## Paket till den gemensamma servern
+
+I *Tester* på `main` kan den som sköter driften välja **Bygg bara serverpaketet för Centrera**
+vid manuell körning. De åtta ordinarie kontrollerna måste lyckas. Den körningen uppdaterar
+ingen server. I `trainmeet-server-<full revision>` ligger `avbilder.tar.gz` och `SHA256SUMS`
+i ett dygn. Samma Hubben-avbild används för Pi. Konton, driftuppgifter, volymer och
+konfiguration ligger utanför paketet.
+
+Variabeln `TRAINMEET_DEPLOY_TARGET` i GitHub styr nya körningar på main.
+
+| Värde | Efter kontrollerna |
+|---|---|
+| Tomt eller `scaleway` | Ordinarie publicering till den gamla testmiljön |
+| `centrera` | Bygg serverpaketet för Centrera. Hoppa över publiceringen till den gamla testmiljön |
+| Övriga | Varken serverpaket eller publicering till testmiljön |
+
+Vid flytt ska alla påbörjade publiceringar till den gamla servern vara färdiga före
+skrivstoppet. Kontrollera körningens repo, gren, godkända revision och resultat. Hämta
+paketet för den revisionen, kör `sha256sum -c SHA256SUMS` och läs in avbilderna med
+`docker image load -i avbilder.tar.gz`. Kontrollera de sex avbilderna och använd bara
+den valda revisionen tillsammans med serverns lokala inställningar. Kontrollera
+säkerhetskopior, migreringar och publika adresser separat. Paketbygget i sig
+ändrar ingen DNS och startar inga tjänster. Återöppna aldrig den gamla miljön efter
+skrivningar på Centrera utan att först återföra och kontrollera ändringarna.
+
+## Bygggrenar för Railpack
+
+Centrera bygger varje tjänst med
 Railpack ur det här repot och kör den som en container: som uid 10001, med bara `/tmp` skrivbar
 och flyktig, med PostgreSQL (Supabase) och S3-lagring bredvid, och med hemligheterna som
 variabler. Den gamla testmiljön hos Scaleway (`deploy/testmiljo/`) rörs inte av det här.

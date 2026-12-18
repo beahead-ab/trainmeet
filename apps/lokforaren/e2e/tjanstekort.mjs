@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
+import { testBanan } from "./banan.mjs";
+import { testPapper } from "./papper.mjs";
 
 const route = ["Särö","Gårdsjö","Väster","Charlottendal","Träkvista"];
 const visit = (id, place, arrival, departure, track, note) =>
@@ -42,16 +44,21 @@ try {
     page.on("pageerror",err=>errors.push(err.message));
     page.on("request",r=>{if(r.method()!=="GET")errors.push(r.method());});
     let plan=pkg;
-    await page.route("**/api/drift/1/package",r=>r.fulfill({headers:{"X-TrainMeet-Revision":"v1","X-TrainMeet-Traffic-Day":"sat"},json:plan}));
+    let held;
+    await page.route("**/api/drift/1/package",async r=>{
+      if(held) await held;
+      await r.fulfill({headers:{"X-TrainMeet-Revision":"v1","X-TrainMeet-Traffic-Day":"sat"},json:plan});
+    });
     const url=server.resolvedUrls.local[0]+"apps/lokforaren/e2e/banbyte.html";
     await page.goto(url);
-    const show=(night=false)=>page.evaluate(night=>{
+    const show=(night=false,mine=false)=>page.evaluate(({night,mine})=>{
       const lok=window.lok;
       const me=window.answer("a","20");
       const offer={ ...me.service, taken:false,driver:null,level:"easy",operator:"SJ Regional",trains:["2231"],
         start:{place:"p0",place_name:"Särö",time:night?"23:40":"05:10"},
         end:{place:"p4",place_name:"Träkvista",time:night?"00:20":"05:48",day_offset:night?1:0} };
-      me.service=null;
+      me.service=mine?offer:null;
+      if (mine) me.assignment="prov";
       me.planRevision="v1";
       document.documentElement.dataset.tema="morkt";
       document.documentElement.lang="sv";
@@ -62,14 +69,73 @@ try {
       lok.state={...lok.state,phase:"app",me,meetName:"Höstträffen"};
       lok.paperHint("34");
       lok.select(offer);
-    },night);
+    },{night,mine});
     await show();
     await page.locator("#topologi").waitFor();
     await page.evaluate(()=>document.fonts.ready.then(()=>true));
     const shot=async label=>{if(process.env.PROV_BILDER)await page.screenshot({path:join(process.env.PROV_BILDER,"tjanst-"+width+"-"+label+".png")});};
     await shot("sv");
-    assert.equal(await page.locator(".lok-tidtabell").count(),1,"Tidtabellen saknas före Ta tjänsten");
+    // taget.jpg. All choices fit above the tabs, regardless of how many
+    // calls come after them. No claim is made while reading the duty.
+    await page.setViewportSize({width, height:width===390 ? 844 : 640});
+    const summary=page.locator(".lok-tjanstval");
+    const take=summary.getByRole("button",{name:"Ta tjänsten",exact:true});
+    const read=summary.getByRole("button",{name:"Läs hela tjänsten"});
+    const note=summary.getByRole("button",{name:/Allmänna instruktioner/});
+    const bottom=(await page.locator(".tm-bottenmeny").boundingBox()).y;
+    for (const button of [note,read,take]) {
+      const box=await button.boundingBox();
+      assert.ok(box.y >= 0 && box.y+box.height <= bottom, "Knappar på första skärmen");
+    }
+    assert.match(await summary.innerText(),/34 på ditt papper/);
+    assert.equal(await summary.locator(".lok-startadress b").textContent(),"0031");
+    assert.doesNotMatch(await summary.innerText(),/Du 2/);
+    assert.equal(await summary.locator("a[download]").count(),0);
+    await shot("kort");
+    await read.press("Enter");
+    await page.locator("#lok-hela:focus").waitFor();
+    await page.getByRole("button",{name:"Tillbaka till kortet"}).press("Enter");
+    assert.ok(await read.evaluate(el=>el.matches(":focus")));
+    await note.press("Enter");
+    await page.locator(".lok-anvisningar").waitFor();
+    await page.getByRole("button",{name:"Tillbaka till kortet"}).press("Enter");
+    await take.waitFor();
+    assert.match(await summary.innerText(),/34 på ditt papper/);
+    // Returning remounts the card. Even a cached plan arrives after the buttons.
     const table=page.locator(".lok-tidtabell");
+    await table.waitFor();
+
+    // #902. Read the instructions longer than the one-minute cache lifetime.
+    // The front and actions belong to the offer; the details need the plan.
+    await note.press("Enter");
+    await page.locator(".lok-anvisningar").waitFor();
+    await page.clock.setFixedTime(new Date(Date.now()+65000));
+    let release;
+    held=new Promise(resolve=>release=resolve);
+    const reading=page.waitForRequest("**/package");
+    await page.getByRole("button",{name:"Tillbaka till kortet"}).press("Enter");
+    await reading;
+    await take.waitFor();
+    await read.press("Enter");
+    const loading=page.locator("#lok-hela:focus [role=status]");
+    await loading.waitFor();
+    assert.equal(await loading.innerText(),"Hämtar tidtabell och bana …");
+    assert.equal(await page.locator(".lok-tidtabell, .lok-startadress, #topologi").count(),0);
+    await shot("vantar");
+    for (const lang of ["da","nb","en","de","sv"]) {
+      await page.evaluate(l=>window.lok.setLanguage(l),lang);
+      assert.ok(await loading.evaluate(el=>el.innerText.length>0 && el.scrollWidth<=el.clientWidth+1),lang);
+    }
+    release();
+    held=null;
+    await table.waitFor();
+    await page.locator("#topologi").waitFor();
+    assert.equal(await page.locator("#lok-hela [role=status]").count(),0);
+    assert.equal(await page.locator("#lok-hela:focus").count(),1);
+    assert.equal(await summary.locator(".lok-startadress b").textContent(),"0031");
+    await page.getByRole("button",{name:"Tillbaka till kortet"}).press("Enter");
+    await page.setViewportSize({width,height:width===390?2200:844});
+    assert.equal(await table.count(),1,"Tidtabellen saknas före Ta tjänsten");
     if(width===320) {
       await table.evaluate(node=>node.scrollIntoView({block:"center"}));
       await shot("tider");
@@ -92,6 +158,19 @@ try {
       assert.equal(await equipment.locator(".lok-adress").innerText(),"0031");
       assert.equal(await table.locator("time").count(),7);
     }
+    // Large text must not cut off the minutes or squeeze a note into
+    // the narrow arrival column. Keep the table accessible.
+    const large=await page.addStyleTag({content:`
+      .lok-tidtabell { font-size:32px }
+      .lok-tidtabell table { font-size:30px }
+      .lok-tidtabell th, .lok-tidtabell .lok-tidslag, .lok-tidtabell .lok-spartext { font-size:24px }
+    `});
+    assert.ok(await table.evaluate(el=>el.scrollWidth<=el.clientWidth+1 &&
+      [...el.querySelectorAll("td.tm-mono")].every(td=>td.scrollWidth<=td.clientWidth+1) &&
+      [...el.querySelectorAll(".lok-besoksnot td")].every(td=>td.clientWidth>=el.clientWidth-2)));
+    assert.equal(await table.getByRole("row").count(),11);
+    assert.equal(await table.getByRole("cell").count(),31);
+    await large.evaluate(el=>el.remove());
     const map=page.locator(".lok-topologi-ram");
     const visible=async name=>map.evaluate((box,name)=>{
       const rect=box.getBoundingClientRect();
@@ -118,6 +197,8 @@ try {
     await page.evaluate(()=>document.fonts.ready.then(()=>true));
     assert.ok(await map.evaluate(box=>box.scrollWidth>box.clientWidth));
     assert.ok(await equipment.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    assert.ok(await summary.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    assert.equal(await summary.locator(".lok-startadress b").textContent(),"01234567");
     assert.ok(await visible("Särö"));
     await map.focus();
     await page.keyboard.press("Home");
@@ -136,6 +217,7 @@ try {
     await page.goto(url);
     await show(true);
     await table.getByText("00:02",{exact:true}).waitFor();
+    await page.evaluate(()=>document.fonts.ready.then(()=>true));
     for (const lang of ["da","nb","en","de","sv"]) {
       await page.evaluate(l=>window.lok.setLanguage(l),lang);
       assert.deepEqual(await table.locator("td.tm-mono").allTextContents(),
@@ -156,10 +238,41 @@ try {
       text.selectNodeContents(cell);
       return text.getClientRects().length <= 1;
     })), "Rubrikerna och stationsnamnen i exemplet ska rymmas på en rad");
+    // #907. The file link may be completely hidden under the fixed tabs,
+    // even when the browser thinks it is inside the viewport.
+    if (width===320) {
+      plan=structuredClone(pkg);
+      plan.duties[0].original_sha256="a".repeat(64);
+      await page.setViewportSize({width,height:568});
+      await page.goto(url);
+      await show(false,true);
+      const file=page.getByRole("link",{name:"Hämta tjänstens original som PDF"});
+      await file.waitFor();
+      await page.evaluate(()=>document.fonts.ready.then(()=>true));
+      const read=page.getByRole("button",{name:"Läs hela tjänsten"});
+      const inView=control=>control.evaluate(el=>{
+        const r=el.getBoundingClientRect();
+        return el===document.activeElement && [r.top+1,r.bottom-1].every(y=>
+          el.contains(document.elementFromPoint(r.left+r.width/2,y)));
+      });
+      await read.focus();
+      await page.keyboard.press("Tab");
+      assert.ok(await inView(file),"PDF-länken ska synas ovanför flikarna");
+      await page.keyboard.press("Shift+Tab");
+      assert.ok(await inView(read),"Läs hela tjänsten ska synas när man går tillbaka");
+    }
     assert.deepEqual(errors,[]);
     console.log(width,"Hela tjänsten före val, anmärkningar, rätt trafikdag och fem språk OK");
     await page.close();
   }
+  await testBanan(browser, server.resolvedUrls.local[0]);
+  await testPapper(browser, server.resolvedUrls.local[0]);
+} catch (error) {
+  // Only a known source file and its line. No request, input or page content.
+  const place=error.stack?.match(/\/(tjanstekort|banan|papper)\.mjs:(\d+):\d+/);
+  const source=place ? place[1]+".mjs,line="+place[2] : "tjanstekort.mjs";
+  console.log("::error file=apps/lokforaren/e2e/"+source+"::Lokföraren · tjänstens kort, banan och pappret");
+  throw error;
 } finally {
   await browser?.close();
   await server.close();

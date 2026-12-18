@@ -4,7 +4,7 @@ import type { Check, Draft, MeetSummary, Proposal, StationProposal, Version } fr
 import { isOwn, routeOf } from "./App";
 import { dates, levelText } from "./text";
 import { TraffarPage } from "./Traffar";
-import { VersionerPage } from "./Versioner";
+import { VersionerPage, type VersionerProps } from "./Versioner";
 
 const go = () => undefined;
 const summary = {
@@ -48,6 +48,56 @@ describe("Träffar (S6)", () => {
     expect(html).toContain('id="new-meet"');
     expect(html).toContain(">Skapa träffen<");
     expect(html).toContain('<option value="dk">Danmark</option>');
+  });
+
+  it("offers the same six destinations to a reader without starting or creating a meet", () => {
+    const html = renderToStaticMarkup(<TraffarPage admin={false} meets={[summary]} navigate={go}
+      now={{ meet_id: "varnamo", version: 3, leader: null, withdrawn: false }} />);
+    for (const tab of ["data", "bana", "graf", "versioner", "forarna", "klockan"]) {
+      expect(html).toContain(`href="/planering/varnamo/${tab}"`);
+    }
+    expect(html).toContain("I Drift här · v3");
+    expect(html).toContain("Version 1");
+    expect(html).not.toContain('aria-controls="ny"');
+    expect(html).not.toContain("Byt träff");
+  });
+
+  it("only offers pictures after confirming there are no plans, without fetching remote images", () => {
+    const render = (meets: MeetSummary[] | null) => renderToStaticMarkup(
+      <TraffarPage admin={false} meets={meets} navigate={go} />,
+    );
+    expect(render(null)).not.toContain("platform.trainmeet.app");
+    expect(render([summary])).not.toContain("platform.trainmeet.app");
+    const empty = render([]);
+    expect(empty).toContain("Det finns ingen planerad träff här ännu.");
+    expect(empty).not.toContain("<img");
+    for (const key of ["nuprov", "dataprov", "grafprov", "versionerprov", "skarmprov"]) {
+      expect(empty).toContain(`href="https://platform.trainmeet.app/spec#doc-${key}" target="_blank" rel="noreferrer"`);
+    }
+  });
+
+  it("keeps copies and Provbanan separate and never guesses what runs elsewhere", () => {
+    const html = renderToStaticMarkup(<TraffarPage admin={false} navigate={go} meets={[{ ...summary, home: "Molnet" }]} />);
+    expect(html).toContain("Planeras i Molnet");
+    expect(html).not.toContain("/planering/varnamo");
+    expect(html).not.toContain("/planering/provbanan");
+    expect(html).not.toContain("I Drift här");
+    const trial = renderToStaticMarkup(<TraffarPage admin={false} navigate={go} meets={[]} now={{ meet_id: "provbanan", version: 1, leader: null, withdrawn: false }} />);
+    expect(trial).toContain("Prov · I Drift här");
+    expect(trial).toContain("ingen plan med egna flikar");
+  });
+
+  it("labels a follower's last report consistently with Versioner, also after withdrawal", () => {
+    const leader = { hub_name: "Pi", heard: "2026-12-15T10:30:00Z", silent: 600 };
+    const show = (meet_id: string) => renderToStaticMarkup(<TraffarPage admin={false} navigate={go}
+      meets={[summary]} now={{ meet_id, version: 1, leader, withdrawn: true }} />);
+    const follower = show("varnamo");
+    expect(follower).toContain("Senast följd · v1");
+    expect(follower).toContain("Besked från ledaren");
+    expect(follower).toContain("Tillbakadragen");
+    expect(follower).not.toContain("I Drift här");
+    expect(show("provbanan")).toContain("Prov · Senast följd");
+    expect(show("provbanan")).not.toContain("I Drift här");
   });
 
   it("says the dates and the level as before", () => {
@@ -154,6 +204,28 @@ describe("Versioner (S6)", () => {
     expect(html).not.toContain('id="publish"');
   });
 
+  it("distinguishes the version in Drift from the last publication and a follower's last report", () => {
+    const two = [...versions, { ...versions[0]!, number: 2 }];
+    const show = (now: VersionerProps["now"], outdated = false) => renderToStaticMarkup(
+      <VersionerPage admin meet="varnamo" draft={draft} check={check} versions={two} now={now} outdated={outdated} />
+    );
+    const now = { meet_id: "varnamo", version: 1, withdrawn: false, leader: null };
+    const running = show(now);
+    expect(running).toContain("I Drift här · v1");
+    expect(running).toContain('Version 1</b><span class="planlage drift">I Drift här');
+    expect(running).toContain("Senast publicerad var version 2.");
+    expect(running).toContain("Publicera version 3");
+    expect(show({ ...now, meet_id: "annan" })).not.toContain("I Drift här");
+    expect(show(null)).not.toContain("I Drift här");
+    const follower = show({ ...now, leader: { hub_name: "Pi", heard: "2026-12-15T10:30:00Z", silent: 600 } });
+    expect(follower).toContain("Senaste besked från ledaren · v1");
+    expect(follower).not.toContain("I Drift här");
+    const newer = show({ ...now, version: 3 }, true);
+    expect(newer).toContain("Hämta versioner och utkast");
+    expect(newer).not.toContain("Publicera version 3");
+    expect(show({ ...now, withdrawn: true })).not.toContain("version=1#ny-traff");
+  });
+
   it("says what stops publishing and asks the double-track question (PLAN-35)", () => {
     const asked = { ...check, blocking: ["Träffen saknar första eller sista dag. Ange dem under Träffar."], double_track: [{ section: "d8", conflicts: 2, fingerprint: "f".repeat(64), message: "Är det dubbelspår på Nättelund–Mohult? I så fall försvinner 2 konflikter." }] } as Check;
     const html = renderToStaticMarkup(<VersionerPage admin meet="varnamo" draft={draft} check={asked} versions={versions} />);
@@ -211,7 +283,7 @@ describe("Versioner (S6)", () => {
   it("marks a withdrawn version and offers Dra tillbaka to the administrator (PLAN-18)", () => {
     const two = [...versions, { ...versions[0]!, number: 2, withdrawn: "2026-11-16T10:00:00Z" }] as Version[];
     const html = renderToStaticMarkup(<VersionerPage admin meet="varnamo" draft={draft} check={check} versions={two} />);
-    expect(html).toContain('<tr class="tillbakadragen"><td><b>Version 2</b>');
+    expect(html).toContain('class="tillbakadragen"><td role="rowheader"><b>Version 2</b>');
     expect(html).toContain("Tillbakadragen ");
     expect(html).not.toContain("version=2#ny-traff");
     expect(html).toContain('aria-controls="withdraw-1">Dra tillbaka</button>');

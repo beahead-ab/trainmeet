@@ -126,6 +126,11 @@ describe("Tåg (KLAR-03, H22, H32)", () => {
     expect(html).toContain("Nivå 0");
     expect(html).toContain("Klarering utan spårplan.");
     expect(html).toContain("Ljud på för begäran, tåg på väg hit, larm");
+    expect(html).toContain("På väg hit · 1");
+    expect(html).toContain("På stationen · 1");
+    expect(html).toContain("Har lämnat · 0");
+    expect(html).toContain('aria-label="Klarering, 1 väntar på svar"');
+    expect(html).toContain("<time>06:06</time>");
     expect(html).toContain(">Ankommit<");
     expect(html).toContain("planerat spår 2");
     expect(html).toContain('aria-label="Byt spår för 102"');
@@ -133,11 +138,47 @@ describe("Tåg (KLAR-03, H22, H32)", () => {
     expect(html).toContain("▲ Påminnelse");
     expect(html).toContain(">Ge klart<");
     expect(html).toContain(">Neka<");
-    expect(html).toContain("Norrby v · enkelspår · väster");
+    expect(html).toContain("Norrby · Mot Norrby · enkelspår · väster");
     expect(html).toContain("tel 21");
     expect(html).toContain("Linjen har ett tåg på sig.");
     expect(html).toContain(">Linjen ledig<");
     expect(html).toContain("Inget har hänt sedan sidan öppnades.");
+  });
+
+  it("reads exit names from the station on incoming and outgoing trains and requests (#927)", () => {
+    const named: Outside = { ...outside, exits: [
+      { ...outside.exits[0]!, id: "Vast-1", name: "Väst 1" },
+      { ...outside.exits[0]!, id: "Vast-2", name: "Väst 2" },
+      { ...outside.exits[1]!, id: "Ost-1", name: "Öst 1" },
+    ] };
+    const snapshot: Snapshot = {
+      ...base,
+      sections: [{ ...base.sections[0]!, exit: "Vast-2" }, { ...base.sections[1]!, exit: "Ost-1" }],
+      have_left: [{ ...base.on_the_way[0]!, call: "ut", train_number: "8042", section: "s-nby-asn", other_place: "nby" }],
+    };
+    const html = renderToStaticMarkup(
+      <Stallverket view={{ snapshot, stale: false, heard: null, message: null }} outside={named} journal={[]} sounds={readSounds("screen", null)} busy={false} onSend={() => undefined} onExit={() => undefined} />,
+    );
+    expect(html).toContain("från Mellanå · Öst 1");
+    expect(html).toContain("mot Norrby · Väst 2");
+    expect(html).toContain("Norrby · Väst 2 · enkelspår · väster");
+    expect(html).toContain("På Väst 2.");
+    expect(html).not.toMatch(/Vast-2|Ost-1|Väst 1/);
+    // The ids that go to the server and the question about which exit to use have not changed.
+    expect(blocks(snapshot, named)[0]?.section.exit).toBe("Vast-2");
+    expect(trains(snapshot).coming[0]?.exit).toBe("Ost-1");
+    expect(trains(snapshot).left[0]?.exit).toBe("Vast-2");
+  });
+
+  it("keeps a missing name readable and says Enkelspår just once per heading or line (#927)", () => {
+    const named: Outside = { ...outside, exits: [{ ...outside.exits[0]!, name: "Enkelspår" }, { ...outside.exits[1]!, name: "  " }] };
+    const [west, east] = blocks(base, named);
+    expect(west?.heading).toBe("Norrby · Enkelspår · väster");
+    expect(east?.heading).toBe("Mellanå · o · dubbelspår · öster");
+    expect(blocks(base, null)[0]?.heading).toBe("Norrby · v · enkelspår");
+    const lines = renderToStaticMarkup(<Linjer snapshot={base} outside={named} say={(k, v) => text("sv", k, v)} />);
+    expect(lines.match(/enkelspår/gi)).toHaveLength(1);
+    expect(lines).toContain("Dubbelspår · o");
   });
 
   it("is level 0's page as before for a station without a model, never the panel (#84)", () => {
@@ -150,6 +191,21 @@ describe("Tåg (KLAR-03, H22, H32)", () => {
     const noModel = renderToStaticMarkup(<StallverketSida level={2} {...props} initial={{ plan: null, state: null }} />);
     expect(noModel).toBe(plain);
     expect(noModel).not.toContain("stv-panel");
+  });
+
+  it("counts only unanswered requests to this station and keeps the model time from the hub", () => {
+    const incoming = base.clearances[0]!;
+    const approved = { ...incoming, status: "approved" as const };
+    const sent = { ...incoming, from_place: "asn", to_place: "mla", section: "s-asn-mla", clearance_id: "c-10", requested_at: "05:52" };
+    const snapshot = { ...base, clearances: [approved, sent] };
+    const html = renderToStaticMarkup(
+      <Stallverket view={{ snapshot, stale: false, heard: null, message: null }} outside={outside} journal={[]} screen={3}
+        sounds={{ request: false, alarm: false, coming: false }} busy={false} onSend={() => undefined} onExit={() => undefined} />,
+    );
+    expect(html).toContain("Skärm 3 · Ljudet är av på den här skärmen");
+    expect(html).not.toContain('aria-label="Klarering,');
+    expect(html).toContain("<time>05:52</time>");
+    expect(html).not.toContain(">Ge klart<");
   });
 
   it("asks for the line for the train at the station, when it may", () => {
@@ -165,6 +221,11 @@ describe("Tåg (KLAR-03, H22, H32)", () => {
       <Stallverket view={{ snapshot: base, stale: true, heard: null, message: "Ingen kontakt med hubben." }} outside={outside} journal={[]} sounds={readSounds("screen", null)} busy={false} onSend={() => undefined} onExit={() => undefined} />,
     );
     expect(html).toContain("Ingen kontakt med hubben. Det här är det senaste TKL fick");
+    expect(html).toContain("Vänta på kontakt innan du klarerar.");
+    for (const label of ["Ge klart", "Neka", "Ankommit"]) {
+      expect(html).toMatch(new RegExp(`<button[^>]*disabled[^>]*>${label}<`));
+    }
+    expect(html).toMatch(/<button[^>]*disabled[^>]*aria-label="Byt spår för 102"/);
   });
 
   it("shows Hubbens question about an exit with the station's exits (H26)", () => {
@@ -201,6 +262,8 @@ describe("Förarnas meddelanden (KLAR-27, LF10)", () => {
     );
     expect(html).toContain(">Föraren 06:11: Behöver hjälp<");
     expect(html).toContain(">Föraren 06:09: Loket krånglar<");
+    expect(html).toContain('title="Från Lokföraren via Hubben"');
+    expect(html).not.toMatch(/\bDrift\b/); // TKL17, STV-35
     expect(html).not.toContain("Försenad");
     const plain = renderToStaticMarkup(
       <Stallverket view={{ snapshot: base, stale: false, heard: null, message: null }} outside={outside} journal={[]} sounds={readSounds("screen", null)} busy={false} onSend={() => undefined} onExit={() => undefined} />,

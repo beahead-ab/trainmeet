@@ -9386,6 +9386,12 @@ export interface components {
         "trainmeet.drift-1.take-over": {
             /** Confirm */
             confirm: string;
+            /**
+             * Heard
+             * @description Senaste kontakten enligt Nu när trafikledaren valde att ta över.
+             * @default null
+             */
+            heard: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -11657,6 +11663,8 @@ export interface components {
          * @description A waiting change that now applies, or a change let go.
          */
         "trainmeet.drift-1.event.ChangeRef": {
+            /** Train Number */
+            train_number?: string | null;
             /** Change Id */
             change_id: string;
             /**
@@ -11816,8 +11824,17 @@ export interface components {
          * @description The call's track now. A train standing there moves with it.
          */
         "trainmeet.drift-1.event.TrackChanged": {
+            /** Train Number */
+            train_number?: string | null;
             /** Track */
             track: string;
+            /** @default null */
+            leg_at_event: components["schemas"]["trainmeet.drift-1.event.LogLeg"] | null;
+            /**
+             * Place Name
+             * @default null
+             */
+            place_name: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -11828,6 +11845,8 @@ export interface components {
         "trainmeet.drift-1.event.FlagSet": {
             /** Value */
             value: boolean;
+            /** @default null */
+            leg_at_event: components["schemas"]["trainmeet.drift-1.event.LogLeg"] | null;
         } & {
             [key: string]: unknown;
         };
@@ -12043,6 +12062,8 @@ export interface components {
          *     lokledaren (LOK-18, LOK-30). En tjänst har en förare i taget (LOK-40).
          */
         "trainmeet.drift-1.event.ServiceClaimed": {
+            /** Train Number */
+            train_number?: string | null;
             /** Driver */
             driver: string;
             service: components["schemas"]["trainmeet.drift-1.event.ServiceRef"];
@@ -12061,6 +12082,8 @@ export interface components {
          *     förare, och trafikledningen får ett larm direkt (LOK-35).
          */
         "trainmeet.drift-1.event.ServiceReleased": {
+            /** Train Number */
+            train_number?: string | null;
             /** Driver */
             driver: string;
             service: components["schemas"]["trainmeet.drift-1.event.ServiceRef"];
@@ -12106,6 +12129,8 @@ export interface components {
          * @description Trafikledningen har tagit hand om tåget utan förare.
          */
         "trainmeet.drift-1.event.AlarmCleared": {
+            /** Train Number */
+            train_number?: string | null;
             service: components["schemas"]["trainmeet.drift-1.event.ServiceRef"];
         } & {
             [key: string]: unknown;
@@ -12116,6 +12141,8 @@ export interface components {
          *     tågets läge enligt Drift. Platsen och tåget står i händelsen.
          */
         "trainmeet.drift-1.event.DriverCheckedIn": {
+            /** Train Number */
+            train_number?: string | null;
             /** Driver */
             driver: string;
             /** @default null */
@@ -12139,6 +12166,8 @@ export interface components {
          * @description Ett färdigt meddelande till trafikledningen (LOK-23, DRIFT-38). Tåget står i händelsen.
          */
         "trainmeet.drift-1.event.DriverMessageSent": {
+            /** Train Number */
+            train_number?: string | null;
             /** Driver */
             driver: string;
             kind: components["schemas"]["trainmeet.drift-1.event.DriverMessageKind"];
@@ -12153,6 +12182,8 @@ export interface components {
          *     Det räknas som ankomst bara när trafikspelet valt det och driftplatsen är obemannad.
          */
         "trainmeet.drift-1.event.DriverArrived": {
+            /** Train Number */
+            train_number?: string | null;
             /** Driver */
             driver: string;
             service: components["schemas"]["trainmeet.drift-1.event.ServiceRef"];
@@ -13722,6 +13753,11 @@ export interface components {
              */
             track: string | null;
             /**
+             * @description Efter ankomst till slutstationen, även efter undanställning.
+             * @default null
+             */
+            terminus: components["schemas"]["trainmeet.drift-1.now.TerminusNow"] | null;
+            /**
              * Paper
              * @description Efter pappret: tåget finns inte i planen (LOK-13).
              * @default false
@@ -13933,6 +13969,31 @@ export interface components {
          * @enum {string}
          */
         "trainmeet.drift-1.now.TellurianState": "None" | "Requested" | "Accepted" | "Rejected" | "Revoked" | "Departed" | "Arrived" | "Canceled" | "Unknown";
+        /**
+         * TerminusNow
+         * @description A train at its final stop. Only the station report releases the track (H41).
+         */
+        "trainmeet.drift-1.now.TerminusNow": {
+            /**
+             * Arrived At
+             * @description Rapporterad ankomst i speltid, saknas efter till exempel tidshopp.
+             * @default null
+             */
+            arrived_at: string | null;
+            /**
+             * Set Aside
+             * @description Tåget har ställts undan och släppt spåret.
+             */
+            set_aside: boolean;
+            /**
+             * Stabling At
+             * @description När automatiken avser att ställa undan tåget, i speltid.
+             * @default null
+             */
+            stabling_at: string | null;
+        } & {
+            [key: string]: unknown;
+        };
         /**
          * TrackKind
          * @enum {string}
@@ -14937,6 +14998,11 @@ export interface components {
              */
             track: string | null;
             /**
+             * @description Efter ankomst till slutstationen, även efter undanställning.
+             * @default null
+             */
+            terminus: components["schemas"]["trainmeet.drift-1.archived-log.TerminusNow"] | null;
+            /**
              * Paper
              * @description Efter pappret: tåget finns inte i planen (LOK-13).
              * @default false
@@ -15316,6 +15382,31 @@ export interface components {
          */
         "trainmeet.drift-1.archived-log.TellurianState": "None" | "Requested" | "Accepted" | "Rejected" | "Revoked" | "Departed" | "Arrived" | "Canceled" | "Unknown";
         /**
+         * TerminusNow
+         * @description A train at its final stop. Only the station report releases the track (H41).
+         */
+        "trainmeet.drift-1.archived-log.TerminusNow": {
+            /**
+             * Arrived At
+             * @description Rapporterad ankomst i speltid, saknas efter till exempel tidshopp.
+             * @default null
+             */
+            arrived_at: string | null;
+            /**
+             * Set Aside
+             * @description Tåget har ställts undan och släppt spåret.
+             */
+            set_aside: boolean;
+            /**
+             * Stabling At
+             * @description När automatiken avser att ställa undan tåget, i speltid.
+             * @default null
+             */
+            stabling_at: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * TrackKind
          * @enum {string}
          */
@@ -15640,6 +15731,11 @@ export interface components {
             legs: components["schemas"]["trainmeet.drift-1.preview.PreviewLeg"][];
             /** Cases */
             cases: components["schemas"]["trainmeet.drift-1.preview.PreviewCase"][];
+            /**
+             * @description Banbild för den här webbläsarens provkörning, vid samma tid som klockan.
+             * @default null
+             */
+            picture: components["schemas"]["trainmeet.drift-1.preview.Now"] | null;
         } & {
             [key: string]: unknown;
         };
@@ -15695,6 +15791,324 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * CallCorrection
+         * @description One changed visit in a version taken automatically, identified even on a return.
+         */
+        "trainmeet.drift-1.preview.CallCorrection": {
+            /** Call */
+            call: string;
+            /** Train */
+            train: string;
+            /** Train Number */
+            train_number: string;
+            /** Place */
+            place: string;
+            /** Place Name */
+            place_name: string;
+            /** Days */
+            days: components["schemas"]["trainmeet.drift-1.preview.Weekday"][];
+            before: components["schemas"]["trainmeet.drift-1.preview.CallPlan"];
+            after: components["schemas"]["trainmeet.drift-1.preview.CallPlan"];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * CallPlan
+         * @description Planned times and track, before any Drift changes are applied (F5).
+         */
+        "trainmeet.drift-1.preview.CallPlan": {
+            /**
+             * Arrival
+             * @default null
+             */
+            arrival: string | null;
+            /**
+             * Departure
+             * @default null
+             */
+            departure: string | null;
+            /** Day Offset */
+            day_offset: number;
+            /**
+             * Track
+             * @default null
+             */
+            track: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** CallTime */
+        "trainmeet.drift-1.preview.CallTime": {
+            /** Call */
+            call: string;
+            /**
+             * Arrival
+             * @default null
+             */
+            arrival: string | null;
+            /**
+             * Departure
+             * @default null
+             */
+            departure: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * CancelTrain
+         * @description Ställ in tåg: the train does not run.
+         */
+        "trainmeet.drift-1.preview.CancelTrain": {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "cancel";
+            /** Train */
+            train: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * ChangeDays
+         * @description Ändrade trafikdagar för ett tåg.
+         */
+        "trainmeet.drift-1.preview.ChangeDays": {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "days";
+            /** Train */
+            train: string;
+            /** Days */
+            days: components["schemas"]["trainmeet.drift-1.preview.Weekday"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * ChangeNames
+         * @description What the places were called when the dispatcher made the change (#722).
+         *     For display only. Commands always use the ids in DriftChange.
+         */
+        "trainmeet.drift-1.preview.ChangeNames": {
+            /** Place */
+            place?: string | null;
+            /**
+             * Section
+             * @description Signaturerna i sträckans ordning, till exempel Nby–Ån.
+             */
+            section?: string | null;
+            /** Origin */
+            origin?: string | null;
+            /** Destination */
+            destination?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * ChangeNow
+         * @description A Drift change as Nu lists it, with what it waits for.
+         */
+        "trainmeet.drift-1.preview.ChangeNow": {
+            /** Change Id */
+            change_id: string;
+            /** Change */
+            change: components["schemas"]["trainmeet.drift-1.preview.CancelTrain"] | components["schemas"]["trainmeet.drift-1.preview.ExtraTrain"] | components["schemas"]["trainmeet.drift-1.preview.ChangeTimes"] | components["schemas"]["trainmeet.drift-1.preview.ChangePlace"] | components["schemas"]["trainmeet.drift-1.preview.ChangeTrack"] | components["schemas"]["trainmeet.drift-1.preview.ChangeSectionTracks"] | components["schemas"]["trainmeet.drift-1.preview.ChangeDays"] | components["schemas"]["trainmeet.drift-1.preview.ChangeNumber"] | components["schemas"]["trainmeet.drift-1.preview.NoStop"] | components["schemas"]["trainmeet.drift-1.preview.TrainNote"];
+            status: components["schemas"]["trainmeet.drift-1.preview.ChangeStatus"];
+            /**
+             * Forced
+             * @default false
+             */
+            forced: boolean;
+            /**
+             * Train Number
+             * @description Tågets nummer då.
+             * @default null
+             */
+            train_number: string | null;
+            /** Copied Number */
+            copied_number?: string | null;
+            names?: components["schemas"]["trainmeet.drift-1.preview.ChangeNames"] | null;
+            /**
+             * Made
+             * @description Modelltiden när ändringen gjordes.
+             */
+            made: string;
+            /**
+             * @description Svaret från Planering; tomt för Provbanan.
+             * @default null
+             */
+            proposal: components["schemas"]["trainmeet.drift-1.preview.ProposalStatus"] | null;
+            /**
+             * Waiting For
+             * @description Tågnumren som är ute och som ändringen väntar på.
+             */
+            waiting_for?: string[];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * ChangeNumber
+         * @description Byte av tågnummer: the same train, a new number.
+         */
+        "trainmeet.drift-1.preview.ChangeNumber": {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "number";
+            /** Train */
+            train: string;
+            /** Number */
+            number: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * ChangePlace
+         * @description Ändrade driftplatser och sträckor: a section closed or opened, or its clearance mode;
+         *     or a place unmanned, left to the automation, or manned again.
+         */
+        "trainmeet.drift-1.preview.ChangePlace": {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "place";
+            /**
+             * Section
+             * @default null
+             */
+            section: string | null;
+            /**
+             * Closed
+             * @default null
+             */
+            closed: boolean | null;
+            /** @default null */
+            clearance_mode: components["schemas"]["trainmeet.drift-1.preview.ClearanceMode"] | null;
+            /**
+             * Place
+             * @default null
+             */
+            place: string | null;
+            /**
+             * Place Kind
+             * @default null
+             */
+            place_kind: ("manned" | "unmanned") | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * ChangeSectionTracks
+         * @description Enkel eller dubbel sträcka.
+         */
+        "trainmeet.drift-1.preview.ChangeSectionTracks": {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "tracks";
+            /** Section */
+            section: string;
+            tracks: components["schemas"]["trainmeet.drift-1.preview.TrackKind"];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * ChangeStatus
+         * @enum {string}
+         */
+        "trainmeet.drift-1.preview.ChangeStatus": "applied" | "waiting" | "dropped";
+        /**
+         * ChangeTimes
+         * @description Ändrade tider (tåg och möten): the whole train, or from a call on, moved some minutes;
+         *     or new times for some calls.
+         */
+        "trainmeet.drift-1.preview.ChangeTimes": {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "times";
+            /** Train */
+            train: string;
+            /**
+             * Minutes
+             * @description Minuter senare, eller tidigare.
+             * @default 0
+             */
+            minutes: number;
+            /**
+             * From Call
+             * @description Flytta från avgången här; tomt betyder hela tåget.
+             * @default null
+             */
+            from_call: string | null;
+            /** Calls */
+            calls?: components["schemas"]["trainmeet.drift-1.preview.CallTime"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * ChangeTrack
+         * @description Ändrat planerat spår: another track for a call.
+         */
+        "trainmeet.drift-1.preview.ChangeTrack": {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "track";
+            /** Call */
+            call: string;
+            /** Track */
+            track: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** Clearance */
+        "trainmeet.drift-1.preview.Clearance": {
+            /** Clearance Id */
+            clearance_id: string;
+            /** Call */
+            call: string;
+            /** Train Number */
+            train_number: string;
+            /** Section */
+            section: string;
+            /** From Place */
+            from_place: string;
+            /** To Place */
+            to_place: string;
+            status: components["schemas"]["trainmeet.drift-1.preview.ClearanceStatus"];
+            /**
+             * Departed
+             * @default false
+             */
+            departed: boolean;
+            /** Requested At */
+            requested_at: string;
+            /**
+             * Reminders
+             * @description Påminnelser hittills (H39).
+             * @default 0
+             */
+            reminders: number;
+            /** Revision */
+            revision: number;
+            /**
+             * Paper
+             * @description Efter pappret: tåget finns inte i planen, och trafikledningen har godkänt det (LOK-13).
+             * @default false
+             */
+            paper: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * ClearanceMode
          * @description Klareringsläge. Requested: the receiving place answers. Direct: Drift answers at once
          *     if the section is free. The meet has one; a section may have the other (decided 1 Nov).
@@ -15706,6 +16120,433 @@ export interface components {
          * @enum {string}
          */
         "trainmeet.drift-1.preview.ClearanceStatus": "waiting" | "approved" | "rejected" | "cancelled" | "invalidated";
+        /** Clock */
+        "trainmeet.drift-1.preview.Clock": {
+            /** Time */
+            time: string;
+            /**
+             * Seconds
+             * @description Sekunder sedan speldygnets midnatt; kan gå över 24 h.
+             */
+            seconds: number;
+            /**
+             * Running
+             * @description Falskt betyder stoppad klocka, inte tappad kontakt.
+             */
+            running: boolean;
+            /** Speed */
+            speed: number;
+            /** Game Day */
+            game_day: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * DayChangeMode
+         * @enum {string}
+         */
+        "trainmeet.drift-1.preview.DayChangeMode": "manual" | "automatic";
+        /**
+         * DayStatus
+         * @description Dygnsskiftet as Nu shows it (F7): when the next game day starts, and whether it is time.
+         */
+        "trainmeet.drift-1.preview.DayStatus": {
+            mode: components["schemas"]["trainmeet.drift-1.preview.DayChangeMode"];
+            /**
+             * Time
+             * @description När nästa speldygn börjar, efter midnatt.
+             */
+            time: string;
+            /**
+             * Fixed
+             * @description Tiden är satt av trafikledningen, inte räknad.
+             */
+            fixed: boolean;
+            /**
+             * First
+             * @description Nästa dags första tåg; tomt om dagen saknar tåg.
+             * @default null
+             */
+            first: string | null;
+            /** Next Game Day */
+            next_game_day: number;
+            next_traffic_day: components["schemas"]["trainmeet.drift-1.preview.Weekday"];
+            /**
+             * Suggested
+             * @description Klockan som Starta ny dag föreslår.
+             */
+            suggested: string;
+            /**
+             * Due
+             * @description Manuellt: tiden har passerats, och nästa dag kan startas.
+             */
+            due: boolean;
+            /**
+             * Waiting
+             * @description Automatiskt: tiden har passerats, men dagens tåg är ute (högst 30 min).
+             */
+            waiting: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * DetectedSection
+         * @description En sträcka som är belagd enligt detekteringen från en station på nivå 3 (DRIFT-16).
+         */
+        "trainmeet.drift-1.preview.DetectedSection": {
+            /** Section */
+            section: string;
+            /** Place A */
+            place_a: string;
+            /** Place B */
+            place_b: string;
+            /**
+             * By
+             * @description Driftplatserna som säger belagd.
+             */
+            by?: string[];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * DriverAlarm
+         * @description Ett tåg står utan förare på linjen (LOK-35): tjänsten släpptes där och ingen har tagit
+         *     över. Utan förarens namn (B13).
+         */
+        "trainmeet.drift-1.preview.DriverAlarm": {
+            service: components["schemas"]["trainmeet.drift-1.preview.ServiceRef"];
+            /**
+             * Number
+             * @description Tjänstens nummer, eller tågets.
+             */
+            number: string;
+            /**
+             * Train
+             * @default null
+             */
+            train: string | null;
+            /**
+             * Train Number
+             * @default null
+             */
+            train_number: string | null;
+            /**
+             * Section
+             * @default null
+             */
+            section: string | null;
+            /**
+             * From Place
+             * @default null
+             */
+            from_place: string | null;
+            /**
+             * To Place
+             * @default null
+             */
+            to_place: string | null;
+            /**
+             * Since
+             * @description Modelltiden när tjänsten släpptes.
+             */
+            since: string;
+            /**
+             * Seq
+             * @description Drifthändelsen då tjänsten släpptes.
+             */
+            seq: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * DriverMessageKind
+         * @description Förarens färdiga meddelanden till trafikledningen (LOK-23, DRIFT-38).
+         * @enum {string}
+         */
+        "trainmeet.drift-1.preview.DriverMessageKind": "delayed" | "stopped_on_line" | "needs_help" | "engine_trouble";
+        /**
+         * ExternalClockNow
+         * @description FastClock som träffens klocka (F12, IMPORT-35): Drift follows it, and Nu says so. Open
+         *     to everyone who looks, so it holds no user or password.
+         */
+        "trainmeet.drift-1.preview.ExternalClockNow": {
+            /**
+             * Source
+             * @default fastclock
+             * @constant
+             */
+            source: "fastclock";
+            /**
+             * Name
+             * @description Klockans namn i FastClock.
+             */
+            name: string;
+            /**
+             * Available
+             * @description FastClock svarar, och klockan följer den.
+             */
+            available: boolean;
+            /**
+             * Can Control
+             * @description Start och stopp i Nu går till FastClock; annars bara i FastClock.
+             */
+            can_control: boolean;
+            /**
+             * Warning
+             * @description Varför klockan står: inget svar, eller ett fel. Senaste tiden står kvar.
+             * @default null
+             */
+            warning: string | null;
+            /**
+             * Reason
+             * @description FastClocks orsak till paus eller stopp, om den har någon.
+             * @default null
+             */
+            reason: string | null;
+            /**
+             * Message
+             * @description FastClocks meddelande, som det står.
+             * @default null
+             */
+            message: string | null;
+            /**
+             * Completed
+             * @description Dagens spel är slut i FastClock.
+             * @default false
+             */
+            completed: boolean;
+            /**
+             * @description FastClocks veckodag. Den visas, men byter aldrig trafikdag.
+             * @default null
+             */
+            weekday: components["schemas"]["trainmeet.drift-1.preview.Weekday"] | null;
+            /**
+             * Session
+             * @description FastClocks passnummer. Det visas, men byter aldrig trafikdag.
+             * @default null
+             */
+            session: number | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * ExtraCall
+         * @description Ett tågbesök i ett tåg efter pappret, som det står på pappret (LOK-13). En tid som inte
+         *     gick att läsa är tom.
+         */
+        "trainmeet.drift-1.preview.ExtraCall": {
+            /** Place */
+            place: string;
+            /**
+             * Arrival
+             * @default null
+             */
+            arrival: string | null;
+            /**
+             * Departure
+             * @default null
+             */
+            departure: string | null;
+            /**
+             * Track
+             * @default null
+             */
+            track: string | null;
+            /**
+             * Stops
+             * @default true
+             */
+            stops: boolean;
+            /**
+             * Note
+             * @default null
+             */
+            note: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * ExtraTrain
+         * @description Extratåg (H12): a copy of a train with a new number and time, or from–to with a
+         *     departure time, where Drift fills in the places between. A service run after the paper
+         *     becomes one when Trafikledningen approves it (LOK-13): with the paper's own calls, and the
+         *     paper it came from, which marks it Efter pappret wherever it shows.
+         */
+        "trainmeet.drift-1.preview.ExtraTrain": {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "extra";
+            /** Number */
+            number: string;
+            /**
+             * Departure
+             * @description Avgången från första driftplatsen.
+             */
+            departure: string;
+            /**
+             * Copy Of
+             * @description Tåget som kopieras.
+             * @default null
+             */
+            copy_of: string | null;
+            /**
+             * From Place
+             * @default null
+             */
+            from_place: string | null;
+            /**
+             * To Place
+             * @default null
+             */
+            to_place: string | null;
+            /**
+             * Days
+             * @description Trafikdagarna; tomt betyder kopians dagar, eller alla.
+             * @default null
+             */
+            days: components["schemas"]["trainmeet.drift-1.preview.Weekday"][] | null;
+            /**
+             * Calls
+             * @description Tågbesöken som de står på pappret, för ett tåg efter pappret (LOK-13). Drift fyller då inte i något; departure är den första tiden.
+             */
+            calls?: components["schemas"]["trainmeet.drift-1.preview.ExtraCall"][];
+            /**
+             * Paper
+             * @description Tjänsten efter pappret som tåget kommer från: märkt Efter pappret (LOK-13).
+             * @default null
+             */
+            paper: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * LastJump
+         * @description The latest time jump or new day, while it can be undone (F6): until the next one.
+         */
+        "trainmeet.drift-1.preview.LastJump": {
+            /**
+             * Seq
+             * @description Händelsens nummer, för Ångra.
+             */
+            seq: number;
+            /**
+             * Kind
+             * @description Tidshopp eller ny dag.
+             * @default time
+             * @enum {string}
+             */
+            kind: "time" | "day";
+            /** From Time */
+            from_time: string;
+            /** To Time */
+            to_time: string;
+            /**
+             * Game Day
+             * @description Speldygnet efter.
+             */
+            game_day: number;
+            /** @description Trafikdagen efter. */
+            traffic_day: components["schemas"]["trainmeet.drift-1.preview.Weekday"];
+            /**
+             * Closed
+             * @description Antalet klareringar som stängdes.
+             */
+            closed: number;
+            /**
+             * Wall Time
+             * Format: date-time
+             */
+            wall_time: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * Leader
+         * @description Hubben som leder träffen när den här hubben följer den (SYNK-04, SYNK-14).
+         */
+        "trainmeet.drift-1.preview.Leader": {
+            /** Hub Name */
+            hub_name: string;
+            /**
+             * Heard
+             * Format: date-time
+             */
+            heard: string;
+            /**
+             * Silent
+             * @description Sekunder sedan ledaren senast hördes av.
+             */
+            silent: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * LegNow
+         * @description One train between two places today, and where it stands.
+         */
+        "trainmeet.drift-1.preview.LegNow": {
+            /**
+             * Leg
+             * @description Avgångens tågbesök; nyckeln för sträckan.
+             */
+            leg: string;
+            /** Train */
+            train: string;
+            /** Train Number */
+            train_number: string;
+            /**
+             * Train Type
+             * @default null
+             */
+            train_type: string | null;
+            /** Section */
+            section: string;
+            /** From Place */
+            from_place: string;
+            /** To Place */
+            to_place: string;
+            /**
+             * Departure
+             * @default null
+             */
+            departure: string | null;
+            /**
+             * Arrival
+             * @default null
+             */
+            arrival: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "planned" | "requested" | "cleared" | "on_the_way" | "arrived";
+            /**
+             * Clearance Id
+             * @default null
+             */
+            clearance_id: string | null;
+            /**
+             * Track
+             * @description Ankomstspåret, planerat eller faktiskt.
+             * @default null
+             */
+            track: string | null;
+            /**
+             * @description Efter ankomst till slutstationen, även efter undanställning.
+             * @default null
+             */
+            terminus: components["schemas"]["trainmeet.drift-1.preview.TerminusNow"] | null;
+            /**
+             * Paper
+             * @description Efter pappret: tåget finns inte i planen (LOK-13).
+             * @default false
+             */
+            paper: boolean;
+        } & {
+            [key: string]: unknown;
+        };
         /**
          * MeetContext
          * @description Which meet, version and game day the client saw. A command for another is refused
@@ -15723,6 +16564,197 @@ export interface components {
              * @description Ledarskapets epok; byts vid övertag.
              */
             epoch: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * NoStop
+         * @description Ej uppehåll: the train passes the place without stopping (genomfart), or stops again.
+         */
+        "trainmeet.drift-1.preview.NoStop": {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "no_stop";
+            /** Call */
+            call: string;
+            /**
+             * Stops
+             * @default false
+             */
+            stops: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * Now
+         * @description The meet as it runs: open to everyone, so it holds no names of people, no codes and no
+         *     phone numbers (B13).
+         */
+        "trainmeet.drift-1.preview.Now": {
+            /** Meet Id */
+            meet_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Run Key
+             * @description Offentlig märkning av Hubbens körning, samma som X-TrainMeet-Run (H82).
+             * @default null
+             */
+            run_key: string | null;
+            /**
+             * Run Started
+             * @description Verklig tid då den pågående körningen startade (H82).
+             * @default null
+             */
+            run_started: string | null;
+            /**
+             * Version
+             * @description Versionen av träffpaketet som körs.
+             * @default 1
+             */
+            version: number;
+            traffic_day: components["schemas"]["trainmeet.drift-1.preview.Weekday"];
+            /** Game Day */
+            game_day: number;
+            clock: components["schemas"]["trainmeet.drift-1.preview.Clock"];
+            /** Places */
+            places: components["schemas"]["trainmeet.drift-1.preview.NowPlace"][];
+            /** Legs */
+            legs: components["schemas"]["trainmeet.drift-1.preview.LegNow"][];
+            /** Clearances */
+            clearances: components["schemas"]["trainmeet.drift-1.preview.Clearance"][];
+            /**
+             * @description Det senaste tidshoppet eller nya dygnet, att ångra.
+             * @default null
+             */
+            jump: components["schemas"]["trainmeet.drift-1.preview.LastJump"] | null;
+            /**
+             * @description Dygnsskiftet.
+             * @default null
+             */
+            day: components["schemas"]["trainmeet.drift-1.preview.DayStatus"] | null;
+            /**
+             * Changes
+             * @description Driftändringarna ovanpå versionen (DRIFT-41).
+             */
+            changes?: components["schemas"]["trainmeet.drift-1.preview.ChangeNow"][];
+            /**
+             * @description Ett versionsbyte som väntar på tåg som är ute (H38).
+             * @default null
+             */
+            switch: components["schemas"]["trainmeet.drift-1.preview.SwitchWaiting"] | null;
+            /**
+             * Corrections
+             * @description Små rättelser i den version som nu körs (F5).
+             */
+            corrections?: components["schemas"]["trainmeet.drift-1.preview.CallCorrection"][];
+            /**
+             * Locked
+             * @description Drift startade spärrad: det som påbörjades och aldrig blev klart (DRIFT-47).
+             * @default null
+             */
+            locked: ("version" | "jump" | "undo" | "day") | null;
+            /**
+             * Switch Revision
+             * @description Körningen och underlaget för versionsbyte i Nu.
+             * @default null
+             */
+            switch_revision: string | null;
+            /**
+             * Withdrawn Switch
+             * @description Väntande byte avbröts när målversionen drogs tillbaka.
+             * @default null
+             */
+            withdrawn_switch: number | null;
+            /**
+             * Incompatible Switch
+             * @description Väntande byte avbröts för att skydda en driftändring.
+             * @default null
+             */
+            incompatible_switch: number | null;
+            /**
+             * Withdrawn
+             * @description Versionen som körs är tillbakadragen i Planering (H68).
+             * @default false
+             */
+            withdrawn: boolean;
+            /**
+             * @description En annan hubb leder träffen och den här följer den live (SYNK-14).
+             * @default null
+             */
+            leader: components["schemas"]["trainmeet.drift-1.preview.Leader"] | null;
+            /**
+             * @description FastClock är träffens klocka (F12, IMPORT-35).
+             * @default null
+             */
+            external_clock: components["schemas"]["trainmeet.drift-1.preview.ExternalClockNow"] | null;
+            /**
+             * @description Tellurian Dispatch läses i skugga (IMPORT-34).
+             * @default null
+             */
+            tellurian: components["schemas"]["trainmeet.drift-1.preview.TellurianShadow"] | null;
+            /**
+             * Driver Alarms
+             * @description Tåg som står utan förare på linjen (LOK-35).
+             */
+            driver_alarms?: components["schemas"]["trainmeet.drift-1.preview.DriverAlarm"][];
+            /**
+             * Driver Messages
+             * @description Förarnas meddelanden de senaste 30 spelminuterna, nyast först (LOK-23).
+             */
+            driver_messages?: components["schemas"]["trainmeet.drift-1.preview.NowDriverMessage"][];
+            /**
+             * Detected
+             * @description Sträckorna som är belagda enligt detekteringen från stationer på nivå 3 (section.occupancy, DRIFT-16).
+             */
+            detected?: components["schemas"]["trainmeet.drift-1.preview.DetectedSection"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * NowDriverMessage
+         * @description Ett meddelande från en förare, som Nu visar det: utan namn (B13).
+         */
+        "trainmeet.drift-1.preview.NowDriverMessage": {
+            kind: components["schemas"]["trainmeet.drift-1.preview.DriverMessageKind"];
+            /**
+             * Train
+             * @default null
+             */
+            train: string | null;
+            /**
+             * Train Number
+             * @default null
+             */
+            train_number: string | null;
+            /**
+             * Service Number
+             * @default null
+             */
+            service_number: string | null;
+            /** Model Time */
+            model_time: string;
+            /** Seq */
+            seq: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /** NowPlace */
+        "trainmeet.drift-1.preview.NowPlace": {
+            /** Place */
+            place: string;
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /**
+             * Part Of
+             * @description Stationens driftplats, när platsen är en del av den som är egen driftplats (PLAN-34, TRAFIK-35).
+             * @default null
+             */
+            part_of: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -15797,10 +16829,203 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * ProposalStatus
+         * @description Planering's answer to a driftändring (4.4, PLAN-03).
+         * @enum {string}
+         */
+        "trainmeet.drift-1.preview.ProposalStatus": "waiting" | "taken" | "rejected" | "withdrawn";
+        /**
          * Reason
          * @enum {string}
          */
         "trainmeet.drift-1.preview.Reason": "unsupported_protocol" | "unknown_action" | "not_approved" | "wrong_place" | "stale_meet_context" | "stale_revision" | "no_active_meet" | "train_number_required" | "unknown_train_number" | "ambiguous_train_number" | "unknown_call" | "unknown_track" | "track_occupied" | "unknown_section" | "channel_occupied" | "call_already_requested" | "clearance_not_pending" | "unknown_clearance" | "not_sender" | "not_receiver" | "train_already_departed" | "departure_not_reserved" | "invalid_departure" | "invalid_arrival" | "train_not_departed" | "unknown_line_message" | "already_acknowledged" | "not_level_3" | "station_automatic" | "automatic_station_manned" | "automation_off" | "client_not_present" | "no_jump_to_undo" | "other_game_day" | "day_still_running" | "unknown_place" | "unknown_train" | "no_route" | "invalid_time" | "train_number_taken" | "unknown_change" | "section_closed" | "unknown_version" | "same_version" | "no_switch_waiting" | "drift_locked" | "not_locked" | "not_leader" | "already_leader" | "unknown_service" | "service_taken" | "service_done" | "one_service" | "no_service" | "unknown_driver" | "not_in_service" | "unknown_paper" | "paper_decided" | "paper_no_places" | "paper_few_places" | "paper_no_times" | "paper_no_number" | "not_controller" | "not_in_catalog" | "route_already_requested" | "route_not_pending" | "offer_not_pending" | "offer_pending" | "station_not_answering" | "place_remote" | "no_catalog" | "not_station" | "unknown_receiver" | "no_contact" | "conflicting_route" | "switch_not_in_control" | "area_released" | "route_refused" | "unknown_automat" | "local_area_not_given" | "part_request_not_pending" | "part_not_ringing" | "not_ready_to_send";
+        /**
+         * ServiceKind
+         * @enum {string}
+         */
+        "trainmeet.drift-1.preview.ServiceKind": "duty" | "train" | "paper";
+        /**
+         * ServiceRef
+         * @description En tjänst: ett köruppdrag ur träffpaketet, eller ett tåg med körplan ur tidtabellen.
+         */
+        "trainmeet.drift-1.preview.ServiceRef": {
+            kind: components["schemas"]["trainmeet.drift-1.preview.ServiceKind"];
+            /** Id */
+            id: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** SwitchWaiting */
+        "trainmeet.drift-1.preview.SwitchWaiting": {
+            /** Version */
+            version: number;
+            /** Waits For */
+            waits_for?: string[];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * TellurianContact
+         * @enum {string}
+         */
+        "trainmeet.drift-1.preview.TellurianContact": "waiting" | "ok" | "lost";
+        /**
+         * TellurianSection
+         * @description One train on one section, as Tellurian Dispatch shows it, beside what Drift says about
+         *     the same train and section (H79, IMPORT-34). Read only: nothing is sent to Tellurian.
+         */
+        "trainmeet.drift-1.preview.TellurianSection": {
+            /**
+             * From Code
+             * @description Tellurians signatur för från.
+             * @default null
+             */
+            from_code: string | null;
+            /**
+             * To Code
+             * @description Tellurians signatur för till.
+             * @default null
+             */
+            to_code: string | null;
+            /**
+             * Section
+             * @description Drifts sträcka med samma stationspar; tomt utan en.
+             * @default null
+             */
+            section: string | null;
+            /**
+             * Train
+             * @description Tåget som Tellurian skriver det, till exempel SJ IC 456.
+             */
+            train: string;
+            /**
+             * Train Number
+             * @description Tågnumret, om det går att läsa.
+             * @default null
+             */
+            train_number: string | null;
+            state: components["schemas"]["trainmeet.drift-1.preview.TellurianState"];
+            /**
+             * @description Drifts klarering för samma tåg och sträcka; tomt utan en.
+             * @default null
+             */
+            drift: components["schemas"]["trainmeet.drift-1.preview.ClearanceStatus"] | null;
+            /**
+             * Differs
+             * @description Tellurian och Drift säger olika.
+             */
+            differs: boolean;
+            /**
+             * Note
+             * @description Vad som skiljer, i klartext.
+             * @default null
+             */
+            note: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * TellurianShadow
+         * @description Tellurian Dispatch i skugga (H79, IMPORT-34, T10): Hubben läser Tellurians klareringar
+         *     och visar dem bredvid Drifts, med det som skiljer markerat. Drift påverkas aldrig.
+         */
+        "trainmeet.drift-1.preview.TellurianShadow": {
+            contact: components["schemas"]["trainmeet.drift-1.preview.TellurianContact"];
+            /**
+             * Simulated
+             * @description Simulatorn, inte Tellurian självt.
+             * @default false
+             */
+            simulated: boolean;
+            /**
+             * Heard
+             * @description När Tellurian senast svarade.
+             * @default null
+             */
+            heard: string | null;
+            /**
+             * Problem
+             * @description Felet i klartext, aldrig Tellurians eget svar.
+             * @default null
+             */
+            problem: string | null;
+            /** Sections */
+            sections?: components["schemas"]["trainmeet.drift-1.preview.TellurianSection"][];
+            /**
+             * Differences
+             * @description Antal skillnader mot Drift.
+             * @default 0
+             */
+            differences: number;
+            /**
+             * Unmatched
+             * @description Drifts driftplatser som Tellurian inte har.
+             */
+            unmatched?: string[];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * TellurianState
+         * @description A section's state in Tellurian Dispatch, as Tellurian names it.
+         * @enum {string}
+         */
+        "trainmeet.drift-1.preview.TellurianState": "None" | "Requested" | "Accepted" | "Rejected" | "Revoked" | "Departed" | "Arrived" | "Canceled" | "Unknown";
+        /**
+         * TerminusNow
+         * @description A train at its final stop. Only the station report releases the track (H41).
+         */
+        "trainmeet.drift-1.preview.TerminusNow": {
+            /**
+             * Arrived At
+             * @description Rapporterad ankomst i speltid, saknas efter till exempel tidshopp.
+             * @default null
+             */
+            arrived_at: string | null;
+            /**
+             * Set Aside
+             * @description Tåget har ställts undan och släppt spåret.
+             */
+            set_aside: boolean;
+            /**
+             * Stabling At
+             * @description När automatiken avser att ställa undan tåget, i speltid.
+             * @default null
+             */
+            stabling_at: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * TrackKind
+         * @enum {string}
+         */
+        "trainmeet.drift-1.preview.TrackKind": "single" | "double";
+        /**
+         * TrainNote
+         * @description Anmärkning: text that follows the train, or one of its calls. Empty takes it away.
+         */
+        "trainmeet.drift-1.preview.TrainNote": {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "note";
+            /** Train */
+            train: string;
+            /**
+             * Call
+             * @default null
+             */
+            call: string | null;
+            /**
+             * Text
+             * @default null
+             */
+            text: string | null;
+        } & {
+            [key: string]: unknown;
+        };
         /**
          * Weekday
          * @description The timetable's weekday (trafikdag). Not the same as the game day (Dag 1…N).
@@ -19289,6 +20514,11 @@ export interface components {
             traffic_day: components["schemas"]["trainmeet.screen-1.picture.Weekday"];
             clock: components["schemas"]["trainmeet.screen-1.picture.Clock"];
             /**
+             * Leader Silent
+             * @description Hubben saknar kontakt med den som leder träffen. Tiden och trafiken gäller vid senaste kontakt. Räkna inte fram tiden mellan bilderna.
+             */
+            leader_silent?: boolean;
+            /**
              * Stop Reason
              * @description Paus eller avbrott på den tilldelade klockan, om orsaken är känd.
              */
@@ -20056,6 +21286,11 @@ export interface components {
              */
             track: string | null;
             /**
+             * @description Efter ankomst till slutstationen, även efter undanställning.
+             * @default null
+             */
+            terminus: components["schemas"]["trainmeet.screen-1.picture.TerminusNow"] | null;
+            /**
              * Paper
              * @description Efter pappret: tåget finns inte i planen (LOK-13).
              * @default false
@@ -20416,6 +21651,31 @@ export interface components {
          * @enum {string}
          */
         "trainmeet.screen-1.picture.TellurianState": "None" | "Requested" | "Accepted" | "Rejected" | "Revoked" | "Departed" | "Arrived" | "Canceled" | "Unknown";
+        /**
+         * TerminusNow
+         * @description A train at its final stop. Only the station report releases the track (H41).
+         */
+        "trainmeet.screen-1.picture.TerminusNow": {
+            /**
+             * Arrived At
+             * @description Rapporterad ankomst i speltid, saknas efter till exempel tidshopp.
+             * @default null
+             */
+            arrived_at: string | null;
+            /**
+             * Set Aside
+             * @description Tåget har ställts undan och släppt spåret.
+             */
+            set_aside: boolean;
+            /**
+             * Stabling At
+             * @description När automatiken avser att ställa undan tåget, i speltid.
+             * @default null
+             */
+            stabling_at: string | null;
+        } & {
+            [key: string]: unknown;
+        };
         /**
          * TrackKind
          * @enum {string}

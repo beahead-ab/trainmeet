@@ -1,9 +1,10 @@
 import { DRIFT_TABS, hub, Sidhuvud, useHub } from "@trainmeet/hubben";
-import { useCallback, useEffect, useState } from "react";
-import { api, type AiService, type AiServiceChange, type ClockControl, type NewDay } from "./api";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api, type AiService, type AiServiceChange, type ClockControl, type NewDay, type TakeOver } from "./api";
 import type { DriftChange } from "./changes";
 import { usePackage } from "./usePackage";
 import { useMeetSettings } from "./useMeetSettings";
+import { Issuer, issuerOf } from "./useOneTimeCode";
 import { SettingsPage } from "./Installningar";
 import { KlienterPage, type ClientAction } from "./Klienter";
 import { LoggPage } from "./Logg";
@@ -59,6 +60,47 @@ export function App() {
   const settings = useMeetSettings(page, hubState);
   const [archived, setArchived] = useState(false);
   const { automation, onPlace } = settings;
+  const issuer = issuerOf(info);
+  const [login, setLogin] = useState(0);
+  const showLogin = useRef<() => void>(null);
+  const afterSetup = useRef(false);
+  // SYNK-01. Continue to the exercise on this device, without starting or
+  // replacing a run. Other windows and returning users keep their focus.
+  const setUp = async (name: string, pin: string) => {
+    await act(() => hub.setUp(name, pin));
+    // Someone else could have finished first. Never retry their setup or
+    // try the PIN as a login. Check which page the Hub now offers.
+    afterSetup.current = true;
+    await readInfo();
+  };
+  useEffect(() => {
+    if (page !== "start") afterSetup.current = false;
+    if (!afterSetup.current || !info) return;
+    afterSetup.current = false;
+    if (info.admin) document.getElementById("open-practice")?.focus();
+    else if (info.set_up && !info.logged_in) showLogin.current?.();
+  }, [page, info]);
+  useEffect(() => {
+    const visitor = page === "start" || page === "deltagare";
+    if (!visitor && page !== "klienter" && page !== "forare") return;
+    const check = () => { if (!document.hidden) void readInfo(); };
+    // Even two consecutive code logins can have the same displayed role.
+    const stop = hub.onLoginChange(() => {
+      setLogin(n => n + 1);
+      void readInfo(visitor ? "login-changed" : undefined);
+    });
+    window.addEventListener("focus", check);
+    window.addEventListener("online", check);
+    window.addEventListener("pageshow", check);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      stop();
+      window.removeEventListener("focus", check);
+      window.removeEventListener("online", check);
+      window.removeEventListener("pageshow", check);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [page, readInfo]);
   const logDenied = useCallback((exporting: boolean) => {
     say((exporting ? "Exporten avbröts. " : "") + "Du har inte längre tillgång till loggen.");
     void readInfo();
@@ -133,7 +175,7 @@ export function App() {
   const onClock = (control: ClockControl) => onControl(() => api.clock(control, run));
   const onNewDay = (request: NewDay) => onControl(() => api.newDay(request, run));
   const onUnlock = () => onControl(() => api.unlock(run));
-  const onTakeOver = (confirm: string) => onControl(() => api.takeOver(confirm, run));
+  const onTakeOver = (choice: TakeOver) => onControl(() => api.takeOver(choice, run));
   const onChange = (change: DriftChange) => onControl(() => api.makeChange({ change, force: false }, run));
   const onDrop = (id: string) => onControl(() => api.dropChange(id, run));
   const onForce = (id: string) => onControl(() => api.forceChange(id, run));
@@ -168,20 +210,26 @@ export function App() {
   const bottom = isDrift(page) ? { label: "Drift", items: DRIFT_TABS.map(([label, href]) => ({ label, href, current: href === ADDRESS[page] })) } : undefined;
   const participant = page === "deltagare" || (page === "start" && info?.set_up && !info.logged_in);
   const language = participant ? languageOf(navigator.languages ?? [navigator.language]) : undefined;
+  const byLeader = page === "nu" && !!now?.leader;
+  const notice = <p id="message" className="meddelande" role="alert">{hubState.message}</p>;
 
   return (
     <>
-      <Sidhuvud {...hubState.header({ current: ADDRESS[page], navigate, bottom })} archive={page === "logg" && archived} clockMessages={language && TEXT[language]} />
-      <main key={page === "forare" ? JSON.stringify([admin, owner, info?.meet_role]) : undefined} id="innehall" className={MAIN[page] ?? "drift"}>
+      <Sidhuvud {...hubState.header({ current: ADDRESS[page], navigate, bottom })} archive={page === "logg" && archived}
+        firstStart={page === "start" && info?.set_up === false}
+        language={language} clockMessages={language && TEXT[language]} showLogin={participant ? () => showLogin.current?.() : undefined} />
+      <main key={page === "forare" ? JSON.stringify([admin, owner, info?.meet_role]) : undefined} id="innehall" className={MAIN[participant ? "deltagare" : page] ?? "drift"}>
         {/* Deltagarna (DELT-01, S1): what everyone sees without logging in, on / and on /deltagare. */}
         {participant && (
           <DeltagarePage
+            showLogin={showLogin}
             now={now}
             language={language}
             elapsedMs={hubState.elapsedMs}
             nowStatus={hubState.nowStatus}
             message={hubState.message}
-            accessKey={JSON.stringify([info?.logged_in, info?.person, info?.meet_role])}
+            checkingLogin={!info}
+            accessKey={JSON.stringify([login, info?.logged_in, info?.person, info?.meet_role])}
             onLogIn={(pin) => void act(() => hub.logIn(pin)).then((done) => (done ? readInfo() : undefined))}
             onLogInWithCode={(code) => void act(() => hub.logInWithCode(code)).then((done) => (done ? readInfo() : undefined))}
             idLogin={info?.id_login ?? false}
@@ -195,17 +243,17 @@ export function App() {
             version={hubState.version}
             message={hubState.message}
             navigate={navigate}
-            onSetUp={(name, pin) => void act(() => hub.setUp(name, pin)).then((done) => (done ? readInfo() : undefined))}
+            onSetUp={setUp}
             onLogIn={(pin) => void act(() => hub.logIn(pin)).then((done) => (done ? readInfo() : undefined))}
             onLogInWithCode={(code) => void act(() => hub.logInWithCode(code)).then((done) => (done ? readInfo() : undefined))}
             onLogInAgain={() => void act(() => hub.logInAgain()).then((done) => (done ? readInfo() : undefined))}
             onLogOut={() => void onLogOut()}
-            onMessage={say}
           />
         )}
         {page === "nu" && (
           <NuPage
             hubName={info?.name}
+            leaderNotice={byLeader ? notice : null}
             elapsedMs={hubState.elapsedMs}
             stale={"nowStatus" in hubState && hubState.nowStatus === "stale"}
             admin={admin}
@@ -231,25 +279,31 @@ export function App() {
               />
             )}
             onUnlock={() => void onUnlock()}
-            onTakeOver={(confirm) => void onTakeOver(confirm)}
+            onTakeOver={onTakeOver}
             onStart={(choice, day) => void hubState.start(choice, day)}
             onPlace={(change) => void onPlace(change)}
           />
         )}
-        {page === "klienter" && <KlienterPage key={now?.meet_id} admin={admin} automation={automation} now={now} clients={clients} navigate={navigate} onChange={onClient} onMessage={say} />}
+        {page === "klienter" && (
+          <Issuer.Provider value={issuer} key={JSON.stringify([now?.meet_id, now?.run_key, login, issuer])}>
+            <KlienterPage admin={admin && !settings.denied} automation={automation}
+              now={now} clients={clients} navigate={navigate} onChange={onClient} onMessage={say}
+              onPlace={now?.run_key && hubState.nowStatus === "ready" ? onPlace : undefined} />
+          </Issuer.Provider>
+        )}
         {page === "logg" && <LoggPage key={info?.person ?? (owner ? "pin" : "live")} admin={admin}
           allowArchive={owner || !!info?.person} onArchive={setArchived} onDenied={logDenied} now={now} pkg={pkg} clients={clients}
           navigate={navigate} onClock={(control) => void onClock(control)} />}
-        {page === "forare" && <ForarePage loggedIn={info?.logged_in ?? false} now={now} navigate={navigate} onMessage={say} />}
+        {page === "forare" && (
+          <Issuer.Provider value={issuer} key={JSON.stringify([login, issuer])}>
+            <ForarePage loggedIn={info?.logged_in ?? false} now={now} navigate={navigate} onMessage={say} />
+          </Issuer.Provider>
+        )}
         {page === "provbanan" && <ProvbananPage />}
         {page === "installningar" && (
           <SettingsPage admin={admin && !settings.denied} owner={owner} now={now} hubName={info?.name ?? "Hubben"} version={hubState.version} meetScope={settings.scope} automation={automation} onAutomation={settings.onAutomation} onDay={settings.onDay} phones={settings.phones} onPhones={settings.onPhones} ai={ai} onAi={onAi} onAiOff={() => void onAiOff()} onRename={onRename} onPin={onPin} />
         )}
-        {(isDrift(page) || page === "installningar") && (
-          <p id="message" className="meddelande" role="alert">
-            {hubState.message}
-          </p>
-        )}
+        {!byLeader && (isDrift(page) || page === "installningar") && notice}
       </main>
     </>
   );

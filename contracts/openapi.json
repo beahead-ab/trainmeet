@@ -19828,6 +19828,20 @@
             "minLength": 1,
             "title": "Confirm",
             "type": "string"
+          },
+          "heard": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Senaste kontakten enligt Nu när trafikledaren valde att ta över.",
+            "title": "Heard"
           }
         },
         "required": [
@@ -24811,6 +24825,19 @@
         "additionalProperties": true,
         "description": "A waiting change that now applies, or a change let go.",
         "properties": {
+          "train_number": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Train Number"
+          },
           "change_id": {
             "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
             "title": "Change Id",
@@ -25162,11 +25189,49 @@
         "additionalProperties": true,
         "description": "The call's track now. A train standing there moves with it.",
         "properties": {
+          "train_number": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Train Number"
+          },
           "track": {
             "maxLength": 500,
             "minLength": 1,
             "title": "Track",
             "type": "string"
+          },
+          "leg_at_event": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.drift-1.event.LogLeg"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "place_name": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Place Name"
           }
         },
         "required": [
@@ -25182,6 +25247,17 @@
           "value": {
             "title": "Value",
             "type": "boolean"
+          },
+          "leg_at_event": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.drift-1.event.LogLeg"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           }
         },
         "required": [
@@ -25538,6 +25614,19 @@
         "additionalProperties": true,
         "description": "En förare har tjänsten: tog den själv, eller fick den av trafikledningen eller\nlokledaren (LOK-18, LOK-30). En tjänst har en förare i taget (LOK-40).",
         "properties": {
+          "train_number": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Train Number"
+          },
           "driver": {
             "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
             "title": "Driver",
@@ -25568,6 +25657,19 @@
         "additionalProperties": true,
         "description": "Tjänsten är släppt och ledig för nästa (LOK-25). Släppt på linjen står tåget utan\nförare, och trafikledningen får ett larm direkt (LOK-35).",
         "properties": {
+          "train_number": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Train Number"
+          },
           "driver": {
             "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
             "title": "Driver",
@@ -25650,6 +25752,19 @@
         "additionalProperties": true,
         "description": "Trafikledningen har tagit hand om tåget utan förare.",
         "properties": {
+          "train_number": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Train Number"
+          },
           "service": {
             "$ref": "#/components/schemas/trainmeet.drift-1.event.ServiceRef"
           }
@@ -25664,6 +25779,19 @@
         "additionalProperties": true,
         "description": "Förarens egen incheckning på en driftplats (LOK-22). Den styr ingenting; den visas bredvid\ntågets läge enligt Drift. Platsen och tåget står i händelsen.",
         "properties": {
+          "train_number": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Train Number"
+          },
           "driver": {
             "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
             "title": "Driver",
@@ -25716,6 +25844,19 @@
         "additionalProperties": true,
         "description": "Ett färdigt meddelande till trafikledningen (LOK-23, DRIFT-38). Tåget står i händelsen.",
         "properties": {
+          "train_number": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Train Number"
+          },
           "driver": {
             "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
             "title": "Driver",
@@ -25747,6 +25888,19 @@
         "additionalProperties": true,
         "description": "Framme (LOK-11, LOK-39): föraren säger att tåget är framme vid tågbesöket i händelsen.\nDet räknas som ankomst bara när trafikspelet valt det och driftplatsen är obemannad.",
         "properties": {
+          "train_number": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Train Number"
+          },
           "driver": {
             "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
             "title": "Driver",
@@ -28855,6 +29009,18 @@
             "description": "Ankomstspåret, planerat eller faktiskt.",
             "title": "Track"
           },
+          "terminus": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.drift-1.now.TerminusNow"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Efter ankomst till slutstationen, även efter undanställning."
+          },
           "paper": {
             "default": false,
             "description": "Efter pappret: tåget finns inte i planen (LOK-13).",
@@ -29286,6 +29452,50 @@
         ],
         "title": "TellurianState",
         "type": "string"
+      },
+      "trainmeet.drift-1.now.TerminusNow": {
+        "additionalProperties": true,
+        "description": "A train at its final stop. Only the station report releases the track (H41).",
+        "properties": {
+          "arrived_at": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Rapporterad ankomst i speltid, saknas efter till exempel tidshopp.",
+            "title": "Arrived At"
+          },
+          "set_aside": {
+            "description": "Tåget har ställts undan och släppt spåret.",
+            "title": "Set Aside",
+            "type": "boolean"
+          },
+          "stabling_at": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "När automatiken avser att ställa undan tåget, i speltid.",
+            "title": "Stabling At"
+          }
+        },
+        "required": [
+          "set_aside"
+        ],
+        "title": "TerminusNow",
+        "type": "object"
       },
       "trainmeet.drift-1.now.TrackKind": {
         "enum": [
@@ -31385,6 +31595,18 @@
             "description": "Ankomstspåret, planerat eller faktiskt.",
             "title": "Track"
           },
+          "terminus": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.drift-1.archived-log.TerminusNow"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Efter ankomst till slutstationen, även efter undanställning."
+          },
           "paper": {
             "default": false,
             "description": "Efter pappret: tåget finns inte i planen (LOK-13).",
@@ -32176,6 +32398,50 @@
         "title": "TellurianState",
         "type": "string"
       },
+      "trainmeet.drift-1.archived-log.TerminusNow": {
+        "additionalProperties": true,
+        "description": "A train at its final stop. Only the station report releases the track (H41).",
+        "properties": {
+          "arrived_at": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Rapporterad ankomst i speltid, saknas efter till exempel tidshopp.",
+            "title": "Arrived At"
+          },
+          "set_aside": {
+            "description": "Tåget har ställts undan och släppt spåret.",
+            "title": "Set Aside",
+            "type": "boolean"
+          },
+          "stabling_at": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "När automatiken avser att ställa undan tåget, i speltid.",
+            "title": "Stabling At"
+          }
+        },
+        "required": [
+          "set_aside"
+        ],
+        "title": "TerminusNow",
+        "type": "object"
+      },
       "trainmeet.drift-1.archived-log.TrackKind": {
         "enum": [
           "single",
@@ -32757,6 +33023,18 @@
             },
             "title": "Cases",
             "type": "array"
+          },
+          "picture": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.drift-1.preview.Now"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Banbild för den här webbläsarens provkörning, vid samma tid som klockan."
           }
         },
         "required": [
@@ -32870,6 +33148,724 @@
         "title": "Call",
         "type": "object"
       },
+      "trainmeet.drift-1.preview.CallCorrection": {
+        "additionalProperties": true,
+        "description": "One changed visit in a version taken automatically, identified even on a return.",
+        "properties": {
+          "call": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Call",
+            "type": "string"
+          },
+          "train": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Train",
+            "type": "string"
+          },
+          "train_number": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Train Number",
+            "type": "string"
+          },
+          "place": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Place",
+            "type": "string"
+          },
+          "place_name": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Place Name",
+            "type": "string"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.drift-1.preview.Weekday"
+            },
+            "minItems": 1,
+            "title": "Days",
+            "type": "array"
+          },
+          "before": {
+            "$ref": "#/components/schemas/trainmeet.drift-1.preview.CallPlan"
+          },
+          "after": {
+            "$ref": "#/components/schemas/trainmeet.drift-1.preview.CallPlan"
+          }
+        },
+        "required": [
+          "call",
+          "train",
+          "train_number",
+          "place",
+          "place_name",
+          "days",
+          "before",
+          "after"
+        ],
+        "title": "CallCorrection",
+        "type": "object"
+      },
+      "trainmeet.drift-1.preview.CallPlan": {
+        "additionalProperties": true,
+        "description": "Planned times and track, before any Drift changes are applied (F5).",
+        "properties": {
+          "arrival": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Arrival"
+          },
+          "departure": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Departure"
+          },
+          "day_offset": {
+            "maximum": 7,
+            "minimum": 0,
+            "title": "Day Offset",
+            "type": "integer"
+          },
+          "track": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Track"
+          }
+        },
+        "required": [
+          "day_offset"
+        ],
+        "title": "CallPlan",
+        "type": "object"
+      },
+      "trainmeet.drift-1.preview.CallTime": {
+        "additionalProperties": true,
+        "properties": {
+          "call": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Call",
+            "type": "string"
+          },
+          "arrival": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Arrival"
+          },
+          "departure": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Departure"
+          }
+        },
+        "required": [
+          "call"
+        ],
+        "title": "CallTime",
+        "type": "object"
+      },
+      "trainmeet.drift-1.preview.CancelTrain": {
+        "additionalProperties": true,
+        "description": "Ställ in tåg: the train does not run.",
+        "properties": {
+          "kind": {
+            "const": "cancel",
+            "default": "cancel",
+            "title": "Kind",
+            "type": "string"
+          },
+          "train": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Train",
+            "type": "string"
+          }
+        },
+        "required": [
+          "train"
+        ],
+        "title": "CancelTrain",
+        "type": "object"
+      },
+      "trainmeet.drift-1.preview.ChangeDays": {
+        "additionalProperties": true,
+        "description": "Ändrade trafikdagar för ett tåg.",
+        "properties": {
+          "kind": {
+            "const": "days",
+            "default": "days",
+            "title": "Kind",
+            "type": "string"
+          },
+          "train": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Train",
+            "type": "string"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.drift-1.preview.Weekday"
+            },
+            "minItems": 1,
+            "title": "Days",
+            "type": "array"
+          }
+        },
+        "required": [
+          "train",
+          "days"
+        ],
+        "title": "ChangeDays",
+        "type": "object"
+      },
+      "trainmeet.drift-1.preview.ChangeNames": {
+        "additionalProperties": true,
+        "description": "What the places were called when the dispatcher made the change (#722).\nFor display only. Commands always use the ids in DriftChange.",
+        "properties": {
+          "place": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "maxLength": 1001,
+                "minLength": 3,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Signaturerna i sträckans ordning, till exempel Nby–Ån.",
+            "title": "Section"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin"
+          },
+          "destination": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination"
+          }
+        },
+        "title": "ChangeNames",
+        "type": "object"
+      },
+      "trainmeet.drift-1.preview.ChangeNow": {
+        "additionalProperties": true,
+        "description": "A Drift change as Nu lists it, with what it waits for.",
+        "properties": {
+          "change_id": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Change Id",
+            "type": "string"
+          },
+          "change": {
+            "discriminator": {
+              "mapping": {
+                "cancel": "#/components/schemas/trainmeet.drift-1.preview.CancelTrain",
+                "days": "#/components/schemas/trainmeet.drift-1.preview.ChangeDays",
+                "extra": "#/components/schemas/trainmeet.drift-1.preview.ExtraTrain",
+                "no_stop": "#/components/schemas/trainmeet.drift-1.preview.NoStop",
+                "note": "#/components/schemas/trainmeet.drift-1.preview.TrainNote",
+                "number": "#/components/schemas/trainmeet.drift-1.preview.ChangeNumber",
+                "place": "#/components/schemas/trainmeet.drift-1.preview.ChangePlace",
+                "times": "#/components/schemas/trainmeet.drift-1.preview.ChangeTimes",
+                "track": "#/components/schemas/trainmeet.drift-1.preview.ChangeTrack",
+                "tracks": "#/components/schemas/trainmeet.drift-1.preview.ChangeSectionTracks"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.drift-1.preview.CancelTrain"
+              },
+              {
+                "$ref": "#/components/schemas/trainmeet.drift-1.preview.ExtraTrain"
+              },
+              {
+                "$ref": "#/components/schemas/trainmeet.drift-1.preview.ChangeTimes"
+              },
+              {
+                "$ref": "#/components/schemas/trainmeet.drift-1.preview.ChangePlace"
+              },
+              {
+                "$ref": "#/components/schemas/trainmeet.drift-1.preview.ChangeTrack"
+              },
+              {
+                "$ref": "#/components/schemas/trainmeet.drift-1.preview.ChangeSectionTracks"
+              },
+              {
+                "$ref": "#/components/schemas/trainmeet.drift-1.preview.ChangeDays"
+              },
+              {
+                "$ref": "#/components/schemas/trainmeet.drift-1.preview.ChangeNumber"
+              },
+              {
+                "$ref": "#/components/schemas/trainmeet.drift-1.preview.NoStop"
+              },
+              {
+                "$ref": "#/components/schemas/trainmeet.drift-1.preview.TrainNote"
+              }
+            ],
+            "title": "Change"
+          },
+          "status": {
+            "$ref": "#/components/schemas/trainmeet.drift-1.preview.ChangeStatus"
+          },
+          "forced": {
+            "default": false,
+            "title": "Forced",
+            "type": "boolean"
+          },
+          "train_number": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Tågets nummer då.",
+            "title": "Train Number"
+          },
+          "copied_number": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Copied Number"
+          },
+          "names": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.drift-1.preview.ChangeNames"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "made": {
+            "description": "Modelltiden när ändringen gjordes.",
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "title": "Made",
+            "type": "string"
+          },
+          "proposal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.drift-1.preview.ProposalStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Svaret från Planering; tomt för Provbanan."
+          },
+          "waiting_for": {
+            "description": "Tågnumren som är ute och som ändringen väntar på.",
+            "items": {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Waiting For",
+            "type": "array"
+          }
+        },
+        "required": [
+          "change_id",
+          "change",
+          "status",
+          "made"
+        ],
+        "title": "ChangeNow",
+        "type": "object"
+      },
+      "trainmeet.drift-1.preview.ChangeNumber": {
+        "additionalProperties": true,
+        "description": "Byte av tågnummer: the same train, a new number.",
+        "properties": {
+          "kind": {
+            "const": "number",
+            "default": "number",
+            "title": "Kind",
+            "type": "string"
+          },
+          "train": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Train",
+            "type": "string"
+          },
+          "number": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Number",
+            "type": "string"
+          }
+        },
+        "required": [
+          "train",
+          "number"
+        ],
+        "title": "ChangeNumber",
+        "type": "object"
+      },
+      "trainmeet.drift-1.preview.ChangePlace": {
+        "additionalProperties": true,
+        "description": "Ändrade driftplatser och sträckor: a section closed or opened, or its clearance mode;\nor a place unmanned, left to the automation, or manned again.",
+        "properties": {
+          "kind": {
+            "const": "place",
+            "default": "place",
+            "title": "Kind",
+            "type": "string"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Section"
+          },
+          "closed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Closed"
+          },
+          "clearance_mode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.drift-1.preview.ClearanceMode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "place": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Place"
+          },
+          "place_kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "manned",
+                  "unmanned"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Place Kind"
+          }
+        },
+        "title": "ChangePlace",
+        "type": "object"
+      },
+      "trainmeet.drift-1.preview.ChangeSectionTracks": {
+        "additionalProperties": true,
+        "description": "Enkel eller dubbel sträcka.",
+        "properties": {
+          "kind": {
+            "const": "tracks",
+            "default": "tracks",
+            "title": "Kind",
+            "type": "string"
+          },
+          "section": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Section",
+            "type": "string"
+          },
+          "tracks": {
+            "$ref": "#/components/schemas/trainmeet.drift-1.preview.TrackKind"
+          }
+        },
+        "required": [
+          "section",
+          "tracks"
+        ],
+        "title": "ChangeSectionTracks",
+        "type": "object"
+      },
+      "trainmeet.drift-1.preview.ChangeStatus": {
+        "enum": [
+          "applied",
+          "waiting",
+          "dropped"
+        ],
+        "title": "ChangeStatus",
+        "type": "string"
+      },
+      "trainmeet.drift-1.preview.ChangeTimes": {
+        "additionalProperties": true,
+        "description": "Ändrade tider (tåg och möten): the whole train, or from a call on, moved some minutes;\nor new times for some calls.",
+        "properties": {
+          "kind": {
+            "const": "times",
+            "default": "times",
+            "title": "Kind",
+            "type": "string"
+          },
+          "train": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Train",
+            "type": "string"
+          },
+          "minutes": {
+            "default": 0,
+            "description": "Minuter senare, eller tidigare.",
+            "maximum": 720,
+            "minimum": -720,
+            "title": "Minutes",
+            "type": "integer"
+          },
+          "from_call": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Flytta från avgången här; tomt betyder hela tåget.",
+            "title": "From Call"
+          },
+          "calls": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.drift-1.preview.CallTime"
+            },
+            "maxItems": 100,
+            "title": "Calls",
+            "type": "array"
+          }
+        },
+        "required": [
+          "train"
+        ],
+        "title": "ChangeTimes",
+        "type": "object"
+      },
+      "trainmeet.drift-1.preview.ChangeTrack": {
+        "additionalProperties": true,
+        "description": "Ändrat planerat spår: another track for a call.",
+        "properties": {
+          "kind": {
+            "const": "track",
+            "default": "track",
+            "title": "Kind",
+            "type": "string"
+          },
+          "call": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Call",
+            "type": "string"
+          },
+          "track": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Track",
+            "type": "string"
+          }
+        },
+        "required": [
+          "call",
+          "track"
+        ],
+        "title": "ChangeTrack",
+        "type": "object"
+      },
+      "trainmeet.drift-1.preview.Clearance": {
+        "additionalProperties": true,
+        "properties": {
+          "clearance_id": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Clearance Id",
+            "type": "string"
+          },
+          "call": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Call",
+            "type": "string"
+          },
+          "train_number": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Train Number",
+            "type": "string"
+          },
+          "section": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Section",
+            "type": "string"
+          },
+          "from_place": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "From Place",
+            "type": "string"
+          },
+          "to_place": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "To Place",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/trainmeet.drift-1.preview.ClearanceStatus"
+          },
+          "departed": {
+            "default": false,
+            "title": "Departed",
+            "type": "boolean"
+          },
+          "requested_at": {
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "title": "Requested At",
+            "type": "string"
+          },
+          "reminders": {
+            "default": 0,
+            "description": "Påminnelser hittills (H39).",
+            "minimum": 0,
+            "title": "Reminders",
+            "type": "integer"
+          },
+          "revision": {
+            "minimum": 0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "paper": {
+            "default": false,
+            "description": "Efter pappret: tåget finns inte i planen, och trafikledningen har godkänt det (LOK-13).",
+            "title": "Paper",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "clearance_id",
+          "call",
+          "train_number",
+          "section",
+          "from_place",
+          "to_place",
+          "status",
+          "requested_at",
+          "revision"
+        ],
+        "title": "Clearance",
+        "type": "object"
+      },
       "trainmeet.drift-1.preview.ClearanceMode": {
         "description": "Klareringsläge. Requested: the receiving place answers. Direct: Drift answers at once\nif the section is free. The meet has one; a section may have the other (decided 1 Nov).",
         "enum": [
@@ -32889,6 +33885,805 @@
         ],
         "title": "ClearanceStatus",
         "type": "string"
+      },
+      "trainmeet.drift-1.preview.Clock": {
+        "additionalProperties": true,
+        "properties": {
+          "time": {
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "title": "Time",
+            "type": "string"
+          },
+          "seconds": {
+            "description": "Sekunder sedan speldygnets midnatt; kan gå över 24 h.",
+            "minimum": 0,
+            "title": "Seconds",
+            "type": "integer"
+          },
+          "running": {
+            "description": "Falskt betyder stoppad klocka, inte tappad kontakt.",
+            "title": "Running",
+            "type": "boolean"
+          },
+          "speed": {
+            "exclusiveMinimum": 0,
+            "title": "Speed",
+            "type": "number"
+          },
+          "game_day": {
+            "minimum": 1,
+            "title": "Game Day",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "time",
+          "seconds",
+          "running",
+          "speed",
+          "game_day"
+        ],
+        "title": "Clock",
+        "type": "object"
+      },
+      "trainmeet.drift-1.preview.DayChangeMode": {
+        "enum": [
+          "manual",
+          "automatic"
+        ],
+        "title": "DayChangeMode",
+        "type": "string"
+      },
+      "trainmeet.drift-1.preview.DayStatus": {
+        "additionalProperties": true,
+        "description": "Dygnsskiftet as Nu shows it (F7): when the next game day starts, and whether it is time.",
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/trainmeet.drift-1.preview.DayChangeMode"
+          },
+          "time": {
+            "description": "När nästa speldygn börjar, efter midnatt.",
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "title": "Time",
+            "type": "string"
+          },
+          "fixed": {
+            "description": "Tiden är satt av trafikledningen, inte räknad.",
+            "title": "Fixed",
+            "type": "boolean"
+          },
+          "first": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Nästa dags första tåg; tomt om dagen saknar tåg.",
+            "title": "First"
+          },
+          "next_game_day": {
+            "minimum": 1,
+            "title": "Next Game Day",
+            "type": "integer"
+          },
+          "next_traffic_day": {
+            "$ref": "#/components/schemas/trainmeet.drift-1.preview.Weekday"
+          },
+          "suggested": {
+            "description": "Klockan som Starta ny dag föreslår.",
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "title": "Suggested",
+            "type": "string"
+          },
+          "due": {
+            "description": "Manuellt: tiden har passerats, och nästa dag kan startas.",
+            "title": "Due",
+            "type": "boolean"
+          },
+          "waiting": {
+            "description": "Automatiskt: tiden har passerats, men dagens tåg är ute (högst 30 min).",
+            "title": "Waiting",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "mode",
+          "time",
+          "fixed",
+          "next_game_day",
+          "next_traffic_day",
+          "suggested",
+          "due",
+          "waiting"
+        ],
+        "title": "DayStatus",
+        "type": "object"
+      },
+      "trainmeet.drift-1.preview.DetectedSection": {
+        "additionalProperties": true,
+        "description": "En sträcka som är belagd enligt detekteringen från en station på nivå 3 (DRIFT-16).",
+        "properties": {
+          "section": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Section",
+            "type": "string"
+          },
+          "place_a": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Place A",
+            "type": "string"
+          },
+          "place_b": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Place B",
+            "type": "string"
+          },
+          "by": {
+            "description": "Driftplatserna som säger belagd.",
+            "items": {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            "title": "By",
+            "type": "array"
+          }
+        },
+        "required": [
+          "section",
+          "place_a",
+          "place_b"
+        ],
+        "title": "DetectedSection",
+        "type": "object"
+      },
+      "trainmeet.drift-1.preview.DriverAlarm": {
+        "additionalProperties": true,
+        "description": "Ett tåg står utan förare på linjen (LOK-35): tjänsten släpptes där och ingen har tagit\növer. Utan förarens namn (B13).",
+        "properties": {
+          "service": {
+            "$ref": "#/components/schemas/trainmeet.drift-1.preview.ServiceRef"
+          },
+          "number": {
+            "description": "Tjänstens nummer, eller tågets.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Number",
+            "type": "string"
+          },
+          "train": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Train"
+          },
+          "train_number": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Train Number"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Section"
+          },
+          "from_place": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "From Place"
+          },
+          "to_place": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "To Place"
+          },
+          "since": {
+            "description": "Modelltiden när tjänsten släpptes.",
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "title": "Since",
+            "type": "string"
+          },
+          "seq": {
+            "description": "Drifthändelsen då tjänsten släpptes.",
+            "minimum": 1,
+            "title": "Seq",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "service",
+          "number",
+          "since",
+          "seq"
+        ],
+        "title": "DriverAlarm",
+        "type": "object"
+      },
+      "trainmeet.drift-1.preview.DriverMessageKind": {
+        "description": "Förarens färdiga meddelanden till trafikledningen (LOK-23, DRIFT-38).",
+        "enum": [
+          "delayed",
+          "stopped_on_line",
+          "needs_help",
+          "engine_trouble"
+        ],
+        "title": "DriverMessageKind",
+        "type": "string"
+      },
+      "trainmeet.drift-1.preview.ExternalClockNow": {
+        "additionalProperties": true,
+        "description": "FastClock som träffens klocka (F12, IMPORT-35): Drift follows it, and Nu says so. Open\nto everyone who looks, so it holds no user or password.",
+        "properties": {
+          "source": {
+            "const": "fastclock",
+            "default": "fastclock",
+            "title": "Source",
+            "type": "string"
+          },
+          "name": {
+            "description": "Klockans namn i FastClock.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "available": {
+            "description": "FastClock svarar, och klockan följer den.",
+            "title": "Available",
+            "type": "boolean"
+          },
+          "can_control": {
+            "description": "Start och stopp i Nu går till FastClock; annars bara i FastClock.",
+            "title": "Can Control",
+            "type": "boolean"
+          },
+          "warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Varför klockan står: inget svar, eller ett fel. Senaste tiden står kvar.",
+            "title": "Warning"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "FastClocks orsak till paus eller stopp, om den har någon.",
+            "title": "Reason"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "FastClocks meddelande, som det står.",
+            "title": "Message"
+          },
+          "completed": {
+            "default": false,
+            "description": "Dagens spel är slut i FastClock.",
+            "title": "Completed",
+            "type": "boolean"
+          },
+          "weekday": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.drift-1.preview.Weekday"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "FastClocks veckodag. Den visas, men byter aldrig trafikdag."
+          },
+          "session": {
+            "anyOf": [
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "FastClocks passnummer. Det visas, men byter aldrig trafikdag.",
+            "title": "Session"
+          }
+        },
+        "required": [
+          "name",
+          "available",
+          "can_control"
+        ],
+        "title": "ExternalClockNow",
+        "type": "object"
+      },
+      "trainmeet.drift-1.preview.ExtraCall": {
+        "additionalProperties": true,
+        "description": "Ett tågbesök i ett tåg efter pappret, som det står på pappret (LOK-13). En tid som inte\ngick att läsa är tom.",
+        "properties": {
+          "place": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Place",
+            "type": "string"
+          },
+          "arrival": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Arrival"
+          },
+          "departure": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Departure"
+          },
+          "track": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Track"
+          },
+          "stops": {
+            "default": true,
+            "title": "Stops",
+            "type": "boolean"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Note"
+          }
+        },
+        "required": [
+          "place"
+        ],
+        "title": "ExtraCall",
+        "type": "object"
+      },
+      "trainmeet.drift-1.preview.ExtraTrain": {
+        "additionalProperties": true,
+        "description": "Extratåg (H12): a copy of a train with a new number and time, or from–to with a\ndeparture time, where Drift fills in the places between. A service run after the paper\nbecomes one when Trafikledningen approves it (LOK-13): with the paper's own calls, and the\npaper it came from, which marks it Efter pappret wherever it shows.",
+        "properties": {
+          "kind": {
+            "const": "extra",
+            "default": "extra",
+            "title": "Kind",
+            "type": "string"
+          },
+          "number": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Number",
+            "type": "string"
+          },
+          "departure": {
+            "description": "Avgången från första driftplatsen.",
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "title": "Departure",
+            "type": "string"
+          },
+          "copy_of": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Tåget som kopieras.",
+            "title": "Copy Of"
+          },
+          "from_place": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "From Place"
+          },
+          "to_place": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "To Place"
+          },
+          "days": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/trainmeet.drift-1.preview.Weekday"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Trafikdagarna; tomt betyder kopians dagar, eller alla.",
+            "title": "Days"
+          },
+          "calls": {
+            "description": "Tågbesöken som de står på pappret, för ett tåg efter pappret (LOK-13). Drift fyller då inte i något; departure är den första tiden.",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.drift-1.preview.ExtraCall"
+            },
+            "maxItems": 200,
+            "title": "Calls",
+            "type": "array"
+          },
+          "paper": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Tjänsten efter pappret som tåget kommer från: märkt Efter pappret (LOK-13).",
+            "title": "Paper"
+          }
+        },
+        "required": [
+          "number",
+          "departure"
+        ],
+        "title": "ExtraTrain",
+        "type": "object"
+      },
+      "trainmeet.drift-1.preview.LastJump": {
+        "additionalProperties": true,
+        "description": "The latest time jump or new day, while it can be undone (F6): until the next one.",
+        "properties": {
+          "seq": {
+            "description": "Händelsens nummer, för Ångra.",
+            "minimum": 1,
+            "title": "Seq",
+            "type": "integer"
+          },
+          "kind": {
+            "default": "time",
+            "description": "Tidshopp eller ny dag.",
+            "enum": [
+              "time",
+              "day"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "from_time": {
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "title": "From Time",
+            "type": "string"
+          },
+          "to_time": {
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "title": "To Time",
+            "type": "string"
+          },
+          "game_day": {
+            "description": "Speldygnet efter.",
+            "minimum": 1,
+            "title": "Game Day",
+            "type": "integer"
+          },
+          "traffic_day": {
+            "$ref": "#/components/schemas/trainmeet.drift-1.preview.Weekday",
+            "description": "Trafikdagen efter."
+          },
+          "closed": {
+            "description": "Antalet klareringar som stängdes.",
+            "minimum": 0,
+            "title": "Closed",
+            "type": "integer"
+          },
+          "wall_time": {
+            "format": "date-time",
+            "title": "Wall Time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "seq",
+          "from_time",
+          "to_time",
+          "game_day",
+          "traffic_day",
+          "closed",
+          "wall_time"
+        ],
+        "title": "LastJump",
+        "type": "object"
+      },
+      "trainmeet.drift-1.preview.Leader": {
+        "additionalProperties": true,
+        "description": "Hubben som leder träffen när den här hubben följer den (SYNK-04, SYNK-14).",
+        "properties": {
+          "hub_name": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Hub Name",
+            "type": "string"
+          },
+          "heard": {
+            "format": "date-time",
+            "title": "Heard",
+            "type": "string"
+          },
+          "silent": {
+            "description": "Sekunder sedan ledaren senast hördes av.",
+            "minimum": 0,
+            "title": "Silent",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "hub_name",
+          "heard",
+          "silent"
+        ],
+        "title": "Leader",
+        "type": "object"
+      },
+      "trainmeet.drift-1.preview.LegNow": {
+        "additionalProperties": true,
+        "description": "One train between two places today, and where it stands.",
+        "properties": {
+          "leg": {
+            "description": "Avgångens tågbesök; nyckeln för sträckan.",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Leg",
+            "type": "string"
+          },
+          "train": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Train",
+            "type": "string"
+          },
+          "train_number": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Train Number",
+            "type": "string"
+          },
+          "train_type": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Train Type"
+          },
+          "section": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Section",
+            "type": "string"
+          },
+          "from_place": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "From Place",
+            "type": "string"
+          },
+          "to_place": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "To Place",
+            "type": "string"
+          },
+          "departure": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Departure"
+          },
+          "arrival": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Arrival"
+          },
+          "state": {
+            "enum": [
+              "planned",
+              "requested",
+              "cleared",
+              "on_the_way",
+              "arrived"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "clearance_id": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Clearance Id"
+          },
+          "track": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Ankomstspåret, planerat eller faktiskt.",
+            "title": "Track"
+          },
+          "terminus": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.drift-1.preview.TerminusNow"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Efter ankomst till slutstationen, även efter undanställning."
+          },
+          "paper": {
+            "default": false,
+            "description": "Efter pappret: tåget finns inte i planen (LOK-13).",
+            "title": "Paper",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "leg",
+          "train",
+          "train_number",
+          "section",
+          "from_place",
+          "to_place",
+          "state"
+        ],
+        "title": "LegNow",
+        "type": "object"
       },
       "trainmeet.drift-1.preview.MeetContext": {
         "additionalProperties": true,
@@ -32923,6 +34718,417 @@
           "epoch"
         ],
         "title": "MeetContext",
+        "type": "object"
+      },
+      "trainmeet.drift-1.preview.NoStop": {
+        "additionalProperties": true,
+        "description": "Ej uppehåll: the train passes the place without stopping (genomfart), or stops again.",
+        "properties": {
+          "kind": {
+            "const": "no_stop",
+            "default": "no_stop",
+            "title": "Kind",
+            "type": "string"
+          },
+          "call": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Call",
+            "type": "string"
+          },
+          "stops": {
+            "default": false,
+            "title": "Stops",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "call"
+        ],
+        "title": "NoStop",
+        "type": "object"
+      },
+      "trainmeet.drift-1.preview.Now": {
+        "additionalProperties": true,
+        "description": "The meet as it runs: open to everyone, so it holds no names of people, no codes and no\nphone numbers (B13).",
+        "properties": {
+          "meet_id": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Meet Id",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "run_key": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Offentlig märkning av Hubbens körning, samma som X-TrainMeet-Run (H82).",
+            "title": "Run Key"
+          },
+          "run_started": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Verklig tid då den pågående körningen startade (H82).",
+            "title": "Run Started"
+          },
+          "version": {
+            "default": 1,
+            "description": "Versionen av träffpaketet som körs.",
+            "minimum": 1,
+            "title": "Version",
+            "type": "integer"
+          },
+          "traffic_day": {
+            "$ref": "#/components/schemas/trainmeet.drift-1.preview.Weekday"
+          },
+          "game_day": {
+            "title": "Game Day",
+            "type": "integer"
+          },
+          "clock": {
+            "$ref": "#/components/schemas/trainmeet.drift-1.preview.Clock"
+          },
+          "places": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.drift-1.preview.NowPlace"
+            },
+            "title": "Places",
+            "type": "array"
+          },
+          "legs": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.drift-1.preview.LegNow"
+            },
+            "title": "Legs",
+            "type": "array"
+          },
+          "clearances": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.drift-1.preview.Clearance"
+            },
+            "title": "Clearances",
+            "type": "array"
+          },
+          "jump": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.drift-1.preview.LastJump"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Det senaste tidshoppet eller nya dygnet, att ångra."
+          },
+          "day": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.drift-1.preview.DayStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Dygnsskiftet."
+          },
+          "changes": {
+            "description": "Driftändringarna ovanpå versionen (DRIFT-41).",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.drift-1.preview.ChangeNow"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "switch": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.drift-1.preview.SwitchWaiting"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Ett versionsbyte som väntar på tåg som är ute (H38)."
+          },
+          "corrections": {
+            "description": "Små rättelser i den version som nu körs (F5).",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.drift-1.preview.CallCorrection"
+            },
+            "title": "Corrections",
+            "type": "array"
+          },
+          "locked": {
+            "anyOf": [
+              {
+                "enum": [
+                  "version",
+                  "jump",
+                  "undo",
+                  "day"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Drift startade spärrad: det som påbörjades och aldrig blev klart (DRIFT-47).",
+            "title": "Locked"
+          },
+          "switch_revision": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Körningen och underlaget för versionsbyte i Nu.",
+            "title": "Switch Revision"
+          },
+          "withdrawn_switch": {
+            "anyOf": [
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Väntande byte avbröts när målversionen drogs tillbaka.",
+            "title": "Withdrawn Switch"
+          },
+          "incompatible_switch": {
+            "anyOf": [
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Väntande byte avbröts för att skydda en driftändring.",
+            "title": "Incompatible Switch"
+          },
+          "withdrawn": {
+            "default": false,
+            "description": "Versionen som körs är tillbakadragen i Planering (H68).",
+            "title": "Withdrawn",
+            "type": "boolean"
+          },
+          "leader": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.drift-1.preview.Leader"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "En annan hubb leder träffen och den här följer den live (SYNK-14)."
+          },
+          "external_clock": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.drift-1.preview.ExternalClockNow"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "FastClock är träffens klocka (F12, IMPORT-35)."
+          },
+          "tellurian": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.drift-1.preview.TellurianShadow"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Tellurian Dispatch läses i skugga (IMPORT-34)."
+          },
+          "driver_alarms": {
+            "description": "Tåg som står utan förare på linjen (LOK-35).",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.drift-1.preview.DriverAlarm"
+            },
+            "title": "Driver Alarms",
+            "type": "array"
+          },
+          "driver_messages": {
+            "description": "Förarnas meddelanden de senaste 30 spelminuterna, nyast först (LOK-23).",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.drift-1.preview.NowDriverMessage"
+            },
+            "title": "Driver Messages",
+            "type": "array"
+          },
+          "detected": {
+            "description": "Sträckorna som är belagda enligt detekteringen från stationer på nivå 3 (section.occupancy, DRIFT-16).",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.drift-1.preview.DetectedSection"
+            },
+            "title": "Detected",
+            "type": "array"
+          }
+        },
+        "required": [
+          "meet_id",
+          "name",
+          "traffic_day",
+          "game_day",
+          "clock",
+          "places",
+          "legs",
+          "clearances"
+        ],
+        "title": "Now",
+        "type": "object"
+      },
+      "trainmeet.drift-1.preview.NowDriverMessage": {
+        "additionalProperties": true,
+        "description": "Ett meddelande från en förare, som Nu visar det: utan namn (B13).",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/trainmeet.drift-1.preview.DriverMessageKind"
+          },
+          "train": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Train"
+          },
+          "train_number": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Train Number"
+          },
+          "service_number": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Service Number"
+          },
+          "model_time": {
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "title": "Model Time",
+            "type": "string"
+          },
+          "seq": {
+            "minimum": 1,
+            "title": "Seq",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "model_time",
+          "seq"
+        ],
+        "title": "NowDriverMessage",
+        "type": "object"
+      },
+      "trainmeet.drift-1.preview.NowPlace": {
+        "additionalProperties": true,
+        "properties": {
+          "place": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Place",
+            "type": "string"
+          },
+          "code": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "part_of": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Stationens driftplats, när platsen är en del av den som är egen driftplats (PLAN-34, TRAFIK-35).",
+            "title": "Part Of"
+          }
+        },
+        "required": [
+          "place",
+          "code",
+          "name"
+        ],
+        "title": "NowPlace",
         "type": "object"
       },
       "trainmeet.drift-1.preview.PreviewCase": {
@@ -33076,6 +35282,17 @@
         "title": "PreviewLeg",
         "type": "object"
       },
+      "trainmeet.drift-1.preview.ProposalStatus": {
+        "description": "Planering's answer to a driftändring (4.4, PLAN-03).",
+        "enum": [
+          "waiting",
+          "taken",
+          "rejected",
+          "withdrawn"
+        ],
+        "title": "ProposalStatus",
+        "type": "string"
+      },
       "trainmeet.drift-1.preview.Reason": {
         "enum": [
           "unsupported_protocol",
@@ -33164,6 +35381,372 @@
         ],
         "title": "Reason",
         "type": "string"
+      },
+      "trainmeet.drift-1.preview.ServiceKind": {
+        "enum": [
+          "duty",
+          "train",
+          "paper"
+        ],
+        "title": "ServiceKind",
+        "type": "string"
+      },
+      "trainmeet.drift-1.preview.ServiceRef": {
+        "additionalProperties": true,
+        "description": "En tjänst: ett köruppdrag ur träffpaketet, eller ett tåg med körplan ur tidtabellen.",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/trainmeet.drift-1.preview.ServiceKind"
+          },
+          "id": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id"
+        ],
+        "title": "ServiceRef",
+        "type": "object"
+      },
+      "trainmeet.drift-1.preview.SwitchWaiting": {
+        "additionalProperties": true,
+        "properties": {
+          "version": {
+            "minimum": 1,
+            "title": "Version",
+            "type": "integer"
+          },
+          "waits_for": {
+            "items": {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Waits For",
+            "type": "array"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "SwitchWaiting",
+        "type": "object"
+      },
+      "trainmeet.drift-1.preview.TellurianContact": {
+        "enum": [
+          "waiting",
+          "ok",
+          "lost"
+        ],
+        "title": "TellurianContact",
+        "type": "string"
+      },
+      "trainmeet.drift-1.preview.TellurianSection": {
+        "additionalProperties": true,
+        "description": "One train on one section, as Tellurian Dispatch shows it, beside what Drift says about\nthe same train and section (H79, IMPORT-34). Read only: nothing is sent to Tellurian.",
+        "properties": {
+          "from_code": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Tellurians signatur för från.",
+            "title": "From Code"
+          },
+          "to_code": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Tellurians signatur för till.",
+            "title": "To Code"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Drifts sträcka med samma stationspar; tomt utan en.",
+            "title": "Section"
+          },
+          "train": {
+            "description": "Tåget som Tellurian skriver det, till exempel SJ IC 456.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Train",
+            "type": "string"
+          },
+          "train_number": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Tågnumret, om det går att läsa.",
+            "title": "Train Number"
+          },
+          "state": {
+            "$ref": "#/components/schemas/trainmeet.drift-1.preview.TellurianState"
+          },
+          "drift": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.drift-1.preview.ClearanceStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Drifts klarering för samma tåg och sträcka; tomt utan en."
+          },
+          "differs": {
+            "description": "Tellurian och Drift säger olika.",
+            "title": "Differs",
+            "type": "boolean"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Vad som skiljer, i klartext.",
+            "title": "Note"
+          }
+        },
+        "required": [
+          "train",
+          "state",
+          "differs"
+        ],
+        "title": "TellurianSection",
+        "type": "object"
+      },
+      "trainmeet.drift-1.preview.TellurianShadow": {
+        "additionalProperties": true,
+        "description": "Tellurian Dispatch i skugga (H79, IMPORT-34, T10): Hubben läser Tellurians klareringar\noch visar dem bredvid Drifts, med det som skiljer markerat. Drift påverkas aldrig.",
+        "properties": {
+          "contact": {
+            "$ref": "#/components/schemas/trainmeet.drift-1.preview.TellurianContact"
+          },
+          "simulated": {
+            "default": false,
+            "description": "Simulatorn, inte Tellurian självt.",
+            "title": "Simulated",
+            "type": "boolean"
+          },
+          "heard": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "När Tellurian senast svarade.",
+            "title": "Heard"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Felet i klartext, aldrig Tellurians eget svar.",
+            "title": "Problem"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.drift-1.preview.TellurianSection"
+            },
+            "title": "Sections",
+            "type": "array"
+          },
+          "differences": {
+            "default": 0,
+            "description": "Antal skillnader mot Drift.",
+            "minimum": 0,
+            "title": "Differences",
+            "type": "integer"
+          },
+          "unmatched": {
+            "description": "Drifts driftplatser som Tellurian inte har.",
+            "items": {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Unmatched",
+            "type": "array"
+          }
+        },
+        "required": [
+          "contact"
+        ],
+        "title": "TellurianShadow",
+        "type": "object"
+      },
+      "trainmeet.drift-1.preview.TellurianState": {
+        "description": "A section's state in Tellurian Dispatch, as Tellurian names it.",
+        "enum": [
+          "None",
+          "Requested",
+          "Accepted",
+          "Rejected",
+          "Revoked",
+          "Departed",
+          "Arrived",
+          "Canceled",
+          "Unknown"
+        ],
+        "title": "TellurianState",
+        "type": "string"
+      },
+      "trainmeet.drift-1.preview.TerminusNow": {
+        "additionalProperties": true,
+        "description": "A train at its final stop. Only the station report releases the track (H41).",
+        "properties": {
+          "arrived_at": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Rapporterad ankomst i speltid, saknas efter till exempel tidshopp.",
+            "title": "Arrived At"
+          },
+          "set_aside": {
+            "description": "Tåget har ställts undan och släppt spåret.",
+            "title": "Set Aside",
+            "type": "boolean"
+          },
+          "stabling_at": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "När automatiken avser att ställa undan tåget, i speltid.",
+            "title": "Stabling At"
+          }
+        },
+        "required": [
+          "set_aside"
+        ],
+        "title": "TerminusNow",
+        "type": "object"
+      },
+      "trainmeet.drift-1.preview.TrackKind": {
+        "enum": [
+          "single",
+          "double"
+        ],
+        "title": "TrackKind",
+        "type": "string"
+      },
+      "trainmeet.drift-1.preview.TrainNote": {
+        "additionalProperties": true,
+        "description": "Anmärkning: text that follows the train, or one of its calls. Empty takes it away.",
+        "properties": {
+          "kind": {
+            "const": "note",
+            "default": "note",
+            "title": "Kind",
+            "type": "string"
+          },
+          "train": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Train",
+            "type": "string"
+          },
+          "call": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Call"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Text"
+          }
+        },
+        "required": [
+          "train"
+        ],
+        "title": "TrainNote",
+        "type": "object"
       },
       "trainmeet.drift-1.preview.Weekday": {
         "description": "The timetable's weekday (trafikdag). Not the same as the game day (Dag 1…N).",
@@ -39953,6 +42536,11 @@
           "clock": {
             "$ref": "#/components/schemas/trainmeet.screen-1.picture.Clock"
           },
+          "leader_silent": {
+            "description": "Hubben saknar kontakt med den som leder träffen. Tiden och trafiken gäller vid senaste kontakt. Räkna inte fram tiden mellan bilderna.",
+            "title": "Leader Silent",
+            "type": "boolean"
+          },
           "stop_reason": {
             "anyOf": [
               {
@@ -41522,6 +44110,18 @@
             "description": "Ankomstspåret, planerat eller faktiskt.",
             "title": "Track"
           },
+          "terminus": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.screen-1.picture.TerminusNow"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Efter ankomst till slutstationen, även efter undanställning."
+          },
           "paper": {
             "default": false,
             "description": "Efter pappret: tåget finns inte i planen (LOK-13).",
@@ -42262,6 +44862,50 @@
         ],
         "title": "TellurianState",
         "type": "string"
+      },
+      "trainmeet.screen-1.picture.TerminusNow": {
+        "additionalProperties": true,
+        "description": "A train at its final stop. Only the station report releases the track (H41).",
+        "properties": {
+          "arrived_at": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Rapporterad ankomst i speltid, saknas efter till exempel tidshopp.",
+            "title": "Arrived At"
+          },
+          "set_aside": {
+            "description": "Tåget har ställts undan och släppt spåret.",
+            "title": "Set Aside",
+            "type": "boolean"
+          },
+          "stabling_at": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "När automatiken avser att ställa undan tåget, i speltid.",
+            "title": "Stabling At"
+          }
+        },
+        "required": [
+          "set_aside"
+        ],
+        "title": "TerminusNow",
+        "type": "object"
       },
       "trainmeet.screen-1.picture.TrackKind": {
         "enum": [

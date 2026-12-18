@@ -364,26 +364,6 @@ label.kryss input {
   background: var(--tm-blue-soft);
   border-color: var(--tm-blue);
 }
-.program { overflow-wrap: anywhere; }
-.program > h2, .program h3 { margin: 0 0 8px; }
-.programkort { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; }
-.programkort .ruta { padding: 18px; }
-.programkort dl div { display: flex; flex-wrap: wrap; gap: 8px 18px; border-bottom: 1px solid var(--tm-line); padding: 12px 0; }
-.programkort dt { min-width: 9em; color: var(--tm-mute); }
-.programkort dd { margin: 0; }
-.programkort button { margin: 4px 8px 4px 0; }
-.programkort ol { padding-left: 1.4em; }
-.programkort li { padding: 8px 0; }
-@media (max-width: 760px) {
-  .installningar:has(.program) .sidomeny { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .installningar:has(.program) .sidomeny button { padding: 7px 9px; overflow-wrap: anywhere; }
-  .installningar:has(.program) .sidomeny p { margin: 0; align-self: center; padding-inline: 8px; }
-  .programkort .ruta { padding: 14px; }
-  .programkort dl div { display: grid; gap: 3px; padding: 8px 0; }
-}
-@media (max-width: 1040px) {
-  .programkort { grid-template-columns: minmax(0, 1fr); gap: 0; }
-}
 .steg li {
   margin: 4px 0;
 }
@@ -572,6 +552,29 @@ svg.panel .signal.planerad {
 
 /* Ställverket at level 1–2 (#84): the panel in its skin (85: black ground, STV-42), the choice of
    a route and the set routes under it, and the screen's own settings (STV-05). */
+.stv-okand {
+  margin: 4px 0 8px;
+  padding: 6px 10px;
+  background: #372c0d;
+  color: #ffe6a1;
+  border-left: 4px solid #ffc528;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.stv-okand strong { margin-right: 6px; }
+.stv-utan-lista, .stv-utan summary {
+  padding: 4px 8px;
+  font-size: 14px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  color: var(--tm-text);
+  background: var(--tm-panel-2);
+}
+.stv-utan-lista { display: flex; flex-wrap: wrap; gap: 2px 16px; }
+.stv-utan-lista strong, .stv-utan summary { color: var(--tm-blue-text); }
+.stv-utan summary { font-weight: 650; cursor: pointer; }
+.stv-utan[open] .stv-utan-lista { max-height: 25dvh; overflow-y: auto; }
 .stv-skarm {
   display: flex;
   flex-wrap: wrap;
@@ -615,6 +618,25 @@ svg.panel .signal.planerad {
   padding: 8px 10px 10px;
   margin-bottom: 12px;
 }
+.stv-form-note {
+  margin: 0 0 6px;
+  color: var(--tm-muted);
+  font-size: 12px;
+}
+.stv-grid-only {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  margin-top: 6px;
+}
+.stv-grid-only i {
+  display: inline-block;
+  width: 20px;
+  border-width: 3px 0 0;
+  margin-right: 5px;
+  vertical-align: middle;
+}
 .stv-ram {
   border-radius: 8px;
   overflow: auto;
@@ -628,6 +650,8 @@ svg.panel .signal.planerad {
    scrolls; Kör rolls the train and the frame follows it. */
 .stv-foto-rad {
   display: flex;
+  align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
   justify-content: flex-end;
   margin-bottom: 6px;
@@ -635,6 +659,94 @@ svg.panel .signal.planerad {
 .stv-foto-rad button {
   padding: 2px 8px;
   font-size: 12px;
+}
+.stv-falt {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  max-width: 100%;
+  overflow-x: auto;
+  margin-right: auto;
+}
+.stv-falt button {
+  white-space: nowrap;
+}
+.stv-falt button[aria-current="location"] {
+  color: var(--tm-blue);
+  border-color: currentColor;
+  box-shadow: inset 0 -2px currentColor;
+}
+@media (min-width: 761px) {
+  .stv-falt { max-width: 30%; }
+}
+@media (max-width: 760px) {
+  .stv-falt { flex-basis: 100%; }
+  .stv-falt button { min-height: 34px; flex-grow: 1; }
+  .stv-foto-rad:has(.stv-falt) > button:not(.stv-oversikt) { flex-grow: 1; min-height: 34px; }
+}
+.stv-hitta,
+.stv-tagval {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.stv-hitta {
+  margin-right: auto;
+  max-width: 100%;
+  font-size: 12px;
+  color: var(--tm-muted);
+}
+.stv-tagval {
+  overflow-x: auto;
+  padding: 3px;
+}
+.stv-tagval button {
+  min-width: 44px;
+  white-space: nowrap;
+  font: 600 13px var(--tm-mono);
+  color: var(--tm-blue);
+}
+@media (max-width: 600px) {
+  .stv-hitta {
+    flex-basis: 100%;
+  }
+  .stv-tagval button {
+    min-height: 34px;
+  }
+}
+.stv-foto-rad button.stv-oversikt {
+  --mini-height: clamp(48px, 7dvh, 86px);
+  margin-inline: auto;
+  min-width: 0;
+  max-width: 100%;
+  height: var(--mini-height);
+  padding: 3px;
+  cursor: crosshair;
+  overflow: hidden;
+}
+.stv-oversikt svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+@media (min-width: 761px) {
+  .stv-foto-rad:has(.stv-oversikt) {
+    flex-wrap: nowrap;
+  }
+  .stv-foto-rad:has(.stv-oversikt) .stv-hitta {
+    margin-right: 0;
+    max-width: 28%;
+  }
+  .stv-foto-rad:has(.stv-oversikt) button:not(.stv-oversikt) {
+    flex-shrink: 0;
+  }
+}
+@media (max-width: 760px) {
+  .stv-foto-rad button.stv-oversikt {
+    order: 3;
+    flex-basis: 100%;
+  }
 }
 .stv-ram.skal-foto {
   border: 1px solid #7d8a55;
@@ -660,6 +772,21 @@ svg.stv-panel {
   min-height: 160px;
   user-select: none;
 }
+/* Only the ink on a reduced plan. Transparent controls keep their size. */
+svg.stv-panel[data-thin] .spar [data-piece],
+svg.stv-panel[data-thin] .skydd {
+  stroke-width: var(--stv-state);
+}
+svg.stv-panel[data-thin] .spar [data-state="free"],
+svg.stv-panel[data-thin] .spar [data-state="out_of_service"] {
+  stroke-width: var(--stv-free);
+}
+svg.stv-panel[data-thin] .spar [stroke-dasharray] {
+  stroke-dasharray: calc(2.4 * var(--stv-free)) calc(1.7 * var(--stv-free));
+}
+svg.stv-panel[data-thin] .lampor [data-lamp] circle:last-child {
+  r: calc(0.7 * var(--stv-free));
+}
 svg.stv-panel .tagnummer g {
   transition: transform 0.6s ease-in-out;
 }
@@ -677,6 +804,18 @@ svg.stv-panel [role="button"]:focus {
 svg.stv-panel [role="button"]:focus-visible circle {
   stroke: #ffffff;
   stroke-width: 2px;
+}
+svg.stv-panel [role="button"]:focus-visible [data-switch-key] rect {
+  fill: #123c64;
+}
+svg.stv-panel [role="button"]:focus-visible rect[data-switch-key],
+svg.stv-panel [role="button"]:focus-visible [data-switch-key] rect {
+  stroke: #fff;
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+}
+svg.stv-panel [role="button"]:focus-visible [data-switch-key] text {
+  fill: #fff;
 }
 .stv-forklaring {
   margin: 6px 0 2px;
@@ -1287,8 +1426,46 @@ main.tkl:has(.stv-svart) .prov-rad { padding: 4px 8px; margin-bottom: 5px; font-
 .stv-linjer .pa-vag { color: #ffda53; }
 @media (min-width: 981px) {
   .stv-svart { --stv-controls: 320px; }
+  /* Leave the first entries of all three lists in sight in close-up.
+     This changes the frame height only, never the zoom or track scale. */
+  .stv-svart:has(.stv-oversikt) { --stv-controls: 348px; }
+  .stv-svart:has(.stv-oversikt) .stv-ram { min-height: 120px; }
   .stv-svart .kolumn { min-height: 30vh; }
   .stv-svart .stv-nyckel:not([open]) { float: right; margin-left: 12px; }
+}
+/* Make room for the first row of each list without shrinking the track plan.
+   Only the combined view has the short label in the view selector. */
+@media (min-width: 981px) and (max-width: 1151px) {
+  .stv-svart .niva, .stv-svart .stv-skarm { column-gap: 6px; }
+  .stv-svart .stv-skarm select:has(option[value="all"]:checked) { max-width: 9em; }
+  .stv-svart .stv-skarm input[type="range"] { width: 84px; }
+  .stv-svart .stv-valet { column-gap: 8px; margin-right: 0; }
+  .stv-svart .stv-vagar { display: flex; }
+  .stv-svart .stv-knappar button { padding-inline: 6px; }
+}
+/* A single line under the tracks when both the neighbour and the trains fit.
+   A long name or several movements can still take the space they need. */
+@media (min-width: 981px) and (max-height: 800px) {
+  .stv-svart:has(.stv-oversikt) { --stv-controls: 400px; }
+  @media (max-width: 1151px) {
+    .stv-svart:has(.stv-oversikt) { --stv-controls: 512px; }
+  }
+  .stv-svart .stv-linjer { margin-top: 4px; }
+  .stv-svart .stv-nyckel, .stv-svart .stv-linjer .liten { margin-top: 0; }
+  .stv-svart .stv-hjalp, .stv-svart .stv-svar { margin-block: 2px; }
+  .stv-svart .stv-linjer li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 14px;
+    padding-block: 4px;
+  }
+  .stv-svart .stv-linjer header { gap: 3px 10px; }
+  .stv-svart .stv-linjer li div span:first-child { border: 0; margin: 0; padding: 0; }
+  .stv-svart .block:first-of-type { margin-top: 0; padding-top: 0; }
+  .stv-svart .block h3 { margin-block: 4px; }
+  .stv-svart .fri { padding-block: 2px; }
 }
 @media (max-width: 600px) {
   .stv-svart .stv-skarm, .stv-svart .stv-skarm label { flex-wrap: wrap; max-width: 100%; }

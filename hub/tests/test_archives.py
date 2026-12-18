@@ -6,13 +6,14 @@ from typing import Any
 import httpx
 from fastapi.testclient import TestClient
 
-from contracts import drift
+from contracts import drift, station
 from drift.tests.test_reminders import request
 from hub.app import create_app
 from hub.build_info import BuildInfo
 from hub.running import Running, run_key
 from hub.tests.test_id_login import PIN, PUBLIC, back, to_id
 from hub.tests.test_id_roles import AUTUMN, OTHER, SETTINGS, PretendIdApi
+from hub.tests.test_version_switch import move
 
 BASE = "/api/drift/1"
 ARCHIVE = BASE + "/archives"
@@ -176,3 +177,38 @@ def test_a_changes_number_in_log_and_archive_after_renumbering_and_restart(tmp_p
         archive = other.get(ARCHIVE + "/" + saved["key"], params=params).raise_for_status().json()
         assert archive["events"] == rows
         assert other.get(BASE + "/log", params=params).raise_for_status().json() == []
+
+
+def test_track_and_flags_keep_the_number_before_a_dispatcher_renumbered_the_train(
+    tmp_path: Path,
+) -> None:
+    app = make_app(tmp_path, PretendIdApi())
+    owner = TestClient(app, base_url=PUBLIC)
+    owner.post("/api/hub/setup", json={"name": "Test", "pin": PIN}).raise_for_status()
+    running = app.state.running
+    store, run = running.start("provbanan", 1, None, 1, expected_run=None)
+    move(store, run, "nby", station.Action.TRAIN_POSITION_SET, call="t101-nby", value=True)
+    move(store, run, "nby", station.Action.TRAIN_CREW_READY_SET, call="t101-nby", value=True)
+    move(store, run, "nby", station.Action.TRAIN_TRACK_CHANGE, call="t101-nby", track="3")
+    log = BASE + "/log"
+    before = owner.get(log, params={"number": "101"}).raise_for_status().json()
+    assert [row["kind"] for row in before] == [
+        "train.track_changed",
+        "train.crew_ready",
+        "train.positioned",
+    ]
+    change = {"kind": "number", "train": "t101", "number": "8112"}
+    made = owner.post(BASE + "/changes", json={"change": change}).raise_for_status().json()
+    move(store, run, "nby", station.Action.TRAIN_CREW_READY_SET, call="t101-nby", value=False)
+    after = owner.get(log, params={"number": "8112"}).raise_for_status().json()
+    assert [row["kind"] for row in after] == ["train.crew_ready"]
+    assert owner.get(log, params={"number": "101"}).json() == [made, *before]
+    assert owner.get(log, params={"number": "101", "place": "asn"}).json() == before
+
+    running.start("provbanan", 1, None, 2, expected_run=run_key(run))
+    other = TestClient(make_app(tmp_path, PretendIdApi()), base_url=PUBLIC)
+    other.post("/api/hub/login", json={"pin": PIN}).raise_for_status()
+    (saved,) = other.get(ARCHIVE).raise_for_status().json()
+    for number, expected in [("101", [made, *before]), ("8112", after)]:
+        archive = other.get(ARCHIVE + "/" + saved["key"], params={"number": number})
+        assert archive.raise_for_status().json()["events"] == expected

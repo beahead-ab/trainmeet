@@ -310,8 +310,8 @@ describe("Ställverket at level 1–2: the drawing in skin 85", () => {
       ["green", [20.1, 1.15], "middle"],
     ]);
     expect(drawn.names).toEqual([
-      { name: "1", cell: [18, 1.4], hidden: true },
-      { name: "2", cell: [18, 4.4], hidden: false },
+      { name: "1", cell: [18, 1.4] },
+      { name: "2", cell: [18, 4.4] },
     ]);
     const html = renderToStaticMarkup(<Panelen panel={panel} drawn={drawn} skin={skinOf("85")} say={say} />);
     expect(html).toContain('data-number="41" data-colour="red"');
@@ -342,7 +342,7 @@ describe("Ställverket at level 1–2: the drawing in skin 85", () => {
 
   it("makes the buffer stop a goal to click, red when a route ends there", () => {
     const drawn = drawing(panel, filled({ ...quiet, routes: [route(8, "shunting", { end: "S", leaves: null })] }), new Set(), ends);
-    expect(drawn.points).toEqual([{ name: "S", cell: [20, 5] }]);
+    expect(drawn.points).toEqual([{ name: "S", cell: [20, 5], real: null }]);
     expect(drawn.buffers).toEqual([{ id: "S", cell: [20, 5], toward: [1, 0], end: true }]);
     expect(drawn.labels.find((l) => l.text === "S")?.end).toBe(true);
   });
@@ -384,9 +384,18 @@ describe("Ställverket at level 1–2: the page and its screens", () => {
     const storage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
     expect(screenNumber("?skarm=2")).toBe(2);
     expect(screenNumber("?skarm=nej")).toBe(1);
+    expect(screenNumber("?skarm=9")).toBe(9);
+    expect(screenNumber("?skarm=10")).toBe(1);
     expect(readScreen(1, storage)).toEqual({ view: "all", skin: "85", proportion: 62 });
     saveScreen(2, { view: "row", skin: "85", proportion: 40 }, storage);
     expect(readScreen(2, storage)).toEqual({ view: "row", skin: "85", proportion: 40 });
+    changeScreen(2, readScreen(2, storage), { view: "clock" }, storage);
+    expect(readScreen(2, storage)).toEqual({ view: "clock", skin: "85", proportion: 40 });
+    changeScreen(2, readScreen(2, storage), { theme: "dark" }, storage);
+    changeScreen(2, readScreen(2, storage), { skin: "95" }, storage);
+    expect(readScreen(2, storage)).toEqual({ view: "clock", skin: "95", proportion: 40, theme: "dark" });
+    changeScreen(2, readScreen(2, storage), { theme: "system" }, storage);
+    expect(readScreen(2, storage).theme).toBeUndefined();
     expect(readScreen(1, storage).view).toBe("all");
     kept.set("tkl.skarm.3", JSON.stringify({ view: "panel", skin: "95", proportion: 400 }));
     expect(readScreen(3, storage)).toEqual({ view: "panel", skin: "95", proportion: 90 });

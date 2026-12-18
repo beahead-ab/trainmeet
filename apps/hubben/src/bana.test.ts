@@ -3,6 +3,7 @@ import type { Now } from "./api";
 import type { Package } from "./andringar";
 import provbanan from "../../../contracts/examples/provbanan.meet.json";
 import { between, drawing, gridOf, summary, trafficOf, type Leg } from "./bana";
+import { ENGLISH, nextHappenings, numbers } from "./happenings";
 
 // Banöversikten (SKARM-21, H47) on Provbanan: Norrby – Åsen – (Lövhult) – Mellanå – Sjövik.
 
@@ -73,6 +74,76 @@ describe("Banöversikten (SKARM-21, H47)", () => {
     expect(manual.boxes.get("end")).toMatchObject({ x: 290, y: 230 });
   });
 
+  it("fits a branch under its own station beside a taller neighbour on a folded line", () => {
+    const model = pkg.places.find(p => p.id === "asn")!;
+    const station = (id: string, count: number) => ({
+      ...model, id, tracks: Array.from({ length: count }, (_, i) => ({ ...model.tracks![0]!, name: String(i + 1) })),
+    });
+    const places = ["a", "b", "side", "c", "d", "e", "f", "g", "h"].map(id => station(id, id === "c" ? 10 : 2));
+    const sections = ["ab", "bc", "cd", "de", "ef", "fg", "gh", "bside"].map(id => ({
+      ...pkg.sections![0]!, id, place_a: id[0]!, place_b: id.slice(1), parts: [],
+    }));
+    const plan = { ...pkg, places, trains: [], sections };
+    const { boxes, gaps } = drawing(plan, 2);
+    expect([...boxes.keys()]).toEqual(places.map(p => p.id));
+    const branch = boxes.get("side")!;
+    const parent = boxes.get("b")!;
+    const neighbour = boxes.get("c")!;
+    expect(branch.x).toBe(parent.x);
+    expect(branch.y - parent.y - parent.h).toBeGreaterThanOrEqual(76);
+    expect(branch.y + branch.h).toBeLessThan(neighbour.y + neighbour.h);
+    expect(gaps[0]).toBeGreaterThan(neighbour.y + neighbour.h);
+    expect(boxes.get("e")!.y).toBeGreaterThan(gaps[0]!);
+  });
+
+  describe("A gap before the last reported arrival (H41, H47)", () => {
+    const first = leg("t108", "sjv", "mla", "arrived", "09:05", "09:13", "2");
+    const gap = leg("t108", "mla", "asn", "planned", "09:15", "09:24", "2");
+    const last = leg("t108", "asn", "nby", "arrived", "09:26", "09:34", "2");
+    const end = { ...last, terminus: { arrived_at: "15:16", set_aside: false, stabling_at: "15:21" } };
+    const inside = (seen: Now) => trafficOf(pkg, seen).tracks.get("nby")?.get("2");
+
+    it("does not draw a return arrow for an earlier leg still marked planned", () => {
+      const read = (time: string) => inside(now([first, gap, last], time));
+      expect(read("09:34")).toMatchObject([{ number: "108", state: "ends", toward: null }]);
+      expect(read("15:18")).toBeUndefined();
+    });
+
+    it("uses the actual final report even if the departure times are out of visit order", () => {
+      const seen = now([end, first, gap], "15:18");
+      expect(inside(seen)).toMatchObject([{ number: "108", state: "ends", at: "15:16" }]);
+      expect(trafficOf(pkg, seen).tracks.has("mla")).toBe(false);
+      const gone = { ...end, terminus: { ...end.terminus, set_aside: true, stabling_at: null } };
+      expect(trafficOf(pkg, now([first, gap, gone], "15:18")).tracks.size).toBe(0);
+    });
+
+    it("does not offer a skipped departure after a clock change or affect another train with the same number", () => {
+      const other = { ...gap, train: "extra", leg: "extra-mla" };
+      const seen = now([first, gap, last, other], "09:10");
+      expect(nextHappenings(seen, new Map()).map(item => item.leg.train)).toEqual(["extra"]);
+      const shuffled = now([last, first, gap, other], "09:10");
+      expect(nextHappenings(shuffled, new Map(), 4, ENGLISH, pkg).map(item => item.leg.train)).toEqual(["extra"]);
+      expect(shuffled.legs).toEqual([last, first, gap, other]);
+    });
+
+    it("keeps an open clearance and the train on the line, even with conflicting reports", () => {
+      const requested = { ...gap, state: "requested" as const };
+      const active = now([first, requested, end], "09:15");
+      expect(trafficOf(pkg, active).requested).toEqual([requested]);
+      expect(nextHappenings(active, new Map(), 4, ENGLISH, pkg).map(item => item.leg)).toContain(requested);
+      const moving = { ...gap, state: "on_the_way" as const };
+      expect(trafficOf(pkg, now([first, moving, end])).online).toEqual([moving]);
+    });
+
+    it("keeps the real next departure when the missing report was earlier in the run", () => {
+      const from = { ...first, state: "planned" as const };
+      const atAsen = { ...gap, state: "arrived" as const };
+      const future = { ...last, state: "planned" as const };
+      const seen = now([from, atAsen, future], "09:24");
+      expect(trafficOf(pkg, seen).tracks.get("asn")?.get("2")).toMatchObject([{ number: "108", toward: "nby" }]);
+    });
+  });
+
   it("puts each train where the buttons say: start track, section, destination track", () => {
     const traffic = trafficOf(
       pkg,
@@ -99,6 +170,66 @@ describe("Banöversikten (SKARM-21, H47)", () => {
     expect(atNorrby).toEqual(expect.arrayContaining(["103:cleared", "105:here", "104:ends"]));
     expect(atNorrby).not.toContain("106:here");
     expect(summary(traffic)).toBe("1 tåg på linjen · 1 klart, inte avgått · 1 väntar på svar · 1 slutar här");
+  });
+
+  it("counts an entry in a fiddle yard with the other stations only while the train is inside (#70, #649)", () => {
+    const plan: Package = {
+      ...pkg, places: pkg.places.map(p => p.id === "sjv" ? { ...p, kind: "shadow_yard" } : p),
+    };
+    const count = (state: Leg["state"], time = "07:00") => {
+      const traffic = trafficOf(plan, now([leg("t101", "mla", "sjv", state, "06:54", "07:00")], time));
+      return [traffic.yards.get("sjv") ?? 0, ...numbers(traffic).map(([n]) => n)];
+    };
+    // Sjövik, on the line, inside at any station, requested, cleared.
+    expect(count("requested")).toEqual([0, 0, 1, 1, 0]);
+    expect(count("cleared")).toEqual([0, 0, 1, 0, 1]);
+    expect(count("on_the_way", "07:02")).toEqual([0, 1, 0, 0, 0]);
+    expect(count("arrived")).toEqual([1, 0, 1, 0, 0]);
+    expect(count("arrived", "07:10")).toEqual([1, 0, 1, 0, 0]);
+    expect(count("arrived", "07:11")).toEqual([0, 0, 0, 0, 0]);
+    const mixed = trafficOf(plan, now([
+      leg("t101", "mla", "sjv", "on_the_way", "06:54", "07:00"),
+      leg("t102", "sjv", "mla", "cleared", "06:59", "07:05"),
+      leg("t103", "sjv", "mla", "planned", "07:15", "07:30"),
+      leg("t104", "asn", "nby", "arrived", "06:50", "06:58"),
+      leg("t105", "sjv", "mla", "planned", "07:16", "07:31"),
+    ]));
+    expect(mixed.yards.get("sjv")).toBe(2);
+    expect(numbers(mixed).map(([n]) => n)).toEqual([1, 3, 0, 1]);
+  });
+
+  it("shows an early or late arrival until the station puts the train away (H41)", () => {
+    for (const planned of ["06:30", "07:12"]) {
+      const end: Leg = {
+        ...leg("t101", "mla", "sjv", "arrived", "06:10", planned, "2"),
+        terminus: { arrived_at: "06:55", stabling_at: "07:00", set_aside: false },
+      };
+      const standing = trafficOf(pkg, now([end]));
+      expect(standing.ends).toEqual([end]);
+      expect(standing.tracks.get("sjv")?.get("2")?.[0]?.at).toBe("06:55");
+      expect(nextHappenings(now([end]), new Map([["sjv", "Sjövik"]]))).toMatchObject([
+        { minute: 420, text: "ställs undan i Sjövik, spår 2 släpps", number: "101", note: "nu" },
+      ]);
+      const gone = now([{ ...end, terminus: { arrived_at: "06:55", stabling_at: null, set_aside: true } }]);
+      expect(trafficOf(pkg, gone).ends).toEqual([]);
+      expect(trafficOf(pkg, gone).tracks.has("sjv")).toBe(false);
+      expect(nextHappenings(gone, new Map())).toEqual([]);
+    }
+  });
+
+  it("respects the station across midnight and keeps the ten minute display window", () => {
+    const names = new Map([["nby", "Norrby"]]);
+    const end: Leg = {
+      ...leg("t102", "asn", "nby", "arrived", "23:43", "23:52", null),
+      terminus: { arrived_at: "23:58", set_aside: false, stabling_at: "00:03" },
+    };
+    expect(nextHappenings(now([end], "23:59"), names, 4, ENGLISH)).toMatchObject([
+      { minute: 3, text: "stabled at Norrby", number: "102", note: "in 4 min" },
+    ]);
+    const manual = { ...end, terminus: { arrived_at: "23:58", set_aside: false, stabling_at: null } };
+    expect(nextHappenings(now([manual], "23:59"), names)).toEqual([]);
+    expect(trafficOf(pkg, now([manual], "00:08")).ends).toEqual([manual]);
+    expect(trafficOf(pkg, now([manual], "00:09")).ends).toEqual([]);
   });
 
   it("counts minutes the short way round midnight", () => {

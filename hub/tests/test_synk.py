@@ -8,6 +8,7 @@ import logging
 import time
 from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
 from pathlib import Path
 from threading import Barrier, Event, Thread
 from typing import Any
@@ -22,6 +23,8 @@ from hub.tests.start import start_meet
 from hub.tests.test_driver_api import phone
 from hub.tests.test_forarna import OTHER_PDF, PDF
 from hub.tests.test_planering import API, DRIFT, MEET, PIN, publish_draft, revision, upload
+from hub.tests.test_screens import join
+from hub.tests.test_screens import picture as on_screen
 from planering.store import Planning
 from synk.follower import Call, Follower, check_address
 from synk.link import LinkError
@@ -202,12 +205,18 @@ def test_a_revoked_pi_is_told_to_link_again(cloud: TestClient, tmp_path: Path) -
 
 
 def test_a_clock_pack_follows_the_version_to_the_pi(cloud: TestClient, tmp_path: Path) -> None:
-    """F13: the face is an attachment of the version, and the Pi keeps the file."""
+    """F13, SKARM-11: a screen can use the Pi's copy even after losing the cloud."""
+    from unittest.mock import patch
+
+    from contracts.screen import ClockFaceShow
     from core.clock_pack import read_pack
     from core.tests.test_clock_pack import pack
     from hub.tests.test_clock_faces import send
+    from hub.tests.test_screens import join
+    from synk.follower import Unreachable
 
-    assert send(cloud, pack()).status_code == 200
+    data = pack()
+    assert send(cloud, data).status_code == 200
     assert (
         cloud.post(
             f"{API}/meets/{MEET}/clock-style",
@@ -222,7 +231,28 @@ def test_a_clock_pack_follows_the_version_to_the_pi(cloud: TestClient, tmp_path:
     [face] = [a for a in version["attachments"] if a["kind"] == "clock_face"]
     kept = pi.get(f"{API}/meets/{MEET}/versions/2/attachments/{face['id']}")
     assert kept.status_code == 200
+    assert kept.content == data
     assert read_pack(kept.content).id == "mitt-ur"
+
+    with patch.object(follower(pi), "call", side_effect=Unreachable):
+        with pytest.raises(Unreachable):
+            follow(pi)
+        assert pi.post(DRIFT + "/start", json={"meet": MEET, "version": 2}).status_code == 201
+        client, headers = join(pi)
+        view = pi.post(DRIFT + "/clients/view", json={"client_id": client, "view": "clock"})
+        assert view.status_code == 200
+        tv = TestClient(pi.app, base_url="http://127.0.0.1", client=("127.0.0.1", 9))
+        share = tv.get("/api/screen/picture", headers=headers).json()["share"]
+        assert share["link"] == "http://moln", "the meet's configured link still takes precedence"
+        shown = ClockFaceShow.model_validate(tv.get("/api/screen/clock", headers=headers).json())
+        assert shown.style == "custom:mitt-ur"
+        assert shown.motion is not None and shown.motion.minute_bounce
+        assert shown.motion.second == "sweep" and shown.motion.sweep_seconds == 58.5
+        assert shown.layers == ["dial", "hour", "minute", "second"]
+        for name in shown.layers:
+            layer = tv.get(f"/api/screen/clock/mitt-ur/{name}", headers=headers)
+            assert layer.status_code == 200
+            assert layer.headers["X-TrainMeet-Clock"] == shown.sha256
 
 
 def test_a_version_that_does_not_come_whole_is_not_kept(cloud: TestClient, tmp_path: Path) -> None:
@@ -638,8 +668,111 @@ def test_while_the_pi_is_home_its_driftandringar_are_proposals_there(
     assert cloud.get(f"{API}/meets/{MEET}/proposals").json() == []
 
 
+def test_a_silent_follower_shows_the_clock_at_the_last_contact(
+    cloud: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Visitors may arrive long after the connection was lost (#900, H8, H72)."""
+    pi = started(pi_for(cloud, tmp_path), cloud)
+    assert pi.post(DRIFT + "/clock", json={"action": "jump", "time": "08:00"}).is_success
+    assert pi.post(DRIFT + "/clock", json={"action": "start"}).is_success
+    follower(pi).push()
+    assert start_meet(cloud, meet=MEET).is_success
+
+    def picture() -> drift.Now:
+        return drift.Now.model_validate(cloud.get(DRIFT + "/now").json())
+
+    first = picture()
+    assert first.leader and first.clock.running
+    client, headers = join(cloud)
+    assign = DRIFT + "/clients/view"
+    assert cloud.post(assign, json={"client_id": client, "view": "clock_digital"}).is_success
+    current = first.leader.heard + timedelta(seconds=20)
+    monkeypatch.setattr("drift.store.now_utc", lambda: current)
+    # A heartbeat without events confirms a later time than the clock start.
+    length = count(cloud)
+    assert follower(pi).push() == length
+    recent = picture()
+    assert recent.leader and recent.leader.silent == 0
+    assert recent.clock.seconds > first.clock.seconds
+    current += timedelta(seconds=44, microseconds=999999)
+    assert picture().clock.seconds > recent.clock.seconds
+    fresh = on_screen(cloud, headers)
+    assert fresh.clock == picture().clock and not fresh.leader_silent
+    assert "leader_silent" not in fresh.model_fields_set
+    current += timedelta(microseconds=1)
+    at_limit = picture()
+    assert at_limit.leader and at_limit.leader.silent == 45
+    assert at_limit.clock == recent.clock
+    clock = on_screen(cloud, headers)
+    assert clock.leader_silent and clock.clock == recent.clock and clock.clock.running
+    assert clock.now is None and clock.stop_reason is None
+    current += timedelta(hours=1)
+    assert picture().clock == recent.clock and count(cloud) == length
+    assert cloud.post(assign, json={"client_id": client, "view": "tracks"}).is_success
+    tracks = on_screen(cloud, headers)
+    assert tracks.leader_silent and tracks.clock == recent.clock
+    assert tracks.now and tracks.now.leader is None and tracks.now.clock == tracks.clock
+
+    # The Pi stayed in charge. Its stop, never seen by the cloud, comes through now.
+    assert pi.post(DRIFT + "/clock", json={"action": "stop"}).is_success
+    follower(pi).push()
+    again = picture()
+    assert again.leader and again.leader.silent == 0
+    assert not again.clock.running
+    assert again.clock.time == pi.get(DRIFT + "/now").json()["clock"]["time"]
+    resumed = on_screen(cloud, headers)
+    assert not resumed.leader_silent and resumed.clock == again.clock
+    assert resumed.now and resumed.now.clock == again.clock
+
+
+def test_takeover_requires_the_same_silence_even_if_the_pi_goes_quiet_twice(
+    cloud: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An answer on its way from Nu must not overrule a Pi that has made contact (#898)."""
+    pi = started(pi_for(cloud, tmp_path), cloud)
+    assert pi.post(DRIFT + "/clock", json={"action": "jump", "time": "08:00"}).is_success
+    follower(pi).push()
+    assert start_meet(cloud, meet=MEET).is_success
+    first = drift.Now.model_validate(cloud.get(DRIFT + "/now").json())
+    assert first.leader and first.leader.silent < 45
+    current = first.leader.heard + timedelta(seconds=44, microseconds=999999)
+    monkeypatch.setattr("drift.store.now_utc", lambda: current)
+    take = DRIFT + "/takeover"
+    name = {"confirm": first.name}
+    assert cloud.post(take, json=name).status_code == 409
+    old = {**name, "heard": first.leader.heard.isoformat()}
+    assert cloud.post(take, json=old).status_code == 409
+
+    # The form first appeared, but the Pi got through before the dispatcher did.
+    current += timedelta(seconds=1)
+    assert cloud.get(DRIFT + "/now").json()["leader"]["silent"] == 45
+    # Even an empty push is contact. The Pi can be running a quiet meet.
+    history = count(cloud)
+    assert follower(pi).push() == history
+    assert count(cloud) == history
+    assert cloud.post(take, json=old).status_code == 409
+    current += timedelta(seconds=45)
+    assert pi.post(DRIFT + "/clock", json={"action": "jump", "time": "08:03"}).is_success
+    follower(pi).push()
+    before = count(cloud)
+    assert cloud.post(take, json=old).status_code == 409
+    assert cloud.post(take, json=name).status_code == 409
+    current += timedelta(seconds=45)
+    stale = cloud.post(take, json=old)
+    assert stale.status_code == 409 and "kontakt" in stale.json()["detail"]
+    assert count(cloud) == before
+    again = drift.Now.model_validate(cloud.get(DRIFT + "/now").json())
+    assert again.leader and again.leader.silent == 45
+    assert again.clock.time == "08:03" and again.run_key == first.run_key
+    assert again.leader.heard != first.leader.heard
+    fresh = {**name, "heard": again.leader.heard.isoformat()}
+    assert cloud.post(take, json=fresh).status_code == 200
+    assert cloud.post(take, json=fresh).status_code == 409
+    assert count(cloud) == before + 1
+
+
 def test_ta_over_i_molnet_and_the_pi_follows_when_it_comes_back(
-    cloud: TestClient, tmp_path: Path
+    cloud: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Ta över i molnet (TRAFIK-08, H8, H9, SYNK-14): only by hand, with the meet's name; the
     cloud leads with a higher epoch and the clock stopped. The Pi that comes back follows, and
@@ -648,6 +781,10 @@ def test_ta_over_i_molnet_and_the_pi_follows_when_it_comes_back(
     assert pi.post(DRIFT + "/clock", json={"action": "jump", "time": "08:00"}).status_code == 200
     follower(pi).push()
     assert start_meet(cloud, meet=MEET).status_code == 201
+    leader = drift.Now.model_validate(cloud.get(DRIFT + "/now").json()).leader
+    assert leader
+    silent = leader.heard + timedelta(seconds=45)
+    monkeypatch.setattr("drift.store.now_utc", lambda: silent)
     wrong = cloud.post(DRIFT + "/takeover", json={"confirm": "Fel träff"})
     assert wrong.status_code == 422 and "Värnamo Moduldagar" in wrong.json()["detail"]
     taken = drift.DriftEvent.model_validate(

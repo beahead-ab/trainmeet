@@ -8,14 +8,18 @@ import pytest
 from fastapi.testclient import TestClient
 
 from contracts import drift
+from contracts import station as protocol
 from core.sqlite import connect
 from drift import store as storage
 from drift.engine import Drift, now_utc
 from drift.store import PreviewStore
+from hub.push import Pusher
 from hub.tests.start import start_meet
 from hub.tests.test_drift_api import API, code_of, hub, running
+from hub.tests.test_push import PHONE, STATION, approved
 from hub.tests.test_station_api import Client
 from hub.tests.test_tmbox_web import Tab
+from synk.push import FakePush
 
 __all__ = ["hub", "running"]
 
@@ -78,6 +82,183 @@ def test_one_replay_for_many_frames_even_when_the_clock_runs(
     assert latest["switch_revision"] == shown["switch_revision"]
     assert after.clock.seconds > before.clock.seconds
     assert applied == [event.seq for event in store.events_after(run, 0)]
+
+
+def ready_tkl(running: TestClient) -> tuple[PreviewStore, Client, str]:
+    client = Client(running, code_of(running), ["nby"])
+    assert running.post(
+        API + "/clients/approve", json={"client_id": client.client_id, "places": ["nby"]}
+    ).is_success
+    key = client.poll().key
+    assert key
+    store: PreviewStore = running.app.state.running.store  # type: ignore[attr-defined]
+    # First contact can man the place. Warm the picture for that new history.
+    client.snapshot("nby")
+    client.snapshot("nby")
+    return store, client, key
+
+
+def test_train_search_retries_and_idle_ticks_share_the_replay_only(
+    running: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store, client, key = ready_tkl(running)
+    run = store.current()
+    ask = protocol.Command(
+        message_id="lookup-1",
+        client_id=client.client_id,
+        place="nby",
+        context=client.snapshot("nby").context,
+        action=protocol.Action.TRAIN_LOOKUP,
+        payload={"train_number": "101"},
+    )
+    replays: list[int] = []
+    replay = store._replay
+
+    def counted(*args: Any, **kwargs: Any) -> Drift:
+        state = replay(*args, **kwargs)
+        replays.append(len(state.history))
+        return state
+
+    monkeypatch.setattr(store, "_replay", counted)
+    first = store.station_command(key, ask)
+    assert first.status == protocol.ReplyStatus.ACCEPTED
+    assert first.result and first.result[0].call == "t101-nby"
+    store.tick(run)
+    again = store.station_command(key, ask)
+    assert again.status == protocol.ReplyStatus.DUPLICATE
+    assert again.result == first.result
+    missing = ask.model_copy(update={"message_id": "lookup-2", "payload": {"train_number": "999"}})
+    assert store.station_command(key, missing).status == protocol.ReplyStatus.REJECTED
+    assert store.station_command(key, missing).status == protocol.ReplyStatus.REJECTED
+    store.tick(run)
+    assert len(store.refusals(run)) == 1
+    assert not replays
+
+    # A repeated answer still needs a new picture and current approval.
+    with sqlite3.connect(store.path) as db:
+        db.execute(
+            "UPDATE preview_event SET body=json_set(body,'$.model_time','07:13') "
+            "WHERE run_id=? AND seq=1",
+            (run,),
+        )
+    after = store.station_command(key, ask)
+    assert after.status == protocol.ReplyStatus.DUPLICATE
+    assert after.snapshot.clock.time == "07:13"
+    assert len(replays) == 1
+    assert running.post(API + "/clients/revoke", json={"client_id": client.client_id}).is_success
+    with pytest.raises(storage.UnknownClient):
+        store.station_command(key, ask)
+
+
+def request_101(client: Client) -> protocol.Command:
+    return protocol.Command(
+        message_id="request-101",
+        client_id=client.client_id,
+        place="nby",
+        context=client.snapshot("nby").context,
+        action=protocol.Action.CLEARANCE_REQUEST,
+        payload={"call": "t101-nby", "section": "s-nby-asn", "clearance_id": "c-101"},
+    )
+
+
+def test_station_write_rolled_back_before_the_answer_does_not_reach_the_next_poll(
+    running: TestClient,
+) -> None:
+    store, client, key = ready_tkl(running)
+    run = store.current()
+    ask = request_101(client)
+    before = store.events_after(run, 0)
+    with sqlite3.connect(store.path) as db:
+        db.execute(
+            "CREATE TRIGGER fail_answer BEFORE INSERT ON station_reply "
+            "BEGIN SELECT RAISE(ABORT, 'answer failed'); END"
+        )
+        with pytest.raises(sqlite3.IntegrityError, match="answer failed"):
+            store.station_command(key, ask)
+        db.execute("DROP TRIGGER fail_answer")
+    assert client.snapshot("nby").clearances == []
+    assert store.events_after(run, 0) == before
+    first = store.station_command(key, ask)
+    assert first.status == protocol.ReplyStatus.ACCEPTED
+    assert len(client.snapshot("nby").clearances) == 1
+    cancel = client.command(protocol.Action.CLEARANCE_CANCEL, clearance_id="c-101")
+    assert cancel.status == protocol.ReplyStatus.ACCEPTED
+    again = store.station_command(key, ask)
+    assert again.status == protocol.ReplyStatus.DUPLICATE
+    assert again.revision == first.revision
+    assert again.snapshot.clearances == []
+    assert [e.kind for e in store.events_after(run, len(before))] == [
+        drift.EventKind.CLEARANCE_REQUESTED,
+        drift.EventKind.CLEARANCE_CANCELLED,
+    ]
+
+
+def test_lost_receipt_after_the_box_answered_never_requeues_or_resends(
+    running: TestClient,
+) -> None:
+    store, client, key = ready_tkl(running)
+    run = store.current()
+    _, phone = approved(running, "Åsen", "asn")
+    sent = FakePush()
+    pusher: Pusher = running.app.state.pusher  # type: ignore[attr-defined]
+    pusher.sender = sent
+    assert running.put(STATION + "/push", json={"token": PHONE}, headers=phone).is_success
+    box = Tab(running, "Två platser", code_of(running))
+    assignment = {"client_id": box.client_id, "places": ["sjv", "asn"]}
+    assert running.post(API + "/clients/assign", json=assignment).is_success
+    assert box.frame()["station"] == "Sjövik"
+    assert pusher.round() == 0
+
+    ask = request_101(client)
+    original = store.station_command(key, ask)
+    assert original.status == protocol.ReplyStatus.ACCEPTED
+    assert box.frame()["requests"]["count"] == 1
+    assert pusher.round() == 1
+    assert box.press("A")["frame"]["station"] == "Åsen"
+    box.press("#")
+    assert box.frame()["requests"]["count"] == 0
+    answered = store.events_after(run, 0)
+    assert answered[-1].kind == drift.EventKind.CLEARANCE_ANSWERED
+
+    # The caller missed the receipt. Keep its original revision, but show
+    # the answer from the other device in the station's current picture.
+    store.tick(run)
+    retry = store.station_command(key, ask)
+    assert retry.status == protocol.ReplyStatus.DUPLICATE
+    assert retry.revision == original.revision
+    assert retry.snapshot.clearances[0].status == protocol.ClearanceStatus.APPROVED
+    assert pusher.round() == 0
+    assert [(n.place, n.kind) for n in sent.sent] == [("asn", "clearance.requested")]
+    assert box.frame()["requests"]["count"] == 0
+    assert store.events_after(run, 0) == answered
+
+
+def test_tick_replay_does_not_remember_a_failed_reminder(
+    running: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store, client, key = ready_tkl(running)
+    run = store.current()
+    store.set_automation(run, drift.AutomationSettings(enabled=False))
+    assert running.post(API + "/clock", json={"action": "start"}).is_success
+    assert store.station_command(key, request_101(client)).status == protocol.ReplyStatus.ACCEPTED
+    client.snapshot("nby")
+    before = store.events_after(run, 0)
+    due = now_utc() + timedelta(minutes=3, seconds=1)
+    monkeypatch.setattr(storage, "now_utc", lambda: due)
+    with sqlite3.connect(store.path) as db:
+        db.execute(
+            "CREATE TRIGGER fail_tick BEFORE INSERT ON preview_event "
+            "BEGIN SELECT RAISE(ABORT, 'tick failed'); END"
+        )
+        with pytest.raises(sqlite3.IntegrityError, match="tick failed"):
+            store.tick(run)
+        db.execute("DROP TRIGGER fail_tick")
+    assert store.events_after(run, 0) == before
+    store.tick(run)
+    store.tick(run)
+    assert [e.kind for e in store.events_after(run, len(before))] == [
+        drift.EventKind.CLEARANCE_REMINDED,
+    ]
 
 
 def test_waiting_boxes_only_share_the_clock_for_an_identical_history(

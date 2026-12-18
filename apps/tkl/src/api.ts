@@ -210,6 +210,22 @@ export function full(snapshot: RawSnapshot): Snapshot {
 
 const viewed = (view: RawView): View => ({ ...view, snapshot: view.snapshot ? full(view.snapshot) : null });
 
+// Bound one read, including the response body. Give TKL time to reach the
+// hub first. A hung browser connection must not keep an old picture live.
+export async function readPlace(path: string): Promise<View> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15_000);
+  try {
+    const view = await call<RawView>(path, "GET", undefined, undefined, undefined, {}, controller.signal);
+    if (controller.signal.aborted || (!view?.stale && !view?.snapshot)) {
+      throw new Problem("Ingen kontakt med TKL. Försöker igen …", 0);
+    }
+    return viewed(view);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** What TKL or the hub said no to, in its own words; status 0 when TKL could not be reached.
  * A refused station model also lists its problems. */
 export class Problem extends Error {
@@ -268,8 +284,9 @@ function changeParts(method: "PUT" | "POST" | "DELETE", revision: Dela["revision
 
 export const api = {
   state: () => call<State>(`${TKL}/state`),
-  program: () => call<Program>(`${TKL}/program`),
-  updateProgram: (change: Schemas["trainmeet.tkl-1.update"]) => call<Program>(`${TKL}/program`, "POST", change),
+  program: (signal?: AbortSignal) => call<Program>(`${TKL}/program`, "GET", undefined, undefined, undefined, {}, signal),
+  updateProgram: (change: Schemas["trainmeet.tkl-1.update"], signal?: AbortSignal) =>
+    call<Program>(`${TKL}/program`, "POST", change, undefined, undefined, {}, signal),
   setUp: (change: SetUp) => call<State>(`${TKL}/setup`, "POST", change),
   unlock: (pin: string) => call<State>(`${TKL}/unlock`, "POST", { pin }),
   lock: () => call<State>(`${TKL}/lock`, "POST"),
@@ -283,7 +300,7 @@ export const api = {
   connection: () => call<Connection>(`${TKL}/connection`),
   connect: (address: string, code: string | null) => call<Connection>(`${TKL}/connection`, "POST", { address, code }),
   disconnect: () => call<Connection>(`${TKL}/connection`, "DELETE"),
-  place: async (place: string) => viewed(await call<RawView>(`${TKL}/places/${encodeURIComponent(place)}`)),
+  place: (place: string) => readPlace(`${TKL}/places/${encodeURIComponent(place)}`),
   command: (command: Command) => call<Reply>(`${TKL}/commands`, "POST", command),
   // TrainMeet ID och molnet (TKL18, SYNK-30): the login goes through TKL's server.
   idState: () => call<IdState>(`${TKL}/id`),
@@ -303,9 +320,9 @@ export const api = {
     changeCopy<State>(`${TKL}/fjarr/setup`, revision, { name, area, places }),
   // Spårplan (#83): the station's model, imported or copied from a reference station.
   stationPlan: () => call<StationPlan>(`${TKL}/studio/sparplan`),
-  stationModel: async () => {
+  stationModel: async (signal?: AbortSignal) => {
     try {
-      return await call<TrackPlan>(`${TKL}/studio/model`);
+      return await call<TrackPlan>(`${TKL}/studio/model`, "GET", undefined, undefined, undefined, {}, signal);
     } catch (error) {
       if (error instanceof Problem && error.status === 404) return null;
       throw error;
@@ -354,14 +371,14 @@ export const api = {
   fjarr: () => call<FjarrStudio>(`${TKL}/studio/fjarrstyrning`),
   saveFjarr: (settings: Fjarr) => call<FjarrStudio>(`${TKL}/studio/fjarrstyrning`, "PUT", settings),
   stationAutomat: (code: string, on: boolean) => call<InterlockingAnswer>(`${TKL}/stallverk/automat`, "POST", { code, on }),
-  manover: () => call<Manover>(`${TKL}/studio/manover`),
+  manover: (signal?: AbortSignal) => call<Manover>(`${TKL}/studio/manover`, "GET", undefined, undefined, undefined, {}, signal),
   saveManover: (settings: Manover) => call<Manover>(`${TKL}/studio/manover`, "PUT", settings),
   answerTrack: async (place: string, answer: TrackAnswer) =>
     viewed(await call<RawView>(`${TKL}/places/${encodeURIComponent(place)}/tracks`, "POST", answer)),
   answerExit: async (place: string, section: string, exit: string) =>
     viewed(await call<RawView>(`${TKL}/places/${encodeURIComponent(place)}/exits`, "POST", { section, exit })),
   // Ställverket (#84): every operation answers yes, or no with the reason, and the state.
-  interlocking: () => call<Interlocking>(`${TKL}/stallverk`),
+  interlocking: (signal?: AbortSignal) => call<Interlocking>(`${TKL}/stallverk`, "GET", undefined, undefined, undefined, {}, signal),
   interlockingWait: (after: number, seconds = 25) =>
     call<InterlockingWait>(`${TKL}/stallverk/wait?after=${after}&seconds=${seconds}`),
   targets: (start: string) => call<Targets>(`${TKL}/stallverk/targets?start=${encodeURIComponent(start)}`),

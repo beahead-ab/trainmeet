@@ -65,6 +65,11 @@ try {
           if (reason === "Lunch" || reason?.length === 160) await capture(view + "-" + width + "-" + reason.length);
         }
       }
+      await show({ view, theme, silent: true, reason: "Lunch" });
+      await check();
+      assert.equal(await state.textContent(), "Inga nya besked · senast 14:32");
+      assert.equal(await why.count(), 0);
+      if (width === 1920 || width === 320) await capture(view + "-senast-" + width);
       await show({ view, theme, running: true, reason: "Lunch", wifi: false });
       await check();
       assert.equal(await state.textContent(), "Klockan går i 4×");
@@ -79,10 +84,51 @@ try {
     await capture(view);
     assert.match(await page.locator("body").innerText(), /14:32/);
     if (view === "graph") continue;
-    for (const place of ["Fy Norr", "Västby", "Mellby", "Östby", "Fy Syd", "Sjöhagen"]) {
-      assert.ok((await page.locator(".banoversikt").textContent()).includes(place), place);
+    const names = await page.locator(".banoversikt .plats-namn").allTextContents();
+    const numbers = await page.locator(".banoversikt .tagnummer").allTextContents();
+    for (const place of ["Fy Norr", "Västby", "Mellby", "Östby", "Fy Syd", "Sjöhagen"]) assert.ok(names.includes(place), place);
+    for (const number of ["8042", "116", "41", "6131"]) assert.ok(numbers.some(text => text.includes(number)), number);
+    assert.match(await page.locator(".banoversikt desc").textContent(), /Tåg 8042 från Östby mot Mellby, mellan Östby och Torp/);
+    if (view === "tracks") {
+      const board = page.locator("#tracks-view");
+      const line = board.getByRole("region", { name: "Banöversikt", exact: true });
+      const left = board.locator(".bana-vanster button").first();
+      const right = board.locator(".bana-hoger button").first();
+      for (const [width, height] of [[390, 844], [320, 568], [844, 390], [912, 1368]]) {
+        await page.setViewportSize({ width, height });
+        await line.waitFor({ timeout: 3000 });
+        await line.evaluate(el => el.scrollLeft = 0);
+        await board.evaluate(el => el.scrollTop = 0);
+        await left.waitFor({ state: "hidden" });
+        await right.waitFor();
+        assert.equal(await board.evaluate(el => el.scrollWidth <= el.clientWidth && el.tabIndex === 0), true);
+        assert.ok(await board.evaluate(el => {
+          const bottom = el.querySelector(".bana-grannar").getBoundingClientRect().bottom;
+          return bottom <= el.querySelector(".remsa").getBoundingClientRect().top;
+        }), "The train lists must never cover the neighbours at " + width);
+        assert.ok(await line.locator(".tagnummer").evaluateAll(nodes =>
+          nodes.length > 0 && nodes.every(el => el.getBoundingClientRect().height >= 14)));
+        await capture("tracks-" + width);
+        await right.press("Enter");
+        await left.waitFor();
+        assert.ok(await line.evaluate(el => el.scrollLeft > 0 && el === document.activeElement));
+        const x = await line.evaluate(el => el.scrollLeft);
+        await page.evaluate(() => window.showTraffic("tracks", 60000, { silent: true }));
+        assert.equal(await line.evaluate(el => el.scrollLeft), x);
+        assert.equal(await board.locator(".tid-liten").innerText(), "14:32");
+        assert.match(await board.locator(".banoversikt desc").textContent(), /8042.*Torp/);
+        await left.press("Enter");
+        assert.ok(await line.evaluate((el, x) => el.scrollLeft < x && el === document.activeElement, x));
+        await board.press("End");
+        await page.waitForFunction(() => document.querySelector("#tracks-view footer").getBoundingClientRect().bottom <= innerHeight + 1);
+        await capture("tracks-listor-" + width);
+        await page.evaluate(() => window.showTraffic("tracks"));
+      }
+      await page.setViewportSize({ width: 1920, height: 1080 });
+      await line.waitFor({ state: "detached" });
+      assert.ok(await board.evaluate(el => el.tabIndex === -1 && el.scrollHeight <= el.clientHeight));
+      assert.equal(await board.locator(".banoversikt").count(), 1);
     }
-    for (const number of ["8042", "116", "41", "6131"]) assert.ok((await page.locator(".banoversikt").textContent()).includes(number));
     if (view === "overview") {
       const overview = page.locator("#overview-view");
       assert.deepEqual(await overview.locator(".tal").allTextContents(), ["1", "9", "1", "1"]);
@@ -90,7 +136,7 @@ try {
       assert.equal(await overview.locator("#next li").count(), 4);
       assert.match(await overview.locator("#online").textContent(), /8042.*Östby → Mellby/);
       assert.equal(await page.locator("#qr-koder").count(), 0);
-      for (const [width, height] of [[1920, 1080], [1366, 768], [768, 1024], [390, 844], [320, 568]]) {
+      for (const [width, height] of [[1920, 1080], [1366, 768], [1280, 1024], [1024, 960], [768, 1024], [390, 844], [320, 568]]) {
         await page.setViewportSize({ width, height });
         const narrow = width < height;
         const pan = overview.locator(".bana-svep");
@@ -106,7 +152,43 @@ try {
             && box(".oversikt-ritning").height >= 200;
         }, narrow);
         assert.ok(fits, "Overview layout at " + width);
+        const clockFits = () => overview.locator(".tid-stor").evaluate(clock => {
+          const digits = document.createRange();
+          digits.selectNodeContents(clock);
+          const name = clock.nextElementSibling;
+          return digits.getClientRects().length === 1
+            && digits.getBoundingClientRect().right <= name.getBoundingClientRect().left
+            && name.scrollWidth <= name.clientWidth + 1;
+        });
+        assert.ok(await clockFits(), "The whole time next to the meet at " + width + "×" + height);
+        const label = overview.locator(".tal-kort p").filter({ hasText: "driftplatserna" });
+        assert.ok(await label.evaluate(p => {
+          const word = document.createRange();
+          word.selectNodeContents(p);
+          word.setStart(p.firstChild, p.textContent.indexOf("driftplatserna"));
+          return word.getClientRects().length === 1 && p.scrollWidth <= p.clientWidth + 1;
+        }), "No single letter on its own below the number of trains at " + width);
         await capture("overview-" + width);
+        await page.evaluate(() => window.showTraffic("overview", 60000, { silent: true }));
+        assert.ok(await clockFits(), "Last known time and status at " + width);
+        assert.equal(await overview.locator(".tid-stor").textContent(), "14:32");
+        assert.match(await overview.locator("#next").innerText(), /Visas när kontakten är tillbaka/);
+        assert.match(await overview.locator("#online").innerText(), /8042.*C · Östby → Mellby/s);
+        assert.doesNotMatch(await overview.innerText(), /just nu|om \d+ min|Klockan går/);
+        await capture("overview-senast-" + width);
+        await page.evaluate(() => window.showTraffic("overview"));
+        assert.equal(await overview.locator("#next li").count(), 4);
+        assert.equal(await overview.locator("#online .vad").first().textContent(), "C · Östby → Mellby");
+        if (width === 1280 || width === 320) {
+          await page.evaluate(() => window.showTraffic("overview", 60000, {
+            meet:"Vinterträffen i Charlottendal 2027", running:false,
+          }));
+          assert.match(await overview.locator(".klock-kort").innerText(), /Klockan står still/);
+          assert.equal(await overview.locator(".tid-stor").textContent(), "14:32");
+          assert.ok(await clockFits(), "Whole time, long name and stopped clock at " + width);
+          await capture("overview-still-" + width);
+          await page.evaluate(() => window.showTraffic("overview"));
+        }
         if (!narrow) continue;
         const left = overview.locator(".bana-vanster button").first();
         await left.waitFor({ state: "hidden" });
@@ -141,7 +223,84 @@ try {
   assert.equal(await page.locator(".nu-text").textContent(), "14:32", "14:32:56 is still 14:32");
   await page.evaluate(() => window.showTraffic("graph", 10000));
   assert.equal(await page.locator(".nu-text").textContent(), "14:33");
+  for (const view of ["tracks", "graph"]) {
+    await page.evaluate(v => window.showTraffic(v, 60000, { silent: true }), view);
+    assert.match(await state.innerText(), /Inga nya besked/);
+    assert.equal(await page.locator(view === "tracks" ? ".tid-liten" : ".nu-text").textContent(), "14:32");
+    const labels = await page.locator(view === "tracks" ? ".banoversikt .tagnummer" : ".diagram text").allTextContents();
+    assert.ok(labels.some(text => text.includes("8042")));
+    if (view === "graph") assert.equal(await page.locator(".nu-teckning").innerText(), "senast");
+    await capture(view + "-senast");
+  }
   console.log("Four views, Grimslöv 14:32, 8 train numbers, 2 started, no overlap, 14:33 OK");
+  assert.deepEqual(errors, []);
+  const graph = page.locator("#graph-view");
+  const times = graph.getByRole("region", { name: "Tidsaxel", exact: true });
+  const digits = graph.locator(".nu-text");
+  for (const [width, height] of [[320, 568], [390, 844], [844, 390], [768, 1024]]) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => window.showTraffic("graph"));
+    await times.waitFor({ timeout: 3000 });
+    await graph.evaluate(el => el.scrollTop = 0);
+    assert.ok(await graph.evaluate(el => el.scrollWidth <= el.clientWidth));
+    const visibleTime = () => digits.evaluate(text => {
+      const r = text.getBoundingClientRect();
+      const names = document.querySelector(".diagram-platser").getBoundingClientRect();
+      return r.left >= names.right && r.right <= innerWidth && r.height >= 12;
+    });
+    assert.ok(await visibleTime());
+    assert.equal(await digits.textContent(), "14:32");
+    assert.ok((await graph.locator("text.tagnr").allTextContents()).includes("8042"));
+    const clipped = () => times.evaluate(el => {
+      const left = el.querySelector(".diagram-platser").getBoundingClientRect().right;
+      const right = el.getBoundingClientRect().right;
+      return Array.from(el.querySelectorAll(".diagram text")).filter(node => {
+        const r = node.getBoundingClientRect();
+        return r.height < 12 || (r.left < right && r.right > left && (r.left < left || r.right > right));
+      }).map(node => node.textContent);
+    });
+    assert.deepEqual(await clipped(), [], "Only whole train numbers and times");
+    await capture("graph-" + width);
+    await times.press("End");
+    await page.waitForFunction(() => {
+      const el = document.querySelector(".diagram-tid");
+      return el.scrollLeft + el.clientWidth >= el.scrollWidth - 1;
+    });
+    const axis = graph.locator(".diagram-platser");
+    assert.ok(await axis.evaluate(el => Math.abs(el.getBoundingClientRect().left) < 1));
+    assert.match(await axis.textContent(), /Västby.*Ekudden.*Mellby.*Torp.*Östby/);
+    const far = await times.evaluate(el => el.scrollLeft);
+    assert.deepEqual(await clipped(), []);
+    await page.evaluate(() => window.showTraffic("graph", 60000, { silent: true }));
+    assert.equal(await times.evaluate(el => el.scrollLeft), far);
+    assert.match(await graph.getByRole("status").innerText(), /senast 14:32/);
+    await graph.getByRole("button", { name: "Visa senast kända tid" }).press("Enter");
+    assert.equal(await digits.textContent(), "14:32");
+    assert.ok(await visibleTime());
+    assert.ok(await times.evaluate(el => el === document.activeElement));
+    await capture("graph-senast-" + width);
+  }
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await times.waitFor({ state: "detached" });
+  assert.equal(await graph.locator("text.tagnr").count(), 8);
+  assert.equal(await graph.locator(".platslinje text").count(), 7);
+
+  // Resize the same board, including a room in which a fold would shrink the numbers.
+  await page.evaluate(() => window.showTraffic("tracks", 0, { long: true }));
+  for (const [width, height, folded] of [[1920, 1080, true], [1920, 675, false], [1024, 768, true], [1920, 1080, true]]) {
+    await page.setViewportSize({ width, height });
+    const numbers = page.locator(".banoversikt .strecka .tagnummer");
+    const expected = folded ? ["◀ 54206", "102 ▶"] : ["54206 ▶", "◀ 102"];
+    await page.waitForFunction(text => document.querySelector(".banoversikt .strecka .tagnummer")?.textContent === text, expected[0]);
+    assert.deepEqual(await numbers.allTextContents(), expected);
+    assert.equal(await page.locator(".banoversikt .driftplats").count(), 16);
+    const fits = await numbers.evaluateAll((labels, minimum) => labels.every(label => {
+      const field = label.parentElement.querySelector("rect.falt").getBoundingClientRect();
+      const box = label.getBoundingClientRect();
+      return box.left >= field.left && box.right <= field.right && box.height >= minimum;
+    }), folded && width === 1920 ? 13 : 9);
+    assert.ok(fits, `Whole number and direction at ${width} × ${height}`);
+  }
   assert.deepEqual(errors, []);
 } finally {
   await browser?.close();

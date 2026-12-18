@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import type { Driver } from "./api";
 import type { ClockMode } from "./clock";
 import { speedText, type Text } from "./text";
@@ -115,6 +115,27 @@ export const Icon = {
       </g>
     </svg>
   ),
+  stopped: (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <g {...stroke}>
+        <rect x="3" y="4" width="18" height="16" rx="3" />
+        <path d="M9 9v6m6-6v6" />
+      </g>
+    </svg>
+  ),
+  help: (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <g {...stroke}>
+        <circle cx="12" cy="12" r="9" />
+        <path d="M9.4 9a2.7 2.7 0 1 1 4.3 2.2c-1 .7-1.7 1.2-1.7 2.3m0 3v.1" />
+      </g>
+    </svg>
+  ),
+  wrench: (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path {...stroke} d="M14 3a5.8 5.8 0 0 0-4.3 7.5l-6 6a2.5 2.5 0 0 0 3.6 3.6l6-6A5.8 5.8 0 0 0 21 9l-3.4 2-3.1-1.8V5.7L17 3z" />
+    </svg>
+  ),
   camera: (
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
       <g {...stroke}>
@@ -133,6 +154,20 @@ export const Icon = {
 /** The blue train mark: where the train is according to the stations (LOK-38). */
 export function TrainMark() {
   return <span className="lok-tagmarke">{Icon.tag}</span>;
+}
+
+/** Tab reaches the selected choice, arrow keys move the selection in the group. */
+export function chooseWithArrow(event: KeyboardEvent<HTMLElement>) {
+  const step = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 :
+    event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 0;
+  if (!step || event.altKey || event.ctrlKey || event.metaKey) return;
+  const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]'));
+  const index = buttons.findIndex(button => button === event.target);
+  if (index < 0) return;
+  event.preventDefault();
+  const next = buttons[(index + step + buttons.length) % buttons.length]!;
+  next.focus();
+  next.click();
 }
 
 /** A driver's icon: the photo when the hub gives one, else the initials, else nothing to

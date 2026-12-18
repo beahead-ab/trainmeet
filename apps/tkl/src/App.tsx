@@ -6,21 +6,25 @@
 // (Fjarr.tsx, #36 del c), and a station's TKL gets the tab Fjärr while it controls a neighbour.
 // TKL in the cloud with TrainMeet ID (#88, Konto.tsx) starts with the login instead, then Dina
 // stationer; the account row stands over the pages, and a preview run is marked PROV.
-import { BottomNav, Header, TrackQuestions, type NavItem } from "@trainmeet/design";
+import { BottomNav, commandId, Header, TrackQuestions, type NavItem } from "@trainmeet/design";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, full, Problem, TKL, type Action, type CallHere, type Clearance, type Connection, type FoundHub, type Snapshot, type TrackAnswer, type State, type Studio as StudioData, type View } from "./api";
+import { api, Problem, TKL, type Action, type CallHere, type Clearance, type Connection, type Snapshot, type TrackAnswer, type State, type Studio as StudioData, type View } from "./api";
+import { usePlaceView } from "./usePlaceView";
+import { useConnection } from "./useConnection";
 import { DelaStationen } from "./DelaStationen";
 import { DelSida } from "./Delar.tsx";
 import { FirstStartChoice, FjarrApp, FjarrSida } from "./Fjarr.tsx";
 import { fjarrApi } from "./fjarrapi";
 import { Locked } from "./Forsta";
 import { happenings, type Happening } from "./handelser";
-import { Installningar, type Part } from "./Installningar";
+import { Installningar, settingsPart } from "./Installningar";
 import { newer, useProgram } from "./Uppdatering";
 import { DinaStationer, Inloggning, Kontorad, STATIONER } from "./Konto";
 import { KopplaIn } from "./KopplaIn.tsx";
 import { Rita } from "./Rita.tsx";
-import { play, readSounds, saveSounds, soundKey, type Sounds } from "./ljud";
+import { play } from "./ljud";
+import { useScreens } from "./useScreens";
+import { ScreenClock } from "./Skarmar";
 import { clockAt, revisionOf } from "./niva0";
 import { Prova } from "./Prova";
 import { ProvChip, ProvRad } from "./Provmarkering";
@@ -48,10 +52,6 @@ const STUDIO_INSTALLNINGAR = "/studio/installningar";
 /** A part's own screen (TKL102): /del/<id>, behind the same PIN as TKL. */
 const PART = /^\/del\/([^/?#]+)/;
 const REFRESH_MS = 10_000;
-/** After the approval TKL keeps asking: a part may be approved later (TRAFIK-35). TKL's server
- * asks the hub no more often than it should. */
-const FOLLOW_MS = 15_000;
-const REQUEST_AGAIN_MS = 30_000;
 
 // A visit to Inställningar and a reload must keep the same numbered screen.
 function onScreen(href: string) {
@@ -135,7 +135,10 @@ export function App() {
       <Frame state={state} page={page} navigate={navigate}>
         <FirstStartChoice
           cloud={state.mode === "cloud"}
-          onSetUp={async (name, station_id, pin) => setState(await api.setUp({ name, station_id, pin }))}
+          onSetUp={async (name, station_id, pin, showId) => {
+            setState(await api.setUp({ name, station_id, pin }));
+            if (showId) navigate("/installningar/molnet");
+          }}
           onRemote={async (name, area, places, pin) => setState(await fjarrApi.setUp({ name, area, places, pin }))}
         />
       </Frame>
@@ -188,11 +191,12 @@ function Frame({ state, page, navigate, connection, clock, onLock, onUpdate, rem
   clock?: string; onLock?: () => void; onUpdate?: () => void; remote?: boolean; stations?: boolean; children: React.ReactNode;
 }) {
   const open = state.set_up && state.unlocked;
+  const first = !state.set_up && !state.login;
   const person = stations ? state.account?.person : null;
   const initials = person?.trim().split(/\s+/).slice(0, 2).map(part => [...part][0]).join("").toLocaleUpperCase("sv");
   const place = stations ? (
     <span className="molnplats">Mina stationer {!open ? <span>{location.host}</span> : null}</span>
-  ) : state.station?.name ?? "Ny station";
+  ) : first ? <span className="startplats">Första start</span> : state.station?.name ?? "Ny station";
   const tabs: NavItem[] = open
     ? [
         { href: PAGES.stallverket, label: "Ställverket", current: !stations && page === "stallverket" },
@@ -206,6 +210,7 @@ function Frame({ state, page, navigate, connection, clock, onLock, onUpdate, rem
   return (
     <>
       <Header product="TKL" productLabel="TKL" place={place} home={onScreen("/")} navLabel="TKL" tabs={links} navigate={navigate}>
+        {first ? <span className="startdator">{state.mode === "cloud" ? "Den här webbläsaren" : "Den här datorn"}</span> : null}
         {person ? <span className="molnagare"><span>{person}</span><b aria-hidden="true">{initials}</b></span> : null}
         {onUpdate ? <button type="button" className="tm-chip gul" onClick={onUpdate}>Ny version finns</button> : null}
         {connection?.connected ? (
@@ -228,7 +233,7 @@ function Frame({ state, page, navigate, connection, clock, onLock, onUpdate, rem
 }
 
 function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOpened }: { state: State; screen: number; page: Page; path: string; navigate: (href: string, replace?: boolean) => void; onDirty: (dirty: boolean) => void; onLocked: (state: State) => void; onOpened: (state: State) => void }) {
-  const [connection, setConnection] = useState<Connection | null>(null);
+  const { connection, readConnection, changedConnection } = useConnection();
   const [studio, setStudio] = useState<StudioData | null>(null);
   const studioRead = useRef(0);
   const rememberStudio = useCallback((data: StudioData) => {
@@ -241,27 +246,26 @@ function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOp
     if (request === studioRead.current) setStudio(next);
   }, []);
   const [progress, setProgress] = useState("");
-  const [view, setView] = useState<View | null>(null);
   const [heardAt, setHeardAt] = useState(0);
   const [journal, setJournal] = useState<Happening[]>([]);
-  const [hubs, setHubs] = useState<FoundHub[] | null>(null);
-  const key = soundKey(state.station?.station_id ?? "", screen);
-  const [sounds, setSounds] = useState<Sounds>(() => readSounds(key));
-  useEffect(() => saveSounds(key, sounds), [key, sounds]);
-  const [part, setPart] = useState<Part>(path === "/installningar/uppdatering" ? "uppdatering" : "anslutning");
+  const changingConnection = useRef(false);
+  const screens = useScreens(state.station?.station_id ?? "", screen, state.account?.instance);
+  const { screen: settings, sounds } = screens.get(screen);
+  const selectedPart = settingsPart(path);
+  const part = (selectedPart === "pin" && state.login) || (selectedPart === "uppdatering" && state.mode !== "local")
+    ? "anslutning" : selectedPart;
   const program = useProgram(state.mode === "local", !!connection?.connected, page === "installningar" && part === "uppdatering");
-  useEffect(() => {
-    if (path === "/installningar/uppdatering") setPart("uppdatering");
-    else if (path === PAGES.installningar) setPart(previous => previous === "uppdatering" ? "anslutning" : previous);
-  }, [path]);
-  const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [, tick] = useState(0);
   const last = useRef<Snapshot | null>(null);
   const soundsRef = useRef(sounds);
   soundsRef.current = sounds;
   // The station's own place: with parts that are their own driftplatser, TKL runs several.
-  const place = connection?.status === "approved" ? (connection.place ?? connection.places?.[0] ?? null) : null;
+  // An explicit null means that no home place has been approved. A part may
+  // already have its own approval. Only pre-parts servers omit place altogether.
+  const place = connection?.connected && connection.status === "approved"
+    ? (connection.place === undefined ? connection.places?.[0] ?? null : connection.place)
+    : null;
 
   const fail = (error: unknown) => {
     if (error instanceof Problem && error.status === 401 && /PIN|TrainMeet ID/.test(error.message)) {
@@ -276,10 +280,11 @@ function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOp
     void api.state().then(onLocked).catch(() => setNotice("Kunde inte läsa stationens läge."));
   }, [onLocked]);
 
-  const show = useCallback((next: View) => {
-    setView(next);
+  const show = useCallback((_at: string, next: View) => {
     if (next.snapshot && !next.stale) {
       setHeardAt(Date.now());
+      // Drift alone schedules reminders (H39). A sleeping tab must not
+      // send its own second signal when the browser wakes up.
       const found = happenings(last.current, next.snapshot);
       last.current = next.snapshot;
       if (found.length) {
@@ -289,34 +294,20 @@ function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOp
     }
   }, []);
 
-  const readPlace = useCallback(async () => {
-    if (!place) return;
-    try {
-      show(await api.place(place));
-    } catch (error) {
-      if (error instanceof Problem && (error.status === 401 || error.status === 409)) {
-        setConnection(await api.connection());
-      }
-      if (!(error instanceof Problem && error.status === 0)) setNotice(error instanceof Error ? error.message : "");
+  const readFailed = useCallback((error: unknown) => {
+    if (error instanceof Problem && [401, 403, 409].includes(error.status)) {
+      void readConnection().catch(() => undefined);
     }
-  }, [place, show]);
+  }, [readConnection]);
+  const { view, busy, read: readPlace, write, command } = usePlaceView(place, api.place, show, readFailed, connection?.address);
 
   useEffect(() => {
-    api.connection().then(setConnection).catch(fail);
+    void readConnection().catch(fail);
     if (path !== PAGES.studio) void refreshStudio().catch(fail);
     const second = setInterval(() => tick((n) => n + 1), 1000);
     return () => clearInterval(second);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  // While TKL waits for approval, ask how it stands every few seconds; after it, now and then,
-  // since a part of the station may be approved or refused later (TRAFIK-35).
-  useEffect(() => {
-    if (!connection?.connected || (connection.status !== "waiting" && connection.status !== "approved")) return;
-    const every = connection.status === "waiting" ? 3000 : FOLLOW_MS;
-    const waiting = setInterval(() => api.connection().then(setConnection).catch(() => undefined), every);
-    return () => clearInterval(waiting);
-  }, [connection?.connected, connection?.status]);
 
   // The place: at once, on every hint from the hub, and every ten seconds.
   useEffect(() => {
@@ -331,68 +322,64 @@ function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOp
     };
   }, [place, readPlace]);
 
-  // An unanswered request rings again every 30 seconds (old TKL).
-  useEffect(() => {
-    const waiting = view?.snapshot?.clearances.some((c) => c.to_place === view.snapshot?.place.place && c.status === "waiting");
-    if (!waiting) return;
-    const again = setInterval(() => play("request", soundsRef.current), REQUEST_AGAIN_MS);
-    return () => clearInterval(again);
-  }, [view]);
-
-  useEffect(() => {
-    if (page === "installningar" && part === "anslutning" && !connection?.connected && hubs === null) {
-      api.hubs().then(setHubs).catch(() => setHubs([]));
+  // Keep the guard above the settings tabs. Switching tabs and returning must
+  // not send a second request while the first one is still being processed.
+  const changeConnection = async (send: () => Promise<Connection>) => {
+    if (changingConnection.current) throw new Error("Vänta på svar från TKL.");
+    changingConnection.current = true;
+    setNotice("");
+    try {
+      changedConnection(await send());
+      setJournal([]);
+      last.current = null;
+    } catch (error) {
+      // We may have lost the reply to a successful operation. Look, never resend.
+      if (error instanceof Problem && (error.status === 0 || error.status >= 500)) {
+        await readConnection().catch(() => undefined);
+      }
+      throw error;
+    } finally {
+      changingConnection.current = false;
     }
-  }, [page, part, connection?.connected, hubs]);
+  };
 
   const send = async (action: Action, payload: Record<string, unknown>, call?: CallHere, clearance?: Clearance) => {
     const snapshot = view?.snapshot;
     if (!snapshot || !place) return;
-    setBusy(true);
     setNotice("");
-    try {
-      const reply = await api.command({
-        message_id: `tkl-${crypto.randomUUID()}`,
-        place,
-        context: snapshot.context,
-        action,
-        expected_revision: revisionOf(action, call, clearance),
-        payload,
-      });
-      show({ snapshot: full(reply.snapshot), stale: false, heard: new Date().toISOString(), message: null });
-      if (reply.status === "rejected") setNotice(reply.message ?? "Hubben sa nej.");
-    } catch (error) {
-      fail(error);
-    } finally {
-      setBusy(false);
-    }
+    await command(() => api.command({
+      message_id: `tkl-${commandId()}`,
+      place,
+      context: snapshot.context,
+      action,
+      expected_revision: revisionOf(action, call, clearance),
+      payload,
+    }), fail);
   };
 
   const answerTrack = async (at: string, answer: TrackAnswer) => {
     if (busy || at !== place || view?.stale) return;
-    setBusy(true);
     setNotice("");
-    try {
-      show(await api.answerTrack(at, answer));
-    } catch (error) {
-      fail(error);
-      await readPlace();
-    } finally {
-      setBusy(false);
-    }
+    await write(() => api.answerTrack(at, answer), fail);
   };
 
   const answerExit = async (section: string, exit: string) => {
-    if (!place) return;
-    try {
-      show(await api.answerExit(place, section, exit));
-    } catch (error) {
-      fail(error);
-    }
+    if (!place || busy || view?.stale) return;
+    setNotice("");
+    await write(() => api.answerExit(place, section, exit), fail);
   };
 
   const snapshot = view?.snapshot ?? null;
-  const clock = snapshot ? clockAt(snapshot, heardAt, Date.now()) : undefined;
+  const clock = snapshot && !view?.stale ? clockAt(snapshot, heardAt, Date.now()) : undefined;
+  const unavailable = !connection
+    ? "Kontrollerar anslutningen …"
+    : !connection.connected
+      ? "TKL är inte ansluten till en träff."
+      : connection.status === "waiting"
+        ? "Väntar på att trafikledningen godkänner TKL i Klienter."
+        : connection.status !== "approved"
+          ? connection.message ?? "TKL är inte godkänd. Anslut igen."
+          : !place ? "TKL saknar godkännande för stationens egen driftplats. Kontrollera platserna i Anslutning." : null;
   let body;
   if (page === "fjarr") {
     const klarering = path.startsWith(FJARR_KLARERING);
@@ -490,53 +477,39 @@ function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOp
     body = (
       <Installningar
         program={program}
-        screen={screen}
+        screens={screens}
+        clock={clock}
         part={part}
         state={state}
         connection={connection}
-        hubs={hubs}
-        questions={snapshot?.questions ?? []}
-        sounds={sounds}
+        view={snapshot && place !== snapshot.place.place ? null : view}
+        busy={busy}
+        onRead={() => void readConnection().catch(fail)}
+        onTrack={(at, answer) => void answerTrack(at, answer)}
         version={studio?.versions?.[0]?.number ?? null}
-        onPart={(next) => {
-          setPart(next);
-          if (next === "uppdatering") navigate("/installningar/uppdatering");
-          else if (part === "uppdatering") navigate(PAGES.installningar);
-        }}
-        onFind={() => {
-          setHubs(null);
-          api.hubs().then(setHubs).catch(() => setHubs([]));
-        }}
+        onPart={next => navigate(next === "anslutning" ? PAGES.installningar : `/installningar/${next}`)}
+        onPlan={() => navigate(SPARPLAN)}
         onConnect={async (address, code) => {
-          setConnection(await api.connect(address, code));
-          await refreshStudio();
-          setJournal([]);
-          last.current = null;
+          await changeConnection(() => api.connect(address, code));
+          void refreshStudio().catch(fail);
         }}
-        onDisconnect={async () => {
-          setConnection(await api.disconnect());
-          setView(null);
-          setHubs(null);
-        }}
+        onDisconnect={() => changeConnection(api.disconnect)}
         onExit={(section, exit) => void answerExit(section, exit)}
-        onSounds={setSounds}
         onPin={async (old, pin) => api.changePin(old, pin)}
       />
     );
+  } else if (settings.view === "clock") {
+    body = <ScreenClock screen={screen} clock={clock} view={view} name={state.station?.name}
+      unavailable={unavailable} onSettings={() => navigate("/installningar/ljud")} />;
   } else if ((state.station?.level ?? 0) >= 1) {
     // Level 1–2 (#84): the panel works on the station's own computer with or without the meet;
     // Tåg and Klarering need the hub, and say so when it is not there.
-    const hubNote = !connection?.connected
+    const hubNote = connection && !connection.connected
       ? "TKL är inte ansluten till en träff. Anslut i Inställningar › Anslutning."
-      : connection.status !== "approved"
-        ? connection.status === "waiting"
-          ? "Väntar på att trafikledningen godkänner TKL i Klienter."
-          : (connection.message ?? "TKL är inte godkänd. Anslut igen.")
-        : view
-          ? null
-          : `Hämtar ${place} från hubben …`;
+      : unavailable ?? (view ? null : `Hämtar ${place} från hubben …`);
     body = (
       <StallverketSida
+        display={{ settings, change: patch => screens.change(screen, { screen: patch }) }}
         level={state.station?.level ?? 0}
         view={connection?.status === "approved" ? view : null}
         hubNote={hubNote}
@@ -549,17 +522,10 @@ function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOp
         onExit={(s, e) => void answerExit(s, e)}
       />
     );
-  } else if (!connection?.connected) {
-    body = <NotConnected onGo={() => navigate(PAGES.installningar)} text="TKL är inte ansluten till en träff." />;
-  } else if (connection.status !== "approved") {
-    body = (
-      <NotConnected
-        onGo={() => navigate(PAGES.installningar)}
-        text={connection.status === "waiting" ? "Väntar på att trafikledningen godkänner TKL i Klienter." : connection.message ?? "TKL är inte godkänd. Anslut igen."}
-      />
-    );
+  } else if (unavailable) {
+    body = <NotConnected onGo={() => navigate(PAGES.installningar)} text={unavailable} />;
   } else if (view) {
-    body = <Stallverket view={view} outside={studio?.draft ?? null} journal={journal} sounds={sounds} busy={busy} onSend={(a, p, c, cl) => void send(a, p, c, cl)} onExit={(s, e) => void answerExit(s, e)} />;
+    body = <Stallverket view={view} outside={studio?.draft ?? null} journal={journal} screen={screen} sounds={sounds} busy={busy} onSend={(a, p, c, cl) => void send(a, p, c, cl)} onExit={(s, e) => void answerExit(s, e)} />;
   } else {
     body = <p className="tom">Hämtar {place} från hubben …</p>;
   }
@@ -575,7 +541,8 @@ function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOp
           </button>
         </p>
       ) : null}
-      {snapshot && place === snapshot.place.place && (page === "stallverket" || (page === "installningar" && part === "anslutning")) ? (
+      {screens.identified ? <div className="skarmnummer" role="status">Skärm {screen}</div> : null}
+      {snapshot && place === snapshot.place.place && page === "stallverket" && settings.view !== "clock" ? (
         <TrackQuestions
           questions={snapshot.track_questions}
           placeName={() => snapshot.place.name}

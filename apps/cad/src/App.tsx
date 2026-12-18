@@ -88,6 +88,8 @@ export type ShellProps = {
   onScale?: (scale: Scale) => void;
   onLogIn?: (account: Account) => void;
   onLogOut?: () => void;
+  onBalanceChange?: () => void;
+  onMobileModule?: (id: string) => void;
   onSearch?: (q: string) => void;
   onCreate?: (body: NewModule) => Promise<void>;
   onSave?: (body: ModuleChange) => Promise<void>;
@@ -216,7 +218,9 @@ function Page(props: ShellProps) {
   if (route.page === "library") {
     return props.list ? <LibraryPage list={props.list} navigate={navigate} onSearch={props.onSearch} now={props.now} /> : <p className="cad-sida">Hämtar modulerna …</p>;
   }
-  if (route.page === "new") return <NewModulePage tokens={session.tokens} navigate={navigate} scale={props.scale} />;
+  if (route.page === "new") {
+    return <NewModulePage tokens={session.tokens} navigate={navigate} scale={props.scale} onBalanceChange={props.onBalanceChange} />;
+  }
   if (route.page === "upload") {
     return (
       <UploadPage
@@ -295,7 +299,13 @@ function Page(props: ShellProps) {
           <div className="cad-kort">
             <h2 id="mobil-rubrik">Fota med mobilen</h2>
             <p className="cad-dampad">Skanna QR-koden med mobilen och fota modulen där den står. Fotot hamnar här, i samma modul.</p>
-            <MobileHandoffPanel key={props.module.id} module={props.module} navigate={navigate} />
+            <MobileHandoffPanel
+              key={props.module.id}
+              module={props.module}
+              navigate={navigate}
+              onBalanceChange={props.onBalanceChange}
+              onModuleChange={props.onMobileModule}
+            />
           </div>
         </section>
       ) : null;
@@ -550,6 +560,17 @@ function LibraryApp() {
   }, []);
 
   const account = session?.account?.id;
+  const [balanceReads] = useState(() => new LatestRead<Session>());
+  useEffect(() => () => balanceReads.cancel(), [account, balanceReads]);
+  const refreshBalance = useCallback(() => {
+    if (!account) return;
+    // Only ID knows who paid. A late balance must never replace the desktop login.
+    const show = (reply?: Session) => setSession((current) => {
+      if (current?.account?.id !== account) return current;
+      return { ...current, tokens: reply?.account?.id === account ? reply.tokens : null };
+    });
+    void balanceReads.read(api.session(), show, () => show());
+  }, [account, balanceReads]);
   useEffect(() => {
     if (session && !session.account && session.login === "trial") api.trialAccounts().then(setTrialAccounts, () => setTrialAccounts([]));
   }, [session]);
@@ -608,6 +629,10 @@ function LibraryApp() {
   }, [account, moduleId, moduleVersion, moduleReads, historyReads]);
 
   // Foto och kontroll: the job, followed while it waits or runs; the module again when it is read.
+  const refreshModule = useCallback((id: string) => {
+    void moduleReads.read(api.module(id), showModule);
+    void historyReads.read(api.history(id), setHistory);
+  }, [moduleReads, historyReads]);
   const jobId = route.page === "photo" ? route.job : null;
   useEffect(() => {
     if (!account || !jobId) return;
@@ -620,11 +645,9 @@ function LibraryApp() {
           if (stop) return;
           setPhotoJob(found);
           if (before && before !== found.state && found.state === "done") {
-            void moduleReads.read(api.module(found.module), showModule);
-            void historyReads.read(api.history(found.module), setHistory);
-            // The balance in the header, after the tokens for the measuring image.
-            api.session().then(setSession, () => undefined);
+            refreshModule(found.module);
           }
+          if (found.state === "done" || found.state === "failed") refreshBalance();
           before = found.state;
           if (found.state === "queued" || found.state === "running") timer = window.setTimeout(follow, 1500);
         },
@@ -636,7 +659,7 @@ function LibraryApp() {
       stop = true;
       window.clearTimeout(timer);
     };
-  }, [account, jobId, follows, moduleReads, historyReads]);
+  }, [account, jobId, follows, refreshModule, refreshBalance]);
 
   // The price and what is sent to AI, and the storage, where a photo can be taken in or read.
   const photoModule = route.page === "photo" || (route.page === "module" && route.tab === "foto") ? route.id : null;
@@ -756,6 +779,8 @@ function LibraryApp() {
     search,
     error,
     navigate,
+    onBalanceChange: refreshBalance,
+    onMobileModule: refreshModule,
     onLibrary: (chosen) => {
       setLibrary(chosen);
       keep("cad.bibliotek", chosen);
@@ -937,7 +962,8 @@ function LibraryApp() {
       }, photoFailed);
     },
     onApprovePhotoPlan: () => {
-      if (!module || !photoJob || busy || !module.may_edit || module.version !== module.latest || !samePhoto(module, photoJob)) return;
+      if (!module || !photoJob || busy || !module.may_edit || module.status === "approved" ||
+          module.version !== module.latest || !samePhoto(module, photoJob)) return;
       setBusy(true);
       api.approvePlan(module.id, { base: module.latest, operations: [] }).then((saved) => {
         setBusy(false);

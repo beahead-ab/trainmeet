@@ -72,15 +72,50 @@ export function heaps(now: Now | null): Heap[] {
 export function SettingsPage(props: SettingsProps) {
   const { now, hubName, version, owner = props.admin } = props;
   const container = useRef<HTMLDivElement>(null);
+  const [current, setCurrent] = useState("");
   useLayoutEffect(() => {
     const header = document.querySelector(".hubbhuvud");
     const target = container.current;
     if (!header || !target) return;
-    const measure = () => target.style.setProperty("--header-height", header.getBoundingClientRect().height + "px");
+    // Links from Nu and Planering can arrive before the meet and its settings.
+    // Keep the requested section in view as the cards fill in, until the reader takes over.
+    let anchor = window.location.hash.slice(1);
+    let alignedAt = window.scrollY;
+    const sections = () => Array.from(target.querySelectorAll<HTMLElement>(".kortlista > section[id]"));
+    const locate = () => {
+      if (window.scrollY !== alignedAt) anchor = "";
+      const cards = sections();
+      const top = header.getBoundingClientRect().bottom + 14;
+      const chosen = cards.find(el => el.id === anchor);
+      const end = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 1;
+      const visible = end ? cards.at(-1) : cards.find(el => el.getBoundingClientRect().bottom > top);
+      setCurrent((chosen ?? visible)?.id ?? "");
+    };
+    const measure = () => {
+      target.style.setProperty("--header-height", header.getBoundingClientRect().height + "px");
+      if (anchor) sections().find(el => el.id === anchor)?.scrollIntoView({ block: "start" });
+      alignedAt = window.scrollY;
+      locate();
+    };
+    const follow = () => {
+      anchor = window.location.hash.slice(1);
+      measure();
+    };
+    const release = () => { anchor = ""; };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(header);
-    return () => observer.disconnect();
+    observer.observe(target);
+    window.addEventListener("hashchange", follow);
+    window.addEventListener("scroll", locate, { passive: true });
+    const inputs = ["keydown", "pointerdown", "touchstart", "wheel"];
+    for (const event of inputs) window.addEventListener(event, release, { passive: true });
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("hashchange", follow);
+      window.removeEventListener("scroll", locate);
+      for (const event of inputs) window.removeEventListener(event, release);
+    };
   }, []);
   return (
     <>
@@ -99,7 +134,7 @@ export function SettingsPage(props: SettingsProps) {
               <ul>
                 {heap.items.map(([id, label]) => (
                   <li key={id}>
-                    <a href={`#${id}`}>{label}</a>
+                    <a href={`#${id}`} aria-current={current === id ? "location" : undefined}>{label}</a>
                   </li>
                 ))}
               </ul>
@@ -1207,7 +1242,9 @@ function Dygnsskifte({ admin, now, onDay }: SettingsProps & { now: Now }) {
         <label htmlFor="set-day-time" className="etikett">
           Tid
         </label>
-        <input id="set-day-time" type="time" step={60} value={draft.time} onChange={(event) => setDraft({ ...draft, time: event.target.value })} />
+        <input id="set-day-time" type="time" step={60} value={draft.time}
+          onFocus={(event) => event.currentTarget.scrollIntoView({ block: "nearest" })}
+          onChange={(event) => setDraft({ ...draft, time: event.target.value })} />
         <span className="liten">tomt: en timme före första tåget, aldrig före midnatt</span>
       </div>
       <div className="installningsfot">

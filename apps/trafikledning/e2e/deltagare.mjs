@@ -19,6 +19,7 @@ try {
     page.setDefaultTimeout(5000);
     const errors = [];
     page.on("pageerror", e => errors.push(e.message));
+    page.on("console", e => { if (e.text().includes("ResizeObserver loop")) errors.push(e.text()); });
     const shot = async (name) => {
       if (shots) await page.screenshot({ path: join(shots, name + "-" + width + ".png"), fullPage: true });
     };
@@ -37,12 +38,16 @@ try {
       }
       if (path === "/api/drift/1/package") {
         const meet = current;
-        const names = meet === "grimslov" ? ["Östby", "Fy Syd", "Torp", "Mellby"] : [firstPlace, "Smalspårsjärnvägens Västra", "Furö", "Sjövik"];
+        const names = meet === "grimslov" ? ["Östby", "Fy Syd", "Torp", "Mellby"] : [firstPlace, "Smalspårsjärnvägens Västra", "Furö", "Mellanå", "Sjövik"];
         if (missing) return route.fulfill({ status: 503, json: { detail: "Offline" } });
         if (delay) await delay.promise;
         const places = plan.places.filter(p => meet !== "grimslov" || p.id !== "sjv").map((p, i) => ({ ...p, name: names[i] ?? p.name }));
         const sections = plan.sections.filter(s => meet !== "grimslov" || s.place_b !== "sjv");
-        const trains = meet === "grimslov" ? [] : plan.trains;
+        const trains = meet === "grimslov" ? [] : meet === "natt" ? [{
+          ...plan.trains[0],
+          calls: plan.trains[0].calls.map((c, i) => i === 0 ? { ...c, departure: "23:45" } :
+            { ...c, day_offset: 1, arrival: "00:" + (10 * i), departure: i === 4 ? null : "00:" + (10 * i + 2) }),
+        }] : plan.trains;
         const headers = revision ? { "X-TrainMeet-Revision": revision } : {};
         return route.fulfill({ headers, json: { ...plan, meet: { ...plan.meet, id: meet }, places, sections, trains } });
       }
@@ -96,18 +101,36 @@ try {
     const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
     assert.ok(await fits());
     const pan = page.locator(".bana-svep");
-    // Two fields separated by the halt. Neither may run under a station or the halt mark.
+    const spokenMap = async () => {
+      // The arrows and the station names alone don't identify a train's direction.
+      const label = await pan.locator(".banoversikt").getAttribute("aria-label");
+      const session = await page.context().newCDPSession(page);
+      try {
+        const { nodes } = await session.send("Accessibility.getFullAXTree");
+        const image = nodes.find(n => !n.ignored && n.role?.value === "image" && n.name?.value === label);
+        assert.ok(image?.description?.value, "Banöversikten saknar textbeskrivning");
+        return { label, text: image.description.value };
+      } finally {
+        await session.detach();
+      }
+    };
+    // Two fields in each direction. No field may run under a station or the halt mark.
     const divided = pan.locator(".strecka").filter({ has: page.locator(".hallplats") });
+    const tracks = divided.locator("polyline.spar.dubbel");
+    await tracks.first().waitFor({ state: "attached" });
+    assert.equal(await tracks.count(), 2);
     const clearance = await divided.evaluate(section => {
-      const line = section.querySelector("polyline").getBoundingClientRect();
-      const [a, b] = Array.from(section.querySelectorAll("rect.falt"), rect => rect.getBoundingClientRect());
       const mark = section.querySelector(".hallplats line").getBoundingClientRect();
-      return Math.min(a.left - line.left, mark.left - a.right, b.left - mark.right, line.right - b.right);
+      return Math.min(...Array.from(section.querySelectorAll("polyline.spar"), track => {
+        const line = track.getBoundingClientRect();
+        const [a, b] = Array.from(track.parentElement.querySelectorAll("rect.falt"), rect => rect.getBoundingClientRect());
+        return Math.min(a.left - line.left, mark.left - a.right, b.left - mark.right, line.right - b.right);
+      }));
     });
     assert.ok(clearance >= 4, `För lite plats vid hållplatsen, marginal ${clearance} px`);
     for (const [minute, index] of [[32, 1], [37, 0]]) {
       await page.evaluate(m => window.visa("grimslov", true, "sv", 1, m), minute);
-      const number = divided.locator("rect.falt").nth(index).locator("..").locator("text.tagnummer");
+      const number = divided.locator("polyline.spar.belagd").locator("..").locator("rect.falt").nth(index).locator("..").locator("text.tagnummer");
       await number.waitFor();
       assert.equal(await number.textContent(), "◀ 8042");
       assert.ok(await number.evaluate(text => {
@@ -116,6 +139,37 @@ try {
         return field.left <= label.left && label.right <= field.right;
       }));
     }
+    // #835. Keep the line live, but never the previous run or version.
+    const whole = page.getByRole("button", { name: "Hela banan", exact: true });
+    if (width > 1000) {
+      await whole.press("Enter");
+      const line = sheet.locator(".strecka text.tagnummer").filter({ hasText: "8042" });
+      const position = () => line.evaluate(el => el.getBoundingClientRect().x);
+      await line.waitFor();
+      await sheet.getByText("14:37", { exact: true }).waitFor();
+      const before = await position();
+      await page.evaluate(() => window.visa("grimslov", true, "sv", 1, 32));
+      await sheet.getByText("14:32", { exact: true }).waitFor();
+      assert.notEqual(await position(), before);
+      await sheet.getByRole("button", { name: /Visa tåg 8042/ }).press("Enter");
+      await sheet.getByRole("button", { name: "Visa hela banan" }).press("Enter");
+      await page.keyboard.press("Escape");
+      await sheet.waitFor({ state: "detached" });
+      assert.ok(await whole.evaluate(el => el === document.activeElement));
+      await whole.click();
+      await page.evaluate(() => window.visa("grimslov", true, "sv", 1, 32, "a", "stale"));
+      await sheet.getByText(/senast bekräftad/i).waitFor();
+      await page.evaluate(() => window.visa("grimslov", true, "sv", 1, 32, "b"));
+      await sheet.waitFor({ state: "detached" });
+      await whole.press("Enter");
+      await page.evaluate(() => window.visa("grimslov", false, "en", 1, 32, "b"));
+      await sheet.waitFor({ state: "detached" });
+      await page.getByRole("button", { name: "Whole layout" }).click();
+      await sheet.getByRole("button", { name: /Show train 8042/ }).waitFor();
+      assert.equal(await sheet.locator("img, a").count(), 0);
+      await page.evaluate(() => window.visa("grimslov", false, "en", 2, 32, "b"));
+      await sheet.waitFor({ state: "detached" });
+    } else assert.equal(await whole.count(), 0);
     await page.evaluate(() => window.visa());
     await divided.locator("text.tagnummer").waitFor({ state: "detached" });
     const left = page.locator(".bana-vanster button");
@@ -288,14 +342,210 @@ try {
       assert.match(await rows.last().innerText(), /41.*väntar på svar/s);
       assert.ok(await counts.evaluate(el => new Set(Array.from(el.children, li => li.offsetTop)).size === 1));
     }
-    await pan.locator(".strecka text.tagnummer").filter({ hasText: "8042" }).evaluate(el =>
-      el.scrollIntoView({ block: "nearest", inline: "center" }));
-    await page.evaluate(() => window.scrollTo(0, 0));
+    const findTrain = page.getByRole("button", { name: /Visa tåg 8042/ });
+    const visibleHeight = () => page.waitForFunction(() => {
+      const area = document.querySelector(".bana-svep");
+      const b = area.getBoundingClientRect();
+      return Array.from(area.querySelector("svg").children).every(node => {
+        const r = node.getBoundingClientRect();
+        return r.right <= b.left || r.left >= b.right || (r.top >= b.top && r.bottom <= b.bottom);
+      });
+    });
+    const onScreen = number => pan.locator("rect[data-leg='t" + number + "-from']").evaluate(field => {
+      const area = field.closest(".bana-svep");
+      const r = field.getBoundingClientRect(), b = area.getBoundingClientRect();
+      return document.activeElement === area && r.left >= b.left && r.right <= b.right && r.top >= 0 && r.bottom <= innerHeight;
+    });
+    if (width <= 390) {
+      await shot("hitta");
+      assert.ok(await rows.first().evaluate(el => el.getBoundingClientRect().bottom <= innerHeight),
+        "Visa första händelsen under Fy Norr utan att avsätta plats för grenen långt åt höger");
+      await findTrain.press("Enter");
+      await visibleHeight();
+      assert.ok(await onScreen("8042"), "Tåg 8042 vid Torp ska synas efter ett tryck");
+      if (width === 390) {
+        const east = pan.locator(".driftplats").filter({ hasText: "Östby" }).locator(".ruta");
+        assert.ok(await east.evaluate(el => el.getBoundingClientRect().right <= el.closest(".bana-svep").getBoundingClientRect().right),
+          "Både tågnummer och Östby får plats intill Torp");
+      }
+    } else assert.equal(await findTrain.count(), 0);
     assert.ok(await fits());
     await shot("grimslov");
+    if (width === 1440) {
+      await whole.press("Enter");
+      const torp = sheet.locator(".strecka").filter({ hasText: "Torp" });
+      await page.setViewportSize({ width: 800, height: 920 });
+      // Grimslöv fits best in two rows here. Both directions must fit
+      // between the rows, clear of the branch from Mellby to Sjöhagen.
+      await page.waitForFunction(() => {
+        const stops = document.querySelectorAll("dialog .driftplats .ruta");
+        return stops.length && new Set([...stops].map(s => s.getAttribute("y"))).size >= 3;
+      });
+      const fields = await torp.locator("rect.falt").evaluateAll(items => items.map(r => Number(r.getAttribute("y"))));
+      assert.equal(fields.length, 4);
+      assert.equal(fields[0], fields[1]);
+      assert.equal(fields[2], fields[3]);
+      assert.ok(Math.abs(fields[0] - fields[2]) > 22, "Ett tågnummerfält per riktning och del vid Torp");
+      assert.ok(await torp.evaluate(section => {
+        const width = section.ownerSVGElement.viewBox.baseVal.width;
+        return Array.from(section.querySelectorAll("polyline.spar")).every(track =>
+          Array.from(track.points).every(p => p.x > 2.5 && p.x < width - 2.5));
+      }), "Båda spåren ska runda hörnen innanför ritningen");
+      await page.setViewportSize({ width: 320, height: 760 });
+      assert.ok(await sheet.evaluate(el => el.scrollWidth <= el.clientWidth + 1), "Skärmen efter byte till stående");
+      await sheet.getByRole("button", { name: "Stäng" }).click();
+    }
+    if (width <= 390) {
+      const publicMap = options => page.evaluate(([visitor, options]) => window.bildprov(visitor, options), [outside, options]);
+      const two = { language: "en", branch: true };
+      await publicMap(two);
+      const choose = page.getByRole("button", { name: /Choose train/ });
+      await choose.press("Enter");
+      const branch = page.getByRole("button", { name: /Show train 5502.*Mellby.*Sjöhagen/ });
+      await branch.waitFor();
+      assert.equal(await page.locator("#dela-traffen, #snabb-anslut, #anslut-box, img").count(), 0);
+      await page.locator("#bara-trafiken").waitFor();
+      await shot("val");
+      await page.evaluate(() => document.documentElement.style.fontSize = "32px");
+      assert.ok(await fits());
+      await shot("val-stor");
+      await branch.click();
+      await visibleHeight();
+      assert.ok(await onScreen("5502"), "5502 ska synas på grenen vid 200 %");
+      await page.evaluate(() => document.documentElement.style.fontSize = "");
+      await shot("grenen");
+      await page.setViewportSize({ width: 844, height: width });
+      await visibleHeight();
+      assert.ok(await pan.evaluate(el => el.clientHeight === el.querySelector("svg").clientHeight));
+      await page.setViewportSize({ width, height: 844 });
+      await visibleHeight();
+      await pan.evaluate(el => el.scrollLeft = 0);
+      await publicMap({ ...two, time: "14:37" });
+      await page.locator(".stor-klocka").filter({ hasText: "14:37" }).waitFor();
+      assert.equal(await pan.evaluate(el => el.scrollLeft), 0, "Klockan får inte flytta tillbaka kartan");
+      await page.getByRole("button", { name: /Show train 8042.*Östby.*Mellby/ }).press("Enter");
+      await visibleHeight();
+      assert.ok(await onScreen("8042"), "Samma tåg i nästa fält efter Torp");
+      assert.match((await spokenMap()).text, /Train 8042 from Östby to Mellby, between Torp and Mellby/);
+      await shot("andra-faltet");
+      await publicMap({ ...two, nowStatus: "stale" });
+      await choose.waitFor({ state: "detached" });
+      await branch.waitFor({ state: "detached" });
+      const last = await spokenMap();
+      assert.match(last.label, /Layout at 14:32/);
+      assert.match(last.text, /Train 8042 from Östby to Mellby, between Östby and Torp/);
+      for (const update of [two, { ...two, run_key: "ny" }, { ...two, run_key: "ny", version: 2 }]) {
+        await publicMap(update);
+        await branch.waitFor({ state: "detached" });
+        await choose.press("Enter");
+        await branch.waitFor();
+      }
+      await publicMap({ arrived: true, time: "14:40" });
+      await branch.waitFor({ state: "detached" });
+      assert.equal(await findTrain.count(), 0);
+      assert.equal(await choose.count(), 0);
+      // 177 and 8042 meet between Torp and Östby. Select either one.
+      await publicMap({ double: true });
+      await page.getByRole("button", { name: "Välj tåg (2)" }).click();
+      await page.getByRole("button", { name: /Visa tåg 177/ }).press("Enter");
+      await visibleHeight();
+      assert.ok(await onScreen("177"));
+      assert.equal(await page.locator(".hitta-saknas").count(), 0);
+      await findTrain.click();
+      assert.ok(await onScreen("8042"));
+      const labels = await pan.locator(".strecka rect[data-leg]").evaluateAll(items =>
+        items.map(rect => [rect.getAttribute("x"), rect.getAttribute("y"), rect.nextElementSibling.textContent]));
+      assert.deepEqual(labels.map(row => row[2]).sort(), ["177 ▶", "◀ 8042"]);
+      assert.equal(labels[0][0], labels[1][0]);
+      assert.notEqual(labels[0][1], labels[1][1]);
+      const meeting = await spokenMap();
+      assert.match(meeting.text, /Tåg 177 från Mellby mot Östby, mellan Torp och Östby/);
+      assert.match(meeting.text, /Tåg 8042 från Östby mot Mellby, mellan Östby och Torp/);
+      await shot("motet");
+      // Keep the fallback for an unknown section. Don't point at another train.
+      await publicMap({ double: true, missingSection: true });
+      await pan.locator('rect[data-leg="t177-from"]').waitFor({ state: "detached" });
+      const position = await pan.evaluate(el => el.scrollLeft);
+      await page.getByRole("button", { name: /Visa tåg 177/ }).click();
+      await page.getByRole("status").filter({ hasText: "Tågnumret" }).waitFor();
+      assert.equal(await pan.evaluate(el => el.scrollLeft), position);
+      await findTrain.click();
+      assert.ok(await onScreen("8042"));
+    }
+    // The last scheduled train has passed. Participants can still find a
+    // departure outside the three-hour window or a halt between two boxes.
+    await page.setViewportSize({ width, height: 844 });
+    participant = outside;
+    const timetable = page.locator(".tidtabell");
+    const find = timetable.getByRole("searchbox");
+    const details = timetable.locator(".tidtabell-tag");
+    const show = async (language, version, run, day = "mon") => {
+      const oldList = await timetable.elementHandle();
+      await page.evaluate(args => window.visa(...args),
+        [current, false, language, version, undefined, run, "ready", day]);
+      await oldList.waitForElementState("hidden");
+      await timetable.waitFor();
+      if (!await timetable.evaluate(el => el.open)) await timetable.locator(":scope > summary").press("Enter");
+    };
+    await show("sv", 5, "a");
+    await publicOnly.waitFor();
+    await find.waitFor();
+    assert.equal(await details.count(), 4);
+    await timetable.getByRole("button", { name: "Hela tidtabellen" }).press("Enter");
+    assert.equal(await details.count(), 10);
+    await find.fill("  FURÖ ");
+    assert.equal(await details.count(), 10);
+    const match = details.first().locator("summary");
+    assert.match(await match.innerText(), /Furö.*06:14.*06:15/s);
+    assert.equal(await match.locator("mark").innerText(), "Furö");
+    await find.press("Tab");
+    assert.ok(await details.first().locator("summary").evaluate(el => document.activeElement === el));
+    await page.keyboard.press("Enter");
+    const visit = timetable.getByRole("row").filter({ hasText: "Furö" });
+    await visit.waitFor();
+    assert.match(await visit.innerText(), /06:15/);
+    assert.ok(await fits());
+    await page.evaluate(() => document.documentElement.style.fontSize = "32px");
+    assert.ok(await fits(), "Tidtabellen vid dubbel textstorlek");
+    assert.ok(await timetable.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    await page.evaluate(() => document.documentElement.style.fontSize = "");
+    await shot("tidtabell");
+    await find.fill("4501");
+    assert.equal(await details.count(), 1);
+    assert.match(await details.first().innerText(), /06:35.*Alvik.*07:03/s);
+    await find.fill("45017");
+    await timetable.getByText(/Inget tåg matchar/).waitFor();
+    await show("en", 5, "a", "tue");
+    await timetable.getByText("No timetable for this day.").waitFor();
+    assert.equal(await details.count(), 0);
+    await show("en", 5, "a");
+    await find.fill("4502");
+    await show("en", 5, "b");
+    assert.equal(await find.inputValue(), "");
+    await find.fill("Alvik");
+    firstPlace = "Bromma";
+    revision = "revision-6";
+    await show("en", 6, "b");
+    await timetable.getByRole("searchbox", { name: "Train number or station" }).waitFor();
+    assert.equal(await find.inputValue(), "");
+    await find.fill("4501");
+    assert.match(await details.first().innerText(), /Bromma/);
+    assert.doesNotMatch(await text(), /Alvik|Provnät|provkod-fiktiv/);
+    assert.ok(await fits());
+    current = "natt";
+    await show("sv", 6, "c");
+    await page.evaluate(() => document.documentElement.style.fontSize = "32px");
+    await details.first().locator("summary").press("Enter");
+    const night = timetable.getByRole("row").filter({ hasText: "Furö" });
+    await night.waitFor();
+    assert.deepEqual(await night.locator("sup").allTextContents(), ["+1", "+1"]);
+    assert.ok(await timetable.evaluate(el => el.scrollWidth <= el.clientWidth + 1), "Plats för två tider efter midnatt");
+    assert.ok(await night.locator("th").evaluate(el => el.clientWidth > 90), "Läsbart stationsnamn");
+    assert.ok(await fits());
+    await page.evaluate(() => document.documentElement.style.fontSize = "");
     assert.deepEqual(errors, []);
     assert.deepEqual(writes, []);
-    console.log(width, "Dela, Anslut, utloggning, 503, återanslutning, banbyte, sen version, tom vy OK");
+    console.log(width, "Dela, Anslut, utloggning, 503, återanslutning, banbyte, sen version, tom vy, tåg på banan och tidtabell OK");
     await page.close();
   }
 } finally {

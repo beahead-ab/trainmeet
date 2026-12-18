@@ -4,6 +4,45 @@ import type { Panel } from "./api";
 import type { Skin } from "./skal";
 import type { Cell, DrawnSignal } from "./stallverk";
 
+/** Keep a crowded fan legible. A free line is a ray at the turntable,
+ * possibly the outer part after a joint. The buttons stay at the stops. */
+export function stallNames(panel: Panel) {
+  const names = new Map<string, { cell: Cell; anchor: "start" | "end"; from: Cell; to: Cell }>();
+  if (!panel.tables?.length || panel.source !== "engine") return names;
+  const ends = new Set(panel.lines.filter(l => l.free).flatMap(l => l.cells.map(at => at.join(","))));
+  const stops = panel.nodes.filter(n => ends.has(n.cell.join(",")));
+  const fans = new Map<Cell, { text: string; at: Cell; y: number }[]>();
+  for (const label of panel.labels ?? []) {
+    if (label.kind !== "point") continue;
+    const at = stops.find(n => n.id === label.text)?.cell;
+    if (!at) continue;
+    const distance = ([x, y]: Cell) => Math.hypot(x - at[0], y - at[1]);
+    const centre = panel.tables.map(t => t.cell).reduce((a, b) => distance(a) < distance(b) ? a : b);
+    const fan = fans.get(centre) ?? [];
+    fan.push({ text: label.text, at, y: label.cell[1] });
+    fans.set(centre, fan);
+  }
+  for (const [[cx, cy], fan] of fans) {
+    for (const side of [-1, 1]) {
+      const row = fan.filter(p => (p.at[0] < cx ? -1 : 1) === side).sort((a, b) => a.y - b.y);
+      if (!row.some((p, i) => i > 0 && p.y - row[i - 1]!.y < 1)) continue;
+      const x = cx + side * (Math.max(...row.map(p => Math.abs(p.at[0] - cx))) + 1.3);
+      const anchor = side < 0 ? "end" : "start";
+      // Work away from the horizontal on both sides of the pit.
+      const split = row.filter(p => p.y < cy).length;
+      for (const d of [-1, 1]) {
+        let edge = cy + d * 0.5;
+        for (const p of d < 0 ? row.slice(0, split).reverse() : row.slice(split)) {
+          const y = d < 0 ? Math.min(p.y, edge) : Math.max(p.y, edge);
+          names.set(p.text, { cell: [x, y], anchor, from: p.at, to: [x - side * 0.2, y] });
+          edge = y + d;
+        }
+      }
+    }
+  }
+  return names;
+}
+
 /** A drawn plan may pack the tracks a single row apart. The customary layout
  * has three rows from one track to the next. Count each horizontal row once,
  * so an isolated siding or a joint on a diagonal cannot shrink the panel. */
@@ -64,6 +103,7 @@ type Bounds = { x: number; y: number; w: number; h: number };
 export function signalNames(
   signals: DrawnSignal[], panel: Panel, skin: Skin, u: number,
   label: (name: string) => string, sideOf: (signal: DrawnSignal) => number, switchLabel: ((name: string) => string) | null,
+  soft?: { keys: Set<string>; track: ((name: string) => string) | null },
 ) {
   const [dx, dy] = panel.cell;
   const px = ([x, y]: Cell): Cell => [x * dx / u, y * dy / u];
@@ -84,10 +124,29 @@ export function signalNames(
     const l = Math.min(...xs), r = Math.max(...xs), t = Math.min(...ys), b = Math.max(...ys);
     return { x: (l + r) / 2, y: (t + b) / 2, w: (r - l) / 2, h: (b - t) / 2 };
   });
-  if (switchLabel) {
+  // The measured drawing can put a track name next to a signal, or
+  // a switch number on a lamp. Keep the actual controls on their rails.
+  const switches = new Map<string, Cell>();
+  if (soft?.track) {
+    for (const t of panel.track_names ?? []) {
+      const [x, y] = px(t.cell);
+      const w = 0.35 * skin.text * soft.track(t.name).length;
+      taken.push({ x: x - w, y: y - 0.35 * skin.text, w, h: 0.65 * skin.text });
+    }
+  }
+  if (switchLabel || soft?.keys.size) {
     for (const sw of panel.switches ?? []) {
       const [x, y] = px(sw.label);
-      taken.push({ x, y, w: 0.3 * skin.text * switchLabel(sw.number).length, h: 0.56 * skin.text });
+      if (soft?.keys.has(sw.number)) {
+        taken.push({ x, y, w: 0.95, h: 0.5 });
+      } else if (switchLabel) {
+        const w = 0.3 * skin.text * switchLabel(sw.number).length, h = 0.56 * skin.text;
+        const shift = soft ? [0, -0.4, 0.4, -0.8, 0.8].find(a => !taken.some(p =>
+          Math.abs(x + a - p.x) < w + p.w + 0.1 && Math.abs(y - p.y) < h + p.h + 0.1,
+        )) ?? 0 : 0;
+        if (shift) switches.set(sw.number, [(x + shift) * u / dx, sw.label[1]]);
+        taken.push({ x: x + shift, y, w, h });
+      }
     }
   }
   const tracks: Bounds[] = [];
@@ -130,5 +189,5 @@ export function signalNames(
     taken.push(best);
     result.set(s.name, [best.x * u / dx, best.y * u / dy]);
   }
-  return result;
+  return { signals: result, switches };
 }

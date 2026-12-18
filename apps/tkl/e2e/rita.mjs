@@ -16,7 +16,7 @@
 //
 // PROV_TKL är en nystartad TKL:s adress; PROV_BILDER en mapp för skärmbilderna.
 import { chromium } from "playwright-core";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { wiring } from "./koppla-in.mjs";
 import { stationCards, versionChoice } from "./moln.mjs";
@@ -418,6 +418,100 @@ async function dela(page) {
   await screenshot(page, "del-gatan");
 }
 
+/** #946, #969. On the local test station, try the common points first. Only
+ * the numbered buttons can throw the levers. Restore them by keyboard. */
+async function vaxelpar(page, panel, soft) {
+  const skin = (name) => page.getByRole("group", { name: "Skal" }).getByRole("button", { name, exact: true });
+  const orders = [];
+  const listen = (request) => {
+    if (request.method() === "POST" && request.url().endsWith("/stallverk/lever")) orders.push(request.postDataJSON().switch);
+  };
+  page.on("request", listen);
+  if (soft) await page.getByRole("button", { name: "Mjuk", exact: true }).press("Enter");
+  else await skin("Foto").click();
+  const parts = ["172", "174", "113", "112", "153", "152"];
+  const read = async () => (await (await page.request.get(`${TKL}/api/tkl/1/stallverk`)).json()).switches;
+  const positions = await read();
+  let count = 0;
+  for (const zoom of ["Närbild", "Hela stationen"]) {
+    await page.getByRole("button", { name: zoom, exact: true }).click();
+    const joints = panel.locator("[data-switch-joint]");
+    check(await joints.count() === 3, "Alla tre växelparen ska synas.");
+    for (const joint of await joints.all()) await joint.click();
+    for (const number of parts) {
+      const key = panel.getByRole("button", { name: `Växel ${number}`, exact: true });
+      const [response] = await Promise.all([
+        page.waitForResponse((r) => r.url().endsWith("/stallverk/lever")),
+        zoom === "Närbild" ? key.click() : key.press("Enter"),
+      ]);
+      const answer = await response.json();
+      check(answer.accepted && orders.length === ++count && orders.at(-1) === number, `Växel ${number} i ${zoom}, fick ${orders}`);
+      const other = { 172: "170", 112: "102" }[number];
+      for (const part of [number, other].filter(Boolean)) {
+        const expected = positions[part].position;
+        const shown = answer.state.switches[part].position;
+        check(zoom === "Närbild" ? shown !== expected : shown === expected, `Fel läge för ${part} efter val av ${number}.`);
+        await panel.locator(`[aria-label="Växel ${part}"][data-position="${shown}"]`).waitFor();
+      }
+    }
+  }
+  page.off("request", listen);
+  if (soft) {
+    const before = page.viewportSize();
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 860 });
+      await page.waitForFunction(() => {
+        const line = document.querySelector("svg.stv-panel .spar [data-state=free]");
+        return line && parseFloat(getComputedStyle(line).strokeWidth) * line.getScreenCTM().a >= 1;
+      }, null, { timeout: 2500 });
+    }
+    await page.setViewportSize(before);
+    await page.getByRole("button", { name: "Schematisk", exact: true }).click();
+  }
+  await skin("95").click();
+}
+
+/** STD-03, #979. Let the engine divide Charlottendal on its own grid.
+ * signaler below will load the owner's panel again. */
+async function falt(page) {
+  const api = TKL + "/api/tkl/1";
+  const model = JSON.parse(readFileSync(new URL("../../../tkl/referens/charlottendal.tkl.json", import.meta.url), "utf8"));
+  const read = async () => (await page.request.get(api + "/studio/sparplan")).json();
+  const revision = (await read()).revision;
+  const added = await page.request.put(api + "/studio/model", {
+    data: { ...model, panel: null }, headers: { "X-TrainMeet-Station": revision },
+  });
+  check(added.ok(), "Kunde inte öppna provet med flera fält.");
+  const before = await read();
+  check(before.plan.panel.fields.length >= 3, "Fält saknas i Charlottendal.");
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 815 });
+  await page.goto(TKL + "/");
+  const panel = page.locator("svg.stv-panel");
+  const field = i => page.getByRole("button", { name: "Fält " + i, exact: true });
+  const frame = page.locator(".stv-ram:has(svg.stv-panel)");
+  await field(1).waitFor();
+  check(await frame.evaluate(e => e.scrollWidth === e.clientWidth), "Hela stationen är beskuren i telefonbredd.");
+  await panel.getByRole("button", { name: "Signal 1/1", exact: true }).press("Enter");
+  await panel.locator('[data-goal="1/11"]').waitFor();
+  const current = async i => {
+    await field(i).and(page.locator('[aria-current="location"]')).waitFor();
+    return frame.evaluate(e => e.scrollLeft);
+  };
+  await field(1).click();
+  const first = await current(1);
+  await field(1).press("ArrowRight");
+  const next = await current(2);
+  await field(3).press("Enter");
+  check(first < next && next < await current(3), "Fälten tog oss inte vidare.");
+  await field(3).press("ArrowLeft");
+  check(next === await current(2), "Vi kom inte tillbaka till det andra fältet.");
+  await panel.locator('[data-start="1/1"]').waitFor();
+  await panel.locator('[data-goal="1/11"]').waitFor();
+  check((await read()).revision === before.revision, "Ett fältval ändrade stationen.");
+  await page.setViewportSize(size);
+}
+
 /** STD-15, STV-03. Check what actually receives the pointer, even for
  * opposing signals at the same spot and for an end lamp beside the line. */
 async function signaler(page) {
@@ -456,6 +550,8 @@ async function signaler(page) {
       check(!covered.length, `${station} i ${skin}, signaler som går in i varandra: ${covered.join(", ")}`);
     }
   }
+  await vaxelpar(page, panel, false);
+  await vaxelpar(page, panel, true);
   await signal("1/1").click();
   await panel.locator('[data-start="1/1"]').waitFor();
   await panel.locator('[data-goal="1/11"]').waitFor();
@@ -473,7 +569,41 @@ async function signaler(page) {
   check(size && size.width >= 24, "Närbilden gav inte signal 1/1 en tydlig träffyta.");
   check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Närbilden gjorde sidan för bred.");
   await screenshot(page, "charlottendal-narbild");
-  await zoom.getByRole("button", { name: "Hela stationen" }).click();
+  const writes = [];
+  const listen = (request) => {
+    if (request.method() === "POST") writes.push(request.method());
+  };
+  page.on("request", listen);
+  await page.getByRole("button", { name: "Mjuk", exact: true }).press("Enter");
+  await panel.locator('[data-goal="1/11"]').waitFor();
+  const frame = page.locator(".stv-ram:has(svg.stv-panel)");
+  const ring = await panel.locator('[data-start="1/1"]').boundingBox();
+  const box = await frame.boundingBox();
+  check(ring && box && ring.x >= box.x && ring.y >= box.y && ring.x + ring.width <= box.x + box.width && ring.y + ring.height <= box.y + box.height, "Vald start syns inte i Mjuk.");
+  check(await panel.getAttribute("data-form") === "soft", "Mjuk form saknas.");
+  const overview = page.getByRole("button", { name: "Översikt av hela stationen" });
+  const outline = overview.locator("svg rect");
+  for (const key of ["End", "Home"]) {
+    await overview.press(key);
+    await page.waitForFunction(end => {
+      const frame = document.querySelector(".stv-ram:has(svg.stv-panel)");
+      const box = document.querySelector(".stv-oversikt svg").viewBox.baseVal;
+      const seen = document.querySelector(".stv-oversikt rect").getBBox();
+      return seen.width > 0 && seen.width < box.width && (end
+        ? Math.abs(seen.x + seen.width - box.x - box.width) < 1 && Math.abs(frame.scrollWidth - frame.scrollLeft - frame.clientWidth) <= 1
+        : Math.abs(seen.x - box.x) < 1 && frame.scrollLeft <= 1);
+    }, key === "End");
+  }
+  await overview.click();
+  check(await frame.evaluate(e => e.scrollLeft > 0 && e.scrollLeft + e.clientWidth < e.scrollWidth), "Klick i översikten gick inte till mitten.");
+  check(await outline.count() === 1, "Översikten ska ha en enda ram.");
+  await panel.locator('[data-start="1/1"]').waitFor();
+  await page.getByRole("button", { name: "Schematisk", exact: true }).click();
+  await panel.locator('[data-goal="1/11"]').waitFor();
+  page.off("request", listen);
+  check(!writes.length, "Ett byte av form skickade en order.");
+  await zoom.getByRole("button", { name: "Hela stationen", exact: true }).click();
+  check(await overview.count() === 0, "Hela stationen ska vara fri från översikten.");
   await page.setViewportSize(before);
   await panel.locator('[data-start="1/1"]').waitFor();
   await signal("1/11").press("Enter");
@@ -636,6 +766,7 @@ try {
   await dela(page);
   await changePlan(page, TKL, screenshot);
   await versionOfModel(page, TKL);
+  await falt(page);
   await signaler(page);
   await borderView(page, TKL, screenshot);
   await versionChoice(context, TKL, screenshot);
