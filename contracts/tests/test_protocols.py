@@ -105,6 +105,7 @@ def test_a_train_number_for_lookup_is_one_to_five_digits() -> None:
 
 def test_the_values_are_the_old_servers() -> None:
     """The table "Värden" in the old Server's terminal16 README, which the firmware follows."""
+    assert terminal.PROFILE == "server-16x2"
     assert terminal.TOPIC_PREFIX == "tmbox/terminal/device/"
     assert (terminal.MAX_SESSIONS, terminal.SESSION_IDLE_SECONDS) == (256, 45)
     assert (terminal.MAX_PAYLOAD_BYTES, terminal.INPUT_GUARD_MS) == (4096, 500)
@@ -113,8 +114,19 @@ def test_the_values_are_the_old_servers() -> None:
     assert (terminal.DEVICE_ONLINE_SECONDS, terminal.DEVICE_OFFLINE_SECONDS) == (20, 900)
 
 
+def test_only_an_unassigned_box_can_have_no_entry_screen() -> None:
+    body = example("terminal16.frame-message.json")["frame"]
+    with pytest.raises(ValidationError):
+        terminal.Frame.model_validate({**body, "entry": None})
+    waiting = {**body, "entry": None, "waiting": True, "keys": {}}
+    assert terminal.Frame.model_validate(waiting).entry is None
+    with pytest.raises(ValidationError):
+        terminal.Frame.model_validate({**waiting, "keys": body["keys"]})
+
+
 def test_the_example_frame_has_full_lines_and_matching_cells() -> None:
     frame = terminal.FrameMessage.model_validate(example("terminal16.frame-message.json")).frame
+    assert frame.profile == terminal.PROFILE
     assert len(frame.lines) == frame.rows
     assert all(len(line) == frame.cols for line in frame.lines)
     assert frame.lcd.cells == [[ord(c) for c in line] for line in frame.lines]
