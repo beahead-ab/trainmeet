@@ -79,6 +79,8 @@ export const da: Text = {
   takeOver: "Overtag og kør videre",
   releasedAt: (time: string) => `Frigivet kl. ${time}`,
   plannedStops: "Næste planlagte stop",
+  timetableOnly: "Kun køreplan",
+  planUnavailable: "Køreplanen kunne ikke opdateres. Aktuelle trafikmeldinger mangler.",
   fromDispatch: "Fra trafikledelsen",
   fromLead: "Fra lokomotivlederen",
   givenBy: { dispatcher: "Fra trafikledelsen", loco_lead: "Fra lokomotivlederen", driver: "" },
