@@ -1,9 +1,9 @@
 """Hemmaprovet (#77, H64): omstarten mitt i träffen, kontrollerad före och efter.
 
-Före omstarten skriver `fore` ner hubbens läge i en fil. Det är träffen, versionen, trafikdagen
-och speldygnet, klockan, de öppna klareringarna och de godkända klienterna. Efter omstarten
-väntar `efter` tills hubben svarar igen och jämför. Det ska vara samma träff, version, trafikdag
-och speldygn. Klockan ska stå still tills någon startar den, och de godkända klienterna ska finnas
+Före omstarten skriver `fore` ner hubbens läge i en fil. Det är träffen, versionen, ett avtryck
+av körningen, trafikdagen och speldygnet, klockan, de öppna klareringarna och de godkända
+klienterna. Efter omstarten väntar `efter` tills hubben svarar igen och jämför. Det ska vara samma
+körning, träff, version, trafikdag och speldygn. Klockan ska stå still och klienterna ska finnas
 kvar med sina driftplatser. Stod klockan still redan i `fore` ska också klockslaget och
 klareringarna vara desamma. Gick den, stannar den vid Drifts senaste händelse före omstarten, och
 hur långt det är från läget i `fore` skrivs ut.
@@ -24,12 +24,14 @@ import json
 import sys
 import time
 from collections.abc import Sequence
+from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
 from deploy.belastning import Hub, Tally, _must, must_be_on_the_meets_network
 
 FILE = "hemmaprov-omstart.json"
+NO_RUN = "Filen saknar uppgift om körningen. Gör om provet med fore före omstarten."
 
 
 def login(hub: Hub, pin: str) -> str:
@@ -39,9 +41,17 @@ def login(hub: Hub, pin: str) -> str:
 def state(hub: Hub, admin: str) -> dict[str, Any]:
     """What must be the same after the restart: no names and no keys, only ids."""
     now = _must(hub.call("GET", "/api/drift/1/now"), "Nu")
+    run = now.get("run_key") if isinstance(now, dict) else None
+    if not isinstance(run, str) or not run:
+        raise SystemExit("Hubben saknar uppgift om körningen. Kontrollera Hubbens version.")
     clients = _must(hub.call("GET", "/api/drift/1/clients", key=admin), "Klienterna")
+    # Clients are fetched separately. Don't mix the clients of a new run into the first one.
+    latest = _must(hub.call("GET", "/api/drift/1/now"), "Nu")
+    if not isinstance(latest, dict) or latest.get("run_key") != run:
+        raise SystemExit("Körningen byttes under kontrollen. Gör om provet med fore.")
     clock = now["clock"]
     return {
+        "run_digest": sha256(run.encode()).hexdigest(),
         "meet": now["meet_id"],
         "version": now["version"],
         "traffic_day": now["traffic_day"],
@@ -71,7 +81,16 @@ def wait_for(hub: Hub, seconds: float) -> float:
 
 def compare(before: dict[str, Any], after: dict[str, Any]) -> list[tuple[bool, str]]:
     """The checks, each with its line. Only ids are compared, never names."""
+    if not before.get("run_digest"):
+        return [(False, NO_RUN)]
+    same_run = before["run_digest"] == after.get("run_digest")
     checks = [
+        (
+            same_run,
+            "Samma körning som före omstarten."
+            if same_run
+            else "Hubben visar en annan körning än före omstarten.",
+        ),
         (
             (before["meet"], before["version"]) == (after["meet"], after["version"]),
             f"Samma träff och version ({after['meet']}, version {after['version']}).",
@@ -141,13 +160,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not saved.exists():
         raise SystemExit(f"Hittar inte {saved}. Kör fore före omstarten.")
     before = json.loads(saved.read_text(encoding="utf-8"))
+    if not before.get("run_digest"):
+        raise SystemExit(NO_RUN)
     print("Väntar på hubben …", flush=True)
     print(f"Hubben svarar igen efter {wait_for(hub, args.vanta):.0f} sekunder.")
     after = state(hub, login(hub, args.pin))
     checks = compare(before, after)
     for ok, line in checks:
         print(("✓ " if ok else "✗ ") + line)
-    if before["clock"]["running"]:
+    if before["run_digest"] == after["run_digest"] and before["clock"]["running"]:
         behind = (before["clock"]["seconds"] - after["clock"]["seconds"]) / 60
         print(
             f"Klockan gick före omstarten ({before['clock']['time']}) och stannade på "
