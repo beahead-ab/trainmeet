@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Problem } from "@trainmeet/hubben";
 import { planning, type Changes, type Draft, type TrackPicture } from "./api";
 import { CERTAINTY, Facts, KINDS, MODES, TRACKS, areaPlaces, mappedExit, modelLength, partOf, plural, prototypeLength, remoteFrom, sourceKind, type Package, type Place, type Section } from "./data";
@@ -208,12 +208,14 @@ export type MapProps = {
 export function Karta({ pkg, choice, unsure, picture = null, photo, lengths = [], onSelect, large, drawing }: MapProps & { large?: "fit" | "zoom" }) {
   const host = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState(0);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (large) return;
-    const measure = () => setRoom((host.current?.parentElement?.clientWidth ?? 0) - 24);
+    const frame = host.current!.parentElement!;
+    const measure = () => setRoom(frame.clientWidth - 24);
+    const resize = new ResizeObserver(measure);
+    resize.observe(frame);
     measure();
-    window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
+    return () => resize.disconnect();
   }, [large]);
   const { plan, reference, drawnIds, onPicture } = drawing ?? projection(pkg);
   const margin = { x: 90, y: 70 };
@@ -226,6 +228,22 @@ export function Karta({ pkg, choice, unsure, picture = null, photo, lengths = []
   const width = onPicture ? Math.max(...spots.map((spot) => at(spot)[0])) + margin.x : (plan.width - 1) * STEP_X + margin.x * 2;
   const height = onPicture ? Math.max(...spots.map((spot) => at(spot)[1])) + margin.y : (plan.height - 1) * STEP_Y + margin.y * 2;
   const scale = room > 0 ? Math.min(1.45, Math.max(0.78, room / width)) : 1;
+  useLayoutEffect(() => {
+    if (large || !choice || room <= 0) return;
+    // Visa uppgifter and the keyboard can select a place or a multipart
+    // section outside the ordinary map. Move only this map, never the
+    // page or the focused details. Leave manual panning alone afterwards.
+    const frame = host.current!.parentElement!;
+    if (frame.scrollWidth <= frame.clientWidth) return;
+    const pieces = Array.from(frame.querySelectorAll(".plats.vald, .lank.vald .traff"), el => el.getBoundingClientRect());
+    if (!pieces.length) return;
+    const x = frame.getBoundingClientRect().left;
+    const left = Math.min(...pieces.map(box => box.left)) - x;
+    const right = Math.max(...pieces.map(box => box.right)) - x;
+    const padding = 12;
+    if (left >= padding && right <= frame.clientWidth - padding) return;
+    frame.scrollLeft += (left + right - frame.clientWidth) / 2;
+  }, [choice, large, room, width, height, onPicture]);
   const places = new Map(pkg.places.map((place) => [place.id, place]));
   const point = (id: string): [number, number] => {
     if (onPicture) return at(reference[id] as { x: number; y: number });
