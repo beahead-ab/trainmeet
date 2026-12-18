@@ -19,6 +19,28 @@ function diagram(seconds: number, days: string[], state: string, from = "06:00",
 }
 
 describe("the screen's moving timetable", () => {
+  it("distinguishes trains on this line from those that only share a station", () => {
+    const current = (places: string[], section: string, otherState = "on_the_way") => {
+      const display = { graph_pages: [{ id: "p", name: "Banan", places }] };
+      const pkg = { ...plan, display } as unknown as Package;
+      const legs = [
+        { leg: "a", train: "101", state: "on_the_way", section },
+        { leg: "b", train: "102", state: otherState, section: "s-mla-sjv" },
+        { leg: "c", train: "115", state: "arrived", section: "s-mla-sjv" },
+      ];
+      const picture = { view: "graph", clock: { seconds: 21900, running: false }, now: { traffic_day: "mon", legs } } as unknown as ScreenPicture;
+      return renderToStaticMarkup(<DiagramView picture={picture} pkg={pkg} fetchedAt={0} now={0} />);
+    };
+    const line = ["nby", "asn", "lvh", "mla"];
+    expect(current(line, "s-asn-mla")).toContain("1 tåg på visad linje · 1 på övriga sträckor");
+    expect(current(["mla", "asn"], "s-nby-asn")).toContain("0 tåg på visad linje · 2 på övriga sträckor");
+    expect(current(["mla", "lvh"], "s-asn-mla")).toContain("1 tåg på visad linje · 1 på övriga sträckor");
+    expect(current([...line, "sjv"], "s-nby-asn")).toContain("2 tåg på linjen ·");
+    for (const waiting of ["planned", "requested", "cleared", "arrived"]) {
+      expect(current(line, "s-asn-mla", waiting)).toContain("1 tåg på linjen ·");
+    }
+  });
+
   it("shades both halves of a double track through a halt, also in reverse", () => {
     const render = (places: string[], sections = plan.sections) => {
       const display = { graph_pages: [{ id: "p", name: "Banan", places, distances: places.map((_, i) => i) }] };
