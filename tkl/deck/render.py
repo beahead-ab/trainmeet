@@ -57,7 +57,7 @@ from contracts.tkl import (
 FONTS: Final = Path(__file__).resolve().parent / "fonts"
 MONO: Final = FONTS / "trainmeet-mono.ttf"
 SANS: Final = FONTS / "inter.ttf"
-VERSION: Final = "2"
+VERSION: Final = "3"
 """The renderer's version, in every ETag: a new look gives new pictures everywhere."""
 SIZES: Final = (72, 80, 96, 112, 120)
 """The keys' sizes on Elgato's decks, in pixels (docs/tkl-streamdeck-modeller.md)."""
@@ -464,11 +464,21 @@ def _key(face: TklDeckFace, w: int, h: int, found: Picture | None, phase: int) -
         return image
     # Platser (bild 09): keep the name in place when a train appears. Signal
     # numbers and the marks on hindered keys have their own row above it.
-    place = face.type == "place" and not face.top
+    # A goal with a bar is still the same place. Signal goals have no bar.
+    place = not face.top and (
+        face.type in ("place", "track") or (face.type == "goal" and bool(face.bar))
+    )
     marked = face.small or face.dot or face.star
     if text and place:
-        f, shown = fitted(text, True, 700, round(min(w, h) * 0.24), w * 0.82, 8)
-        text_at(draw, shown, f, w * 0.09, h * (0.32 if marked else 0.21), fg, "l")
+        ratio = 0.19 if marked else 0.24
+        f, shown = fitted(text, True, 700, round(min(w, h) * ratio), w * 0.82, 8)
+        y = h * 0.21
+        if marked:
+            # Centre the ink, including accents and descenders, between the
+            # signal numbers and the train. Font metrics alone miss Å and Ö.
+            _, ascent, _, descent = f.getbbox(shown, anchor="lm")
+            y = h * 0.30 - (ascent + descent) / 2
+        text_at(draw, shown, f, w * 0.09, y, fg, "l")
     elif text:
         n = len(text)
         ratio = 0.2 if n > 6 else 0.25 if n > 4 else 0.3 if n > 2 else 0.38
@@ -478,30 +488,37 @@ def _key(face: TklDeckFace, w: int, h: int, found: Picture | None, phase: int) -
     if face.top:
         f, shown = fitted(face.top, False, 600, round(h * 0.14), w * 0.92, 7)
         text_at(draw, shown, f, w / 2, h * 0.2, blend(fg, bg, 0.9))
+    # The place's signal numbers, star and stop dot share the top row (SD69).
+    star_r = 12 * unit * 0.45
+    right = w * 0.94 - (2.4 * star_r if face.star else 0)
     if face.dot:
         r = max(4.0, w * 0.055)
         cx, cy = w * 0.86, h * 0.17
+        if place:
+            cx, cy = right - r - unit, h * 0.13
+            right = cx - r - 2 * unit
         draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=face.dot)
     if face.ready:
         _ready_mark(draw, w, h)
     if face.under:
-        f, shown = fitted(face.under, False, 600, round(h * 0.15), w * 0.92, 7)
+        size = min(w, h) * 0.14 if place else h * 0.15
+        room = w * (0.86 if place and face.frame else 0.92)
+        f, shown = fitted(face.under, False, 600, round(size), room, 7)
         y = 0.8 if face.top else 0.76
         if place and not face.chip:
             y = 0.58 if marked else 0.51
         text_at(draw, shown, f, w / 2, h * y, blend(fg, bg, 0.85))
-    star_r = 12 * unit * 0.45
     if face.small:
-        # Beside the star when there is one, so that neither hides the other.
-        right = w * 0.94 - (2.4 * star_r if face.star else 0)
-        f, shown = fitted(face.small, False, 600, round(7 * unit), right - w * 0.3, 6)
-        text_at(draw, shown, f, right, h * 0.04 + f.size * 0.6, blend(fg, bg, 0.8), "r")
+        room = right - w * (0.09 if place else 0.3)
+        f, shown = fitted(face.small, False, 600, round(7 * unit), room, 6)
+        y = h * 0.13 if place else h * 0.04 + f.size * 0.6
+        text_at(draw, shown, f, right, y, blend(fg, bg, 0.8), "r")
     if face.star:
         draw.polygon(star(w * 0.94 - star_r, h * 0.03 + star_r, star_r), fill="#facc15")
     if face.chip:
         y = 0.5 if face.tile else 0.6
         if place:
-            y = 0.55 if marked else 0.51
+            y = 0.54 if marked else 0.51
         _chip(draw, face.chip, face.chip_colour, w / 2, h * y, unit)
     if face.bar:
         _bar(draw, w, h, face.bar, face.bar_dashed, unit)
