@@ -264,6 +264,51 @@ describe("Graf (S6)", () => {
     expect(runs(train, rows, "tue")).toEqual([]);
   });
 
+  it("takes me to the actual shared minute of two visits, even across the week boundary", () => {
+    const plan = {
+      ...pkg,
+      meet: { traffic_week: { start_weekday: "mon", days: 7 } },
+      trains: [
+        { id: "t1", number: "101", days: ["sun"], calls: [{ id: "x", place: "b", arrival: "23:58", departure: "00:02" }] },
+        { id: "t2", number: "102", days: ["mon"], calls: [{ id: "y", place: "b", arrival: "00:00", departure: "00:00", stops: false }] },
+        { id: "t3", number: "103", days: ["mon"], calls: [{ id: "z", place: "b", arrival: "00:02", departure: "00:04" }] },
+      ],
+    };
+    const draft = { meet: { name: "Graf" }, package: plan } as unknown as Draft;
+    const findings = [["b", "x", "y"], ["b", "x", "z"], ["a", "x", "y"], ["b", "y", "y"], ["b", "y"], ["b", "y", "?"]]
+      .map(refs => ({ severity: "conflict", code: "track_conflict", refs, message: "B 16:00" }));
+    const show = (d = draft) => renderToStaticMarkup(<GrafPage draft={d} findings={findings as never} />);
+    const html = show();
+    expect(html).toContain('data-fynd="1"');
+    expect(html.match(/>Visa \d\d:\d\d<\/button>/g)).toEqual([">Visa 00:00</button>"]);
+    expect(html).not.toMatch(/data-fynd="[2346]"/);
+    const other = { ...plan, display: { graph_pages: [{ id: "g", name: "Utan Byn", places: ["a", "c"] }] } };
+    expect(show({ ...draft, package: other } as unknown as Draft)).not.toContain(">Visa 00:00</button>");
+    const later = { ...plan, trains: plan.trains.map(t => ({ ...t, days: t.id === "t3" ? ["mon"] : ["tue"] })) };
+    expect(show({ ...draft, package: later } as unknown as Draft)).not.toMatch(/>Visa \d\d:\d\d<\/button>/);
+  });
+
+  it.each([false, true])("keeps simultaneous station numbers apart and on the sheet (print %s)", compact => {
+    const line = lines(pkg)[0]!;
+    const minutes = [0, 0, 1, 556, 556, 556, 1439, 1439];
+    const marks = minutes.map((minute, i) => ({
+      place: "b", number: i + 98, severity: "conflict", message: "Spår 1", minute, days: ["fri"],
+    }));
+    const html = renderToStaticMarkup(
+      <GrafBlad pkg={pkg} day="fri" line={line} marks={marks} kinds={new Map()} perMinute={1} compact={compact} />,
+    );
+    const left = compact ? 150 : 0;
+    const rings = [...html.matchAll(/<circle cx="([^"]+)" cy="([^"]+)" r="([^"]+)" class="ring /g)]
+      .map(([, x, y, r]) => ({ x: Number(x), y: Number(y), r: Number(r) }));
+    expect(rings).toHaveLength(minutes.length);
+    for (const [i, a] of rings.entries()) {
+      expect(a.x - a.r).toBeGreaterThanOrEqual(left);
+      expect(a.x + a.r).toBeLessThanOrEqual(left + DAY);
+      for (const b of rings.slice(i + 1)) expect(Math.abs(a.x - b.x)).toBeGreaterThan(a.r + b.r + 2);
+      if (a.x !== left + minutes[i]!) expect(html).toContain(`x1="${left + minutes[i]!}" y1="${a.y}" x2="${a.x}"`);
+    }
+  });
+
   it.each([false, true])("keeps the interval numbers apart at both edges without changing the minutes (print %s)", compact => {
     const line = lines(pkg)[0]!;
     const spans = [[0, 1], [0, 1], [1, 2], [1237, 1243], [1247, 1248], [1438, 1440], [1439, 1440]] as const;
@@ -287,6 +332,24 @@ describe("Graf (S6)", () => {
         for (const b of rings.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(a.r + b.r + 2);
       }
     }
+  });
+
+  it.each([false, true])("can label two-minute runs beside the station ring (print %s)", compact => {
+    const line = { ...lines(pkg)[0]!, distances: [0, 2, 12, 30] };
+    const numbers = ["42753", "3146", "3308", "116", "118"];
+    const trains = numbers.map((number, i) => ({
+      number, id: number, days: ["fri"], calls: [
+        { id: "a" + i, place: i < 2 ? "b" : "a", departure: "16:26" },
+        { id: "b" + i, place: i < 2 ? "a" : "b", arrival: "16:28" },
+      ],
+    }));
+    const plan = { ...pkg, trains } as unknown as Package;
+    const marks = [{ number: 5, severity: "conflict", message: "Spår 1", place: "b", minute: 986 }];
+    const html = renderToStaticMarkup(
+      <GrafBlad pkg={plan} day="fri" line={line} marks={marks} kinds={new Map()} perMinute={1} compact={compact} />,
+    );
+    expect([...html.matchAll(/class="nr">(\d+)<\/text>/g)].map(m => m[1])).toEqual(numbers);
+    expect(html).toContain('data-fynd="5"');
   });
 
   it.each([false, true])("keeps numbers for short stops at both ends of the day and the line (print %s)", compact => {
