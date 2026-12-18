@@ -33,6 +33,8 @@ Ange Pi:ns egen adress i A och B, till exempel `http://trainmeet.local`. Om adre
 5. Boxarna visar bilden igen, och TKL och telefonen har kontakt utan ny kod. Skärmarna visar sina vyer.
 6. Starta klockan under Nu.
 
+Se särskilt efter raden ”Samma körning som före omstarten”. En ny start av samma version av träffen kan visa precis samma klockslag. Om filen kommer från en äldre version av provet kan uppgiften om körningen saknas. Börja då om med steg 1 och ta en ny bild med `fore`.
+
 Klockan stannar på senast sparade tid (H33), alltså vid Drifts senaste händelse före strömavbrottet. `efter` skriver hur långt det är.
 
 ### B. En timme med last (SYNK-29)
