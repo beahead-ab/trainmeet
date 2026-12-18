@@ -3,6 +3,7 @@ import type { Now } from "./api";
 import type { Package } from "./andringar";
 import provbanan from "../../../contracts/examples/provbanan.meet.json";
 import { between, drawing, gridOf, summary, trafficOf, type Leg } from "./bana";
+import { numbers } from "./happenings";
 
 // Banöversikten (SKARM-21, H47) on Provbanan: Norrby – Åsen – (Lövhult) – Mellanå – Sjövik.
 
@@ -99,6 +100,32 @@ describe("Banöversikten (SKARM-21, H47)", () => {
     expect(atNorrby).toEqual(expect.arrayContaining(["103:cleared", "105:here", "104:ends"]));
     expect(atNorrby).not.toContain("106:here");
     expect(summary(traffic)).toBe("1 tåg på linjen · 1 klart, inte avgått · 1 väntar på svar · 1 slutar här");
+  });
+
+  it("counts an entry in a fiddle yard with the other stations only while the train is inside (#70, #649)", () => {
+    const plan: Package = {
+      ...pkg, places: pkg.places.map(p => p.id === "sjv" ? { ...p, kind: "shadow_yard" } : p),
+    };
+    const count = (state: Leg["state"], time = "07:00") => {
+      const traffic = trafficOf(plan, now([leg("t101", "mla", "sjv", state, "06:54", "07:00")], time));
+      return [traffic.yards.get("sjv") ?? 0, ...numbers(traffic).map(([n]) => n)];
+    };
+    // Sjövik, on the line, inside at any station, requested, cleared.
+    expect(count("requested")).toEqual([0, 0, 1, 1, 0]);
+    expect(count("cleared")).toEqual([0, 0, 1, 0, 1]);
+    expect(count("on_the_way", "07:02")).toEqual([0, 1, 0, 0, 0]);
+    expect(count("arrived")).toEqual([1, 0, 1, 0, 0]);
+    expect(count("arrived", "07:10")).toEqual([1, 0, 1, 0, 0]);
+    expect(count("arrived", "07:11")).toEqual([0, 0, 0, 0, 0]);
+    const mixed = trafficOf(plan, now([
+      leg("t101", "mla", "sjv", "on_the_way", "06:54", "07:00"),
+      leg("t102", "sjv", "mla", "cleared", "06:59", "07:05"),
+      leg("t103", "sjv", "mla", "planned", "07:15", "07:30"),
+      leg("t104", "asn", "nby", "arrived", "06:50", "06:58"),
+      leg("t105", "sjv", "mla", "planned", "07:16", "07:31"),
+    ]));
+    expect(mixed.yards.get("sjv")).toBe(2);
+    expect(numbers(mixed).map(([n]) => n)).toEqual([1, 3, 0, 1]);
   });
 
   it("counts minutes the short way round midnight", () => {
