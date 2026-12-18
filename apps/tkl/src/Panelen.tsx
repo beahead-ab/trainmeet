@@ -11,7 +11,8 @@
 // one who controls the station lays the routes, green when a station automat does (FR33, #36).
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { Panel } from "./api";
-import { HittaTag, revealTrain } from "./HittaTag";
+import { HittaTag, revealAfterChange, revealPanel } from "./HittaTag";
+import { Oversikt } from "./Oversikt";
 import type { Soft } from "./mjuk";
 import { EVERYTHING, type OwnerChoices, type Shape, type Skin } from "./skal";
 import { angleOf, cut, fromKnot, goals, slice, type Cell, type Choice, type Drawing, type DrawnSignal } from "./stallverk";
@@ -95,7 +96,7 @@ export function Panelen({ panel, soft, drawn, skin, say, title, sample, choice =
     const number = div?.querySelector(`[data-current="${id}"]`);
     if (!div || !number) return false;
     centreOn(div, middle(number));
-    revealTrain(div, number);
+    revealPanel(div, number);
     return true;
   };
   const goToTrain = (id: number) => {
@@ -705,7 +706,24 @@ export function Panelen({ panel, soft, drawn, skin, say, title, sample, choice =
     <>
       <div className="stv-foto-rad spar-val" role="group" aria-label={say("fotoZoom")}>
         <HittaTag trains={trains} say={say} onChoose={goToTrain} />
-        <button type="button" aria-pressed={closeUp} onClick={() => setZoom(true)}>{say("fotoNear")}</button>
+        {closeUp && (
+          <Oversikt frame={frame} say={say} ground={skin.ground} box={[view.x, view.y, view.width, view.height]}
+            rails={drawn.lines.map(l => ({
+              piece: l.piece, state: l.state, cells: l.cells.map(px), dim: outside(l.piece),
+              colour: p59 && (l.state === "train" || l.state === "shunting") ? p59[l.state] : skin.tracks[l.state],
+            }))}
+            marks={[
+              ...(p59 ? drawn.lamps.map(l => ({ at: px(l.at), colour: l.free ? p59.lit : p59.lens })) : []),
+              ...lit.flatMap(g => {
+                const cell = at(g.end);
+                return cell ? [{ at: px(cell), colour: g.possible ? skin.rings.goal : skin.rings.blocked }] : [];
+              }),
+              ...(start ? [{ at: px(start), colour: skin.rings.train }] : []),
+              ...(chosenAt ? [{ at: px(chosenAt), colour: skin.rings.chosen }] : []),
+            ]}
+          />
+        )}
+        <button type="button" aria-pressed={closeUp} onClick={e => { setZoom(true); revealAfterChange(e.currentTarget); }}>{say("fotoNear")}</button>
         <button type="button" aria-pressed={!closeUp} onClick={() => setZoom(false)}>{say("fotoWhole")}</button>
       </div>
       {board}
