@@ -880,6 +880,7 @@ text.tid { font: 600 11px Inter, sans-serif; fill: var(--tm-mute);
   font-variant-numeric: tabular-nums; }
 text.plats { font: 600 13px Inter, sans-serif; fill: var(--tm-text); text-anchor: end; }
 text.plats.halt { font-weight: 400; fill: var(--tm-mute); }
+.graf-ledare { stroke: var(--tm-mute); stroke-width: 1; }
 .tagg path { fill: none; stroke-width: 1.8; stroke-linejoin: round; }
 .tagg:hover path { stroke-width: 3.4; }
 .tagg .hanvisning { fill: none; stroke: #686861; stroke-dasharray: 2 2; }
