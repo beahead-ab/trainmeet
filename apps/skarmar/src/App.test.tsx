@@ -139,6 +139,27 @@ describe("a meet screen (SKARM-14)", () => {
     expect(after).not.toContain("Sjövik spår 2");
   });
 
+  it("shows all eight trains on the line, with their routes, in both lists (SKARM-18, SKARM-21)", () => {
+    const trains = ["92", "101", "102", "115", "2011", "2012", "3309", "54206"];
+    const legs = trains.map(number => ({
+      leg: number, train: "t" + number, train_number: number, from_place: "mla", to_place: "sjv",
+      section: "s-mla-sjv", departure: "05:58", arrival: "06:05", state: "on_the_way",
+    }));
+    const seen = { clock: picture().clock, legs, clearances: [] };
+    for (const view of ["tracks", "overview"] as const) {
+      const shown = picture({ view, now: seen as unknown as ScreenPicture["now"], package: "k1" });
+      const html = renderToStaticMarkup(<Screen picture={shown} pkg={provbanan as unknown as Package} fetchedAt={0} now={0} message="" code="" />);
+      const list = html.split(view === "tracks" ? 'aria-label="På linjen"' : 'id="online"')[1]!.split("</ul>")[0]!;
+      for (const number of trains) expect(list).toContain(`>${number}<`);
+      expect(list.match(/Mellanå → Sjövik/g)).toHaveLength(8);
+      expect(list.match(/ankomst 06:05/g)).toHaveLength(8);
+      expect(list).not.toContain(" till");
+      if (view === "tracks") {
+        for (const title of ["Klart, inte avgått", "Väntar på svar", "Slutar här"]) expect(html).toContain(`aria-label="${title}"`);
+      }
+    }
+  });
+
   it("draws Banöversikten with the trains, the clock and the four lists (SKARM-21)", () => {
     const pkg = provbanan as unknown as Package;
     const legs = [{ leg: "t101-nby", train: "t101", train_number: "101", section: "s-nby-asn", from_place: "nby", to_place: "asn", departure: "06:00", arrival: "06:08", state: "on_the_way", clearance_id: null, track: "1" }];
