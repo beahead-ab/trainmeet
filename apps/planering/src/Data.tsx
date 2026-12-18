@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 import { callDays } from "@trainmeet/hubben";
-import { planning, reviewConflict, type Changes, type Draft, type Finding, type Version } from "./api";
+import { planning, reviewConflict, type Changes, type Check, type Draft, type Finding, type Version } from "./api";
 import {
   CERTAINTY,
   CONTENT,
@@ -41,6 +41,7 @@ import { Kolumnfilter, matchesColumns, type ColumnValues } from "./Kolumnfilter"
 import { describeWeek, Trafikvecka, weekFrom, weekText } from "./Trafikvecka";
 import { defaultsFrom, defaultsText, describeDefaults, StandardTracks, trainTypes } from "./StandardTracks";
 import { sectionLabel } from "./karta";
+import { marksOf } from "./graf";
 import { levelText, number, sourceSize, when } from "./text";
 import { Underlag } from "./Underlag";
 
@@ -128,8 +129,9 @@ type Block<Row> = {
 type AnyBlock = Block<unknown>;
 const block = <Row,>(given: Block<Row>) => given as unknown as AnyBlock;
 
-type Filters = { search: string; place: string; source: string; certainty: string; columns: Record<string, ColumnValues> };
-const NO_FILTERS: Filters = { search: "", place: "", source: "", certainty: "", columns: {} };
+type FindingFilter = { id: string; revision?: string };
+type Filters = { search: string; place: string; source: string; certainty: string; columns: Record<string, ColumnValues>; finding?: FindingFilter };
+const NO_FILTERS: Filters = { search: "", place: "", source: "", certainty: "", columns: {}, finding: undefined };
 
 /** The value a field shows: the latest unsaved change, or what the draft has. */
 export function shownValue(pending: Edit[], kind: Edit["kind"], id: string, original: string | null): string | null {
@@ -1105,24 +1107,44 @@ export type DataProps = {
   initialBlocks?: string[];
   /** Visa i rutnätet: the search Data opens with. */
   initialSearch?: string;
+  initialFinding?: FindingFilter;
+  lineVisits?: Check["line_visits"];
   onDraft?: (draft: Draft) => void;
   onTell?: (text: string, good?: boolean) => void;
   onFail?: (error: unknown) => void;
 };
 
-export function DataPage({ admin, onPending, meet, draft, findings: result, versions, initialBlocks, initialSearch, onDraft, onTell, onFail }: DataProps) {
+export function DataPage({ admin, onPending, meet, draft, findings: result, lineVisits, versions, initialBlocks, initialSearch, initialFinding, onDraft, onTell, onFail }: DataProps) {
   const [chosen, setChosen] = useState<Set<string>>(() => new Set(initialBlocks ?? ["places", "sections"]));
-  const [filters, setFilters] = useState<Filters>({ ...NO_FILTERS, search: initialSearch ?? "" });
+  const [filters, setFilters] = useState<Filters>({ ...NO_FILTERS, search: initialSearch ?? "", finding: initialFinding });
   const [opened, setOpened] = useState<Set<string>>(new Set());
   const [selection, setSelected] = useState<{ block: string; ref: string; subKey: string | undefined } | null>(null);
   const [pending, setPending] = useState<Edit[]>([]);
   const [undone, setUndone] = useState<Edit[]>([]);
   const [drawer, setDrawer] = useState(false);
   const [reviewRevision, setReviewRevision] = useState<number | null>(null);
+  const [savedRevision, setSavedRevision] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
 
   const findings = result ?? [];
   const waiting = result === null;
+  // Only a current check can select the visits linked from Graf. A train
+  // number in a free-text search can match other trains or even a phone.
+  const linked = useMemo(() => {
+    const filter = filters.finding;
+    if (!filter || !result || !draft?.package || String(draft.revision) !== filter.revision) return null;
+    const match = result.filter(f => f.id === filter.id);
+    if (match.length !== 1) return null;
+    const mark = marksOf(draft.package, match, lineVisits)[0];
+    if (!mark?.visits?.length) return null;
+    return { message: mark.message, section: !!mark.section, refs: new Set(mark.visits.map(id => "call:" + id)) };
+  }, [filters.finding, result, draft, lineVisits]);
+  useLayoutEffect(() => {
+    if (!filters.finding || waiting || document.activeElement !== document.body) return;
+    const heading = document.getElementById("graph-visits");
+    heading?.focus({ preventScroll: true });
+    heading?.scrollIntoView({ block: "start" });
+  }, [filters.finding, waiting]);
   // A fresh draft may also arrive when the planner retries the traffic
   // check. Keep edits, including ones entered while the request was in flight.
   useLayoutEffect(() => {
@@ -1295,6 +1317,7 @@ export function DataPage({ admin, onPending, meet, draft, findings: result, vers
   const search = filters.search.trim().toLowerCase();
   const matches = (shown: AnyBlock, row: unknown) => {
     const ref = shown.ref(row);
+    if (shown.key === "calls" && filters.finding && !linked?.refs.has(ref)) return false;
     if (filters.place && !shown.places(row).includes(filters.place)) return false;
     if (filters.source) {
       const fromSource = shown.key === "sources" ? ref === `source:${filters.source}` : facts.sources(ref).has(filters.source);
@@ -1308,10 +1331,14 @@ export function DataPage({ admin, onPending, meet, draft, findings: result, vers
     return true;
   };
   const selected = selection && selectedRow !== undefined &&
-    selectedBlock && ((selectedBlock.key !== "sources" && !filters.columns[selectedBlock.key]) ||
+    selectedBlock && ((selectedBlock.key !== "sources" && !(selectedBlock.key === "calls" && filters.finding) && !filters.columns[selectedBlock.key]) ||
       (chosen.has(selectedBlock.key) && matches(selectedBlock, selectedRow)))
     ? { ...selection, row: selectedRow } : null;
   const findingsFor = (ref: string) => {
+    if (ref.startsWith("call:")) {
+      const call = ref.slice(5);
+      return findings.filter(f => f.refs?.includes(call) || lineVisits?.[f.id]?.includes(call));
+    }
     const id = ref.split(":")[1] ?? "";
     return findings.filter((finding) => (finding.refs ?? []).includes(id));
   };
@@ -1346,12 +1373,51 @@ export function DataPage({ admin, onPending, meet, draft, findings: result, vers
   };
 
   const week = shownValue(pending, "traffic_week", draft.meet.id, weekText(draft.meet.traffic_week));
+  const showCheck = () => {
+    setFilter(NO_FILTERS);
+    setSelected(null);
+    setChosen(new Set(["check"]));
+    requestAnimationFrame(() => {
+      const heading = document.getElementById("block-check");
+      heading?.focus({ preventScroll: true });
+      heading?.scrollIntoView({ block: "center" });
+    });
+  };
+
+  const visitFilter = filters.finding && (
+    <div id="graph-visits" className={linked ? "grafbesok" : "att-kolla"} tabIndex={-1} role="status">
+      <div>
+        <b>Tågbesök från Graf</b>
+        {linked ? (
+          <p>{linked.message}{linked.section && " Här visas besöken som trafikkontrollen räknar tiderna från."}</p>
+        ) : waiting ? (
+          <p>Urvalet kräver en aktuell trafikkontroll.</p>
+        ) : (
+          <p>
+            {savedRevision === draft.revision
+              ? "Sparat. Trafikkontrollen har gjorts om."
+              : filters.finding.revision === String(draft.revision)
+              ? "Det går inte att hitta tågbesöken i länken."
+              : "Länken gäller en annan revision av utkastet."}{" "}
+            {pendingFields > 0 && plural(pendingFields, "osparad ändring", "osparade ändringar") + ". "}
+            <button type="button" className="lank" onClick={showCheck}>{`Granska fynden i revision ${draft.revision}`}</button>
+          </p>
+        )}
+      </div>
+      <button type="button" className="lank" onClick={() => {
+        setFilter({ finding: undefined });
+        document.getElementById("row-count")?.focus();
+      }}>Ta bort urvalet</button>
+    </div>
+  );
+
   const canSave = !!pending.length && !missing.length && !reviews.length && !saving && !invalidAddress;
   const save = async () => {
     if (!canSave) return;
     setSaving(true);
     try {
       const next = await planning.change(meet, { revision: draft?.revision ?? 0, changes: changesOf(pending) });
+      if (filters.finding) setSavedRevision(next.revision);
       onDraft?.(next);
       onTell?.(pendingFields === 1 ? "Ändringen är sparad." : `${number(pendingFields)} ändringar är sparade.`, true);
       // Undo and redo are paused, but new edits can be appended during the request.
@@ -1524,9 +1590,10 @@ export function DataPage({ admin, onPending, meet, draft, findings: result, vers
             <p id="grid-keys" className="osynlig">Gå mellan rader med pil upp och pil ned. Välj en rad med Enter.</p>
             {tables.map(({ item, rows, limit, entry }) => (
               <section key={item.key} className="block" aria-labelledby={`block-${item.key}`}>
+                {item.key === "calls" && visitFilter}
                 <Kolumnfilter table={item} fields={filters.columns[item.key] ?? {}} facts={facts}
                   sources={draft.sources} onChange={values => filterBlock(item.key, values)}>
-                  <h2 id={`block-${item.key}`} className="blockrubrik">
+                  <h2 id={`block-${item.key}`} className="blockrubrik" tabIndex={item.key === "check" ? -1 : undefined}>
                     {item.label}
                     <span className="liten">{item.key === "check" && waiting
                       ? " · Trafikkontroll saknas för den här revisionen."

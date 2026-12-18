@@ -66,6 +66,15 @@ Skicka filen till `POST .../clock-faces/check` med filnamnet i `name`. Svaret in
 
 Skicka med utkastets `revision` i JSON även vid stilval och borttagning. Använd Klockans egna anrop för alla tre val. Ett ändrat utkast ger 412, en utbytt fil 409. Läs in underlaget igen och be om ett nytt val. Återanvänd aldrig ett tidigare intyg för en ny förhandsvisning.
 
+## Tågbesök från Graf i Data (PLAN-35, PLAN-37)
+
+För A och C ger utkastets `GET /api/planering/1/meets/{meet}/check` även `line_visits`.
+Nyckeln är fyndets id. Värdet är de tågbesök vars tider ligger till grund för körningarna som överlappar.
+Ett fynd kan omfatta flera tillfällen. Samma besök förekommer då bara en gång.
+För B finns de båda besöken redan i fyndets `refs`. Besöken hör till kontrollens revision.
+Saknas underlag för ett fynd får läsaren fortfarande se det i Graf utan en direktlänk till tågbesöken.
+Träffpaketet har kvar sitt tidigare format och sin kontrollsumma.
+
 ## Granska utkastet i Planering (H81, PLAN-38)
 
 När du ändrar ett utkast under `/api/planering/1/meets/{meet}` ska `revision` vara numret på det utkast du har granskat. Vid POST till `answers` och `versions` ligger numret i JSON. Vid POST till `instructions.pdf` ligger det i frågesträngen. För Publicera behöver trafikkontrollen och utkastet ha samma revision. En ny version får HTTP 201.
