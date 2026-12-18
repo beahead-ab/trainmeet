@@ -427,7 +427,8 @@ class _Locks:
         for _, piece in route.locked_pieces():
             self.pieces.setdefault(piece, route)
         for name in route.locked_sections():
-            self.detectors.setdefault(plant.sections[name].detector, (name, route))
+            for detector in plant.sections[name].detectors:
+                self.detectors.setdefault(detector, (name, route))
         for part, position in route.locked_parts().items():
             self.parts.setdefault(part, []).append((route, position))
         for crossing in route.crossings():
@@ -558,9 +559,10 @@ class Interlocking:
                 holder = locks.pieces.get(piece)
                 if holder is not None:
                     return f"{_cap(plant.said(name))} är låst i vägen {holder.name}."
-            taken = locks.detectors.get(plant.sections[name].detector)
-            if taken is not None:
-                return f"{_cap(plant.said(name))} är låst i vägen {taken[1].name}."
+            for detector in plant.sections[name].detectors:
+                taken = locks.detectors.get(detector)
+                if taken is not None:
+                    return f"{_cap(plant.said(name))} är låst i vägen {taken[1].name}."
             train = occupied.get(name)
             towards = way.kind == RouteKind.SHUNTING and last and i == way.last
             if train is None and not towards and name not in starting:
@@ -2508,6 +2510,26 @@ class Interlocking:
             self.revision += 1
         return orders
 
+    def _stable_reports(self, reports: Iterable[FieldReport]) -> Iterable[FieldReport]:
+        """A tail leaving one sensor and reaching the next in the same read must
+        not release a route or report arrival in between (STV-16, STV-29).
+
+        Keep every occupied or unknown reading and the order relative to the
+        other circuits. Between separate reads the ordinary släpptid applies.
+        """
+        later: set[str] = set()
+        keep: list[FieldReport] = []
+        for report in reversed(list(reports)):
+            if isinstance(report, SectionReported):
+                section = self.plant.sections.get(report.section)
+                if section and len(section.detectors) > 1:
+                    if report.occupied is not False:
+                        later.add(report.section)
+                    elif report.section in later:
+                        continue
+            keep.append(report)
+        return reversed(keep)
+
     def field_reports(self, reports: Iterable[FieldReport]) -> Outcome:
         """What the layout reported. Accepted with what it led to; the revision only moves when
         something changed."""
@@ -2519,7 +2541,7 @@ class Interlocking:
         changed = False
         said: list[str] = []
         up: list[TklReport] = []
-        for report in reports:
+        for report in self._stable_reports(reports):
             if isinstance(report, SwitchReported):
                 moved, lines = self._switch_reported(report.part, report.position)
             elif isinstance(report, SectionReported):
