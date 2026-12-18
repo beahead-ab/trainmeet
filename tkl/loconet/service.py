@@ -99,6 +99,7 @@ from tkl.store import InterlockingBusy, NoModel, TklStore, WiringChanged
 
 T = TypeVar("T")
 TICK_SECONDS: Final = 0.5
+INTERROGATION_SECONDS: Final = 15.0  # STV-29, real seconds, independent of the meet clock.
 ROUNDS: Final = 100
 """At most this many reads in one pump: a message, its echo and its answers, and the next."""
 STEP_SECONDS: Final = 0.05
@@ -194,6 +195,7 @@ class Service:
         self._bus: tuple[str, Bus] | None = None
         self._replies: list[Sv] | None = None
         self._last_tick = 0.0
+        self._next_interrogation = 0.0
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
         self._share_seq = -1
@@ -283,8 +285,7 @@ class Service:
             kept.update({"type": kind.value, "port": port, "channel": channel})
             self.store.save_loconet(self.slot, kept)
             try:
-                for frame in interrogation():
-                    self.link.send(frame)
+                self._interrogate(self.link)
             except LinkError as error:
                 self._close(str(error))
                 raise Refused(str(error)) from error
@@ -370,6 +371,7 @@ class Service:
         if self.link is not None:
             self.link.close()
         self.link, self.pretend, self.since = None, None, None
+        self._bus = None
         self.error = error
         self.learning.forget()
         self._interlock(lambda made: made.field_connect(None), need_field=True)
@@ -381,6 +383,7 @@ class Service:
         or broken. Connecting again after a break takes the field anew, so nothing reported
         before counts.
         """
+        self._bus = None  # New connection or wiring: forget the previous pair of inputs.
         if model.level != 3 or self.kind is None:
             return
         share = self._bus_state()
@@ -405,6 +408,12 @@ class Service:
 
     # --- messages both ways ---------------------------------------------------------------
 
+    def _interrogate(self, link: Link) -> None:
+        for frame in interrogation():
+            link.send(frame)
+        # A late poll does not build up a backlog of questions.
+        self._next_interrogation = self.settings.clock() + INTERROGATION_SECONDS
+
     def pump(self, timeout: float = 0.0) -> None:
         """Read what has come, pass it on, and send what follows; tick the link and the
         interlocking's time. A failed link disconnects with the reason."""
@@ -416,6 +425,13 @@ class Service:
                 return
             try:
                 model = self.store.station_model(self.slot)
+                if model is not None and model.level == 3:
+                    if self._bus is not None and (lost := self._bus[1].expired_inputs()):
+                        reports += self._interlock(_reported(lost))
+                        if self.link is not link:
+                            return  # A failed stop order closed the connection.
+                    if self.settings.clock() >= self._next_interrogation:
+                        self._interrogate(link)
                 for round_ in range(ROUNDS):
                     frames = link.receive(timeout if round_ == 0 else 0.0)
                     field: list[FieldReport] = []
@@ -429,6 +445,8 @@ class Service:
                             self._read(model, message, field)
                     if field:
                         reports += self._interlock(_reported(field))
+                        if self.link is not link:
+                            return
                     link.tick()
                     if not frames and link.idle:
                         break
@@ -455,7 +473,7 @@ class Service:
             mode = (
                 TklFieldMode.PRETEND if self.kind == LoconetType.PRETEND else TklFieldMode.LOCONET
             )
-            self._bus = (fingerprint, Bus(model, RUNNING[mode]))
+            self._bus = (fingerprint, Bus(model, RUNNING[mode], clock=self.settings.clock))
         return self._bus[1]
 
     def _deliver(self, reports: list[TklReport]) -> None:
