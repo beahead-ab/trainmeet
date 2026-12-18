@@ -1,6 +1,6 @@
 import { useNarrow } from "./useNarrow";
 import { MoreTrains } from "./Bana";
-import { Banoversikt, BanaSvep, nextHappenings, numbers, sectionLabel, trafficOf, type Leg, type Package as HubPackage } from "@trainmeet/hubben";
+import { Banoversikt, BanaSvep, nextHappenings, numbers, sectionLabel, SWEDISH, trafficOf, type Leg, type Package as HubPackage } from "@trainmeet/hubben";
 export { nextHappenings, numbers, type Happening } from "@trainmeet/hubben";
 import type { Package, ScreenPicture } from "./api";
 import { clockText, type ClockReading } from "./Klocka";
@@ -19,7 +19,7 @@ export function OversiktView({ picture, pkg, fetchedAt, now, notice }: ClockRead
   const traffic = trafficOf(hub, seen);
   const names = new Map(pkg.places.map((place) => [place.id, place.name]));
   const name = (id: string) => names.get(id) ?? id;
-  const happenings = notice ? [] : nextHappenings(seen, names);
+  const happenings = notice ? [] : nextHappenings(seen, names, 4, SWEDISH, hub);
   const limit = swipe ? traffic.online.length : 8;
   const sections = new Map((hub.sections ?? []).map((section) => [section.id, section]));
   const route = (leg: Leg) => {

@@ -491,7 +491,7 @@ function FindTrain({ trains, prefix, pkg, t }: { trains: Leg[]; prefix: string; 
 
 function Happenings({ now, pkg, t, stale, children }: { now: Now; pkg: Package | null; t: Text; stale: boolean; children: ReactNode }) {
   const names = new Map((pkg?.places ?? []).map((place) => [place.id, place.name]));
-  const found = nextHappenings(now, names, 8, t.words);
+  const found = nextHappenings(now, names, 8, t.words, pkg);
   const [expanded, setExpanded] = useState(false);
   const time = (minute: number) => `${String(Math.floor(minute / 60) % 24).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
   return (
