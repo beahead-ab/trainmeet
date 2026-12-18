@@ -21511,6 +21511,11 @@ export interface components {
              * @description Länken till träffen, för QR-koden 2 · Träffen.
              */
             link: string;
+            /**
+             * Wifi Qr Revision
+             * @description Slumpat bildnummer för Wi-Fi-koden. Bara på träffens nät.
+             */
+            wifi_qr_revision?: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -22363,6 +22368,11 @@ export interface components {
              * @default null
              */
             password: string | null;
+            /**
+             * Qr Revision
+             * @description Slumpat bildnummer för Wi-Fi-koden. Byts när nätet sparas.
+             */
+            qr_revision?: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -22411,6 +22421,11 @@ export interface components {
              * @default null
              */
             password: string | null;
+            /**
+             * Qr Revision
+             * @description Slumpat bildnummer för Wi-Fi-koden. Byts när nätet sparas.
+             */
+            qr_revision?: string | null;
         } & {
             [key: string]: unknown;
         };

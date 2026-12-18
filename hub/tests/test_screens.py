@@ -121,6 +121,12 @@ def test_the_clock_has_the_qr_codes_and_the_wifi_only_on_the_meets_network(
         on_site.get("/api/screen/picture", headers=headers).json()
     )
     assert near.share is not None and near.share.wifi is True
+    first = near.share.wifi_qr_revision
+    assert first and first == on_site.get("/api/deltagare").json()["wifi"]["qr_revision"]
+    hub.post("/api/hub/meet-wifi", json={"name": "Träffen", "password": "a-test-network"})
+    updated = on_site.get("/api/screen/picture", headers=headers)
+    assert updated.json()["share"]["wifi_qr_revision"] != first
+    assert "a-test-network" not in updated.text
     over_internet = TestClient(hub.app, client=("192.168.4.30", 50000))
     far = screen.ScreenPicture.model_validate(
         over_internet.get(
@@ -128,6 +134,7 @@ def test_the_clock_has_the_qr_codes_and_the_wifi_only_on_the_meets_network(
         ).json()
     )
     assert far.share is not None and far.share.wifi is False
+    assert far.share.wifi_qr_revision is None
     hub.post(API + "/clients/view", json={"client_id": client_id, "view": "tracks"})
     assert picture(hub, headers).share is None
 

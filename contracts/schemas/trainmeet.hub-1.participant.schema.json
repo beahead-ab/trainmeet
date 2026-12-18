@@ -29,6 +29,19 @@
           "default": null,
           "description": "Lösenordet, när ett är inlagt: det boxen och telefonen frågar efter.",
           "title": "Password"
+        },
+        "qr_revision": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{24}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Slumpat bildnummer för Wi-Fi-koden. Byts när nätet sparas.",
+          "title": "Qr Revision"
         }
       },
       "required": [
