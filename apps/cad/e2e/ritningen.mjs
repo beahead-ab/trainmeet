@@ -117,12 +117,34 @@ export async function ritningen(page, { base, shot, check }) {
   check((await page.locator("#vaxel-radie").inputValue()) === "830", "Växeltypen ska ge radien 830 mm.");
   // Undo and redo the last change, then save.
   await page.locator("svg.cad-duk-yta").click({ position: { x: 5, y: 5 } });
-  await page.keyboard.press("Control+z");
+  // Keep the undo pending. The shortcuts must respect exactly the same
+  // disabled state as the buttons, even if more keys arrive before CAD.
+  const pending = Promise.withResolvers();
+  let requests = 0;
+  const delay = async route => {
+    requests++;
+    await pending.promise;
+    await route.continue();
+  };
+  await page.route("**/drawing", delay);
+  try {
+    await page.keyboard.press("Control+z");
+    await page.locator('button[title="Ctrl+Z"]:disabled').waitFor();
+    await page.keyboard.press("Control+z");
+    await page.keyboard.press("Meta+z");
+  } finally {
+    pending.resolve();
+  }
   await settled(page);
   await page.getByRole("heading", { name: /Växel 1: radien blev 300 mm/ }).waitFor();
+  await page.locator('button[title="Ctrl+Skift+Z"]:enabled').waitFor();
+  await page.unroute("**/drawing", delay);
+  check(requests === 1, "Ångra skickades " + requests + " gånger innan ritningen kom tillbaka.");
+  await shot(page, "10-radie-angra");
   await page.keyboard.press("Control+Shift+z");
   await settled(page);
   await page.getByText("Inget att kolla. Spårplanen kan godkännas.").waitFor();
+  await shot(page, "10-radie-gorom");
   // Flytta växel: the points slide 100 mm along their track toward gable B.
   await tool(page, "Flytta växel");
   await dragOn(page, [700, 330 - (35 * 700) / 1500], [800, 330 - (35 * 800) / 1500]);
