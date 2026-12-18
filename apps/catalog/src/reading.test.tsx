@@ -140,7 +140,7 @@ afterEach(() => {
 
 describe("Lägg till med foto on the vehicles page (CAT-134, CAT-46)", () => {
   const list: VehicleList = { vehicles: [], counts: { home: 0, packed: 0, at_meet: 0, lent: 0 }, total: 0 };
-  const view = (c: Ctx) => renderToStaticMarkup(<VehiclesView ctx={c} account={account} list={list} q="" state={null} group="all" selected={new Set()} error={null} />);
+  const view = (c: Ctx) => renderToStaticMarkup(<VehiclesView ctx={c} account={account} list={list} q="" state={null} group="all" selected={new Map()} error={null} />);
 
   it("is the owner's main button, beside Lägg till för hand", () => {
     const html = view(ctx());

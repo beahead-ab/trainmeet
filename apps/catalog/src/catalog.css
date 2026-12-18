@@ -218,6 +218,28 @@
   border-bottom: 1px solid var(--tm-line);
   background: var(--tm-blue-soft);
 }
+.cat-dolda-val {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  max-height: 30vh;
+  overflow: auto;
+  padding: 4px;
+  margin: -4px;
+}
+.cat-urval .tm-knapp {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.cat-valda-fordon {
+  margin: 0 0 16px;
+  padding: 0 0 0 20px;
+  max-height: 30vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
 .cat-tom-lista,
 .cat-lista > .cat-laddar,
 .cat-lista > .cat-fel {
@@ -638,7 +660,7 @@
   .cat-kortet {
     grid-template-columns: 1fr;
   }
-  .cat-huvudknapp {
+  .cat-sida:not(:has(.cat-urval)) .cat-huvudknapp {
     position: fixed;
     left: 16px;
     right: 16px;
@@ -649,6 +671,9 @@
   }
   .cat-urval {
     padding: 12px 16px;
+  }
+  .cat-urval .tm-knapp {
+    scroll-margin-block-end: calc(80px + env(safe-area-inset-bottom));
   }
   .cat-fot {
     padding-bottom: calc(168px + env(safe-area-inset-bottom));
