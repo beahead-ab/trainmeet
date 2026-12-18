@@ -6,6 +6,8 @@ Omstarten, lasten och telefonens kvittens provas var för sig (A–D nedan), så
 
 ## Före provet
 
+Ange Pi:ns egen adress i A och B, till exempel `http://trainmeet.local`. Om adressen leder vidare till en annan sida stannar kontrollen där eller räknar svaret som ett fel. Kontrollera adressen på träffens nät innan du gör om provet.
+
 - En Raspberry Pi 4 eller 5 med hubben installerad (`README.md` i den här mappen) och en provträff publicerad i molnhubben, som Pi:n har kopplats till och följer (SYNK-08).
 - Två TMBoxar: en med ESP8266 och en med ESP32 (BOX-24).
 - En dator med TKL (`uv run python -m tkl`) och en iPhone med TMBox-appen och notiser påslagna.
