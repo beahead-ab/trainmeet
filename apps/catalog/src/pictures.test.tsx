@@ -266,7 +266,7 @@ describe("the thumbnail in the list", () => {
   it("shows the main picture's thumbnail beside the name", () => {
     const bare = vehicle({ id: "2b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed", litt: "Gbs", number: "3112", picture: null });
     const html = renderToStaticMarkup(
-      <VehiclesView ctx={ctx()} account={account} list={list([vehicle(), bare])} q="" state={null} group="all" selected={new Set()} error={null} />,
+      <VehiclesView ctx={ctx()} account={account} list={list([vehicle(), bare])} q="" state={null} group="all" selected={new Map()} error={null} />,
     );
     expect(html).toContain('<th class="cat-bildcell">Bild</th>');
     expect(html).toContain('<img class="cat-listbild" src="https://bilder.example/m2.jpg" alt="" width="72" height="48" loading="lazy" decoding="async"/>');
@@ -276,7 +276,7 @@ describe("the thumbnail in the list", () => {
 
   it("has no picture column when no vehicle has a picture", () => {
     const html = renderToStaticMarkup(
-      <VehiclesView ctx={ctx()} account={account} list={list([vehicle({ picture: null })])} q="" state={null} group="all" selected={new Set()} error={null} />,
+      <VehiclesView ctx={ctx()} account={account} list={list([vehicle({ picture: null })])} q="" state={null} group="all" selected={new Map()} error={null} />,
     );
     expect(html).not.toContain("cat-bildcell");
     expect(html).not.toContain("<img");
