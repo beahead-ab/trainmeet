@@ -99,7 +99,7 @@ export const hub = {
     if (channel) channel.onmessage = changed;
     return () => channel?.close();
   },
-  info: () => call<HubInfo>("/api/hub"),
+  info: (signal?: AbortSignal) => call<HubInfo>("/api/hub", undefined, {}, undefined, signal),
   version: () => call<Version>("/api/version"),
   setUp: (name: string, pin: string) => call<unknown>("/api/hub/setup", { name, pin }, {}, changedLogin),
   logIn: (pin: string) => call<unknown>("/api/hub/login", { pin }, {}, changedLogin),
