@@ -20,7 +20,9 @@ from contracts import drift, planning, sync
 from hub.app import create_app
 from hub.build_info import BuildInfo
 from hub.tests.start import start_meet
-from hub.tests.test_driver_api import phone
+from hub.tests.test_deltagare import CLOUD, ON_THE_MEET, PROXIED
+from hub.tests.test_driver_api import API as DRIVERS
+from hub.tests.test_driver_api import PNG, phone
 from hub.tests.test_forarna import OTHER_PDF, PDF
 from hub.tests.test_planering import API, DRIFT, MEET, PIN, publish_draft, revision, upload
 from hub.tests.test_screens import join
@@ -402,6 +404,62 @@ def test_the_cloud_follows_the_pis_run_live(
 
     tick_once(cloud.app.state.running)  # type: ignore[attr-defined]
     assert count(cloud) == ack, "the cloud's automation writes nothing into the Pi's run"
+
+
+def test_participants_follow_the_pis_traffic_without_sharing_its_wifi(
+    cloud: TestClient, tmp_path: Path
+) -> None:
+    """DELT-08, DELT-18, DELT-20. Same time and line over the internet, a separate access
+    decision on each hub and on every read, including after logging out on the same phone."""
+    pi = started(pi_for(cloud, tmp_path), cloud)
+    networks = ("Provträffens nät", "Ett annat nät")
+    for hub, name in zip((pi, cloud), networks, strict=True):
+        assert hub.post(
+            "/api/hub/meet-wifi", json={"name": name, "password": "test-wifi"}
+        ).is_success
+    driver = phone(pi.app, pi, "Provförare")
+    assert driver.post(DRIVERS + "/me/photo", content=PNG).is_success
+    photo = driver.get(DRIVERS + "/me").json()["driver"]["photo"]
+    assert pi.post(DRIFT + "/clock", json={"action": "jump", "time": "08:03"}).is_success
+    assert follower(pi).push() == count(pi) > 0
+    assert start_meet(cloud, meet=MEET).status_code == 201
+    local = TestClient(pi.app, client=ON_THE_MEET)
+    here = local.get("/api/deltagare").json()
+    assert here["full"] and not here["logged_in"] and here["wifi"]["name"] == networks[0]
+    assert local.get("/api/deltagare/wifi.svg").is_success
+    assert local.get(DRIVERS + "/list").json()[0]["driver"]["name"] == "Provförare"
+    assert local.get(photo).content == PNG
+    down = drift.Now.model_validate(local.get(DRIFT + "/now").json())
+    places = local.get(DRIFT + "/package").json()["places"]
+    assert places
+
+    def traffic_only(visitor: TestClient) -> None:
+        participant = visitor.get("/api/deltagare")
+        assert participant.headers["cache-control"] == "no-store"
+        shown = participant.json()
+        assert (shown["full"], shown["logged_in"], shown["wifi"]) == (False, False, None)
+        assert visitor.get("/api/deltagare/wifi.svg").status_code == 403
+        assert visitor.get(photo).status_code == 404
+        people = visitor.get(DRIVERS + "/list")
+        assert people.is_success
+        for row in people.json():
+            assert row["driver"]["name"] is None and row["driver"]["photo"] is None
+        now = drift.Now.model_validate(visitor.get(DRIFT + "/now").json())
+        assert (now.meet_id, now.clock.time, now.legs) == (MEET, "08:03", down.legs)
+        assert visitor.get(DRIFT + "/package").json()["places"] == places
+
+    for hub, name in zip((pi, cloud), networks, strict=True):
+        traffic_only(TestClient(hub.app, client=ON_THE_MEET, headers=PROXIED))
+        outside = TestClient(hub.app, client=CLOUD)
+        traffic_only(outside)
+        assert outside.post("/api/hub/login", json={"pin": PIN}).is_success
+        inside = outside.get("/api/deltagare").json()
+        assert inside["logged_in"] and inside["full"] and inside["wifi"]["name"] == name
+        assert outside.get("/api/deltagare/wifi.svg").is_success
+        if hub is pi:
+            assert outside.get(photo).content == PNG
+        assert outside.post("/api/hub/logout").is_success
+        traffic_only(outside)
 
 
 def test_a_driftandring_on_the_pi_is_a_proposal_in_the_cloud(
