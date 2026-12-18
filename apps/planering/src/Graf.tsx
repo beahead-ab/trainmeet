@@ -217,7 +217,7 @@ export function GrafBlad(props: SheetProps & { scroller?: Ref<HTMLDivElement> })
     }
   }
   function badgeAt(cx: number, y1: number, y2: number, number: number) {
-    const r = Math.max(10, 4 * String(number).length + 2);
+    const r = Math.max(y1 === y2 ? 11 : 10, 4 * String(number).length + 2);
     const gap = 2 * r + 4;
     const min = left + r + 2;
     const max = left + width - r - 2;
@@ -260,10 +260,13 @@ export function GrafBlad(props: SheetProps & { scroller?: Ref<HTMLDivElement> })
               );
             });
           }
+          const half = 4 * String(mark.number).length + 2;
+          const labelY = (y1 + y2) / 2 + 4;
+          occupied.push({ x: left, y: labelY, width: half * 2 });
           return (
             <g key={mark.number}>
               <rect x={x(0)} y={y1} width={width} height={Math.max(y2 - y1, 2)} className={`band ${mark.severity}`} />
-              <text x={x(0) + 6} y={(y1 + y2) / 2 + 4} className={`nummer ${mark.severity}`}>
+              <text x={left + half} y={labelY} className={`nummer ${mark.severity}`}>
                 {String(mark.number)}
               </text>
             </g>
@@ -271,10 +274,23 @@ export function GrafBlad(props: SheetProps & { scroller?: Ref<HTMLDivElement> })
         }
         const row = rows.get(mark.place ?? "");
         if (row === undefined || mark.minute === null || mark.minute === undefined) return null;
+        const cx = x(mark.minute);
+        const cy = rowY[row] ?? 0;
+        // Keep the hollow ring on the station. A crowded minute or an edge
+        // needs a leader back to the true time. Leave the hour labels clear.
+        const badge = badgeAt(cx, cy, cy, mark.number);
+        badges.push(badge);
+        const { x: labelX, r } = badge;
+        const labelY = cy - r - 5 < top + 8 ? cy + r + 15 : cy - r - 5;
+        for (const y of [cy + 4, labelY]) occupied.push({ x: labelX - r - 1, y, width: 2 * (r + 1) });
         return (
-          <g key={mark.number}>
-            <circle cx={x(mark.minute)} cy={rowY[row]} r={11} className={`ring ${mark.severity}`} />
-            <text x={x(mark.minute)} y={(rowY[row] ?? 0) - 16} className={`nummer ${mark.severity}`}>
+          <g key={mark.number} data-fynd={mark.number}>
+            <title>{`${mark.number}. ${mark.message} · ${clock(mark.minute)}`}</title>
+            {labelX !== cx && (
+              <line x1={cx} y1={cy} x2={labelX} y2={cy} stroke="var(--rod)" strokeDasharray="3 2" />
+            )}
+            <circle cx={labelX} cy={cy} r={r} className={`ring ${mark.severity}`} />
+            <text x={labelX} y={labelY} className={`nummer ${mark.severity}`}>
               {String(mark.number)}
             </text>
           </g>
@@ -294,12 +310,8 @@ export function GrafBlad(props: SheetProps & { scroller?: Ref<HTMLDivElement> })
   // Draw these stops last so a train running into the branch cannot paint
   // over their digits. This does not change where the numbers were placed.
   curves.sort((a, b) => Number(a.stop) - Number(b.stop));
-  function stopLabel({ train, points }: typeof curves[number]) {
-    const first = points[0], last = points.at(-1);
-    if (!first || !last) return null;
-    const x1 = (x(Math.max(0, first[0])) + x(Math.min(DAY, last[0]))) / 2;
-    const y1 = rowY[first[1]] ?? 0;
-    const w = labelWidth(train.number);
+  function leaderAt(x1: number, y1: number, number: string) {
+    const w = labelWidth(number);
     const reach = w + gap;
     for (let row = 1; row <= 3; row++) {
       for (const py of [y1 + gap - 1 + row * gap, y1 - 5 - row * gap]) {
@@ -310,12 +322,39 @@ export function GrafBlad(props: SheetProps & { scroller?: Ref<HTMLDivElement> })
         const nearer = occupied.filter(b => down ? y1 < b.y && b.y < py : py < b.y && b.y < y1);
         for (const x2 of positions(x1, Math.max(left, x1 - reach), Math.min(left + width, x1 + reach), 2)) {
           if (nearer.some(b => b.x - 2 < x2 && x2 < b.x + b.width - 2)) continue;
-          const px = Math.max(left, Math.min(x2 - w + (compact ? 8 : 0), left + width - w));
-          if (reserve(px, py, w)) {
-            const turn = y1 + (down ? 3 : -3);
-            return { x: px, y: py, link: `${x1},${y1} ${x2},${turn} ${x2},${y2}` };
+          for (const start of [x2 - w + (compact ? 8 : 0), x2]) {
+            const px = Math.max(left, Math.min(start, left + width - w));
+            if (reserve(px, py, w)) {
+              const turn = y1 + (down ? 3 : -3);
+              return { x: px, y: py, link: `${x1},${y1} ${x2},${turn} ${x2},${y2}` };
+            }
           }
         }
+      }
+    }
+    return null;
+  }
+  function linkedLabel({ train, points, stop }: typeof curves[number]) {
+    const first = points[0], last = points.at(-1);
+    if (!first || !last) return null;
+    if (stop) {
+      const centre = (x(Math.max(0, first[0])) + x(Math.min(DAY, last[0]))) / 2;
+      return leaderAt(centre, rowY[first[1]] ?? 0, train.number);
+    }
+    // A short run beside a numbered finding can also need a leader.
+    // Attach it to the visible part of a leg, including across midnight.
+    for (let i = 1; i < points.length; i++) {
+      const [a, from] = points[i - 1]!;
+      const [b, to] = points[i]!;
+      if (b < 0 || a > DAY || from === to) continue;
+      const start = Math.max(0, a);
+      const end = Math.min(DAY, b);
+      for (const fraction of [0.5, 0.25, 0.75, 0, 1]) {
+        const minute = start + fraction * (end - start);
+        const t = b > a ? (minute - a) / (b - a) : fraction;
+        const y = (rowY[from] ?? 0) * (1 - t) + (rowY[to] ?? 0) * t;
+        const at = leaderAt(x(minute), y, train.number);
+        if (at) return at;
       }
     }
     return null;
@@ -367,14 +406,14 @@ export function GrafBlad(props: SheetProps & { scroller?: Ref<HTMLDivElement> })
           const path = points.map(([minute, row], i) => `${i ? "L" : "M"}${x(minute).toFixed(1)},${(rowY[row] ?? 0).toFixed(1)}`).join(" ");
           const from = names.get(first[2].place)?.name ?? "";
           const to = names.get(last[2].place)?.name ?? "";
-          const stop = curve.stop && !curve.at ? stopLabel(curve) : null;
-          const at = curve.at ?? stop;
+          const linked = curve.at ? null : linkedLabel(curve);
+          const at = curve.at ?? linked;
           return (
             <g key={`${train.id}-${index}`} className={`tagg ${kind}`}>
               <title>{`${label} · ${from} ${clock(first[0])} – ${to} ${clock(last[0])}`}</title>
               <path d={path} />
               {at && <text x={at.x} y={at.y} className="nr">{train.number}</text>}
-              {stop && <polyline points={stop.link} className="hanvisning" />}
+              {linked && <polyline points={linked.link} className="hanvisning" />}
             </g>
           );
         })}
@@ -487,8 +526,16 @@ export function GrafPage({ draft, findings }: GrafProps) {
     area.focus({ preventScroll: true });
     const header = document.querySelector(".tm-sidhuvud")?.getBoundingClientRect().height ?? 0;
     const view = area.getBoundingClientRect();
-    const badge = Array.from(area.querySelectorAll(`[data-fynd="${number}"] circle`))
-      .map((el) => el.getBoundingClientRect()).find((r) => r.right > view.left && r.left < view.right);
+    // Several conflicts can share a minute. Keep that minute in view if
+    // possible, but never cut the requested number at the phone's edge.
+    const target = view.left + minute * (ZOOM[zoom] ?? 3) - area.scrollLeft;
+    const distance = (box: DOMRect) => Math.abs((box.left + box.right) / 2 - target);
+    const [badge] = Array.from(area.querySelectorAll(`[data-fynd="${number}"] circle`))
+      .map(el => el.getBoundingClientRect()).sort((a, b) => distance(a) - distance(b));
+    if (badge) {
+      if (badge.left < view.left + 4) area.scrollLeft += badge.left - view.left - 4;
+      else if (badge.right > view.right - 4) area.scrollLeft += badge.right - view.right + 4;
+    }
     // Keep the selected finding below the sticky Hub header, including phones where
     // the whole sheet cannot fit. Leave room for the visible hours above the grid.
     const period = document.querySelector(".graf-tid")?.getBoundingClientRect();
@@ -574,6 +621,7 @@ export function GrafPage({ draft, findings }: GrafProps) {
             ) : marks.length ? (
               marks.map((mark) => {
                 const title = findingNames.get(findings[mark.number - 1]?.code ?? "");
+                const minute = mark.minute;
                 return (
                   <li key={mark.number} className={onLine(mark, line) ? undefined : "annan"}>
                     <div className="fyndrubrik">
@@ -586,6 +634,11 @@ export function GrafPage({ draft, findings }: GrafProps) {
                       !onLine(mark, line) ? <p className="liten">Inte på den här linjen.</p> :
                       mark.intervals?.length === 0 ? <p className="liten">Tid saknas i kontrollsvaret. Kör trafikkontrollen igen.</p> : null}
                     {onLine(mark, line) && !!mark.days?.length && !mark.days.includes(shownDay) && <p className="liten">Inte den här dagen.</p>}
+                    {onLine(mark, line) && !mark.singleVisit && minute != null && mark.days?.includes(shownDay) && (
+                      <button className="lank" type="button" onClick={() => pointTo(minute, mark.number)}>
+                        Visa {clock(minute)}
+                      </button>
+                    )}
                     {onLine(mark, line) && mark.intervals?.filter((p) => p.day === shownDay).map(({ start, end }, i) => (
                       <button className="lank" key={i} type="button" onClick={() => pointTo((start + end) / 2, mark.number)}>
                         Visa {clock(start)}–{endTime(end)}
