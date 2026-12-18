@@ -3,7 +3,7 @@ import type { Now } from "./api";
 import type { Package } from "./andringar";
 import provbanan from "../../../contracts/examples/provbanan.meet.json";
 import { between, drawing, gridOf, summary, trafficOf, type Leg } from "./bana";
-import { numbers } from "./happenings";
+import { ENGLISH, nextHappenings, numbers } from "./happenings";
 
 // Banöversikten (SKARM-21, H47) on Provbanan: Norrby – Åsen – (Lövhult) – Mellanå – Sjövik.
 
@@ -126,6 +126,40 @@ describe("Banöversikten (SKARM-21, H47)", () => {
     ]));
     expect(mixed.yards.get("sjv")).toBe(2);
     expect(numbers(mixed).map(([n]) => n)).toEqual([1, 3, 0, 1]);
+  });
+
+  it("shows an early or late arrival until the station puts the train away (H41)", () => {
+    for (const planned of ["06:30", "07:12"]) {
+      const end: Leg = {
+        ...leg("t101", "mla", "sjv", "arrived", "06:10", planned, "2"),
+        terminus: { arrived_at: "06:55", stabling_at: "07:00", set_aside: false },
+      };
+      const standing = trafficOf(pkg, now([end]));
+      expect(standing.ends).toEqual([end]);
+      expect(standing.tracks.get("sjv")?.get("2")?.[0]?.at).toBe("06:55");
+      expect(nextHappenings(now([end]), new Map([["sjv", "Sjövik"]]))).toMatchObject([
+        { minute: 420, text: "ställs undan i Sjövik, spår 2 släpps", number: "101", note: "nu" },
+      ]);
+      const gone = now([{ ...end, terminus: { arrived_at: "06:55", stabling_at: null, set_aside: true } }]);
+      expect(trafficOf(pkg, gone).ends).toEqual([]);
+      expect(trafficOf(pkg, gone).tracks.has("sjv")).toBe(false);
+      expect(nextHappenings(gone, new Map())).toEqual([]);
+    }
+  });
+
+  it("respects the station across midnight and keeps the ten minute display window", () => {
+    const names = new Map([["nby", "Norrby"]]);
+    const end: Leg = {
+      ...leg("t102", "asn", "nby", "arrived", "23:43", "23:52", null),
+      terminus: { arrived_at: "23:58", set_aside: false, stabling_at: "00:03" },
+    };
+    expect(nextHappenings(now([end], "23:59"), names, 4, ENGLISH)).toMatchObject([
+      { minute: 3, text: "stabled at Norrby", number: "102", note: "in 4 min" },
+    ]);
+    const manual = { ...end, terminus: { arrived_at: "23:58", set_aside: false, stabling_at: null } };
+    expect(nextHappenings(now([manual], "23:59"), names)).toEqual([]);
+    expect(trafficOf(pkg, now([manual], "00:08")).ends).toEqual([manual]);
+    expect(trafficOf(pkg, now([manual], "00:09")).ends).toEqual([]);
   });
 
   it("counts minutes the short way round midnight", () => {

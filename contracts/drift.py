@@ -1524,6 +1524,19 @@ class NowPlace(Contract):
     )
 
 
+class TerminusNow(Contract):
+    """A train at its final stop. Only the station report releases the track (H41)."""
+
+    arrived_at: TimeOfDay | None = Field(
+        default=None,
+        description="Rapporterad ankomst i speltid, saknas efter till exempel tidshopp.",
+    )
+    set_aside: bool = Field(description="Tåget har ställts undan och släppt spåret.")
+    stabling_at: TimeOfDay | None = Field(
+        default=None, description="När automatiken avser att ställa undan tåget, i speltid."
+    )
+
+
 class LegNow(Contract):
     """One train between two places today, and where it stands."""
 
@@ -1539,6 +1552,9 @@ class LegNow(Contract):
     state: LegState
     clearance_id: Id | None = None
     track: Text | None = Field(default=None, description="Ankomstspåret, planerat eller faktiskt.")
+    terminus: TerminusNow | None = Field(
+        default=None, description="Efter ankomst till slutstationen, även efter undanställning."
+    )
     paper: bool = Field(
         default=False, description="Efter pappret: tåget finns inte i planen (LOK-13)."
     )
