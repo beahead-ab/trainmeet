@@ -351,6 +351,38 @@ export const between = (a: number, b: number) => ((b - a + 2160) % 1440) - 720;
 export const SHOWN_BEFORE = 15;
 export const SHOWN_AFTER = 10;
 
+/** Drift may still list an earlier leg as planned after a later report.
+ * Match visits rather than station names (a route may return to a station).
+ * Use the package's call order when known, otherwise Drift's ordered legs.
+ * An open request or a train on the line is always shown. */
+export function currentLegs(legs: Leg[], pkg?: Package | null) {
+  const byTrain = new Map<string, Leg[]>();
+  for (const leg of legs) {
+    const trip = byTrain.get(leg.train);
+    if (trip) trip.push(leg);
+    else byTrain.set(leg.train, [leg]);
+  }
+  const trains = new Map(pkg?.trains?.map(train => [train.id, train]));
+  for (const [id, trip] of byTrain) {
+    if (trip.length < 2) continue;
+    const calls = trains.get(id)?.calls;
+    if (calls) {
+      const index = new Map(calls.map((call, i) => [call.id, i]));
+      if (trip.every(leg => index.has(leg.leg))) trip.sort((a, b) => index.get(a.leg)! - index.get(b.leg)!);
+    }
+    const end = trip.find(leg => leg.state === "arrived" && leg.terminus);
+    let last = -1;
+    trip.forEach((leg, i) => { if (leg.state !== "planned") last = i; });
+    if (end || last > 0) {
+      byTrain.set(id, trip.filter((leg, i) => {
+        if (leg.state !== "planned" && leg.state !== "arrived") return true;
+        return end ? leg === end : i >= last;
+      }));
+    }
+  }
+  return byTrain;
+}
+
 /** Where each train stands now: on a track, on a section, or nowhere on the line. */
 export function trafficOf(pkg: Package, now: Now): Traffic {
   const calls = new Map((pkg.trains ?? []).flatMap((train) => train.calls.map((call) => [call.id, call] as const)));
@@ -379,9 +411,7 @@ export function trafficOf(pkg: Package, now: Now): Traffic {
     list.push({ train: leg.train, number: leg.train_number, state, from: leg.from_place, to: leg.to_place, leg, progress });
     traffic.sections.set(leg.section, list);
   };
-  const byTrain = new Map<string, Leg[]>();
-  for (const leg of now.legs) byTrain.set(leg.train, [...(byTrain.get(leg.train) ?? []), leg]);
-  for (const legs of byTrain.values()) {
+  for (const legs of currentLegs(now.legs, pkg).values()) {
     const moving = legs.find((leg) => leg.state === "on_the_way");
     const asked = legs.find((leg) => leg.state === "requested" || leg.state === "cleared");
     const start = (leg: Leg) => calls.get(leg.leg)?.track ?? null;
@@ -398,8 +428,7 @@ export function trafficOf(pkg: Package, now: Now): Traffic {
       put(asked.from_place, start(asked), { train: asked.train, number: asked.train_number, state, toward: asked.to_place, at: asked.departure ?? null });
       continue;
     }
-    const done = legs.filter((leg) => leg.state === "arrived");
-    const last = done[done.length - 1];
+    const last = legs.find((leg) => leg.state === "arrived");
     const ahead = legs.find((leg) => leg.state === "planned");
     if (last && ahead) {
       put(last.to_place, last.track, { train: last.train, number: last.train_number, state: "here", toward: ahead.to_place, at: ahead.departure ?? null });
