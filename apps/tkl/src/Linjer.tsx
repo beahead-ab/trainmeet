@@ -1,5 +1,5 @@
 import type { Outside, Snapshot } from "./api";
-import { blocks, trackLabel } from "./niva0";
+import { blocks, lineLabel, trackLabel } from "./niva0";
 import type { Say } from "./texter";
 
 /** A read-only summary per section. A clearance alone never means the train has left. */
@@ -7,8 +7,7 @@ export function Linjer({ snapshot, outside, say }: { snapshot: Snapshot; outside
   if (!snapshot.sections.length) return null;
   return (
     <ul className="stv-linjer" aria-label={say("sectionList")}>
-      {blocks(snapshot, outside).map(({ section, neighbour, incoming, asked, cleared, clearedIn, free }) => {
-        const exit = outside?.exits.find(e => e.id === section.exit);
+      {blocks(snapshot, outside).map(({ section, neighbour, exitName, incoming, asked, cleared, clearedIn, free }) => {
         const arriving = snapshot.on_the_way.filter(t => t.section === section.section);
         const leaving = snapshot.have_left.filter(t => t.section === section.section);
         const moving = arriving.length + leaving.length > 0;
@@ -19,8 +18,7 @@ export function Linjer({ snapshot, outside, say }: { snapshot: Snapshot; outside
             <header>
               <strong>{neighbour?.name ?? section.other_code}</strong>
               <span className="liten">
-                {section.tracks === "double" ? say("doubleLine") : say("singleLine")}
-                {section.exit && ` · ${exit?.name || section.exit}`}
+                {lineLabel(section.tracks === "double" ? say("doubleLine") : say("singleLine"), exitName, true)}
               </span>
             </header>
             <div>

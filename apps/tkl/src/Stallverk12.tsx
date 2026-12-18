@@ -27,7 +27,7 @@ import { Foto, FotoGreyed } from "./Foto.tsx";
 import { hasRealForm } from "./foto";
 import type { Happening } from "./handelser";
 import { Linjer } from "./Linjer";
-import { trackLabel, trains as trainsOf } from "./niva0";
+import { exitLabel, trackLabel, trains as trainsOf } from "./niva0";
 import { Panelen } from "./Panelen";
 import { changeScreen, codeIn, ownerChoices, PROPORTION, readScreen, screenNumber, SCREEN_NUMBERS, SKIN_NAMES, SKIN_ORDER, skinOf, type Screen, type ScreenView, type Skin, type SkinId, type StandardId } from "./skal";
 import { browserStorage as storage } from "./browserStorage";
@@ -765,7 +765,7 @@ function Trains({ state, outside, view, hubNote, working, say, onPut }: { state:
           <div key={train.call} className="kort kommer">
             <div className="rad">
               <b className="tm-mono">{train.train_number}</b> <span>{say("from", { place: from })}</span>
-              {exit ? <span className="liten"> · {exit}</span> : null}
+              {exit ? <span className="liten"> · {exitLabel(outside, exit)}</span> : null}
               <span className="tm-fyll" />
               {inside(train.call, train.train_number) ? (
                 <span className="chip">{say("alreadyIn")}</span>
