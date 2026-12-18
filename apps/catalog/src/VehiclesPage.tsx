@@ -1,6 +1,6 @@
 // Fordon: the fleet with search, filters and moving several at once (CAT-65, CAT-72, CAT-73).
 import { linkClick } from "@trainmeet/design";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, STATES, type Account, type BatchSummary, type Place, type Vehicle, type VehicleKind, type VehicleList, type VehicleState } from "./api";
 import { BatchesSection } from "./BatchPage";
 import { OffersPanel } from "./Transfer";
@@ -20,6 +20,11 @@ export function whereText(vehicle: Vehicle): string {
   return "";
 }
 
+// Keep just the identifying text when a filter hides the row. Tag details,
+// notes and pictures stay out of the selection.
+type VehicleName = Pick<Vehicle, "litt" | "number">;
+type Selection = ReadonlyMap<string, VehicleName>;
+
 export type VehiclesViewProps = {
   ctx: Ctx;
   account: Account;
@@ -27,7 +32,7 @@ export type VehiclesViewProps = {
   q: string;
   state: VehicleState | null;
   group: KindGroup;
-  selected: Set<string>;
+  selected: Selection;
   error: string | null;
   /** The batches with photos still to approve (CAT-147, CAT-153). */
   batches?: BatchSummary[] | null;
@@ -36,7 +41,7 @@ export type VehiclesViewProps = {
   onQ?: (q: string) => void;
   onState?: (state: VehicleState | null) => void;
   onGroup?: (group: KindGroup) => void;
-  onSelect?: (id: string, on: boolean) => void;
+  onSelect?: (id: string, name: VehicleName | null) => void;
   onClearSelection?: () => void;
   onMove?: () => void;
 };
@@ -61,7 +66,10 @@ export function VehiclesView(props: VehiclesViewProps) {
   // The thumbnails get a column only when some vehicle in the list has a picture (CAT-125).
   const pictured = list?.vehicles.some((vehicle) => vehicle.picture) ?? false;
   const owner = isOwner(ctx);
-  const hidden = selected.size - (list?.vehicles.filter(vehicle => selected.has(vehicle.id)).length ?? 0);
+  const search = useRef<HTMLInputElement>(null);
+  const visible = new Set(list?.vehicles.map(vehicle => vehicle.id));
+  const hidden = [...selected].filter(([id]) => !visible.has(id));
+  const labels = labelsPath([...selected.keys()]);
   return (
     <>
       <div className="cat-rubrikrad">
@@ -127,6 +135,7 @@ export function VehiclesView(props: VehiclesViewProps) {
       <section className="tm-kort cat-lista cat-vagnpark" aria-label={t("vehicles")}>
         <div className="cat-verktyg">
           <input
+            ref={search}
             className="cat-sok"
             type="search"
             value={q}
@@ -155,12 +164,24 @@ export function VehiclesView(props: VehiclesViewProps) {
 
         {owner && selected.size > 0 ? (
           <div className="cat-urval">
-            {hidden > 0 && <span role="status">{hidden === 1 ? t("hiddenSelectionOne") : t("hiddenSelection", { n: hidden })}</span>}
+            {hidden.length > 0 && (
+              <div className="cat-dolda-val">
+                <span role="status">{hidden.length === 1 ? t("hiddenSelectionOne") : t("hiddenSelection", { n: hidden.length })}</span>
+                {hidden.map(([id, vehicle]) => (
+                  <button type="button" key={id} className="tm-knapp" onClick={() => {
+                    props.onSelect?.(id, null);
+                    search.current?.focus();
+                  }}>
+                    {t("deselectVehicle", { name: title(t, vehicle) })}
+                  </button>
+                ))}
+              </div>
+            )}
             <button type="button" className="tm-knapp" onClick={props.onMove}>
-              {t("moveSelected", { n: selected.size })}
+              {selected.size === 1 ? t("moveSelectedOne") : t("moveSelected", { n: selected.size })}
             </button>
-            <a className="tm-knapp" href={labelsPath([...selected])} onClick={linkClick(navigate, labelsPath([...selected]))}>
-              {t("labelsSelected", { n: selected.size })}
+            <a className="tm-knapp" href={labels} onClick={linkClick(navigate, labels)}>
+              {selected.size === 1 ? t("labelsSelectedOne") : t("labelsSelected", { n: selected.size })}
             </a>
             <button type="button" className="tm-knapp" onClick={props.onClearSelection}>{t("clearSelection")}</button>
           </div>
@@ -195,7 +216,7 @@ export function VehiclesView(props: VehiclesViewProps) {
                         type="checkbox"
                         checked={selected.has(vehicle.id)}
                         aria-label={t("selectVehicle", { name: title(t, vehicle) })}
-                        onChange={(event) => props.onSelect?.(vehicle.id, event.target.checked)}
+                        onChange={(event) => props.onSelect?.(vehicle.id, event.target.checked ? { litt: vehicle.litt, number: vehicle.number } : null)}
                       />
                     ) : null}
                   </td>
@@ -241,12 +262,14 @@ export function MoveDialog({
   ctx,
   open,
   places,
+  selected,
   onClose,
   onMove,
 }: {
   ctx: Ctx;
   open: boolean;
   places: Place[];
+  selected?: Selection;
   onClose: () => void;
   onMove: (place: string | null) => Promise<void>;
 }) {
@@ -259,6 +282,11 @@ export function MoveDialog({
   };
   return (
     <Dialog open={open} title={t("moveTitle")} onClose={onClose}>
+      {open && isOwner(ctx) && selected && (
+        <ul className="cat-valda-fordon" aria-label={t("selectionTitle")}>
+          {[...selected].map(([id, vehicle]) => <li key={id}>{title(t, vehicle)}</li>)}
+        </ul>
+      )}
       <ul className="cat-platsval">
         {places.map((place) => (
           <li key={place.id}>
@@ -287,7 +315,7 @@ export function VehiclesPage({ ctx, account }: { ctx: Ctx; account: Account }) {
   const [state, setState] = useState<VehicleState | null>(null);
   const [group, setGroup] = useState<KindGroup>("all");
   const [list, setList] = useState<VehicleList | null>(null);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [selected, setSelected] = useState<Selection>(new Map());
   const [places, setPlaces] = useState<Place[]>([]);
   const [moving, setMoving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -330,11 +358,11 @@ export function VehiclesPage({ ctx, account }: { ctx: Ctx; account: Account }) {
         onQ={setQ}
         onState={setState}
         onGroup={setGroup}
-        onClearSelection={() => setSelected(new Set())}
-        onSelect={(id, on) =>
+        onClearSelection={() => setSelected(new Map())}
+        onSelect={(id, name) =>
           setSelected((before) => {
-            const next = new Set(before);
-            if (on) next.add(id);
+            const next = new Map(before);
+            if (name) next.set(id, name);
             else next.delete(id);
             return next;
           })
@@ -348,11 +376,12 @@ export function VehiclesPage({ ctx, account }: { ctx: Ctx; account: Account }) {
         ctx={ctx}
         open={moving}
         places={places}
+        selected={selected}
         onClose={() => setMoving(false)}
         onMove={async (place) => {
           try {
-            await api.move([...selected], place);
-            setSelected(new Set());
+            await api.move([...selected.keys()], place);
+            setSelected(new Map());
             setMoving(false);
             setRound((n) => n + 1);
           } catch (failure) {

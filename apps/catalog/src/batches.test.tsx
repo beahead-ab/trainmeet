@@ -133,7 +133,7 @@ afterEach(() => {
 describe("Lägg till flera on the vehicles page (CAT-147, CAT-153)", () => {
   const list: VehicleList = { vehicles: [], counts: { home: 0, packed: 0, at_meet: 0, lent: 0 }, total: 0 };
   const vehicles = (c: Ctx, batches: BatchSummary[] | null = null) =>
-    renderToStaticMarkup(<VehiclesView ctx={c} account={account} list={list} q="" state={null} group="all" selected={new Set()} error={null} batches={batches} />);
+    renderToStaticMarkup(<VehiclesView ctx={c} account={account} list={list} q="" state={null} group="all" selected={new Map()} error={null} batches={batches} />);
 
   it("is beside Lägg till med foto for the owner, and Lämna foton till ägaren for an editor", () => {
     expect(vehicles(ctx())).toContain('<a class="tm-knapp" href="/fordon/nytt/flera">Lägg till flera</a>');
