@@ -52,6 +52,9 @@ function MapDialog({ now, pkg, traffic, elapsedMs, stale, language = "sv", close
     return frame ? "min(" + normal + ", " + length * frame.scale + "px)" : normal;
   };
   const names = new Map(pkg.places.map(p => [p.id, p.name]));
+  const route = (leg: Traffic["online"][number]) =>
+    (names.get(leg.from_place) ?? leg.from_place) + " – " + (names.get(leg.to_place) ?? leg.to_place);
+  const selected = zoom?.leg ? traffic.online.find(l => l.leg === zoom.leg && l.section === zoom.section) : undefined;
   const dialog = useRef<HTMLDialogElement>(null);
   const area = useRef<HTMLDivElement>(null);
   const framed = useRef<{ zoom: typeof zoom; left: number; top: number; width: number; height: number } | null>(null);
@@ -77,6 +80,16 @@ function MapDialog({ now, pkg, traffic, elapsedMs, stale, language = "sv", close
   // alone on resize, and preserve manual scrolling on every clock tick.
   useLayoutEffect(() => {
     if (!zoom || !area.current) return;
+    // The longer "Fit whole layout" label can move the chosen button to
+    // another row. Reveal it without scrolling the map or the outer page.
+    const choice = dialog.current?.querySelector(".stor-val [aria-current]");
+    const list = choice?.closest("ul");
+    if (choice && list) {
+      const button = choice.getBoundingClientRect();
+      const view = list.getBoundingClientRect();
+      if (button.bottom > view.bottom) list.scrollTop += button.bottom - view.bottom + 4;
+      else if (button.top < view.top) list.scrollTop -= view.top - button.top + 4;
+    }
     const el = area.current;
     // A new shared-track row can also resize the map without a new choice.
     const last = framed.current;
@@ -106,7 +119,7 @@ function MapDialog({ now, pkg, traffic, elapsedMs, stale, language = "sv", close
       <div className="stor-rubrik">
         <div>
           <h2>{now.name}</h2>
-          <p>{title} · {counts.map(([n, what]) => n + " " + what).join(" · ")}</p>
+          <p>{selected ? selected.train_number + " · " + route(selected) : title} · {counts.map(([n, what]) => n + " " + what).join(" · ")}</p>
         </div>
         <div className="stor-tid">
           <strong>{clockText(now, lost ? 0 : elapsedMs)}</strong>
@@ -128,9 +141,10 @@ function MapDialog({ now, pkg, traffic, elapsedMs, stale, language = "sv", close
           <ul aria-label={en ? "On the line" : "På linjen"}>
             {traffic.online.map(leg => (
               <li key={leg.leg}>
-                <button type="button" onClick={() => show({ section: leg.section, leg: leg.leg, from: leg.from_place, to: leg.to_place })}>
-                  <span className="stor-beskrivning">{en ? "Show train " : "Visa tåg "}</span>
-                  <b>{leg.train_number}</b> {names.get(leg.from_place)} – {names.get(leg.to_place)}
+                <button type="button" title={route(leg)} aria-current={selected === leg || undefined}
+                  aria-label={(en ? "Show train " : "Visa tåg ") + leg.train_number + " " + route(leg)}
+                  onClick={() => show({ section: leg.section, leg: leg.leg, from: leg.from_place, to: leg.to_place })}>
+                  <b>{leg.train_number}</b> <span>{route(leg)}</span>
                 </button>
               </li>
             ))}
