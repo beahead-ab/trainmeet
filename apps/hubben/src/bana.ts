@@ -82,12 +82,16 @@ export function drawing(pkg: Package, bands = 1): Drawing {
     // Every halt divides the section into separate number fields. Widen only the
     // gap they share. Keep branches aligned and start each new band at zero.
     const across = new Map<number, number>();
-    const down = new Map<string, number>();
+    const below = new Map<string, number>();
+    // On a folded tree, branches can use the space beside a tall station.
+    // An elbow or a long cross-link needs the full row between its ends.
+    let compact = bands > 1;
     const doubleFolds = new Set<number>();
     for (const { a, b, section } of links) {
       const count = section?.parts?.length ?? 0;
       const [ca, ra] = grid.get(a)!;
       const [cb, rb] = grid.get(b)!;
+      if (Math.abs(ca - cb) + Math.abs(ra - rb) !== 1) compact = false;
       if (bandOf(ca) !== bandOf(cb)) {
         if (section?.tracks === "double") doubleFolds.add(Math.min(bandOf(ca), bandOf(cb)));
         continue;
@@ -97,41 +101,58 @@ export function drawing(pkg: Package, bands = 1): Drawing {
         const col = Math.min(ca, cb);
         across.set(col, Math.max(across.get(col) ?? GAP_X, count * (FIELD_W + FIELD_SPACE)));
       } else if (ca === cb && Math.abs(ra - rb) === 1) {
-        const key = `${bandOf(ca)},${Math.min(ra, rb)}`;
-        down.set(key, Math.max(down.get(key) ?? GAP_Y, count * (FIELD_H + FIELD_SPACE)));
+        const key = `${ca},${Math.min(ra, rb)}`;
+        below.set(key, Math.max(below.get(key) ?? GAP_Y, count * (FIELD_H + FIELD_SPACE)));
       }
     }
     const x = new Map<number, number>();
     for (let col = left; col < left + columns; col++) {
       x.set(col, (col - left) % per === 0 ? 0 : x.get(col - 1)! + BOX_W + (across.get(col - 1) ?? GAP_X));
     }
-    // The rows of each band, top to bottom, each as high as its highest box.
-    const rows = new Map<string, number>();
+    // Keep each horizontal stretch level, including the two ends of a branch.
+    const rows = new Map<string, Place[]>();
     for (const place of used) {
       const [column, row] = grid.get(place.id) as [number, number];
       const key = `${bandOf(column)},${row}`;
-      rows.set(key, Math.max(rows.get(key) ?? 0, boxHeight(place)));
+      const group = rows.get(key) ?? [];
+      group.push(place);
+      rows.set(key, group);
     }
     const order = [...rows.keys()].map((key) => key.split(",").map(Number) as [number, number]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const free = new Map<number, number>();
     const top = new Map<string, number>();
-    let y = 0;
+    let bottom = 0;
+    let start = 0;
     let band = 0;
     for (const [b, row] of order) {
       if (b !== band) {
         // Leave room for the clearance and reminder above the return
         // track (104 units) and the name of a halt below it.
         const extra = doubleFolds.has(band) ? ROW_H : 0;
-        gaps[band] = y + GAP_Y - 40 + extra / 2;
-        y += GAP_Y + extra;
+        gaps[band] = bottom + GAP_Y - 40 + extra / 2;
+        start = bottom + GAP_Y + extra;
+        bottom = start;
         band = b;
       }
-      top.set(`${b},${row}`, y);
-      y += (rows.get(`${b},${row}`) ?? 0) + (down.get(`${b},${row}`) ?? GAP_Y);
+      const group = rows.get(`${b},${row}`)!;
+      const y = compact ? Math.max(start, ...group.map(p => free.get(grid.get(p.id)![0]) ?? start)) : bottom;
+      let height = 0;
+      let clearance = GAP_Y;
+      for (const place of group) {
+        const column = grid.get(place.id)![0];
+        const h = boxHeight(place);
+        const gap = below.get(`${column},${row}`) ?? GAP_Y;
+        free.set(column, y + h + gap);
+        height = Math.max(height, h);
+        clearance = Math.max(clearance, gap);
+        top.set(place.id, y);
+      }
+      bottom = Math.max(bottom, y + height + (compact ? GAP_Y : clearance));
     }
+    // Keep the reading order from the plan, also when the line folds on resize.
     for (const place of used) {
-      const [column, row] = grid.get(place.id) as [number, number];
-      const b = bandOf(column);
-      boxes.set(place.id, { place, x: x.get(column)!, y: top.get(`${b},${row}`) ?? 0, w: BOX_W, h: boxHeight(place), tracks: trackNames(place), band: b });
+      const column = grid.get(place.id)![0];
+      boxes.set(place.id, { place, x: x.get(column)!, y: top.get(place.id)!, w: BOX_W, h: boxHeight(place), tracks: trackNames(place), band: bandOf(column) });
     }
   }
   const all = [...boxes.values()];
@@ -144,12 +165,13 @@ export function drawing(pkg: Package, bands = 1): Drawing {
   };
 }
 
-/** How many bands draw the line largest in a space this many times wider than high. */
-export function bestBands(pkg: Package, aspect: number, extra = 0): number {
-  let best = 1;
+/** Fit the line, including the edges of the return track and the room for requests. */
+export function fitDrawing(pkg: Package, aspect: number, extra: number, margin: (drawn: Drawing) => number): Drawing {
+  let best = drawing(pkg);
   let scale = 0;
   for (let bands = 1; bands <= 3; bands++) {
-    const drawn = drawing(pkg, bands);
+    const drawn = bands === 1 ? best : drawing(pkg, bands);
+    if (bands > 1 && !drawn.gaps.length) break;
     // A long section may need more fields than fit across a return
     // track. Two links cannot share the same return track either.
     const used = new Set<number>();
@@ -164,10 +186,23 @@ export function bestBands(pkg: Package, aspect: number, extra = 0): number {
       const width = first.x + first.w + 2 * FOLD_EDGE - second.x - (link.section?.tracks === "double" ? ROW_H : 0);
       return width < (link.section?.parts?.length || 1) * (FIELD_W + FIELD_SPACE);
     })) continue;
-    const fits = Math.min(aspect / Math.max(1, drawn.width), 1 / Math.max(1, drawn.height + extra));
+    const fits = Math.min(aspect / (drawn.width + 2 * margin(drawn)), 1 / (drawn.height + extra));
     if (fits > scale * 1.05) {
       scale = fits;
-      best = bands;
+      best = drawn;
+    }
+  }
+  // When the height sets the scale, use the remaining width for stations and
+  // approaches. Keep the rails, text and arrows at their natural proportions.
+  if (best.gaps.length) {
+    const room = aspect * (best.height + extra) - 2 * margin(best);
+    const spread = Math.min(1.5, room / best.width);
+    if (spread > 1) {
+      for (const box of best.boxes.values()) {
+        box.x *= spread;
+        box.w *= spread;
+      }
+      best.width *= spread;
     }
   }
   return best;
