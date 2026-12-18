@@ -102,6 +102,10 @@
 .banoversikt .skugga .ruta {
   stroke-dasharray: 6 4;
 }
+.banoversikt .sidogren .ruta {
+  stroke-dasharray: 5 5;
+  stroke: var(--bana-spar);
+}
 .banoversikt .plats-namn {
   fill: var(--bana-text);
   font-size: 17px;

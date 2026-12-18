@@ -4,7 +4,8 @@ import provbanan from "../../../contracts/examples/provbanan.meet.json";
 import type { Package } from "./andringar";
 import type { Now } from "./api";
 import { Banoversikt, lineStrip } from "./Banoversikt";
-import type { Leg } from "./bana";
+import { linksOf, type Leg } from "./bana";
+import { neighbours } from "./grannar";
 
 const pkg = provbanan as unknown as Package;
 const crossing = [
@@ -25,6 +26,67 @@ const fields = (html: string) => Array.from(html.matchAll(/<rect x="([^"]+)" y="
   ([, x, y, leg, text]) => ({ x: Number(x), y: Number(y), leg, text }));
 
 const description = (html: string) => html.match(/<desc>([^<]*)<\/desc>/)?.[1] ?? "";
+
+describe("Hållplatser i ändarna utanför klareringssträckorna (H47)", () => {
+  const stop = pkg.places.find(p => p.kind === "halt")!;
+  const branch = {
+    ...pkg,
+    places: [...pkg.places, { ...stop, id: "hamn", name: "Hamnen" }, { ...stop, id: "bruk", name: "Bruket" }],
+    display: { graph_pages: [
+      { id: "ut", places: ["nby", "asn", "lvh", "mla", "hamn", "bruk"] },
+      { id: "hem", places: ["bruk", "hamn", "mla", "lvh", "asn", "nby"] },
+    ] },
+  } as Package;
+
+  it("draws the branch once, without a train field or a second copy of the halt between stations", () => {
+    const html = meeting("06:15", { plan: branch });
+    expect(html).toContain(">Bruket</text>");
+    expect(html).toContain(">Hamnen</text>");
+    expect(html.match(/class="spar utan"/g)).toHaveLength(2);
+    expect(html.match(/>Lövhult<\/text>/g)).toHaveLength(1);
+    expect(html.match(/class="falt /g)?.length).toEqual(meeting("06:15").match(/class="falt /g)?.length);
+    expect(description(html)).toContain("Mellanå–Hamnen");
+    expect(description(html)).toContain("Hamnen–Bruket");
+    expect(html).toContain("4 driftplatser och 3 sträckor");
+  });
+
+  it("keeps the same main line, neighbours and driver's links for a vertical branch", () => {
+    const bare = lineStrip(pkg);
+    const full = lineStrip(branch);
+    expect(linksOf(branch)).toEqual(linksOf(pkg));
+    expect(full.width).toBe(bare.width);
+    for (const [id, box] of bare.drawn.boxes) expect(full.drawn.boxes.get(id)).toEqual(box);
+    const parent = full.drawn.boxes.get("mla")!;
+    const near = full.drawn.boxes.get("hamn")!;
+    const far = full.drawn.boxes.get("bruk")!;
+    expect(near.x).toBe(parent.x);
+    expect(near.y).toBeGreaterThan(parent.y + parent.h);
+    expect(far.x).toBe(near.x);
+    expect(far.y).toBeGreaterThan(near.y + near.h);
+    const start = parent.x + full.margin - 64;
+    expect(neighbours(full, start, 304)).toEqual(neighbours(bare, start, 304));
+  });
+
+  it("respects the organiser's map, also with a missing point in the middle of a branch", () => {
+    const stations = { nby: { x: 0, y: 0 }, asn: { x: 300, y: 0 }, mla: { x: 600, y: 0 }, sjv: { x: 900, y: 0 } };
+    const view = (points: Record<string, { x: number; y: number }>) => lineStrip({
+      ...branch, display: { ...branch.display, reference_layout: { ...stations, ...points } },
+    } as Package).drawn;
+    const far = { bruk: { x: 730, y: 465 } };
+    expect(view(far).boxes.has("bruk")).toBe(false);
+    expect(view(far).boxes.get("mla")).toMatchObject(stations.mla);
+    const complete = view({ ...far, hamn: { x: 600, y: 280 } });
+    expect(complete.boxes.get("bruk")).toMatchObject(far.bruk);
+    expect(complete.boxes.get("mla")).toMatchObject(stations.mla);
+  });
+
+  it("never duplicates a halt where a graph page ends in the middle of a section", () => {
+    const plan = { ...pkg, display: { graph_pages: [
+      { id: "kort", places: ["asn", "lvh"] }, { id: "forts", places: ["lvh", "mla"] },
+    ] } } as Package;
+    expect(lineStrip(plan)).toEqual(lineStrip(pkg));
+  });
+});
 
 describe("Banöversikt utan färger och pilar (DELT-13, SKARM-21)", () => {
   it("names both trains, the current part in each direction and the expected tracks", () => {
