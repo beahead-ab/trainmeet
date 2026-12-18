@@ -517,13 +517,14 @@ async function fleetWithTags(page) {
   await rows.filter({ hasText: "Hbis 2253" }).waitFor();
   check((await page.locator(".cat-vagnpark input:checked").count()) === 0, "Ett dolt val var kvar.");
   await hbisRow.locator(".cat-fordon").click();
-  await page.getByText("Hemma i Låda 2", { exact: true }).waitFor();
+  // The same text can appear in the history. Only the heading is the current place.
+  await page.getByRole("heading", { name: "Hemma i Låda 2", exact: true }).waitFor();
   await page.route(places, route => route.fulfill({ status: 503, json: {} }), { times: 1 });
   await page.getByRole("button", { name: "Flytta", exact: true }).click();
   await dialog.getByRole("alert").waitFor();
   await dialog.getByRole("button", { name: "Försök igen" }).click();
   await dialog.getByRole("button", { name: "Låda 4" }).click();
-  await page.getByText("Hemma i Låda 4", { exact: true }).waitFor();
+  await page.getByRole("heading", { name: "Hemma i Låda 4", exact: true }).waitFor();
   await page.goto(`${BASE}/fordon`);
   await hbisRow.getByText("Låda 4").waitFor();
   console.log("Fordonslistan: QR-etikett, fordon utan tagg och dolt urval efter sökning.");
