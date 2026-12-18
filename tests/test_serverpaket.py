@@ -19,7 +19,14 @@ def test_target_selects_only_one_delivery() -> None:
     for job in (package, old):
         assert "github.ref == 'refs/heads/main'" in job
     assert "vars.TRAINMEET_DEPLOY_TARGET == 'centrera' || inputs.centrera_paket == true" in package
-    assert "vars.TRAINMEET_DEPLOY_TARGET == '' || vars.TRAINMEET_DEPLOY_TARGET == 'scaleway'" in old
+    trial = (ROOT / ".github/workflows/prov-bildlasning.yml").read_text()
+    for part in (old, trial.split("\n  testmiljon:\n")[1]):
+        guard = part.split("runs-on:", 1)[0]
+        assert "github.ref == 'refs/heads/main'" in guard
+        assert "vars.TRAINMEET_DEPLOY_TARGET == 'scaleway'" in guard
+        assert "||" not in guard
+    assert "github.event_name == 'workflow_dispatch'" in old.split("runs-on:", 1)[0]
+    assert "workflow_dispatch:" in trial and "  push:" not in trial
     assert "inputs.centrera_paket != true" in old
     assert "secrets." not in package and "persist-credentials: false" in package
     assert "retention-days: 1" in package
