@@ -181,7 +181,7 @@ export type DrawnSignal = {
   folded: boolean;
 };
 export type DrawnBuffer = { id: string; cell: Cell; toward: Cell; end: boolean };
-export type DrawnPoint = { name: string; cell: Cell };
+export type DrawnPoint = { name: string; cell: Cell; real: Cell | null };
 /** A train number: centred at `at`, or for a train on the line beside its exit's name, which
  * then stands at `at` with `after` characters, on the side `anchor` says. */
 export type DrawnNumber = {
@@ -383,7 +383,13 @@ export function drawing(panel: Panel, state: Filled, lines: Set<string>, ends: S
       }
       buffers.push({ id: node.id, cell: node.cell, toward, end: routeEnds.has(node.id) });
     }
-    if (ends.has(node.id) && !signalNames.has(node.id)) points.push({ name: node.id, cell: node.cell });
+    // A turntable's route endpoint is its id, which may differ from its node.
+    // Keep the two positions with the target so Foto never looks up a node by route name.
+    const table = node.type === "turntable" ? panel.tables?.find((t) => t.node === node.id) : undefined;
+    const name = table && ends.has(table.id) ? table.id : node.id;
+    if (ends.has(name) && !signalNames.has(name)) {
+      points.push({ name, cell: table?.cell ?? node.cell, real: table?.real ?? node.real });
+    }
   }
   const names: DrawnName[] = (panel.track_names ?? []).map((t) => ({ name: t.name, cell: t.cell, hidden: false }));
   const numbers: DrawnNumber[] = [];
