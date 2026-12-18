@@ -103,6 +103,7 @@ type Bounds = { x: number; y: number; w: number; h: number };
 export function signalNames(
   signals: DrawnSignal[], panel: Panel, skin: Skin, u: number,
   label: (name: string) => string, sideOf: (signal: DrawnSignal) => number, switchLabel: ((name: string) => string) | null,
+  soft?: { keys: Set<string>; track: ((name: string) => string) | null },
 ) {
   const [dx, dy] = panel.cell;
   const px = ([x, y]: Cell): Cell => [x * dx / u, y * dy / u];
@@ -123,10 +124,29 @@ export function signalNames(
     const l = Math.min(...xs), r = Math.max(...xs), t = Math.min(...ys), b = Math.max(...ys);
     return { x: (l + r) / 2, y: (t + b) / 2, w: (r - l) / 2, h: (b - t) / 2 };
   });
-  if (switchLabel) {
+  // The measured drawing can put a track name next to a signal, or
+  // a switch number on a lamp. Keep the actual controls on their rails.
+  const switches = new Map<string, Cell>();
+  if (soft?.track) {
+    for (const t of panel.track_names ?? []) {
+      const [x, y] = px(t.cell);
+      const w = 0.35 * skin.text * soft.track(t.name).length;
+      taken.push({ x: x - w, y: y - 0.35 * skin.text, w, h: 0.65 * skin.text });
+    }
+  }
+  if (switchLabel || soft?.keys.size) {
     for (const sw of panel.switches ?? []) {
       const [x, y] = px(sw.label);
-      taken.push({ x, y, w: 0.3 * skin.text * switchLabel(sw.number).length, h: 0.56 * skin.text });
+      if (soft?.keys.has(sw.number)) {
+        taken.push({ x, y, w: 0.95, h: 0.5 });
+      } else if (switchLabel) {
+        const w = 0.3 * skin.text * switchLabel(sw.number).length, h = 0.56 * skin.text;
+        const shift = soft ? [0, -0.4, 0.4, -0.8, 0.8].find(a => !taken.some(p =>
+          Math.abs(x + a - p.x) < w + p.w + 0.1 && Math.abs(y - p.y) < h + p.h + 0.1,
+        )) ?? 0 : 0;
+        if (shift) switches.set(sw.number, [(x + shift) * u / dx, sw.label[1]]);
+        taken.push({ x: x + shift, y, w, h });
+      }
     }
   }
   const tracks: Bounds[] = [];
@@ -169,5 +189,5 @@ export function signalNames(
     taken.push(best);
     result.set(s.name, [best.x * u / dx, best.y * u / dy]);
   }
-  return result;
+  return { signals: result, switches };
 }

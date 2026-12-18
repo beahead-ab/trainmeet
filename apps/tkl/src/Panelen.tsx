@@ -9,8 +9,9 @@
 // panel decides nothing (STV-43). While the station is remote-controlled a small arrow sits by
 // each main signal the remote catalogue uses, over or under it by its direction: red when the
 // one who controls the station lays the routes, green when a station automat does (FR33, #36).
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { Panel } from "./api";
+import type { Soft } from "./mjuk";
 import { EVERYTHING, type OwnerChoices, type Shape, type Skin } from "./skal";
 import { angleOf, cut, fromKnot, goals, slice, type Cell, type Choice, type Drawing, type DrawnSignal } from "./stallverk";
 import { hitRadius, panelSignals, panelUnit, signalNames, stallNames } from "./signalLayout";
@@ -19,6 +20,7 @@ import type { Say } from "./texter";
 
 type Props = {
   panel: Panel;
+  soft?: Soft | null;
   drawn: Drawing;
   skin: Skin;
   say: Say;
@@ -60,33 +62,43 @@ const unit = (v: Cell): Cell => {
 /** The arrow's colours (FR33): as in the remote picture, the same in every skin. */
 export const ARROW = { red: "#e02020", green: "#18c018" } as const;
 
-export function Panelen({ panel, drawn, skin, say, title, sample, choice = null, chosen = null, height, onPoint, onToggle, onSwitch, onRoute, onButton, onTable, owner = null, area = null, arrows = {} }: Props) {
+export function Panelen({ panel, soft, drawn, skin, say, title, sample, choice = null, chosen = null, height, onPoint, onToggle, onSwitch, onRoute, onButton, onTable, owner = null, area = null, arrows = {} }: Props) {
   const outside = (piece: string) => !!area && !area.pieces.has(piece);
   const signalOutside = (name: string) => !!area && !area.signals.has(name);
   const switchOutside = (parts: string[]) => !!area && !parts.some((p) => area.switches.has(p));
   const [dx, dy] = panel.cell;
   // The grid's view, with room at the ends for an exit's name and a train number beside it.
-  const stalls = stallNames(panel);
+  const stalls = soft ? new Map<string, never>() : stallNames(panel);
   const grid = viewBox(stalls.size ? { ...panel, labels: panel.labels?.map(l => ({ ...l, cell: stalls.get(l.text)?.cell ?? l.cell })) } : panel, "schematic", null);
   const top = skin.style === "lamps" && title ? 1.6 * dy : 0;
-  const u = panelUnit(panel);
+  const u = soft ? Math.min(dx, dy) : panelUnit(panel);
   const signals = panelSignals(drawn.signals, panel.cell, u);
-  const dense = u < Math.min(dx, dy);
+  const dense = !!soft || u < Math.min(dx, dy);
   const [zoom, setZoom] = useState(false);
   const closeUp = dense && zoom;
   const frame = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     // Keep the current signal in sight on a change of scale. While operating
     // the panel the dispatcher owns the scroll position, even on a redraw.
     const div = frame.current;
     if (!div) return;
-    const ring = div.querySelector("[data-start]") ?? div.querySelector("[data-chosen]");
-    if (!ring) return;
-    const here = ring.getBoundingClientRect();
+    const focus = div.querySelector("[data-start]") ?? div.querySelector("[data-chosen]") ??
+      (soft && closeUp ? div.querySelector('.tagnummer [data-colour="red"]:not([data-number=""])') : null);
     const view = div.getBoundingClientRect();
-    div.scrollLeft += here.left + here.width / 2 - view.left - view.width / 2;
-    div.scrollTop += here.top + here.height / 2 - view.top - view.height / 2;
-  }, [closeUp]);
+    const centre = (x: number, y: number) => {
+      div.scrollLeft += x - view.left - view.width / 2;
+      div.scrollTop += y - view.top - view.height / 2;
+    };
+    if (focus) {
+      const here = focus.getBoundingClientRect();
+      centre(here.left + here.width / 2, here.top + here.height / 2);
+    } else if (soft && closeUp) {
+      const matrix = div.querySelector("svg")?.getScreenCTM();
+      if (!matrix) return;
+      const point = new DOMPoint(soft.centre[0] * dx, soft.centre[1] * dy).matrixTransform(matrix);
+      centre(point.x, point.y);
+    }
+  }, [closeUp, !!soft]);
   const pad = 3.5 * (dense ? u : dx);
   const box = { x: grid.x - pad, y: grid.y - top, width: grid.width + 2 * pad, height: grid.height + top };
   const lamps = skin.style === "lamps";
@@ -158,7 +170,8 @@ export function Panelen({ panel, drawn, skin, say, title, sample, choice = null,
     const b: Cell = [s.symbol[0] + tx * gap[1] * u / dx, s.symbol[1] + ty * gap[1] * u / dy];
     return <polyline key={`g${s.name}`} points={line([a, b])} style={{ stroke: skin.ground, strokeWidth: (skin.stateWidth + 0.14) * u, fill: "none" }} />;
   };
-  const signalIds = show.signal_ids ? signalNames(signals, panel, skin, u, signalLabel, sideOf, show.switch_numbers ? switchLabel : null) : null;
+  const labels = signalNames(signals, panel, skin, u, signalLabel, sideOf, show.switch_numbers ? switchLabel : null,
+    soft ? { keys: soft.keys, track: show.track_names ? trackLabel : null } : undefined);
   /** A slip's bow: a short stroke beside the straight leg, on the side the other leg turns to.
    * 85 is the stroke of TDOK 2014:0693 7.16–7.17. 95 is the thinner, shorter stroke of the
    * principskiss in TDOK 2021:0552 5.2.21.2–3, about a third of the track's width. */
@@ -216,11 +229,12 @@ export function Panelen({ panel, drawn, skin, say, title, sample, choice = null,
       <svg
         className={`stv-panel ${skinClass}`}
         data-symbols={owner ? skin.id : undefined}
+        data-form={soft ? "soft" : "schematic"}
         viewBox={`${round(view.x)} ${round(view.y)} ${round(view.width)} ${round(view.height)}`}
         role="group"
         aria-label={say("panel")}
         preserveAspectRatio="xMidYMid meet"
-        style={{ fontFamily: skin.font, maxHeight: closeUp ? undefined : height, minWidth: closeUp ? Math.round((box.width / u) * 24) : undefined }}
+        style={{ fontFamily: skin.font, maxHeight: closeUp ? undefined : height, minHeight: soft ? 0 : undefined, minWidth: closeUp ? Math.round((box.width / u) * 24) : soft ? 0 : undefined }}
       >
         <rect x={box.x} y={box.y} width={box.width} height={box.height} fill={skin.ground} />
         {lamps && title ? (
@@ -393,12 +407,25 @@ export function Panelen({ panel, drawn, skin, say, title, sample, choice = null,
         </g>
         <g className="texter" fontSize={font} fontWeight={600} textAnchor="middle" style={{ paintOrder: "stroke" }} stroke={skin.ground} strokeWidth={0.12 * u}>
           {show.switch_numbers
-            ? drawn.switches.map((s) => (
-                <text key={s.number} data-switch-number={s.number} x={s.label[0] * dx} y={s.label[1] * dy + font * 0.35} fill={skin.switchNumber} opacity={switchOutside(s.parts) ? GREY : s.laid ? 1 : 0.55} fontSize={font * 0.85}>
-                  {said(switchLabel(s.number))}
-                </text>
-              ))
+            ? drawn.switches.filter(s => !soft?.keys.has(s.number)).map((s) => {
+                const [x, y] = labels.switches.get(s.number) ?? s.label;
+                return (
+                  <text key={s.number} data-switch-number={s.number} x={x * dx} y={y * dy + font * 0.35} fill={skin.switchNumber} opacity={switchOutside(s.parts) ? GREY : s.laid ? 1 : 0.55} fontSize={font * 0.85}>
+                    {said(switchLabel(s.number))}
+                  </text>
+                );
+              })
             : null}
+          {drawn.switches.filter(s => soft?.keys.has(s.number)).map(s => {
+            const [x, y] = px(s.label);
+            const text = show.switch_numbers ? said(switchLabel(s.number)) : s.position ?? "?";
+            return (
+              <g key={s.number} opacity={switchOutside(s.parts) ? GREY : 1} pointerEvents="none">
+                <rect x={x - 0.95 * u} y={y - 0.5 * u} width={1.9 * u} height={u} rx={0.2 * u} fill={skin.ground} stroke={skin.switchNumber} strokeWidth={0.06 * u} />
+                <text data-switch-number={show.switch_numbers ? s.number : undefined} x={x} y={y + font * 0.31} fontSize={font * 0.85} textLength={text.length > 3 ? 1.7 * u : undefined} lengthAdjust="spacingAndGlyphs" stroke="none" fill={skin.switchNumber}>{text}</text>
+              </g>
+            );
+          })}
           {show.switch_numbers
             ? drawn.derailers.map((d) => (
                 <text key={`d${d.number}`} data-derailer-number={d.number} x={d.label[0] * dx} y={d.label[1] * dy + font * 0.35} fill={skin.switchNumber} opacity={d.laid ? 1 : 0.55} fontSize={font * 0.85}>
@@ -528,7 +555,8 @@ export function Panelen({ panel, drawn, skin, say, title, sample, choice = null,
               : [],
           )}
           {drawn.switches.filter((s) => !switchOutside(s.parts)).map((s) => {
-            const [x, y] = px(s.cell);
+            const key = soft?.keys.has(s.number);
+            const [x, y] = px(key ? s.label : s.cell);
             const part = s.parts[0];
             const state = [s.position ?? "?", s.routes.length ? say("locked", { routes: s.routes.join(", ") }) : null, s.protection ? say("protection") : null, s.local ? say("localSwitch") : null, s.laid ? null : say("notLaid")]
               .filter(Boolean)
@@ -545,7 +573,9 @@ export function Panelen({ panel, drawn, skin, say, title, sample, choice = null,
                 style={{ cursor: "pointer" }}
               >
                 <title>{`${say("switchLabel", { name: switchLabel(s.number) })} · ${state}`}</title>
-                <circle cx={x} cy={y} r={0.75 * u} fill="transparent" />
+                {key ? (
+                  <rect data-switch-key={s.number} x={x - 0.95 * u} y={y - 0.5 * u} width={1.9 * u} height={u} rx={0.2 * u} fill="transparent" />
+                ) : <circle cx={x} cy={y} r={0.75 * u} fill="transparent" />}
               </g>
             );
           })}
@@ -571,6 +601,9 @@ export function Panelen({ panel, drawn, skin, say, title, sample, choice = null,
               </g>
             );
           })}
+          {soft?.joints.map(at => (
+            <circle key={at.join(",")} data-switch-joint="" cx={at[0] * dx} cy={at[1] * dy} r={Math.min(0.5 * u, hitRadius(at, targets, panel.cell, u))} fill="transparent" />
+          ))}
         </g>
         <g className="ringar" fill="none" pointerEvents="none">
           {lit.map((t) => {
@@ -601,7 +634,7 @@ export function Panelen({ panel, drawn, skin, say, title, sample, choice = null,
         <g className="signalnamn" pointerEvents="none" fontSize={font} textAnchor="middle" style={{ paintOrder: "stroke" }} stroke={skin.ground} strokeWidth={0.15 * u}>
           {show.signal_ids
             ? signals.map((s) => {
-                const [x, y] = signalIds?.get(s.name) ?? s.label;
+                const [x, y] = labels.signals.get(s.name) ?? s.label;
                 return (
                   <text key={s.name} data-signal-id={s.name} x={x * dx} y={y * dy + font * 0.35} fill={skin.signalId} opacity={s.planned ? 0.4 : signalOutside(s.name) ? GREY : 1} fontWeight={700}>
                     {said(signalLabel(s.name))}

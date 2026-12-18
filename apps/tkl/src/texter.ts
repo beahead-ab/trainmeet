@@ -198,6 +198,13 @@ const T = {
   },
   // Foto, the fun skin (STV-06)
   fotoZoom: { sv: "Förstoring", en: "Zoom" },
+  panelForm: { sv: "Spårens form", en: "Track shape" },
+  trackClosed: { sv: "Ur bruk", en: "Out of service" },
+  trackProgramming: { sv: "Programmeringsspår", en: "Programming track" },
+  schematic: { sv: "Schematisk", en: "Schematic" },
+  soft: { sv: "Mjuk", en: "True shape" },
+  softNeedsDrawing: { sv: "Mjuk kräver en ritning med stationens manöverpunkter.", en: "True shape needs a drawing with the station’s controls." },
+  gridOnly: { sv: "Utan egen längd i ritningen · visas schematiskt", en: "No separate length in the drawing · shown schematically" },
   fotoNear: { sv: "Närbild", en: "Close-up" },
   fotoWhole: { sv: "Hela stationen", en: "Whole station" },
   fotoGreyed: { sv: "Foto kräver stationens verkliga form (från CAD)", en: "Foto needs the station's real shape (from CAD)" },
