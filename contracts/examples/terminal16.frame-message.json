@@ -1,7 +1,7 @@
 {
   "boot": "7cd2916f535b49d2-1",
   "frame": {
-    "profile": "server-16x2-pilot",
+    "profile": "server-16x2",
     "device_id": "esp8266-308398b57200",
     "station": "Norrby",
     "station_code": "Nby",

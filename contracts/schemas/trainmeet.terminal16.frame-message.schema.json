@@ -203,7 +203,7 @@
       "description": "One screen. The old Server sends more fields (requests, active, status, upcoming ...);\nthey are kept as they are, since unknown fields are kept.",
       "properties": {
         "profile": {
-          "default": "server-16x2-pilot",
+          "default": "server-16x2",
           "maxLength": 500,
           "minLength": 1,
           "title": "Profile",
@@ -292,7 +292,15 @@
           "type": "object"
         },
         "entry": {
-          "$ref": "#/$defs/Entry"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Entry"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Endast en väntande fysisk box saknar inmatning."
         }
       },
       "required": [
