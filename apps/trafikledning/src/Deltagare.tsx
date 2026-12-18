@@ -73,6 +73,8 @@ export const TEXT = {
     link: "Länk till träffen",
     copy: "Kopiera",
     copied: "Kopierad",
+    selected: "Länken är markerad. Välj Kopiera i enhetens meny.",
+    copyManually: "Markera länken och välj Kopiera i enhetens meny.",
     linkBoth: "Länken fungerar på träffnätet och via internet.",
     linkHere: "Länken fungerar på träffens nät.",
     connectOrder: "tre steg, i den här ordningen",
@@ -138,6 +140,8 @@ export const TEXT = {
     link: "Link to the meet",
     copy: "Copy",
     copied: "Copied",
+    selected: "The link is selected. Choose Copy from your device’s menu.",
+    copyManually: "Select the link and choose Copy from your device’s menu.",
     linkBoth: "The link works on the meet's network and over the internet.",
     linkHere: "The link works on the meet's network.",
     connectOrder: "three steps, in this order",
@@ -600,8 +604,6 @@ function Sheet({ title, subtitle, close, onClose, children }: { title: string; s
 /** Dela träffen (DELT-02): QR 1 · Wi-Fi and QR 2 · Träffen, and the link to copy. */
 export function Share({ participant, t, origin = typeof window === "undefined" ? "http://trainmeet.local" : window.location.origin }: { participant: Participant; t: Text; origin?: string }) {
   const link = participant.link ?? `${origin}/`;
-  const [copied, setCopied] = useState(false);
-  const copy = () => void navigator.clipboard?.writeText(link).then(() => setCopied(true), () => undefined);
   return (
     <div className="dela">
       <div className="qr-par">
@@ -620,15 +622,44 @@ export function Share({ participant, t, origin = typeof window === "undefined" ?
           <figcaption>{t.meetQr}</figcaption>
         </figure>
       </div>
-      <p className="lank-rad">
-        <span className="liten">{t.link}</span>
-        <code id="traff-lank">{link}</code>
-        <button type="button" className="tm-knapp" onClick={copy}>
-          {copied ? t.copied : t.copy}
-        </button>
-      </p>
+      <MeetLink key={link} link={link} t={t} />
       <p className="liten">{participant.link ? t.linkBoth : t.linkHere}</p>
     </div>
+  );
+}
+
+// On the Pi's local HTTP address the browser may not offer the Clipboard API.
+// Keep both the answer and a late selection tied to the link the visitor chose.
+function MeetLink({ link, t }: { link: string; t: Text }) {
+  const address = useRef<HTMLElement>(null);
+  const attempt = useRef(0);
+  const [result, setResult] = useState<"copied" | "selected" | "copyManually" | null>(null);
+  async function copy() {
+    const current = ++attempt.current;
+    setResult(null);
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(link);
+        if (current === attempt.current) setResult("copied");
+        return;
+      }
+    } catch {
+      // Clipboard permission denied. Let the visitor copy just the address.
+    }
+    if (current !== attempt.current || !address.current) return;
+    const selection = window.getSelection();
+    selection?.selectAllChildren(address.current);
+    setResult(selection?.toString() === link ? "selected" : "copyManually");
+  }
+  return (
+    <p className="lank-rad">
+      <span className="liten">{t.link}</span>
+      <code id="traff-lank" ref={address}>{link}</code>
+      <button type="button" className="tm-knapp" aria-live="polite" onClick={copy}>
+        {result === "copied" ? t.copied : t.copy}
+      </button>
+      <span className="liten" role="status">{result && result !== "copied" && t[result]}</span>
+    </p>
   );
 }
 
