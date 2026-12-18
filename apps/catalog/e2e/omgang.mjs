@@ -475,11 +475,57 @@ async function fleetWithTags(page) {
   await hbis.check();
   await page.getByRole("searchbox").fill("Rps");
   await page.getByText("Ett valt fordon syns inte i listan.").waitFor();
+  // An older request can finish after the dialog has been closed and reopened.
+  const gate = Promise.withResolvers();
+  const places = "**/api/catalog/1/places";
+  const late = async route => {
+    await gate.promise;
+    await route.fulfill({ json: [{ id: "old", name: "Gammal låda" }] });
+  };
+  await page.route(places, late, { times: 1 });
+  try {
+    const read = page.waitForRequest(places);
+    await move.click();
+    await dialog.waitFor();
+    await read;
+    await screenshot(page, "vantar-platser");
+    check(!(await dialog.getByRole("button", { name: /Låda [24]|Ingen plats/ }).count()), "Gamla val går att använda medan Catalog väntar.");
+    await dialog.getByRole("button", { name: "Avbryt" }).click();
+    await move.click();
+    await dialog.getByRole("button", { name: "Låda 4" }).waitFor();
+    const lateResponse = page.waitForResponse(places);
+    gate.resolve();
+    await (await lateResponse).finished();
+  } finally {
+    gate.resolve();
+  }
+  await page.waitForLoadState("networkidle");
+  check(!(await dialog.getByText("Gammal låda").count()), "Det äldre svaret ersatte platserna.");
+  await dialog.getByRole("button", { name: "Låda 2" }).waitFor();
+  await dialog.getByRole("button", { name: "Avbryt" }).click();
+  await page.route(places, route => route.fulfill({ status: 503, json: {} }), { times: 1 });
+  await move.click();
+  await dialog.getByRole("alert").waitFor();
+  check(!(await dialog.getByRole("button", { name: "Ingen plats" }).count()), "Ingen plats ser ut som det enda valet vid avbrott.");
+  await screenshot(page, "avbrott-platser");
+  await dialog.getByRole("button", { name: "Försök igen" }).click();
+  await dialog.getByRole("button", { name: "Låda 4" }).waitFor();
+  await dialog.getByRole("button", { name: "Avbryt" }).click();
   await page.getByRole("button", { name: "Rensa urval" }).press("Enter");
   check(!(await rpsRow.getByRole("checkbox").isChecked()), "Efter Rensa urval är Rps fortfarande vald.");
   await page.getByRole("searchbox").fill("");
   await rows.filter({ hasText: "Hbis 2253" }).waitFor();
   check((await page.locator(".cat-vagnpark input:checked").count()) === 0, "Ett dolt val var kvar.");
+  await hbisRow.locator(".cat-fordon").click();
+  await page.getByText("Hemma i Låda 2", { exact: true }).waitFor();
+  await page.route(places, route => route.fulfill({ status: 503, json: {} }), { times: 1 });
+  await page.getByRole("button", { name: "Flytta", exact: true }).click();
+  await dialog.getByRole("alert").waitFor();
+  await dialog.getByRole("button", { name: "Försök igen" }).click();
+  await dialog.getByRole("button", { name: "Låda 4" }).click();
+  await page.getByText("Hemma i Låda 4", { exact: true }).waitFor();
+  await page.goto(`${BASE}/fordon`);
+  await hbisRow.getByText("Låda 4").waitFor();
   console.log("Fordonslistan: QR-etikett, fordon utan tagg och dolt urval efter sökning.");
 }
 
