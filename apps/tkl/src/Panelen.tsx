@@ -11,9 +11,10 @@
 // one who controls the station lays the routes, green when a station automat does (FR33, #36).
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { Panel } from "./api";
+import { Falt, type Field } from "./Falt";
 import { HittaTag, revealAfterChange, revealPanel } from "./HittaTag";
 import { Oversikt } from "./Oversikt";
-import type { Soft } from "./mjuk";
+import { nearestRail, type Soft } from "./mjuk";
 import { EVERYTHING, type OwnerChoices, type Shape, type Skin } from "./skal";
 import { angleOf, cut, fromKnot, goals, slice, type Cell, type Choice, type Drawing, type DrawnSignal } from "./stallverk";
 import { hitRadius, panelSignals, panelUnit, signalNames, stallNames } from "./signalLayout";
@@ -86,11 +87,12 @@ export function Panelen({ panel, soft, drawn, skin, say, title, sample, choice =
   const top = skin.style === "lamps" && title ? 1.6 * dy : 0;
   const u = soft ? Math.min(dx, dy) : panelUnit(panel);
   const signals = panelSignals(drawn.signals, panel.cell, u);
-  const dense = !!soft || u < Math.min(dx, dy);
+  const fields = !soft && !sample && panel.fields && panel.fields.length > 1 ? panel.fields : null;
+  const dense = !!fields || !!soft || u < Math.min(dx, dy);
   const [zoom, setZoom] = useState(false);
   const closeUp = dense && zoom;
   const frame = useRef<HTMLDivElement>(null);
-  const requested = useRef<number | null>(null);
+  const requested = useRef<number | Field | null>(null);
   const showTrain = (id: number) => {
     const div = frame.current;
     const number = div?.querySelector(`[data-current="${id}"]`);
@@ -99,21 +101,33 @@ export function Panelen({ panel, soft, drawn, skin, say, title, sample, choice =
     revealPanel(div, number);
     return true;
   };
-  const goToTrain = (id: number) => {
-    if (closeUp) showTrain(id);
-    else {
-      requested.current = id;
+  const showField = (field: Field) => {
+    const div = frame.current;
+    const matrix = div?.querySelector("svg")?.getScreenCTM();
+    if (!div || !matrix) return;
+    const x = (field.start + field.end) / 2;
+    const [, y] = nearestRail(drawn.lines, [x, panel.height / 2]);
+    centreOn(div, new DOMPoint(x * dx, y * dy).matrixTransform(matrix));
+    revealPanel(div);
+  };
+  const goTo = (target: number | Field) => {
+    if (!closeUp) {
+      requested.current = target;
       setZoom(true);
-    }
+    } else if (typeof target === "number") showTrain(target);
+    else showField(target);
   };
   useLayoutEffect(() => {
     // Keep the current signal in sight on a change of scale. While operating
     // the panel the dispatcher owns the scroll position, even on a redraw.
     const div = frame.current;
     if (!div) return;
-    const train = requested.current;
+    const target = requested.current;
     requested.current = null;
-    if (closeUp && train !== null && showTrain(train)) return;
+    if (closeUp && target !== null) {
+      if (typeof target !== "number") return showField(target);
+      if (showTrain(target)) return;
+    }
     const focus = div.querySelector("[data-start]") ?? div.querySelector("[data-chosen]") ??
       (soft && closeUp ? div.querySelector("[data-current]") : null);
     if (focus) {
@@ -123,17 +137,24 @@ export function Panelen({ panel, soft, drawn, skin, say, title, sample, choice =
       if (!matrix) return;
       const point = new DOMPoint(soft.centre[0] * dx, soft.centre[1] * dy).matrixTransform(matrix);
       centreOn(div, point);
+    } else if (closeUp && fields?.[0]) {
+      showField(fields[0]);
     }
   }, [closeUp, !!soft]);
   const pad = 3.5 * (dense ? u : dx);
   const box = { x: grid.x - pad, y: grid.y - top, width: grid.width + 2 * pad, height: grid.height + top };
+  // On a wide monitor two successive fields could otherwise have the
+  // same scroll stop, especially when the final field is just a few cells.
+  const near = Math.round((box.width / u) * 24);
+  const span = fields && Math.max(1, ...fields.map(f => f.end - f.start)) * dx;
+  const nearWidth = span ? `max(${near}px, ${100 * box.width / span}%)` : near;
   const lamps = skin.style === "lamps";
   const p59 = skin.plan59;
   // A very long drawing can shrink a rail to a fraction of a pixel.
   // Keep the skin's ratio (95 uses 4:7) without enlarging hit targets.
   useLayoutEffect(() => {
     const svg = frame.current?.querySelector("svg");
-    if (!svg || !soft || closeUp) return;
+    if (!svg || !dense || closeUp) return;
     const measure = () => {
       const scale = svg.getScreenCTM()?.a;
       if (!scale || scale <= 0) return;
@@ -154,7 +175,7 @@ export function Panelen({ panel, soft, drawn, skin, say, title, sample, choice =
       svg.style.removeProperty("--stv-free");
       svg.style.removeProperty("--stv-state");
     };
-  }, [soft, closeUp, skin, u]);
+  }, [dense, closeUp, skin, u]);
   const px = (c: Cell): Cell => [c[0] * dx, c[1] * dy];
   let view = box;
   if (sample && drawn.switches.length && box.width > 24 * u) {
@@ -287,7 +308,7 @@ export function Panelen({ panel, soft, drawn, skin, say, title, sample, choice =
         role="group"
         aria-label={say("panel")}
         preserveAspectRatio="xMidYMid meet"
-        style={{ fontFamily: skin.font, maxHeight: closeUp ? undefined : height, minHeight: soft ? 0 : undefined, minWidth: closeUp ? Math.round((box.width / u) * 24) : soft ? 0 : undefined }}
+        style={{ fontFamily: skin.font, maxHeight: closeUp ? undefined : height, minHeight: soft ? 0 : undefined, minWidth: closeUp ? nearWidth : dense ? 0 : undefined }}
       >
         <rect x={box.x} y={box.y} width={box.width} height={box.height} fill={skin.ground} />
         {lamps && title ? (
@@ -705,9 +726,11 @@ export function Panelen({ panel, soft, drawn, skin, say, title, sample, choice =
   return (
     <>
       <div className="stv-foto-rad spar-val" role="group" aria-label={say("fotoZoom")}>
-        <HittaTag trains={trains} say={say} onChoose={goToTrain} />
+        <HittaTag trains={trains} say={say} onChoose={goTo} />
+        {fields && <Falt fields={fields} dx={dx} closeUp={closeUp} frame={frame} say={say} onChoose={goTo} />}
         {closeUp && (
           <Oversikt frame={frame} say={say} ground={skin.ground} box={[view.x, view.y, view.width, view.height]}
+            cuts={fields?.slice(1).map(field => field.start * dx)}
             rails={drawn.lines.map(l => ({
               piece: l.piece, state: l.state, cells: l.cells.map(px), dim: outside(l.piece),
               colour: p59 && (l.state === "train" || l.state === "shunting") ? p59[l.state] : skin.tracks[l.state],
