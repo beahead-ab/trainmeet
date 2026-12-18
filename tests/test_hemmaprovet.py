@@ -14,7 +14,9 @@ import sys
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from threading import Thread
 from typing import Any
 
 import pytest
@@ -30,6 +32,7 @@ def test_only_a_hub_on_the_meets_network_or_this_computer() -> None:
     for near in (
         "http://trainmeet.local",
         "http://trainmeet.local:8080/",
+        "https://trainmeet.local.:8443/",
         "http://localhost:8080",
         "http://127.0.0.1:8097",
         "http://192.168.1.20",
@@ -47,9 +50,70 @@ def test_only_a_hub_on_the_meets_network_or_this_computer() -> None:
         "http://51.15.20.30",
         "http://8.8.8.8",
         "http://trainmeet.local.example.com",
+        "file://trainmeet.local/",
+        "ftp://127.0.0.1",
+        "http://name@localhost",
+        "http://localhost:99999",
+        "http://localhost:",
+        "http://localhost:0/",
+        "http://.local/",
+        "http://trainmeet .local",
+        "http://localhost?",
+        "http://[::1",
+        "http://trainmeet.local/?next=elsewhere",
+        "http://localhost/#part",
         "",
     ):
         assert not on_the_meets_network(far), far
+
+
+@pytest.mark.parametrize("code", [301, 302, 303, 307, 308])
+def test_both_tools_stop_at_the_first_reply_when_the_pi_redirects(code: int) -> None:
+    seen: list[str] = []
+
+    class Detour(BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args: Any) -> None:
+            pass
+
+        def do_GET(self) -> None:
+            self.rfile.read(int(self.headers.get("Content-Length", "0")))
+            seen.append(self.path)
+            if self.path == "/elsewhere":
+                self.send_response(200)
+            else:
+                self.send_response(code)
+                self.send_header(
+                    "Location",
+                    "/elsewhere"
+                    if code in (301, 302, 303)
+                    else f"http://127.0.0.1:{server.server_port}/elsewhere",
+                )
+            self.end_headers()
+
+        do_POST = do_GET
+
+    with HTTPServer(("127.0.0.1", 0), Detour) as server:
+        thread = Thread(target=server.serve_forever, args=(0.02,), daemon=True)
+        thread.start()
+        try:
+            client = Hub(f"http://127.0.0.1:{server.server_port}", Tally())
+            with pytest.raises(SystemExit, match="omdirigering"):
+                hemmaprovet.wait_for(client, 5)
+            with pytest.raises(SystemExit, match="omdirigering"):
+                hemmaprovet.login(client, PIN)
+            response = client.call("GET", "/api/terminal/frame", kind="boxens bild")
+            assert response[0] == code
+            assert client.tally.errors == {f"boxens bild {code}": 1}
+            assert seen == ["/healthz", "/api/hub/login", "/api/terminal/frame"]
+        finally:
+            server.shutdown()
+            thread.join(timeout=5)
+
+
+def test_a_mistyped_address_does_not_get_printed_with_its_credentials() -> None:
+    with pytest.raises(SystemExit, match=r"trainmeet\.local") as stopped:
+        belastning.must_be_on_the_meets_network(f"http://prov:{PIN}@localhost", "Provet")
+    assert PIN not in str(stopped.value)
 
 
 @pytest.mark.parametrize("main", [belastning.main, hemmaprovet.main])

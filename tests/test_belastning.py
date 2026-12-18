@@ -58,7 +58,7 @@ def test_a_successful_http_status_alone_is_not_a_picture() -> None:
     for raw in (b"<html>Hubben</html>", b"", b"{", b'{"place": {"place":"asn"}}'):
         tally = Tally()
         local = belastning.Hub("http://localhost", tally)
-        with patch("urllib.request.urlopen") as request:
+        with patch.object(local.opener, "open") as request:
             response = request.return_value.__enter__.return_value
             response.status, response.read.return_value = 200, raw
             assert local.call("GET", "/api/station/1/places/asn", kind="ögonblicksbild") == (
