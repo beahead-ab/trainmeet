@@ -54,6 +54,43 @@ def test_a_hundred_pictures_for_one_phone_cannot_replace_one_for_another() -> No
     assert "Alla 2 klienter" in report(tally, 11)
 
 
+def test_a_slow_phone_is_visible_even_when_the_group_meets_the_target() -> None:
+    kind = "telefonens bild"
+    tally = Tally(expected={kind: 2})
+
+    def receive(first: float, count: int) -> None:
+        for n in range(count):
+            tally.took(kind, first if n < 2 else 0.01, 200)
+
+    receive(0.01, 200)
+    other = Thread(target=receive, args=(1.5, 100), name="must-not-appear")
+    other.start()
+    other.join()
+    # Only two of 300 are late. The group passes, but one phone has two late in 100.
+    assert acceptable(tally)
+    shown = report(tally, 500)
+    assert "telefonens bild (2 klienter)" in shown
+    assert "100–200 svar" in shown and "högsta p99 1500 ms" in shown
+    assert "1 av 2 över en sekund" in shown
+    assert "must-not-appear" not in shown
+    assert "Inga fel." not in shown
+
+
+def test_the_intermediate_report_keeps_only_the_answers_that_were_valid() -> None:
+    kind = "boxens bild"
+    tally = Tally(expected={kind: 2})
+    tally.took(kind, 1.0001, 200)
+    tally.took(kind, 3.0, 200, valid=False)
+    tally.took("import", 5.0, 200)
+    stop = Event()
+    with patch.object(stop, "wait", side_effect=[False, True]), patch("builtins.print") as output:
+        belastning.run_reports(tally, monotonic(), 300, stop)
+    shown = output.call_args_list[0].args[0]
+    assert "boxens bild (1 klient) · 1 svar · högsta p99 >1000 ms" in shown
+    assert "1 av 1 över en sekund" in shown and "boxens bild (1 av 2)" in shown
+    assert "import (1 klient)" not in shown and "ogiltigt svar" in shown
+
+
 def test_a_successful_http_status_alone_is_not_a_picture() -> None:
     for raw in (b"<html>Hubben</html>", b"", b"{", b'{"place": {"place":"asn"}}'):
         tally = Tally()
