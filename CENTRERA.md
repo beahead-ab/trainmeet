@@ -1,3 +1,3 @@
 # TrainMeet id hos Centrera
 
-Gjord ur `main` vid e7bcaf8ea912 av jobbet Centreras publiceringsgrenar. Ändra aldrig här: nästa ändring på `main` skriver över grenen. Railpacks konfiguration är `deploy/centrera/id/railpack.json` i `main`, här som `railpack.json`. Se `deploy/centrera/README.md`.
+Gjord ur `main` vid e2b5abd9cfb9 av jobbet Centreras publiceringsgrenar. Ändra aldrig här: nästa ändring på `main` skriver över grenen. Railpacks konfiguration är `deploy/centrera/id/railpack.json` i `main`, här som `railpack.json`. Se `deploy/centrera/README.md`.
