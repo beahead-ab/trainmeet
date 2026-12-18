@@ -344,6 +344,11 @@ def create_app(
 
     # --- Fleets (CAT-44, KONTO-29) ------------------------------------------------------------
 
+    @app.get(API + "/fleets")
+    def my_fleets(person: Person) -> list[FleetAccess]:
+        """Only this account's effective rights, as in Catalog. No sharing details."""
+        return roles.fleets_for(person.id)
+
     @app.get(API + "/fleets/{owner}")
     def fleet_page(owner: UUID, person: Person) -> FleetPage:
         return roles.fleet_page(person, owner)

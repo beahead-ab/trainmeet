@@ -316,6 +316,7 @@ def test_members_leave_and_are_removed_but_a_club_keeps_an_admin(world: World) -
 
 def test_a_fleet_is_shared_after_a_yes_and_unshared_at_once(world: World) -> None:
     """CAT-44, CAT-45, CAT-48 and KONTO-34: what Catalog will ask."""
+    assert world.browser().get(f"{API}/fleets").status_code == 401
     kim = log_in(world, "Kim Ek", "kim@example.com")
     kim_id = kim.client.get(f"{API}/session").json()["account"]["id"]
     invited = kim.client.post(
@@ -333,6 +334,7 @@ def test_a_fleet_is_shared_after_a_yes_and_unshared_at_once(world: World) -> Non
     sara_id = sara.client.get(f"{API}/session").json()["account"]["id"]
     resource = f"fleet:{kim_id}"
     # No access before the yes (CAT-45).
+    assert sara.client.get(f"{API}/fleets").json() == []
     assert apps(world, "access", person=sara_id, resource=resource).json()["roles"] == []
     sara.client.post(f"{API}/invitations/{invited.json()['id']}/answer", json={"accept": True})
     assert apps(world, "access", person=sara_id, resource=resource).json()["roles"] == ["editor"]
@@ -345,6 +347,8 @@ def test_a_fleet_is_shared_after_a_yes_and_unshared_at_once(world: World) -> Non
         }
     ]
     # Only the owner sees and changes the sharing (KONTO-36).
+    assert sara.client.get(f"{API}/fleets").json() == apps(world, "fleets", person=sara_id).json()
+    assert kim.client.get(f"{API}/fleets", params={"person": sara_id}).json() == []
     assert sara.client.get(f"{API}/fleets/{kim_id}").status_code == 404
     page = kim.client.get(f"{API}/fleets/{kim_id}").json()
     assert [(g["person"]["name"], g["role"]) for g in page["grants"]] == [("Sara Holm", "editor")]
@@ -356,6 +360,7 @@ def test_a_fleet_is_shared_after_a_yes_and_unshared_at_once(world: World) -> Non
     assert kim.client.delete(f"{API}/grants/{grant}").status_code == 200
     assert apps(world, "access", person=sara_id, resource=resource).json()["roles"] == []
     assert apps(world, "fleets", person=sara_id).json() == []
+    assert sara.client.get(f"{API}/fleets").json() == []
 
 
 def test_a_declined_or_withdrawn_invitation_gives_nothing(world: World) -> None:
@@ -498,6 +503,9 @@ def test_a_clubs_fleet_follows_the_clubs_roles(world: World) -> None:
         {"owner": {"kind": "fleet", "id": club}, "title": title, "role": "owner", "club": True}
     ]
     assert apps(world, "fleets", person=ids["Sara Holm"]).json()[0]["role"] == "viewer"
+    assert kim.client.get(f"{API}/fleets").json()[0]["role"] == "owner"
+    assert sara.client.get(f"{API}/fleets").json()[0]["role"] == "viewer"
+    assert olle.client.get(f"{API}/fleets").json() == []
 
     # The admin gives a member the right to edit, through the club fleet's sharing.
     shared = kim.client.post(
@@ -509,6 +517,7 @@ def test_a_clubs_fleet_follows_the_clubs_roles(world: World) -> None:
     assert roles("Sara Holm") == ["editor", "viewer"]
     given = apps(world, "fleets", person=ids["Sara Holm"]).json()[0]
     assert (given["role"], given["club"]) == ("editor", True)  # still the club's (TOKEN-29)
+    assert sara.client.get(f"{API}/fleets").json() == [given]
     # A member may not share the club's fleet.
     assert sara.client.get(f"{API}/fleets/{club}").status_code == 403
 
