@@ -552,6 +552,17 @@ svg.panel .signal.planerad {
 
 /* Ställverket at level 1–2 (#84): the panel in its skin (85: black ground, STV-42), the choice of
    a route and the set routes under it, and the screen's own settings (STV-05). */
+.stv-okand {
+  margin: 4px 0 8px;
+  padding: 6px 10px;
+  background: #372c0d;
+  color: #ffe6a1;
+  border-left: 4px solid #ffc528;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.stv-okand strong { margin-right: 6px; }
 .stv-skarm {
   display: flex;
   flex-wrap: wrap;
