@@ -17,11 +17,15 @@ const DAYS: Record<ScreenPicture["traffic_day"], string> = {
   sun: "Söndag",
 };
 
-/** The meet clock in seconds now: the hub's time, run on at its speed since it was fetched. */
-export function clockSeconds(picture: ScreenPicture, fetchedAt: number, now: number): number {
+/** Drift's game day may continue past midnight until Starta ny dag (F7). */
+export function gameSeconds(picture: ScreenPicture, fetchedAt: number, now: number): number {
   const { clock } = picture;
   const passed = clock.running ? (Math.max(0, now - fetchedAt) / 1000) * clock.speed : 0;
-  return (clock.seconds + passed) % 86400;
+  return clock.seconds + passed;
+}
+
+export function clockSeconds(picture: ScreenPicture, fetchedAt: number, now: number): number {
+  return gameSeconds(picture, fetchedAt, now) % 86400;
 }
 
 /** The meet clock now as TT:MM. */
