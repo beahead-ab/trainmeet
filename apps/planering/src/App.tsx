@@ -104,7 +104,7 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
 }) {
   // Visa i rutnätet opens Data with a block and a search from the address.
   // Välj träff åt Pi:n (F16): a Pi sent the browser here with ?koppla=pi.
-  const asked = Object.fromEntries(new URLSearchParams(typeof window === "undefined" ? "" : window.location.search)) as { block?: string; sok?: string; koppla?: string };
+  const asked = Object.fromEntries(new URLSearchParams(typeof window === "undefined" ? "" : window.location.search));
   const meet = route.page === "traffar" ? null : route.meet;
   const hubState = useHub();
   // The tabs and the account controls can each wrap. Allow focus and anchor
@@ -490,7 +490,7 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
             onFail={fail}
           />
         )}
-        {route.page === "graf" && <GrafPage draft={draft} findings={findings} />}
+        {route.page === "graf" && <GrafPage draft={draft} findings={findings} revision={asked.revision} findingId={asked.fynd} />}
         {route.page === "klockan" && (
           <KlockanPage
             admin={admin}

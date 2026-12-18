@@ -2,15 +2,13 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type Ref, type Ref
 import { labelRows, lineSections } from "@trainmeet/hubben";
 import type { Draft, Finding } from "./api";
 import { plural, trainName, type Package } from "./data";
-import { clock, DAY, KIND, lines, marksOf, minutes, onLine, runTimes, runs, trafficDays, type Line, type Mark } from "./graf";
+import { clock, DAY, DAY_FULL, endTime, firstOccurrence, KIND, lines, marksOf, minutes, onLine, runTimes, runs, trafficDays, type Line, type Mark } from "./graf";
 
 // Graf (S6): the day's trains along one line as a graphical timetable, after the planning
 // program's sheets, with the traffic check's findings numbered. The places stand fixed to the
 // left and the day scrolls sideways; drag it with the mouse. Print as PDF on A3, the whole day.
 
-const DAY_FULL: Record<string, string> = { mon: "Måndag", tue: "Tisdag", wed: "Onsdag", thu: "Torsdag", fri: "Fredag", sat: "Lördag", sun: "Söndag" };
 const ZOOM = [1, 2, 3, 4, 6, 7, 8];
-const endTime = (minute: number) => minute >= DAY ? "24:00" : clock(minute);
 const findingNames = new Map([
   ["single_track_conflict", "Möte på enkelspår"],
   ["track_conflict", "Två tåg på samma spår"],
@@ -455,9 +453,9 @@ export function GrafBlad(props: SheetProps & { scroller?: Ref<HTMLDivElement> })
   );
 }
 
-export type GrafProps = { draft: Draft | null; findings: Finding[] | null };
+export type GrafProps = { draft: Draft | null; findings: Finding[] | null; revision?: string; findingId?: string };
 
-export function GrafPage({ draft, findings }: GrafProps) {
+export function GrafPage({ draft, findings, revision, findingId }: GrafProps) {
   const pkg = draft?.package ?? null;
   const all = pkg ? lines(pkg) : [];
   const days = pkg ? trafficDays(pkg) : [];
@@ -473,10 +471,14 @@ export function GrafPage({ draft, findings }: GrafProps) {
   const drawnZoom = useRef<number | null>(null);
   const keep = useRef<number | null>(null);
 
-  const line = all.find((item) => item.id === lineId) ?? all[0];
-  const shownDay = day && days.includes(day) ? day : days[0] ?? "mon";
   const kinds = new Map((draft?.rulebook?.train_types ?? []).map((rule) => [rule.code, rule.content ?? null]));
   const marks = pkg && findings ? marksOf(pkg, findings) : [];
+  const matches = findingId && draft && revision === String(draft.revision)
+    ? marks.filter(mark => findings?.[mark.number - 1]?.id === findingId) : [];
+  const selected = matches.length === 1 ? matches[0] : null;
+  const target = selected && firstOccurrence(selected, all, days);
+  const line = all.find((item) => item.id === lineId) ?? target?.line ?? all[0];
+  const shownDay = day && days.includes(day) ? day : target?.day ?? days[0] ?? "mon";
   const dayMarks = marks.filter((mark) => !mark.days || mark.days.includes(shownDay));
 
   // The middle of what is seen stays in the middle when the scale changes; the first time,
@@ -549,7 +551,24 @@ export function GrafPage({ draft, findings }: GrafProps) {
     window.scrollBy(0, badge ? Math.max(top, badge.bottom - window.innerHeight + 20) : top);
   };
 
+  // The draft and the check arrive separately. Follow a link once, then
+  // leave panning, zooming and further choices to the reader.
+  const followed = useRef(false);
+  useLayoutEffect(() => {
+    if (followed.current || !target || !selected || day || lineId) return;
+    followed.current = true;
+    pointTo(target.minute, selected.number);
+  }, [target, selected, day, lineId]);
+
   if (!draft) return <p className="liten">Hämtar träffen …</p>;
+  const warning = findingId && findings && !target && (
+    <p id="graf-lankfel" className="att-kolla" role="status">
+      {revision === String(draft.revision)
+        ? "Fyndet i länken går inte att placera i grafen."
+        : "Länken gäller en annan revision av utkastet."}
+      {pkg && line && <> <a href="#i-grafen">{`Granska fynden i revision ${draft.revision}`}</a></>}
+    </p>
+  );
   const heading = (
     <div className="sidrubrik">
       <div>
@@ -563,6 +582,7 @@ export function GrafPage({ draft, findings }: GrafProps) {
     return (
       <>
         {heading}
+        {warning}
         <section className="kort" id="empty">
           <p className="liten">Lägg till underlag under Data först.</p>
         </section>
@@ -573,6 +593,7 @@ export function GrafPage({ draft, findings }: GrafProps) {
   return (
     <>
       {heading}
+      {warning}
       <div className="graf-yta" id="graph-page">
         <section className="kort graf-kort" aria-label="Tågdiagrammet">
           <div className="graf-rad">
@@ -618,7 +639,7 @@ export function GrafPage({ draft, findings }: GrafProps) {
           </footer>
         </section>
         <aside className="kort graf-sida" aria-labelledby="i-grafen">
-          <h2 id="i-grafen">
+          <h2 id="i-grafen" tabIndex={-1}>
             I grafen <span className="liten">trafikkontrollen</span>
           </h2>
           <ol id="graph-findings" className="numrerade" role="list">
