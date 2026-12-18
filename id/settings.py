@@ -2,7 +2,7 @@
 
 ID_API_DATABASE_URL   PostgreSQL. Required. Never written to the log.
 ID_API_MIGRATE        "auto" (default) brings the database up to date at start; "check" only checks.
-ID_API_ISSUER         ID's realm as the browser sees it, e.g. https://id.trainmeet.app/realms/trainmeet.
+ID_API_ISSUER         ID's realm as the browser sees it, e.g. https://id.trainmeet.se/realms/trainmeet.
 ID_API_INTERNAL       Where the API itself reaches the realm, e.g. http://id:8080/realms/trainmeet.
 ID_API_CLIENT         The web app's client in the realm. Default "id".
 ID_API_SECRET         The client's secret. Required.

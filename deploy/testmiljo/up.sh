@@ -11,16 +11,15 @@ TAG="$1"
 DOMAIN="$2"
 CATALOG_DOMAIN="$3"
 ID_DOMAIN="$4"
-# The tags' address (C38): trainmeet.app answers /t/ once its DNS row points here, and the job
-# passes https://trainmeet.app/t/ as the tags' base then; until that, Catalog's own address.
+# C9, C38. Keep the printed address even while the destination changes servers.
 TAGS_DOMAIN="${5:-trainmeet.app}"
-TAG_BASE="${6:-https://$CATALOG_DOMAIN/t/}"
+TAG_BASE="${6:-https://$TAGS_DOMAIN/t/}"
 # Låtsas-Pi (#73): the same hub as a Pi runs it, following the test hub.
-PI_DOMAIN="${7:-test.pi.trainmeet.app}"
+PI_DOMAIN="${7:-pi.trainmeet.se}"
 # TKL i molnet (#76): trainmeet-tkl:$1 too.
-TKL_DOMAIN="${8:-test.tkl.trainmeet.app}"
+TKL_DOMAIN="${8:-tkl.trainmeet.se}"
 # TrainMeet CAD (#89): trainmeet-cad:$1, with its secrets in cad.env.
-CAD_DOMAIN="${9:-test.cad.trainmeet.app}"
+CAD_DOMAIN="${9:-cad.trainmeet.se}"
 cd /srv/trainmeet
 
 umask 077
@@ -222,13 +221,22 @@ done
 
 # W25. This server already has its original name in SQLite. Rename it once, only on the
 # hosted hub, never the Pi or a hub whose owner chose a different name.
-if [ ! -f .hub-name-w25 ] && { [ "$DOMAIN" = test.hub.trainmeet.app ] || [ "$DOMAIN" = hub.trainmeet.se ]; }; then
+if [ ! -f .hub-name-w25 ] && [ "$DOMAIN" = hub.trainmeet.se ]; then
   docker compose exec -T hub python - <<'PY'
 import sqlite3
 with sqlite3.connect("file:/data/hubben.sqlite3?mode=rw", uri=True) as db:
     db.execute("UPDATE hub SET name='Hubben' WHERE id=1 AND name='Testhubben'")
 PY
   touch .hub-name-w25
+fi
+
+# W27. Existing links use SQLite even after Compose has switched the public URLs.
+# Only the shared installation, after both new services have opened their databases.
+if [ ! -f .hub-links-w27 ] && [ "$DOMAIN" = hub.trainmeet.se ] &&
+   [ "$PI_DOMAIN" = pi.trainmeet.se ] && [ "$TKL_DOMAIN" = tkl.trainmeet.se ]; then
+  docker compose exec -T pi python - pi /data/planering.sqlite3 < flytta_lankar.py
+  docker compose exec -T tkl python - tkl /data/tkl.sqlite3 < flytta_lankar.py
+  touch .hub-links-w27
 fi
 
 for image in trainmeet-hub trainmeet-catalog trainmeet-id trainmeet-idapi trainmeet-tkl trainmeet-cad; do

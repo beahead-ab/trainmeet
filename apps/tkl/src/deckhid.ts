@@ -1,5 +1,5 @@
 // Stream Deck with WebHID (#86 del b, SD50): in Chrome and Edge the browser drives a real deck for
-// TKL in the cloud (test.tkl.trainmeet.app) and the reference stations. A local TKL owns its decks
+// TKL in the cloud (tkl.trainmeet.se) and the reference stations. A local TKL owns its decks
 // over USB itself, so that they work without an open tab; a deck TKL owns is never opened twice.
 //
 // The bridge is small: it opens the deck on TKL's server with its serial number and model, as the

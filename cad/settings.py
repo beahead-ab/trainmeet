@@ -8,7 +8,7 @@ CAD_MIGRATE        "check" (default): refuse to start if the database is behind.
 CAD_TRIAL_LOGIN    "on" turns on the trial login with fixed accounts: the browser test, and the
                    test environment until CAD has its client in ID.
 CAD_WEB_DIR        The built web app (apps/cad/dist). Default: next to the repo.
-CAD_ID_ISSUER      TrainMeet ID's realm, for example https://id.trainmeet.app/realms/trainmeet.
+CAD_ID_ISSUER      TrainMeet ID's realm, for example https://id.trainmeet.se/realms/trainmeet.
                    Turns on the login with ID. The browser goes there.
 CAD_ID_INTERNAL    Where CAD itself reaches the same realm, if not at the issuer's address, for
                    example http://id:8080/realms/trainmeet next to it.
