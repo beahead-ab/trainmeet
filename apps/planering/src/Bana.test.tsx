@@ -74,6 +74,59 @@ describe("Bana: the derived confirmed, on the organiser's picture (IMPORT-04, PL
 });
 
 describe("Bana (S6, H47)", () => {
+  const main = Array.from({ length: 15 }, (_, i) => "m" + i);
+  function schematic(paths: string[][]): Package {
+    return {
+      ...pkg,
+      places: Array.from(new Set(paths.flat())).map(id => ({ ...pkg.places[0], id, name: id })),
+      sections: [],
+      display: { graph_pages: paths.map((ids, i) => ({ id: "g" + i, places: ids })) },
+    } as unknown as Package;
+  }
+
+  it("keeps the branches at Nättelund and Mohult apart on the Värnamo schematic", () => {
+    // Tjärby's line occupies the lower row. A branch from the middle
+    // station normally turns right, the next one turns left.
+    const test = schematic([main, ["m5", "h1", "h2", "h3", "h4", "h5"],
+      ["m7", "Bergsgården", "Endlösa"], ["m8", "Sura by"]]);
+    const plan = layout(test);
+    const pos = (id: string) => plan.at.get(id)!;
+    main.forEach((id, i) => expect(pos(id)).toEqual([i, 0]));
+    expect(pos("Bergsgården")[1]).toBe(pos("Sura by")[1]);
+    expect(pos("Bergsgården")[0]).toBeLessThan(pos("Sura by")[0]);
+    expect(pos("Endlösa")[1]).toBe(pos("Bergsgården")[1]);
+    expect(Math.abs(pos("Endlösa")[0] - pos("Bergsgården")[0])).toBe(1);
+    expect([plan.width, plan.height]).toEqual([15, 3]);
+    expect(new Set([...plan.at.values()].map(xy => xy.join(","))).size).toBe(test.places.length);
+  });
+
+  it("can turn both branches in place when their neighbours leave no space", () => {
+    const test = schematic([main, ["m5", "a", "b"], ["m6", "c", "d", "e", "f"], ["m7", "g"]]);
+    const plan = layout(test);
+    expect(plan.at.get("a")![0]).toBeLessThan(plan.at.get("c")![0]);
+    expect(plan.at.get("g")).toEqual([8, 1]);
+    expect([plan.width, plan.height]).toEqual([15, 2]);
+    expect(new Set([...plan.at.values()].map(xy => xy.join(","))).size).toBe(test.places.length);
+  });
+
+  it("separates crossing lines without moving a junction or changing an imported picture", () => {
+    const test = schematic([main, ["m3", "a", "b", "c"], ["m9", "d"], ["m2", "e", "f", "g"],
+      ["m9", "h"], ["m7", "i", "j", "k"], ["m1", "l"]]);
+    const draw = (data: Package) => renderToStaticMarkup(<Karta pkg={data} choice={null} unsure={new Set()} onSelect={go} />);
+    expect(layout(test).at.get("m1")).toEqual([11, 1]);
+    const html = draw(test);
+    expect((html.match(/class="mellanrum"/g) ?? [])).toHaveLength(1);
+    expect((html.match(/class="traff"/g) ?? [])).toHaveLength(links(test).length);
+    const reference_layout = Object.fromEntries(test.places.map(({ id }, x) => [id, { x: x * 45, y: 50 }]));
+    expect(draw({ ...test, display: { ...test.display, reference_layout } } as Package)).not.toContain('class="mellanrum"');
+  });
+
+  it("gives every branch its own space even beyond the first six rows", () => {
+    const test = schematic(Array.from({ length: 32 }, (_, i) => ["hub", "s" + i]));
+    const plan = layout(test);
+    expect(new Set([...plan.at.values()].map(xy => xy.join(","))).size).toBe(test.places.length);
+  });
+
   it("lays the longest way level and hangs the rest off, with track without clearance dashed", () => {
     const plan = layout(pkg);
     const row = (id: string) => plan.at.get(id)?.[1];
