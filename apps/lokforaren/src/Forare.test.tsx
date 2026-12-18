@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { Screen } from "./App";
 import { groupServices, minutesTo } from "./Tag";
 import { type Lok } from "./store";
-import { CLOCK, lokWith, me, offer, presence, services } from "./testdata";
+import { CLOCK, korplan, lokWith, me, offer, presence, services } from "./testdata";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -12,6 +12,61 @@ function page(lok: Lok) {
 }
 
 const available = services([offer("2", { start: { time: "07:20", place: "nby", place_name: "Norrby" } })]);
+
+const reality = { reality: true, clearances: false, arrival: false };
+const moving = { train: "t101", train_number: "101", place: null, section: "s-asn-mla", state: "on_the_way" as const,
+  from_place: "asn", to_place: "mla", delay: null, paper: false };
+
+function onLine() {
+  const own = me({ settings: reality });
+  const checked = { place: "asn", place_name: "Åsen", track: null, train: "t101", train_number: "101",
+    model_time: "06:09", age_seconds: 30, fading: false };
+  const you = presence("Kim Ek", { driver: own.driver, me: true, checkin: checked, service_number: "1", train_number: "101" });
+  const plan = korplan({ settings: reality, position: moving });
+  const lok = lokWith({ route: "forare", me: own, korplan: plan, presence: [you, presence(null, { service_number: "2" })] });
+  lok.clock.accept({ ...CLOCK, time: "06:11", seconds: 22260, running: false });
+  return lok;
+}
+
+it("keeps the driver's check-in at Åsen while the train moves on to Mellanå", () => {
+  const lok = onLine();
+  const html = page(lok);
+  expect(html).toContain("Incheckad i Åsen 06:09");
+  expect(html).toContain("Tåg 101 på linjen mot Mellanå");
+  expect(html).toContain("enligt stationerna");
+  expect(html).toMatch(/>Åsen<.*>Du<.*Tåg 101 på linjen mot Mellanå.*>Mellanå</);
+  lok.state.korplan = korplan({ settings: reality, position: {
+    ...moving, state: "at", place: "mla", from_place: null, to_place: null, section: null,
+  } });
+  expect(page(lok)).toMatch(/>Åsen<.*>Du<.*>Mellanå<.*Tåg 101 står i Mellanå/);
+  expect(page(lok)).not.toContain("på linjen mot");
+});
+
+it("never infers a train from a driver, an old plan or a different service", () => {
+  const lok = onLine();
+  const own = lok.state.me!;
+  const plan = lok.state.korplan!;
+  for (const invalid of [
+    { position: null }, { position: { ...moving, state: "planned" as const } },
+    { settings: { ...reality, reality: false } }, { planRevision: "new" },
+    { clock: { ...CLOCK, game_day: 2 } }, { service: offer("2").service },
+    { position: { ...moving, train: "other" } }, { position: { ...moving, to_place: "sjv" } },
+    { position: { ...moving, to_place: "nby" } },
+  ]) {
+    lok.state.korplan = { ...plan, ...invalid };
+    expect(page(lok)).not.toContain("enligt stationerna");
+  }
+  lok.state.korplan = plan;
+  lok.state.planUnavailable = true;
+  expect(page(lok)).not.toContain("enligt stationerna");
+  lok.state.planUnavailable = false;
+  lok.state.me = { ...own, assignment: "new" };
+  expect(page(lok)).not.toContain("enligt stationerna");
+  lok.state.me = own;
+  lok.state.presence = [presence("Kim Ek", { me: true, service_number: "1", driver: { ...own.driver, state: "pause" } })];
+  expect(page(lok)).not.toContain("enligt stationerna");
+  expect(page(lok)).toContain("Paus");
+});
 
 function atTime(number: string, time: string | null, day_offset = 0) {
   return offer(number, { start: { time, day_offset, place: "nby", place_name: "Norrby" } });

@@ -1,5 +1,6 @@
 import { rowsOf, UNKNOWN_PLACE, type Presence } from "./api";
 import { serviceSeconds, serviceTime } from "./clock";
+import { stationReport } from "./korplan";
 import type { Lok, LokState } from "./store";
 import { type Text } from "./text";
 import { driverText } from "./trainText";
@@ -18,6 +19,10 @@ function Pill({ presence, text, paper }: { presence: Presence; text: Text; paper
       {presence.me ? <TrainMark /> : <Avatar driver={presence.driver} />}
       <b>{presence.me ? text.youShort : nameOf(presence, text)}</b>
       {presence.service_number && <span>{text.serviceShort(presence.service_number)}</span>}
+      {presence.me && presence.checkin && <>
+        <span className="lok-dold">{text.checkedIn(presence.checkin.place_name, presence.checkin.model_time)}</span>
+        <span aria-hidden="true">{presence.checkin.model_time}</span>
+      </>}
       {paper && <span className="lok-papper liten">{text.afterPaper}</span>}
     </span>
   );
@@ -50,6 +55,39 @@ function DriverRow({ presence, text, paper }: { presence: Presence; text: Text; 
   );
 }
 
+// Keep the driver's last check-in at its station. The blue train belongs
+// to the service, never to a guessed location of the person carrying it.
+function trainAlong(lok: Lok, state: LokState, route: [string, string][], text: Text) {
+  const { me, korplan } = state;
+  const mode = lok.clock.mode();
+  if (!me || !korplan || state.planUnavailable || (mode !== "running" && mode !== "stopped") ||
+      lok.clock.gameDay() !== me.clock.game_day) return null;
+  const own = state.presence?.find(p => p.me);
+  const report = stationReport(me, korplan);
+  if (!report || !own || own.driver.state || me.driver.state || own.driver.id !== me.driver.id ||
+      own.service_number !== korplan.number || (own.train_number && own.train_number !== report.train_number)) return null;
+  const calls = rowsOf(korplan).filter(row => row.stops);
+  const matches = (call: typeof calls[number]) => call.train === report.train && call.train_number === report.train_number;
+  const number = report.train_number;
+  if (report.state === "on_the_way") {
+    const { from_place: from, to_place: to } = report;
+    // Förare lists each station once. After a turn or loop the displayed
+    // neighbours need not be the ones in this particular train's route.
+    const i = route.findIndex(([place]) => place === from);
+    const next = route[i + 1];
+    if (i < 0 || !next || next[0] !== to ||
+        !calls.some((call, k) => {
+          const end = calls[k + 1];
+          return call.place === from && matches(call) && end && !end.first_of_train && end.place === to && matches(end);
+        })) return null;
+    return { place: from, moving: true, label: text.trainOnWay(number, next[1]) };
+  }
+  const stop = calls.find(call => call.place === report.place && matches(call));
+  if (!stop) return null;
+  return { place: stop.place, moving: false,
+    label: report.state === "done" ? text.trainDone(number, stop.place_name) : text.trainAt(number, stop.place_name) };
+}
+
 export function ForareTab({ lok, state, now }: { lok: Lok; state: LokState; now: number | null }) {
   const list = state.presenceServices;
   const text = driverText(state, list?.kind);
@@ -59,6 +97,7 @@ export function ForareTab({ lok, state, now }: { lok: Lok; state: LokState; now:
   // A service run after the paper is marked so wherever it shows (LOK-13): here the driver's own.
   const paper = (p: Presence) => p.me && Boolean(state.me?.service?.paper);
   const along = new Map<string, Presence[]>(route.map(([place]) => [place, []]));
+  const train = trainAlong(lok, state, route, text);
   const driving: Presence[] = [];
   const resting: Presence[] = [];
   for (const p of presence) {
@@ -94,13 +133,20 @@ export function ForareTab({ lok, state, now }: { lok: Lok; state: LokState; now:
           <ol>
             {route.map(([place, name]) => (
               <li key={place}>
-                <span className="lok-ring" aria-hidden="true" />
+                {train?.place === place && !train.moving ? <TrainMark /> : <span className="lok-ring" aria-hidden="true" />}
                 <b>{name}</b>
                 <span className="lok-pills">
                   {along.get(place)?.map((p) => (
                     <Pill key={p.driver.id} presence={p} text={text} paper={paper(p)} />
                   ))}
                 </span>
+                {train?.place === place && (
+                  <span className="lok-forartag">
+                    {train.moving && <TrainMark />}
+                    <b>{train.label}</b>
+                    <span>{text.byStations}</span>
+                  </span>
+                )}
               </li>
             ))}
           </ol>
