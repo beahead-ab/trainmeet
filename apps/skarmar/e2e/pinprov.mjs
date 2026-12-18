@@ -16,14 +16,17 @@ try {
     const time = new Date("2026-12-13T14:32:00Z");
     await page.clock.install({ time });
     await page.clock.pauseAt(new Date(+time + 1000));
-    const state = { logouts: 0, logins: 0, view: null, wait: null, fail: false };
+    const state = { logouts: 0, logins: 0, view: null, wait: null, fail: false, setUp: number === 2, checks: 0 };
     const join = Promise.withResolvers();
     const firstPicture = Promise.withResolvers();
     await page.route("**/api/**", async (route) => {
       const req = route.request();
       const path = new URL(req.url()).pathname;
       switch (path) {
-        case "/api/hub": return route.fulfill({ json: { set_up: true } });
+        case "/api/hub":
+          state.checks++;
+          if (state.setUp === null) return route.fulfill({ status: 503 });
+          return route.fulfill({ json: { set_up: state.setUp } });
         case "/api/screen/output":
           assert.equal(req.postDataJSON().output, number);
           await join.promise;
@@ -51,6 +54,26 @@ try {
     await joining;
     assert.equal(await page.locator("#login").count(), 0, "A Pi output should not ask for a code while joining");
     await page.locator("#connecting").waitFor();
+    if (number === 1) {
+      // The installer started this display before the organiser chose
+      // the Hub PIN from another device. Keep the join request pending.
+      const notice = page.locator("#lock-none");
+      await notice.waitFor();
+      const refresh = async (setUp) => {
+        state.setUp = setUp;
+        const changed = page.waitForResponse("**/api/hub");
+        await page.clock.fastForward(2500);
+        await changed;
+        await notice.waitFor({ state: setUp === false ? "visible" : "detached" });
+      };
+      await refresh(null); // Hub unavailable. Do not assume there is no PIN.
+      await refresh(false);
+      await refresh(true);
+      await page.keyboard.press("Enter");
+      await page.locator("#lock-dialog").waitFor();
+      await page.keyboard.press("Escape");
+      await page.locator("#lock-dialog").waitFor({ state: "detached" });
+    }
     const picture = page.waitForRequest("**/api/screen/picture");
     join.resolve();
     await picture;
@@ -64,6 +87,7 @@ try {
     return { page, state };
   };
   const [{ page, state }, other] = await Promise.all([output(1), output(2)]);
+  const checks = [state.checks, other.state.checks];
   state.view = "clock";
   other.state.view = "clock_digital";
   await page.clock.fastForward(2500);
@@ -141,6 +165,7 @@ try {
     }), `Lock controls hide the login at ${width} × ${height}`);
   }
   assert.equal(await other.page.locator("#time").textContent(), "14:32");
+  assert.deepEqual([state.checks, other.state.checks], checks, "Stop checking after first setup");
   assert.deepEqual(errors, []);
   console.log("Two outputs, waiting, analog and digital, Escape, timeout, normal unlock and relock OK");
 } finally {
