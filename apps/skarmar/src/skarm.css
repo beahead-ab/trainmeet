@@ -621,6 +621,7 @@ main:has(> .las-rad) > :is(.anslut, .vantar) {
 
 /* Skärm · Tågdiagram (SKARM-18): run in blue, planned in grey, now in yellow. */
 .diagram-vy {
+  --dubbel: #191d23;
   height: 100%;
   display: grid;
   grid-template-rows: auto 1fr auto;
@@ -635,6 +636,16 @@ main:has(> .las-rad) > :is(.anslut, .vantar) {
 .diagram .platslinje line {
   stroke: var(--line);
   stroke-width: 1;
+}
+.diagram .dubbel-bana {
+  fill: var(--dubbel);
+}
+.teckning.dubbel-teckning::before {
+  background: var(--dubbel);
+  border: 1px solid #6b7380;
+  width: 1.5em;
+  height: 0.7em;
+  margin-right: 0.4em;
 }
 .diagram .tidslinje text {
   fill: var(--mute);
