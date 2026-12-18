@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useNarrow } from "./useNarrow";
 import { nameRows, PlaceName } from "./Platsnamn";
-import { DAY, WEEK, lines, runTimes, runs, type Line, type Package as HubPackage } from "@trainmeet/hubben";
+import { DAY, WEEK, lines, lineSections, runTimes, runs, type Line, type Package as HubPackage } from "@trainmeet/hubben";
 import type { Package, ScreenPicture } from "./api";
 import { clockSeconds, type ClockReading } from "./Klocka";
 
@@ -48,29 +48,6 @@ export function mainLine(pkg: HubPackage): Line | undefined {
     return runs;
   };
   return [...all].sort((a, b) => score(b) - score(a) || b.places.length - a.places.length)[0];
-}
-
-// Use the plan's track count, including sections whose intermediate halts
-// the selected graph page omits. Never draw across a different branch.
-function lineSections(pkg: HubPackage, line: Line) {
-  const sections = (pkg.sections ?? []).map(section => ({
-    id: section.id,
-    double: section.tracks === "double",
-    places: new Set([section.place_a, section.place_b,
-      ...(section.parts ?? []).flatMap(part => [part.from_place, part.to_place])]),
-  }));
-  const bands: { from: string; to: string }[] = [];
-  const ids = new Set<string>();
-  for (let i = 1; i < line.places.length; i++) {
-    const from = line.places[i - 1]!, to = line.places[i]!;
-    const matches = sections.filter(s => s.places.has(from) && s.places.has(to));
-    for (const section of matches) ids.add(section.id);
-    if (!matches.length || !matches.every(s => s.double)) continue;
-    const previous = bands.at(-1);
-    if (previous?.to === from) previous.to = to;
-    else bands.push({ from, to });
-  }
-  return { ids, bands };
 }
 
 type XY = readonly [x: number, y: number];
