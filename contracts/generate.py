@@ -2231,6 +2231,7 @@ def id_openapi() -> str:
         "remove-account",
         problems=(401, 409, 422, 503),
     )
+    route("get", a + "/fleets", "myFleets", "fleet-access", many=True, problems=(401,))
     route("get", a + "/fleets/{owner}", "fleetPage", "fleet-page", problems=(401, 403, 404))
     route(
         "post",

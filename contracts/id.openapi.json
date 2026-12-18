@@ -671,6 +671,36 @@
         }
       }
     },
+    "/api/id/1/fleets": {
+      "get": {
+        "operationId": "myFleets",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/trainmeet.id-1.fleet-access"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ID säger nej",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.id-1.problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/id/1/fleets/{owner}": {
       "get": {
         "operationId": "fleetPage",
