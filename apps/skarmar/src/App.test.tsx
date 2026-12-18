@@ -42,6 +42,9 @@ describe("a meet screen (SKARM-14)", () => {
     expect(both).toContain("1 · Wi-Fi");
     expect(both).toContain(`src="/api/deltagare/traffen.svg?address=${encodeURIComponent("http://trainmeet.local/")}"`);
     expect(both).toContain("2 · Träffen");
+    const share = { wifi: true, link: "http://trainmeet.local/", wifi_qr_revision: "2a".repeat(12) };
+    const updated = renderToStaticMarkup(<Screen picture={picture({ share })} fetchedAt={0} now={0} message="" code="" />);
+    expect(updated).toContain(`src="/api/deltagare/wifi.svg?v=${share.wifi_qr_revision}"`);
     const one = renderToStaticMarkup(<Screen picture={picture({ share: { wifi: false, link: "https://test.hub.trainmeet.app/" } })} fetchedAt={0} now={0} message="" code="" />);
     expect(one).not.toContain("wifi.svg");
     expect(one).toContain("Skanna – allt om träffen");
