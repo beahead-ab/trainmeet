@@ -660,6 +660,30 @@ svg.panel .signal.planerad {
   padding: 2px 8px;
   font-size: 12px;
 }
+.stv-falt {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  max-width: 100%;
+  overflow-x: auto;
+  margin-right: auto;
+}
+.stv-falt button {
+  white-space: nowrap;
+}
+.stv-falt button[aria-current="location"] {
+  color: var(--tm-blue);
+  border-color: currentColor;
+  box-shadow: inset 0 -2px currentColor;
+}
+@media (min-width: 761px) {
+  .stv-falt { max-width: 30%; }
+}
+@media (max-width: 760px) {
+  .stv-falt { flex-basis: 100%; }
+  .stv-falt button { min-height: 34px; flex-grow: 1; }
+  .stv-foto-rad:has(.stv-falt) > button:not(.stv-oversikt) { flex-grow: 1; min-height: 34px; }
+}
 .stv-hitta,
 .stv-tagval {
   display: flex;

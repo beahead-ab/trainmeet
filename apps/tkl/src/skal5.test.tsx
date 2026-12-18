@@ -426,6 +426,28 @@ describe("Spårens form (STD-12, TKL42)", () => {
       initial={{ plan, state: quiet, screen: settings, language }} />,
   );
 
+  it("offers the grid's own fields even at normal cell spacing, only on the schematic panel (#979)", () => {
+    const wide = { ...p, fields: [
+      { name: "Fält 1", start: 0, end: 72 },
+      { name: "Fält 2", start: 72, end: 134 },
+      { name: "Depån", start: 134, end: 163 },
+    ] };
+    const saved = structuredClone(wide);
+    for (const skin of ["85", "95", "59", "manover"] as const) {
+      const normal = frame(wide, screen(skin));
+      expect(normal).toContain(">Fält 1</button>");
+      expect(normal).toContain(">Fält 2</button>");
+      expect(normal).toContain(">Depån</button>");
+      expect(normal).toContain("Närbild");
+      expect(normal).toContain('aria-pressed="true">Hela stationen');
+      expect(frame(wide, { ...screen(skin), form: "soft" })).not.toContain(">Fält 1</button>");
+    }
+    expect(frame(wide, screen("95"), "en")).toContain(">Field 2</button>");
+    expect(frame(wide, screen("foto"))).not.toContain(">Fält 1</button>");
+    expect(frame(p, screen("95"))).not.toContain(">Fält 1</button>");
+    expect(wide).toEqual(saved);
+  });
+
   it.each(["85", "95", "59", "manover"] as const)("uses the grid first and shows the drawing in %s", skin => {
     const normal = frame(p, screen(skin));
     expect(normal).toContain('aria-pressed="true">Schematisk');

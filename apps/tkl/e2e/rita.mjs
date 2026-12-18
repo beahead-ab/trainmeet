@@ -16,7 +16,7 @@
 //
 // PROV_TKL är en nystartad TKL:s adress; PROV_BILDER en mapp för skärmbilderna.
 import { chromium } from "playwright-core";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { wiring } from "./koppla-in.mjs";
 import { stationCards, versionChoice } from "./moln.mjs";
@@ -471,6 +471,47 @@ async function vaxelpar(page, panel, soft) {
   await skin("95").click();
 }
 
+/** STD-03, #979. Let the engine divide Charlottendal on its own grid.
+ * signaler below will load the owner's panel again. */
+async function falt(page) {
+  const api = TKL + "/api/tkl/1";
+  const model = JSON.parse(readFileSync(new URL("../../../tkl/referens/charlottendal.tkl.json", import.meta.url), "utf8"));
+  const read = async () => (await page.request.get(api + "/studio/sparplan")).json();
+  const revision = (await read()).revision;
+  const added = await page.request.put(api + "/studio/model", {
+    data: { ...model, panel: null }, headers: { "X-TrainMeet-Station": revision },
+  });
+  check(added.ok(), "Kunde inte öppna provet med flera fält.");
+  const before = await read();
+  check(before.plan.panel.fields.length >= 3, "Fält saknas i Charlottendal.");
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 815 });
+  await page.goto(TKL + "/");
+  const panel = page.locator("svg.stv-panel");
+  const field = i => page.getByRole("button", { name: "Fält " + i, exact: true });
+  const frame = page.locator(".stv-ram:has(svg.stv-panel)");
+  await field(1).waitFor();
+  check(await frame.evaluate(e => e.scrollWidth === e.clientWidth), "Hela stationen är beskuren i telefonbredd.");
+  await panel.getByRole("button", { name: "Signal 1/1", exact: true }).press("Enter");
+  await panel.locator('[data-goal="1/11"]').waitFor();
+  const current = async i => {
+    await field(i).and(page.locator('[aria-current="location"]')).waitFor();
+    return frame.evaluate(e => e.scrollLeft);
+  };
+  await field(1).click();
+  const first = await current(1);
+  await field(1).press("ArrowRight");
+  const next = await current(2);
+  await field(3).press("Enter");
+  check(first < next && next < await current(3), "Fälten tog oss inte vidare.");
+  await field(3).press("ArrowLeft");
+  check(next === await current(2), "Vi kom inte tillbaka till det andra fältet.");
+  await panel.locator('[data-start="1/1"]').waitFor();
+  await panel.locator('[data-goal="1/11"]').waitFor();
+  check((await read()).revision === before.revision, "Ett fältval ändrade stationen.");
+  await page.setViewportSize(size);
+}
+
 /** STD-15, STV-03. Check what actually receives the pointer, even for
  * opposing signals at the same spot and for an end lamp beside the line. */
 async function signaler(page) {
@@ -725,6 +766,7 @@ try {
   await dela(page);
   await changePlan(page, TKL, screenshot);
   await versionOfModel(page, TKL);
+  await falt(page);
   await signaler(page);
   await borderView(page, TKL, screenshot);
   await versionChoice(context, TKL, screenshot);
