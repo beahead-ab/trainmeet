@@ -60,7 +60,10 @@ def wait_for(hub: Hub, seconds: float) -> float:
     """Seconds until the hub answers again, or SystemExit."""
     began = time.monotonic()
     while time.monotonic() - began < seconds:
-        if hub.call("GET", "/healthz")[0] == 200:
+        reply = hub.call("GET", "/healthz")
+        if 300 <= reply[0] < 400:
+            _must(reply, "Kontrollen av Hubben")
+        if reply[0] == 200:
             return time.monotonic() - began
         time.sleep(2)
     raise SystemExit(f"Hubben svarade inte inom {seconds:.0f} sekunder.")

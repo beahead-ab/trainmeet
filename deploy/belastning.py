@@ -38,14 +38,16 @@ import urllib.request
 from collections import Counter, defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from http.client import HTTPMessage
 from threading import Event, Lock, Thread, current_thread
-from typing import Any
+from typing import IO, Any
 from urllib.parse import quote, urlsplit
 
 NOT_HERE = (
     "{what} körs bara mot en hubb på träffens nät eller på den här datorn, aldrig mot molnet "
-    "eller produktionen. Adressen ska sluta på .local, vara localhost eller en privat IP-adress, "
-    "inte {host}."
+    "eller produktionen. Kontrollera {host}. Ange den direkta adressen med http eller https "
+    "utan inloggningsuppgifter, frågetecken eller sidankare. Använd till exempel "
+    "http://trainmeet.local, localhost eller en privat IP-adress."
 )
 
 
@@ -53,8 +55,20 @@ def on_the_meets_network(address: str) -> bool:
     """A hub on the meet's network or on this computer: an address ending in .local (the Pi is
     trainmeet.local), localhost, or a private, loopback or link-local IP address. The cloud and
     production have none of these (#77: no load against production)."""
-    host = (urlsplit(address).hostname or "").lower().rstrip(".")
-    if host == "localhost" or host.endswith(".local"):
+    try:
+        parts = urlsplit(address)
+        if (
+            any(c.isspace() or c in "?#" for c in address)
+            or parts.scheme not in ("http", "https")
+            or parts.username is not None
+            or parts.port == 0
+            or parts.netloc.endswith(":")
+        ):
+            return False
+        host = (parts.hostname or "").lower().removesuffix(".")
+    except ValueError:
+        return False
+    if host == "localhost" or (host.endswith(".local") and all(host.split("."))):
         return True
     try:
         ip = ipaddress.ip_address(host)
@@ -65,8 +79,12 @@ def on_the_meets_network(address: str) -> bool:
 
 def must_be_on_the_meets_network(address: str, what: str) -> None:
     if not on_the_meets_network(address):
-        host = urlsplit(address).hostname or address
-        raise SystemExit(NOT_HERE.format(what=what, host=host))
+        try:
+            parts = urlsplit(address)
+            host = parts.hostname if parts.username is None else None
+        except ValueError:
+            host = None
+        raise SystemExit(NOT_HERE.format(what=what, host=host or "den angivna adressen"))
 
 
 @dataclass
@@ -136,10 +154,26 @@ def _valid_reply(kind: str, path: str, sent: Any, answer: Any) -> bool:
     )
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Only the original address was checked. Never send a test to a redirect target."""
+
+    def redirect_request(
+        self,
+        req: urllib.request.Request,
+        fp: IO[bytes],
+        code: int,
+        msg: str,
+        headers: HTTPMessage,
+        newurl: str,
+    ) -> None:
+        return None
+
+
 class Hub:
     def __init__(self, base: str, tally: Tally) -> None:
         self.base = base.rstrip("/")
         self.tally = tally
+        self.opener = urllib.request.build_opener(_NoRedirect)
 
     def call(
         self,
@@ -161,7 +195,7 @@ class Hub:
         )
         began = time.monotonic()
         try:
-            with urllib.request.urlopen(request, timeout=30) as response:
+            with self.opener.open(request, timeout=30) as response:
                 status, answer = response.status, response.read()
         except urllib.error.HTTPError as error:
             status, answer = error.code, error.read()
@@ -182,6 +216,10 @@ class Hub:
 
 def _must(answer: tuple[int, Any], what: str) -> Any:
     status, body = answer
+    if 300 <= status < 400:
+        raise SystemExit(
+            f"{what} stoppades vid en omdirigering ({status}). Ange den lokala Hubbens egen adress."
+        )
     if not 200 <= status < 300:
         detail = body.get("detail") if isinstance(body, dict) else None
         raise SystemExit(f"{what} gick inte ({status}): {detail or 'inget svar'}")
