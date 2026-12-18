@@ -190,6 +190,9 @@ export function Stallverk12({ plan, panel, state: raw, manover = null, automats 
   const [pinned, setPinned] = useState<string | null>(null);
   const say: Say = (key, vars) => text(language, key, vars);
   const state: Filled = filled(raw);
+  const unknown = Object.entries(state.field?.sections ?? {})
+    .filter(([, occupied]) => occupied === null)
+    .map(([name]) => name);
   const snapshot = view?.snapshot ?? null;
   // Manöver: the station's settings, the same on every screen (STV-46); the rest per screen.
   const symbols: StandardId = (manover ?? initial?.manover)?.symbols ?? "85";
@@ -276,7 +279,7 @@ export function Stallverk12({ plan, panel, state: raw, manover = null, automats 
     <div className={darkPanel ? "stv stv-svart" : "stv"} lang={language}>
       <div className="niva">
         <span className="niva-chip">{say("level", { n: state.level })}</span>
-        {!combined && <span>{say("levelText")}</span>}
+        {!combined && state.level !== 3 && <span>{say("levelText")}</span>}
         <span className="tm-fyll" />
         <ScreenBar screen={screen} settings={settings} say={say} clock={!!display} fotoReady={fotoReady} symbols={symbols} onChange={change} onLanguage={() => {
           const next: Language = language === "sv" ? "en" : "sv";
@@ -298,6 +301,11 @@ export function Stallverk12({ plan, panel, state: raw, manover = null, automats 
         </button>
       </div>
       {view?.stale ? <StalePicture view={view} /> : null}
+      {unknown.length > 0 && (
+        <p className="stv-okand" role="status">
+          <strong>{say("occupancyUnknown")}</strong> {unknown.join(", ")}
+        </p>
+      )}
       <div className="stv-station">
         <DriftformBar snapshot={snapshot} busy={busy} onSend={onSend} />
         <Stationsrad
