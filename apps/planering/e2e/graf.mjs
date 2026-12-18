@@ -113,6 +113,11 @@ try {
     if (width === 1920) {
       assert.ok((await shown()).includes("8042"));
       assert.ok((await shown()).includes("6123"));
+      const train = graph.locator(".tagg").filter({ hasText: /8042/ });
+      await train.locator(".nr").hover();
+      assert.equal(await train.locator("use").evaluate(el => getComputedStyle(el).opacity), "1");
+      await page.mouse.move(1, 1);
+      assert.equal(await train.locator("use").evaluate(el => getComputedStyle(el).opacity), "0");
     }
     await sheet.evaluate(el => { el.scrollLeft += 15; });
     await ready();
