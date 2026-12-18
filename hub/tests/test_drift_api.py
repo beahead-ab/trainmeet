@@ -270,9 +270,18 @@ def test_the_qr_code_opens_the_box_with_the_code(running: TestClient) -> None:
     assert TestClient(running.app).get(API + "/connect").status_code == 401
 
 
-def test_connect_picture_is_bound_to_the_same_run(running: TestClient) -> None:
-    answer = running.get(API + "/connect")
+@pytest.mark.parametrize("number", [7, 924_454])
+def test_connect_picture_is_bound_to_the_same_run(
+    running: TestClient, monkeypatch: pytest.MonkeyPatch, number: int
+) -> None:
+    # Exercise leading zeroes and the exact matrix missed in GitHub run 50401836766.
+    # Only the initial draw is fixed. The SVG must use the code saved for this run.
+    with monkeypatch.context() as draw:
+        draw.setattr("drift.store.randbelow", lambda _: number)
+        answer = running.get(API + "/connect")
     joining = drift.Joining.model_validate(answer.json())
+    assert joining.code == f"{number:06d}"
+    assert joining.url == f"http://testserver/box#kod={joining.code}"
     marker = answer.headers["X-TrainMeet-Run"]
     assert len(marker) == 64
     path = API + "/connect.svg"
@@ -284,9 +293,15 @@ def test_connect_picture_is_bound_to_the_same_run(running: TestClient) -> None:
     svg = io.BytesIO()
     qr.save(svg, kind="svg", scale=6, border=2, dark="#0e1114", light="#ffffff")
     assert response.content == svg.getvalue()
-    pixels = np.array([list(row) for row in qr.matrix_iter(scale=8, border=4)], np.uint8)
-    decoded, _, _ = cv2.QRCodeDetector().detectAndDecode((1 - pixels) * 255)
-    assert decoded == joining.url
+    for scale, border in ((6, 2), (8, 4)):
+        rows = qr.matrix_iter(scale=scale, border=border)
+        pixels = (1 - np.array([list(row) for row in rows], np.uint8)) * 255
+        decoded, corners, _ = cv2.QRCodeDetector().detectAndDecode(pixels)
+        if not decoded and corners is None:
+            # The default locator can miss a valid pattern. Use a second locator
+            # on the very same pixels. Never retry a wrong decoded address.
+            decoded, _, _ = cv2.QRCodeDetectorAruco().detectAndDecode(pixels)
+        assert decoded == joining.url
     assert TestClient(running.app).get(path, params={"run": marker}).status_code == 401
     assert start_meet(running).status_code == 201
     assert running.get(path, params={"run": marker}).status_code == 409
