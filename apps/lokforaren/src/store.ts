@@ -9,6 +9,7 @@ import {
   PAPER_PAGES,
   refKey,
   type ClaimedBy,
+  type Clock,
   type DriverMe,
   type DriverMessage,
   type HubInfo,
@@ -25,7 +26,7 @@ import {
   type ServiceList,
   type ServiceOffer,
 } from "./api";
-import { MeetClock } from "./clock";
+import { LOST_AFTER_MS, MeetClock } from "./clock";
 import { ChangedMarks, countdown, dueReminder, legacyArrivalKey, wholeMinutes } from "./korplan";
 import { Memory } from "./memory";
 import { redrawPage, type Page } from "./photo";
@@ -117,6 +118,7 @@ export class Lok {
   private readonly redraw: (file: File) => Promise<Page>;
   private session = 0;
   private refreshAsked = 0;
+  private clockAsked = 0;
   private planAsked = 0;
   private planExpires = Infinity;
   private instructionsAsked = 0;
@@ -348,7 +350,7 @@ export class Lok {
     try {
       const now = await api.now();
       if (session !== this.session || asked !== this.refreshAsked) return;
-      this.clock.accept(now.clock);
+      this.hearClock(now.clock);
       this.set({ meetName: now.name, places: now.places.map(({ place, code, name }) => ({ place, code, name })) });
     } catch (error) {
       if (session !== this.session || asked !== this.refreshAsked) return;
@@ -435,7 +437,7 @@ export class Lok {
     }
     if (previous !== driver) this.memory.set("deltagande", driver);
     if (this.superseded(me)) return;
-    this.clock.accept(me.clock);
+    this.hearClock(me.clock);
     const first = this.state.phase !== "app";
     const decided = first ? null : paperDecided(this.state.me?.paper, me.paper);
     this.set({ me, phase: "app" });
@@ -448,12 +450,40 @@ export class Lok {
     if (session === this.session && asked === this.refreshAsked) await this.link();
   }
 
+  // The clock and the timetable are fetched independently. A working
+  // clock is not evidence that the last clearance still holds.
+  planOutdated(state = this.state): boolean {
+    if (state.planUnavailable) return true;
+    const day = this.clock.gameDay();
+    const { korplan, me } = state;
+    if (korplan && me && me.revision > korplan.revision) {
+      // A fresh driver response can withdraw permission while the
+      // corresponding timetable read is still in flight.
+      if (korplan.settings.reality && !me.settings.reality ||
+          korplan.settings.clearances && !me.settings.clearances ||
+          korplan.settings.arrival && !me.settings.arrival) return true;
+    }
+    return !!state.korplan && (this.clock.mode() === "lost" || performance.now() > this.planExpires ||
+      (day !== null && state.korplan.clock?.game_day != null && day !== state.korplan.clock.game_day));
+  }
+
+  private hearClock(clock: Clock): void {
+    // A background tab can miss every tick while disconnected. Latch
+    // the loss before accepting /clock or /me, until /korplan confirms.
+    this.clockAsked++;
+    if (this.state.korplan && !this.state.planUnavailable &&
+        (this.planOutdated() || this.state.korplan.clock.game_day !== clock.game_day)) {
+      this.set({ planUnavailable: true });
+    }
+    this.clock.accept(clock);
+  }
+
   async loadKorplan(): Promise<void> {
     const session = this.session;
     const asked = ++this.planAsked;
     // Allow the next scheduled read one clock interval to answer.
     // A working clock by itself cannot confirm the train's location.
-    const expires = performance.now() + KORPLAN_EVERY_MS + CLOCK_EVERY_MS;
+    const started = performance.now();
     const current = () => session === this.session && asked === this.planAsked;
     if (!this.state.me?.service) {
       this.set({ korplan: null });
@@ -462,7 +492,12 @@ export class Lok {
     try {
       const korplan = await api.korplan();
       if (!current() || !this.state.me?.service) return;
-      if (performance.now() > expires) {
+      const day = this.clock.gameDay();
+      if (performance.now() - started > LOST_AFTER_MS ||
+          korplan.revision < this.state.me.revision ||
+          (this.state.korplan && korplan.revision < this.state.korplan.revision) ||
+          korplan.clock.game_day !== this.state.me.clock.game_day ||
+          (day !== null && day !== korplan.clock.game_day)) {
         this.set({ planUnavailable: true });
         return;
       }
@@ -472,8 +507,9 @@ export class Lok {
         this.set({ korplan: null });
         return;
       }
+      this.clockAsked++;
       this.clock.accept(korplan.clock);
-      this.planExpires = expires;
+      this.planExpires = started + KORPLAN_EVERY_MS + CLOCK_EVERY_MS;
       this.marks.note(rowsOf(korplan), this.clock.seconds() ?? korplan.clock.seconds);
       this.set({ korplan, planUnavailable: false });
     } catch (error) {
@@ -607,9 +643,10 @@ export class Lok {
 
   async readClock(): Promise<void> {
     const session = this.session;
+    const asked = ++this.clockAsked;
     try {
       const { clock } = await api.clock();
-      if (session === this.session) this.clock.accept(clock);
+      if (session === this.session && asked === this.clockAsked) this.hearClock(clock);
     } catch {
       /* the clock stands still when the contact is gone (LOK-12) */
     }
@@ -679,7 +716,7 @@ export class Lok {
   /** Called each second. Gives the reminder 20 and 10 game minutes before the start, once each
    * per service, with the real time beside it. */
   tick(): void {
-    if (this.state.korplan && !this.state.planUnavailable && performance.now() > this.planExpires) {
+    if (this.state.korplan && !this.state.planUnavailable && this.planOutdated()) {
       this.set({ planUnavailable: true });
     }
     const me = this.state.me;
@@ -771,7 +808,7 @@ export class Lok {
         this.remember("papers", "papper", { ...this.state.papers, [key]: paper.trim() });
       }
       this.remember("seen", "sedda", [...this.state.seen.filter((k) => k !== key), key]);
-      if (current === me) this.clock.accept(me.clock);
+      if (current === me) this.hearClock(me.clock);
       this.set({ me: current, selected: null, sheet: null, showKorplan: false, paper: null, query: "", pages: [], price: null, comparison: null });
       await this.loadKorplan();
     });
@@ -829,7 +866,7 @@ export class Lok {
   async framme(call: string): Promise<boolean> {
     const session = this.session;
     const plan = this.state.korplan;
-    if (!plan) return false;
+    if (!plan || this.planOutdated()) return false;
     const context = plan.arrivals?.context;
     return this.act(() => api.framme(call, context), async (me) => {
       if (this.superseded(me) || (context && context !== this.state.korplan?.arrivals?.context)) {
