@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type Ref, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type Ref, type RefObject } from "react";
 import { labelRows, lineSections } from "@trainmeet/hubben";
 import type { Draft, Finding } from "./api";
 import { plural, trainName, type Package } from "./data";
@@ -154,6 +154,7 @@ export function GrafBlad(props: SheetProps & { scroller?: Ref<HTMLDivElement> })
   const { line, marks, perMinute, compact = false } = props;
   const { names, top, inner, height, rows, rowY, left, width, x, trains, bands } = sheet(props);
   const paper = useRef<SVGSVGElement>(null);
+  const sheetId = useId();
   // A clipped train number can read as a different train. Do not move the
   // line or the number. Show the number when every digit is on the sheet.
   useEffect(() => {
@@ -307,8 +308,7 @@ export function GrafBlad(props: SheetProps & { scroller?: Ref<HTMLDivElement> })
       at: labelAt(points.map(([minute, row]) => [x(minute), rowY[row] ?? 0]), train.number),
     })),
   );
-  // Draw these stops last so a train running into the branch cannot paint
-  // over their digits. This does not change where the numbers were placed.
+  // Keep the existing order for leaders and for trains that overlap.
   curves.sort((a, b) => Number(a.stop) - Number(b.stop));
   function leaderAt(x1: number, y1: number, number: string) {
     const w = labelWidth(number);
@@ -397,13 +397,19 @@ export function GrafBlad(props: SheetProps & { scroller?: Ref<HTMLDivElement> })
       </g>
       {compact && placeLabels}
       <g className="tag">
-        {curves.map(curve => {
+        {/* All lines below all numbers. Reuse the same geometry for the
+            pointer and hover highlight. IDs are local to this screen or A3 sheet. */}
+        <g className="tagkurvor" aria-hidden="true">
+          {curves.map(({ train, index, points, kind }, i) => (
+            <path key={`${train.id}-${index}`} className={`taglinje ${kind}`} id={`${sheetId}-${i}`}
+              d={points.map(([minute, row], j) => `${j ? "L" : "M"}${x(minute).toFixed(1)},${(rowY[row] ?? 0).toFixed(1)}`).join(" ")} />
+          ))}
+        </g>
+        {curves.map((curve, i) => {
           const { train, points, kind, label, index } = curve;
           const first = points[0];
           const last = points[points.length - 1];
-          const second = points[1];
-          if (!first || !last || !second) return null;
-          const path = points.map(([minute, row], i) => `${i ? "L" : "M"}${x(minute).toFixed(1)},${(rowY[row] ?? 0).toFixed(1)}`).join(" ");
+          if (!first || !last) return null;
           const from = names.get(first[2].place)?.name ?? "";
           const to = names.get(last[2].place)?.name ?? "";
           const linked = curve.at ? null : linkedLabel(curve);
@@ -411,7 +417,7 @@ export function GrafBlad(props: SheetProps & { scroller?: Ref<HTMLDivElement> })
           return (
             <g key={`${train.id}-${index}`} className={`tagg ${kind}`}>
               <title>{`${label} · ${from} ${clock(first[0])} – ${to} ${clock(last[0])}`}</title>
-              <path d={path} />
+              <use href={`#${sheetId}-${i}`} />
               {at && <text x={at.x} y={at.y} className="nr">{train.number}</text>}
               {linked && <polyline points={linked.link} className="hanvisning" />}
             </g>
