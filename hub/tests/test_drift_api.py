@@ -12,6 +12,7 @@ import numpy as np
 import pytest
 import segno
 from fastapi.testclient import TestClient
+from numpy.typing import NDArray
 
 from contracts import drift, station
 from contracts.reasons import TEXT_SV, Reason
@@ -261,11 +262,33 @@ def test_the_log_lists_the_meet_newest_first_for_a_place_or_train(running: TestC
     assert TestClient(running.app).get(API + "/log").status_code == 401
 
 
-def test_the_qr_code_opens_the_box_with_the_code(running: TestClient) -> None:
+QR_SCALE = 8
+QR_BORDER = 4
+
+
+def _connect_pixels(url: str, content: bytes) -> NDArray[np.uint8]:
+    # Compare the returned SVG exactly, then decode the very same module matrix.
+    qr = segno.make(url, error="m")
+    svg = io.BytesIO()
+    qr.save(svg, kind="svg", scale=6, border=2, dark="#0e1114", light="#ffffff")
+    assert content == svg.getvalue()
+    rows = qr.matrix_iter(scale=QR_SCALE, border=QR_BORDER)
+    pixels = np.array([list(row) for row in rows], np.uint8)
+    image: NDArray[np.uint8] = (1 - pixels) * 255
+    return image
+
+
+def test_the_qr_code_opens_the_box_with_the_code(
+    running: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Exercise detection on a reproducible picture, including leading zeroes.
+    monkeypatch.setattr("drift.store.randbelow", lambda limit: 42)
     response = running.get(API + "/connect.svg")
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("image/svg+xml")
-    assert response.text.lstrip().startswith("<?xml") or "<svg" in response.text
+    url = "http://testserver/box#kod=000042"
+    decoded, _, _ = cv2.QRCodeDetector().detectAndDecode(_connect_pixels(url, response.content))
+    assert decoded == url
     assert TestClient(running.app).get(API + "/connect.svg").status_code == 401
     assert TestClient(running.app).get(API + "/connect").status_code == 401
 
@@ -279,13 +302,14 @@ def test_connect_picture_is_bound_to_the_same_run(running: TestClient) -> None:
     response = running.get(path, params={"run": marker})
     assert response.status_code == 200
     assert response.headers["Cache-Control"] == "no-store"
-    # Match the returned SVG exactly, then decode the same module matrix with OpenCV.
-    qr = segno.make(joining.url, error="m")
-    svg = io.BytesIO()
-    qr.save(svg, kind="svg", scale=6, border=2, dark="#0e1114", light="#ffffff")
-    assert response.content == svg.getvalue()
-    pixels = np.array([list(row) for row in qr.matrix_iter(scale=8, border=4)], np.uint8)
-    decoded, _, _ = cv2.QRCodeDetector().detectAndDecode((1 - pixels) * 255)
+    # OpenCV sometimes misses the square on a perfect grid, depending on the
+    # random code. Its corners are known here. Still decode every random payload.
+    image = _connect_pixels(joining.url, response.content)
+    lo = QR_SCALE * QR_BORDER
+    hi = image.shape[0] - lo - 1
+    corners = np.array([[(lo, lo), (hi, lo), (hi, hi), (lo, hi)]], np.float32)
+    decoded, _ = cv2.QRCodeDetector().decode(image, corners)
+    assert decoded == f"http://testserver/box#kod={joining.code}"
     assert decoded == joining.url
     assert TestClient(running.app).get(path, params={"run": marker}).status_code == 401
     assert start_meet(running).status_code == 201
