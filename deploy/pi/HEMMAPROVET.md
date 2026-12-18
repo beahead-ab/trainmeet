@@ -39,10 +39,12 @@ Kör lasten för sig, inte under A: en omstart mitt i ger fel i provet.
 
 ```sh
 uv run python -m deploy.belastning --hub http://trainmeet.local --pin <PIN> \
-    --clients 30 --boxes 40 --phones 100 --seconds 3600 --report-every 300 --strict
+    --clients 30 --boxes 40 --assign-boxes --phones 100 --seconds 3600 --report-every 300 --strict
 ```
 
-Läget skrivs var femte minut. Provet går igenom när Drift inte ger något fel och 99 av 100 svar kommer inom en sekund, på varje rad. De simulerade klienterna godkänns under Klienter som riktiga, så kör provet på en provträff. Skriv sista läget i ärende 77.
+Boxarna får var sin uppgift. Utan `--assign-boxes` visar de i stället vänteläget. Klienterna fördelas i tur och ordning på driftplatserna. På en liten bana får flera klienter samma plats. Använd en provträff med minst 30 driftplatser utöver hållplatserna för att prova 30 olika stationer.
+
+Läget skrivs var femte minut. Se att alla 170 klienter har fått svar och att stationerna även gjort tåguppslag. Provet ska visa rätt plats för varje stationsbild, fullständiga rader på boxarna och svar på rätt kommando. Drift ska svara utan fel och 99 av 100 svar ska komma inom en sekund på varje rad. De simulerade klienterna godkänns under Klienter som riktiga, så kör provet på en provträff. Skriv sista läget i ärende 77.
 
 ### C. iPhone-kvittens på träffens nät (BOXIOS-18)
 
