@@ -330,6 +330,12 @@ export function Foto({ panel, drawn, state, skin, say, choice = null, chosen = n
               );
             })}
           </g>
+          {scene.joints.map(({ at, to }) => (
+            <g key={at.join(",")} stroke="#383326" pointerEvents="none">
+              <line x1={at[0]} y1={at[1]} x2={to[0]} y2={to[1]} strokeWidth={1.5 * u} />
+              <circle cx={at[0]} cy={at[1]} r={3 * u} fill="#fff0bd" strokeWidth={1.4 * u} />
+            </g>
+          ))}
           <Texts scene={scene} />
           <g className="tag">
             {scene.trains.map((train) => {
@@ -413,7 +419,14 @@ export function Foto({ panel, drawn, state, skin, say, choice = null, chosen = n
               return (
                 <g key={s.number} role="button" tabIndex={0} aria-label={say("switchLabel", { name: s.number })} data-position={s.position ?? ""} onClick={() => part && onSwitch?.(part)} onKeyDown={press(() => part && onSwitch?.(part))} style={{ cursor: "pointer" }}>
                   <title>{`${say("switchLabel", { name: s.number })} · ${s.position ?? "?"}`}</title>
-                  <circle cx={round(s.at[0])} cy={round(s.at[1])} r={round(12 * u)} fill="transparent" />
+                  {s.keyWidth ? (
+                    <g transform={place(s.label)} data-switch-key={s.number} data-switch-number={s.number}>
+                      <rect x={-s.keyWidth / 2} y={-10} width={s.keyWidth} height={20} rx={4} fill="#fff0bd" stroke="#383326" strokeWidth={1.2} />
+                      <text x={0} y={3.7} textAnchor="middle" fontSize={11} fontWeight={800} fill="#231e15">{s.number}</text>
+                    </g>
+                  ) : (
+                    <circle cx={round(s.at[0])} cy={round(s.at[1])} r={round(12 * u)} fill="transparent" />
+                  )}
                 </g>
               );
             })}
@@ -425,6 +438,10 @@ export function Foto({ panel, drawn, state, skin, say, choice = null, chosen = n
                 </g>
               );
             })}
+            {/* Never send a switch or underlying route order at the shared point. */}
+            {scene.joints.map(({ at }) => (
+              <circle key={at.join(",")} data-switch-joint="" cx={round(at[0])} cy={round(at[1])} r={round(12 * u)} fill="transparent" />
+            ))}
           </g>
           <g className="ringar" fill="none" pointerEvents="none">
             {lit.map((g) => {
@@ -537,7 +554,7 @@ function Texts({ scene }: { scene: FotoScene }) {
           { "data-signal-id": s.name, opacity: s.planned ? "0.4" : "1" },
         );
       })}
-      {scene.switches.map((s) =>
+      {scene.switches.filter((s) => !s.keyWidth).map((s) =>
         at(
           s.label,
           <text x={0} y={3} textAnchor="middle" fontSize={8.5} fill="#1f2421" stroke="#f3f1ea" strokeWidth={2.6} style={{ paintOrder: "stroke" }} opacity={s.laid ? 1 : 0.55}>

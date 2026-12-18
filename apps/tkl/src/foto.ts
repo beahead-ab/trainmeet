@@ -24,6 +24,7 @@
 // the route's pieces from the section it was on to the next (STV-06).
 import type { ImageUnder, Panel } from "./api";
 import { FotoSigns, trackWidth } from "./fotoSkyltar";
+import { round } from "./sparplan";
 import { lengthOf, slice, type Cell, type Drawing, type DrawnSignal, type DrawnSwitch, type DrawnTable, type Filled, type TrackState } from "./stallverk";
 
 export type Pt = [number, number];
@@ -305,7 +306,7 @@ export const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) *
 export type FotoTrack = { piece: string; path: Pt[]; state: TrackState; route: number | null; line: boolean };
 export type FotoSignal = DrawnSignal & { track: Pt; heading: Pt; post: Pt; sign: Pt; button: Pt; shifted: boolean };
 
-export type FotoSwitch = DrawnSwitch & { at: Pt; label: Pt };
+export type FotoSwitch = DrawnSwitch & { at: Pt; label: Pt; keyWidth?: number };
 export type FotoBuffer = { id: string; at: Pt; heading: Pt };
 export type FotoPoint = { name: string; at: Pt };
 export type FotoName = { name: string; at: Pt; hidden: boolean };
@@ -321,6 +322,7 @@ export type FotoScene = {
   tracks: FotoTrack[];
   signals: FotoSignal[];
   switches: FotoSwitch[];
+  joints: { at: Pt; to: Pt }[];
   buffers: FotoBuffer[];
   points: FotoPoint[];
   names: FotoName[];
@@ -542,7 +544,18 @@ export function fotoScene(panel: Panel, drawn: Drawing, state: Filled, photo: Fo
   for (const t of panel.track_names ?? []) {
     if (t.real) signs.reserve(t.real as Pt, trackWidth(t.name) + 1, 14);
   }
-  for (const s of switches) signs.reserve(s.label, 6 * s.number.length + 3, 12);
+  // Use the coordinates as drawn. A slip with two parts is still one
+  // switch, whereas distinct switches can occupy the very same point.
+  const groups = new Map<string, FotoSwitch[]>();
+  for (const s of switches) {
+    const key = s.at.map(round).join(",");
+    const group = groups.get(key);
+    if (group) group.push(s);
+    else groups.set(key, [s]);
+  }
+  for (const [s, other] of groups.values()) {
+    if (s && !other) signs.reserve(s.label, 6 * s.number.length + 3, 12);
+  }
   for (const s of drawn.signals) {
     const found = panelSignals.get(s.name);
     if (!found?.real) continue;
@@ -559,6 +572,20 @@ export function fotoScene(panel: Panel, drawn: Drawing, state: Filled, photo: Fo
     const at = l.kind === "exit" ? signs.exit(l.text, l.real as Pt, edge) : l.real as Pt;
     return [{ text: l.text, kind: l.kind, at }];
   });
+  const joints: FotoScene["joints"] = [];
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    group.sort((a, b) => a.number.localeCompare(b.number, "sv", { numeric: true }));
+    const at = group[0]!.at;
+    const width = Math.max(32, ...group.map(s => 7 * s.number.length + 11));
+    const stride = width + 3;
+    const to = signs.switchKeys(at, group.length * stride - 3);
+    joints.push({ at, to });
+    group.forEach((s, i) => {
+      s.keyWidth = width;
+      s.label = [to[0] + (i - (group.length - 1) / 2) * stride * u, to[1]];
+    });
+  }
   corners.push(...signs.corners);
   if (corners.length) {
     const x0 = Math.min(box[0], ...corners.map((p) => p[0]));
@@ -583,7 +610,7 @@ export function fotoScene(panel: Panel, drawn: Drawing, state: Filled, photo: Fo
   });
   const { platforms, building } = platformsOf(panel, u);
   const trees = treesOf(box, tracks, building ? [...platforms, building] : platforms, u);
-  return { box, u, tracks, signals, switches, buffers, points, names, labels, tables, buttons, platforms, building, trees, trains };
+  return { box, u, tracks, signals, switches, joints, buffers, points, names, labels, tables, buttons, platforms, building, trees, trains };
 }
 
 // --- Mätbilden under (#89 del d4) -----------------------------------------------------------------
