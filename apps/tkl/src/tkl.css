@@ -681,6 +681,15 @@ svg.stv-panel [role="button"]:focus-visible circle {
   stroke: #ffffff;
   stroke-width: 2px;
 }
+svg.stv-panel [role="button"]:focus-visible [data-switch-key] rect {
+  fill: #123c64;
+  stroke: #fff;
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+}
+svg.stv-panel [role="button"]:focus-visible [data-switch-key] text {
+  fill: #fff;
+}
 .stv-forklaring {
   margin: 6px 0 2px;
 }
