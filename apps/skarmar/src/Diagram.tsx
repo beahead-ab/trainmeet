@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useNarrow } from "./useNarrow";
+import { nameRows, PlaceName } from "./Platsnamn";
 import { DAY, WEEK, lines, runTimes, runs, type Line, type Package as HubPackage } from "@trainmeet/hubben";
 import type { Package, ScreenPicture } from "./api";
 import { clockSeconds, type ClockReading } from "./Klocka";
@@ -219,11 +220,11 @@ export function DiagramView({ picture, pkg, fetchedAt, now, notice }: ClockReadi
     ),
   );
   const ticks = Array.from({ length: WINDOW / 30 + 1 }, (_, i) => Math.ceil(start / 30) * 30 + i * 30).filter((minute) => minute <= start + WINDOW);
-  const placeName = (place: string) => (
-    <text key={place} x={LEFT - 14} y={y(rows.get(place) ?? 0) + 6} textAnchor="end">
-      {names.get(place) ?? place}
-    </text>
-  );
+  const captions = nameRows(line.places.map(place => ({
+    place, name: names.get(place) ?? place, y: y(rows.get(place) ?? 0),
+  })), H);
+  const placeName = (place: string) =>
+    <PlaceName key={place} label={captions.get(place)!} left={LEFT} halt={halts.has(place)} />;
   const plot = (left = 0, right = W) => {
     const placeLabel = labels(x(clock), Math.max(LEFT, left + 2), Math.min(W - RIGHT, right - 2));
     // A partial number at either edge could be misread as a different train.
@@ -255,7 +256,7 @@ export function DiagramView({ picture, pkg, fetchedAt, now, notice }: ClockReadi
           </g>
         ))}
         {line.places.map((place) => (
-          <g key={place} className="platslinje">
+          <g key={place} className="platslinje" data-hallplats={halts.has(place) || undefined}>
             <line x1={LEFT} y1={y(rows.get(place) ?? 0)} x2={W - RIGHT} y2={y(rows.get(place) ?? 0)} />
             {!narrow && placeName(place)}
           </g>

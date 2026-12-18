@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { Package, ScreenPicture } from "./api";
 import { DiagramView } from "./Diagram";
+import { nameRows } from "./Platsnamn";
 import plan from "../../../contracts/examples/provbanan.meet.json";
 
 function diagram(seconds: number, days: string[], state: string, from = "06:00", via = "06:08", to = "06:18") {
@@ -19,6 +20,47 @@ function diagram(seconds: number, days: string[], state: string, from = "06:00",
 }
 
 describe("the screen's moving timetable", () => {
+  it("separates crowded station names while their train paths keep the distances in the plan", () => {
+    const places = ["nby", "asn", "lvh", "mla", "sjv"];
+    const display = { graph_pages: [{ id: "trangt", name: "Linjen", places, distances: [0, 8, 8.5, 9, 37.5] }] };
+    const pkg = { ...plan, display, places: plan.places.map(p =>
+      p.id === "asn" ? { ...p, name: "Värnamo godsbangård" } : p) } as unknown as Package;
+    const picture = { view: "graph", clock: { seconds: 22320, running: false }, now: { traffic_day: "mon", legs: [] } } as unknown as ScreenPicture;
+    const html = renderToStaticMarkup(<DiagramView picture={picture} pkg={pkg} fetchedAt={0} now={0} />);
+    expect(html).toContain("Värnamo godsbangård, Lövhult, Mellanå");
+    const plotted = [...html.matchAll(/class="platslinje"[^>]*><line [^>]*y1="([^"]+)"/g)];
+    expect(plotted.map(m => Math.round(Number(m[1])))).toEqual([50, 210, 220, 230, 800]);
+    const labels = [...html.matchAll(/<text [^>]* y="([^"]+)" text-anchor="end"/g)].map(m => Number(m[1]));
+    expect(labels).toHaveLength(places.length);
+    expect(labels[2]! - labels[1]!).toBeGreaterThanOrEqual(36);
+    expect(labels[3]! - labels[2]!).toBeGreaterThanOrEqual(24);
+    expect(html).toContain(">Värnamo</tspan>");
+    expect(html).toContain(">godsbangård</tspan>");
+    expect(html).toContain('class="namnledare"');
+    expect(html).toContain('class="hallplatsnamn" aria-label="Lövhult"');
+    expect(html).toContain('data-hallplats="true"');
+  });
+
+  it("keeps dense rows inside the margin, including at the ends and at equal distances", () => {
+    for (const count of [2, 9, 22, 34]) {
+      const places = Array.from({ length: count }, (_, i) => ({
+        place: String(i), name: i % 2 ? "Östby" : "Västerby industriområde", y: i < count / 2 ? 50 : 800,
+      }));
+      const labels = [...nameRows(places, 860).values()];
+      let end = 0;
+      for (const [i, { place, y, step, at, words }] of labels.entries()) {
+        expect(place).toBe(places[i]!.place);
+        expect(y).toBe(places[i]!.y);
+        expect(words.join(" ")).toBe(places[i]!.name);
+        expect(at - step * words.length / 2).toBeGreaterThan(end);
+        end = at + step * words.length / 2;
+      }
+      expect(end).toBeLessThan(860);
+    }
+    const separate = [{ place: "a", name: "Syd", y: 50 }, { place: "b", name: "Nord", y: 800 }];
+    expect([...nameRows(separate, 860).values()].map(r => r.at)).toEqual([50, 800]);
+  });
+
   it("distinguishes trains on this line from those that only share a station", () => {
     const current = (places: string[], section: string, otherState = "on_the_way") => {
       const display = { graph_pages: [{ id: "p", name: "Banan", places }] };
