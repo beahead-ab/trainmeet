@@ -205,6 +205,44 @@ try {
     assert.ok(await sheet.evaluate(el => el.scrollWidth <= el.clientWidth));
     assert.ok(await sheet.locator("img").evaluateAll(images => images.every(img => img.clientWidth >= 180)));
     await shot("dela");
+    // A phone on the Pi's HTTP address may have no Clipboard API. Never write to the
+    // test machine's clipboard. Only the address can be selected for manual copying.
+    const copy = sheet.locator(".lank-rad button");
+    const link = sheet.locator("#traff-lank");
+    const local = await link.textContent();
+    await page.evaluate(() => { Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined }); });
+    await copy.click();
+    assert.equal(await page.evaluate(() => getSelection().toString()), local);
+    await sheet.getByText(/Länken är markerad/).waitFor();
+    assert.equal(await copy.innerText(), "Kopiera");
+    assert.ok(await sheet.evaluate(el => el.scrollWidth <= el.clientWidth));
+
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
+        writeText(value) { window.lank = value; return Promise.resolve(); },
+      } });
+    });
+    await copy.click();
+    await sheet.getByRole("button", { name: "Kopierad", exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => window.lank), local);
+    // Changing the meet's address must also clear a previous success and any late answer.
+    await page.evaluate(() => {
+      navigator.clipboard.writeText = () => new Promise(resolve => { window.skrivet = resolve; });
+    });
+    await copy.click();
+    participant = { ...inside, link: "https://annan.invalid/" };
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await link.filter({ hasText: "annan.invalid" }).waitFor();
+    await page.evaluate(() => window.skrivet());
+    assert.equal(await copy.innerText(), "Kopiera");
+    await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error("Nekad")); });
+    await copy.click();
+    await sheet.getByText(/Länken är markerad/).waitFor();
+    assert.equal(await page.evaluate(() => getSelection().toString()), participant.link);
+    participant = inside;
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await link.filter({ hasText: local }).waitFor();
+    await page.evaluate(() => { delete navigator.clipboard; });
     // Close and reopen before the browser delivers its asynchronous close event.
     await page.evaluate(async () => {
       document.querySelector("dialog header button").click();
