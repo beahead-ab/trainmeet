@@ -13,7 +13,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 import type { Panel } from "./api";
 import { EVERYTHING, type OwnerChoices, type Shape, type Skin } from "./skal";
 import { angleOf, cut, fromKnot, goals, slice, type Cell, type Choice, type Drawing, type DrawnSignal } from "./stallverk";
-import { hitRadius, panelSignals, panelUnit, signalNames } from "./signalLayout";
+import { hitRadius, panelSignals, panelUnit, signalNames, stallNames } from "./signalLayout";
 import { round, viewBox } from "./sparplan";
 import type { Say } from "./texter";
 
@@ -66,7 +66,8 @@ export function Panelen({ panel, drawn, skin, say, title, sample, choice = null,
   const switchOutside = (parts: string[]) => !!area && !parts.some((p) => area.switches.has(p));
   const [dx, dy] = panel.cell;
   // The grid's view, with room at the ends for an exit's name and a train number beside it.
-  const grid = viewBox(panel, "schematic", null);
+  const stalls = stallNames(panel);
+  const grid = viewBox(stalls.size ? { ...panel, labels: panel.labels?.map(l => ({ ...l, cell: stalls.get(l.text)?.cell ?? l.cell })) } : panel, "schematic", null);
   const top = skin.style === "lamps" && title ? 1.6 * dy : 0;
   const u = panelUnit(panel);
   const signals = panelSignals(drawn.signals, panel.cell, u);
@@ -405,11 +406,18 @@ export function Panelen({ panel, drawn, skin, say, title, sample, choice = null,
                 </text>
               ))
             : null}
-          {drawn.labels.map((l) => (
-            <text key={`${l.kind}${l.text}`} x={l.cell[0] * dx} y={l.cell[1] * dy + font * 0.35} textAnchor={l.anchor} fill={l.end ? skin.endLabel : skin.label}>
-              {said(l.text)}
-            </text>
-          ))}
+          {drawn.labels.map((l) => {
+            const moved = l.kind === "point" ? stalls.get(l.text) : undefined;
+            const { cell, anchor } = moved ?? l;
+            return (
+              <g key={`${l.kind}${l.text}`} pointerEvents="none">
+                {moved && <line x1={moved.from[0] * dx} y1={moved.from[1] * dy} x2={moved.to[0] * dx} y2={moved.to[1] * dy} stroke={skin.label} opacity={0.55} strokeWidth={0.045 * u} />}
+                <text x={cell[0] * dx} y={cell[1] * dy + font * 0.35} textAnchor={anchor} fill={l.end ? skin.endLabel : skin.label}>
+                  {said(l.text)}
+                </text>
+              </g>
+            );
+          })}
           {drawn.names
             .filter((n) => show.track_names && !numberedTracks.has(n.name))
             .map((n) => (

@@ -4,6 +4,45 @@ import type { Panel } from "./api";
 import type { Skin } from "./skal";
 import type { Cell, DrawnSignal } from "./stallverk";
 
+/** Keep a crowded fan legible. A free line is a ray at the turntable,
+ * possibly the outer part after a joint. The buttons stay at the stops. */
+export function stallNames(panel: Panel) {
+  const names = new Map<string, { cell: Cell; anchor: "start" | "end"; from: Cell; to: Cell }>();
+  if (!panel.tables?.length || panel.source !== "engine") return names;
+  const ends = new Set(panel.lines.filter(l => l.free).flatMap(l => l.cells.map(at => at.join(","))));
+  const stops = panel.nodes.filter(n => ends.has(n.cell.join(",")));
+  const fans = new Map<Cell, { text: string; at: Cell; y: number }[]>();
+  for (const label of panel.labels ?? []) {
+    if (label.kind !== "point") continue;
+    const at = stops.find(n => n.id === label.text)?.cell;
+    if (!at) continue;
+    const distance = ([x, y]: Cell) => Math.hypot(x - at[0], y - at[1]);
+    const centre = panel.tables.map(t => t.cell).reduce((a, b) => distance(a) < distance(b) ? a : b);
+    const fan = fans.get(centre) ?? [];
+    fan.push({ text: label.text, at, y: label.cell[1] });
+    fans.set(centre, fan);
+  }
+  for (const [[cx, cy], fan] of fans) {
+    for (const side of [-1, 1]) {
+      const row = fan.filter(p => (p.at[0] < cx ? -1 : 1) === side).sort((a, b) => a.y - b.y);
+      if (!row.some((p, i) => i > 0 && p.y - row[i - 1]!.y < 1)) continue;
+      const x = cx + side * (Math.max(...row.map(p => Math.abs(p.at[0] - cx))) + 1.3);
+      const anchor = side < 0 ? "end" : "start";
+      // Work away from the horizontal on both sides of the pit.
+      const split = row.filter(p => p.y < cy).length;
+      for (const d of [-1, 1]) {
+        let edge = cy + d * 0.5;
+        for (const p of d < 0 ? row.slice(0, split).reverse() : row.slice(split)) {
+          const y = d < 0 ? Math.min(p.y, edge) : Math.max(p.y, edge);
+          names.set(p.text, { cell: [x, y], anchor, from: p.at, to: [x - side * 0.2, y] });
+          edge = y + d;
+        }
+      }
+    }
+  }
+  return names;
+}
+
 /** A drawn plan may pack the tracks a single row apart. The customary layout
  * has three rows from one track to the next. Count each horizontal row once,
  * so an isolated siding or a joint on a diagonal cannot shrink the panel. */
