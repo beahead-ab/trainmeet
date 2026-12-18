@@ -74,6 +74,28 @@ describe("Banöversikten (SKARM-21, H47)", () => {
     expect(manual.boxes.get("end")).toMatchObject({ x: 290, y: 230 });
   });
 
+  it("fits a branch under its own station beside a taller neighbour on a folded line", () => {
+    const model = pkg.places.find(p => p.id === "asn")!;
+    const station = (id: string, count: number) => ({
+      ...model, id, tracks: Array.from({ length: count }, (_, i) => ({ ...model.tracks![0]!, name: String(i + 1) })),
+    });
+    const places = ["a", "b", "side", "c", "d", "e", "f", "g", "h"].map(id => station(id, id === "c" ? 10 : 2));
+    const sections = ["ab", "bc", "cd", "de", "ef", "fg", "gh", "bside"].map(id => ({
+      ...pkg.sections![0]!, id, place_a: id[0]!, place_b: id.slice(1), parts: [],
+    }));
+    const plan = { ...pkg, places, trains: [], sections };
+    const { boxes, gaps } = drawing(plan, 2);
+    expect([...boxes.keys()]).toEqual(places.map(p => p.id));
+    const branch = boxes.get("side")!;
+    const parent = boxes.get("b")!;
+    const neighbour = boxes.get("c")!;
+    expect(branch.x).toBe(parent.x);
+    expect(branch.y - parent.y - parent.h).toBeGreaterThanOrEqual(76);
+    expect(branch.y + branch.h).toBeLessThan(neighbour.y + neighbour.h);
+    expect(gaps[0]).toBeGreaterThan(neighbour.y + neighbour.h);
+    expect(boxes.get("e")!.y).toBeGreaterThan(gaps[0]!);
+  });
+
   it("puts each train where the buttons say: start track, section, destination track", () => {
     const traffic = trafficOf(
       pkg,
