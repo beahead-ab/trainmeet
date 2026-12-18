@@ -2,35 +2,44 @@
 
 Centrera är produktionsmiljön för nästa generation (ST26).
 
-## Paket till den gemensamma servern
+## Paket till Kubernetes
 
-I *Tester* på `main` kan den som sköter driften välja **Bygg bara serverpaketet för Centrera**
-vid manuell körning. De åtta ordinarie kontrollerna måste lyckas. Den körningen uppdaterar
-ingen server. I `trainmeet-server-<full revision>` ligger `avbilder.tar.gz` och `SHA256SUMS`
-i ett dygn. Samma Hubben-avbild används för Pi. Konton, driftuppgifter, volymer och
-konfiguration ligger utanför paketet.
+Med målet `centrera` bygger *Tester* på `main` sex avbilder efter åtta godkända kontroller.
+Paketet `trainmeet-server-<full revision>` innehåller `avbilder.tar.gz` och `SHA256SUMS`
+i ett dygn. Samma avbild används för Hubben och Pi. Konton, driftuppgifter, volymer och
+konfiguration ligger utanför paketet. Ett lyckat bygge bekräftar att paketet är färdigt.
+Driften behöver fortfarande hämta, verifiera och installera det.
 
 Variabeln `TRAINMEET_DEPLOY_TARGET` i GitHub styr nya körningar på main.
 
 | Värde | Efter kontrollerna |
 |---|---|
-| Tomt eller `scaleway` | Ordinarie publicering till den gamla testmiljön |
-| `centrera` | Bygg serverpaketet för Centrera. Hoppa över publiceringen till den gamla testmiljön |
-| Övriga | Varken serverpaket eller publicering till testmiljön |
+| `centrera` | Bygg serverpaketet för Centrera |
+| `scaleway` | Endast manuell körning på main kan starta den äldre testmiljön |
+| Tomt eller annat värde | Ingen automatisk leverans |
 
-Vid flytt ska alla påbörjade publiceringar till den gamla servern vara färdiga före
-skrivstoppet. Kontrollera körningens repo, gren, godkända revision och resultat. Hämta
-paketet för den revisionen, kör `sha256sum -c SHA256SUMS` och läs in avbilderna med
-`docker image load -i avbilder.tar.gz`. Kontrollera de sex avbilderna och använd bara
-den valda revisionen tillsammans med serverns lokala inställningar. Kontrollera
-säkerhetskopior, migreringar och publika adresser separat. Paketbygget i sig
-ändrar ingen DNS och startar inga tjänster. Återöppna aldrig den gamla miljön efter
+Det manuella valet **Bygg bara serverpaketet för Centrera** på main bygger paketet
+oavsett mål och spärrar start av testmiljön. Återöppna aldrig den äldre miljön efter
 skrivningar på Centrera utan att först återföra och kontrollera ändringarna.
+
+### Bekräfta en leverans
+
+Kontrollera repo, gren, granskad revision, tester, arkivets SHA-256 hos GitHub och
+`sha256sum -c SHA256SUMS` innan avbilderna används. Kontrollera säkerhetskopior,
+lagringsutrymme och eventuella migreringar före bytet. Använd enbart de verifierade
+avbilderna med rätt kontrollsummor i klustret.
+
+Kör *Kontrollera apparna hos Centrera* på main efter ett versionsbyte. Ange hela
+revisionen för att även kunna kontrollera en tidigare godkänd version. Jobbet läser
+enbart publika HTTPS-svar. Det kräver rätt version och hälsosvar från alla sex
+appar samt rätt mål för tryckta taggar. Sätt `TRAINMEET_CENTRERA_AUTO=true` först
+när klustret hämtar nya paket automatiskt. Då körs kontrollen även efter ett paketbygge
+vid push på main. Den kan köras manuellt oberoende av inställningen.
 
 ## Bygggrenar för Railpack
 
-Centrera bygger varje tjänst med
-Railpack ur det här repot och kör den som en container: som uid 10001, med bara `/tmp` skrivbar
+För den äldre plattformens byggprov byggs tjänsterna med
+Railpack ur det här repot och körs som containrar som uid 10001, med bara `/tmp` skrivbar
 och flyktig, med PostgreSQL (Supabase) och S3-lagring bredvid, och med hemligheterna som
 variabler. Den gamla testmiljön hos Scaleway (`deploy/testmiljo/`) rörs inte av det här.
 

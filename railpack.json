@@ -56,7 +56,7 @@
       "CAD_MIGRATE": "auto",
       "HOME": "/tmp",
       "FORWARDED_ALLOW_IPS": "*",
-      "TRAINMEET_COMMIT": "3ddfe79d54ca"
+      "TRAINMEET_COMMIT": "05379500b448"
     }
   }
 }
