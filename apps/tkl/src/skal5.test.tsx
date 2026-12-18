@@ -422,6 +422,38 @@ describe("Foto: the station from above in its real shape (STV-06, STV-18)", () =
   const model = referenceStation();
   const panel = realPanel(model);
 
+  it.each([null, 16.5])("gives each switch at a common joint its own numbered key, gauge %s", (gauge) => {
+    const sample = panel.switches![0]!;
+    const at: Pt = [300, 160];
+    const alone: Pt = [460, 160];
+    const switches = ["172", "174", "173", "7"].map((number, i) => ({
+      ...sample, number, real: i === 3 ? alone : at,
+    }));
+    const state = filled(quiet);
+    const positions = (reverse: boolean) => {
+      const p = { ...panel, switches: reverse ? [...switches].reverse() : switches };
+      const drawn = drawing(p, state, new Set(), new Set());
+      const scene = fotoScene(p, drawn, state, { gauge, boards: [] })!;
+      const keys = scene.switches.filter((s) => s.number !== "7");
+      expect(keys).toHaveLength(3);
+      const u = scene.u;
+      for (const s of keys) {
+        expect(s.at).toEqual(at);
+        expect(Math.hypot(s.label[0] - at[0], s.label[1] - at[1])).toBeGreaterThan(20 * u);
+        for (const other of keys) {
+          if (other !== s) expect(Math.abs(s.label[0] - other.label[0])).toBeGreaterThan(30 * u);
+        }
+      }
+      const html = renderToStaticMarkup(<Foto panel={p} drawn={drawn} state={state} skin={skinOf("foto")} say={say} />);
+      expect(html.match(/data-switch-joint=/g)).toHaveLength(1);
+      expect(html.match(/data-switch-key=/g)).toHaveLength(3);
+      expect(html).toContain('aria-label="Växel 7"');
+      expect(html).not.toContain('data-switch-key="7"');
+      return Object.fromEntries(keys.map((s) => [s.number, s.label]));
+    };
+    expect(positions(true)).toEqual(positions(false));
+  });
+
   it.each([null, 16.5])("leaves room for white signs, lamps and exits with gauge %s", (gauge) => {
     const sample = panel.signals![0]!;
     const end: Panel = {
