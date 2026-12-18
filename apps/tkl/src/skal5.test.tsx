@@ -459,9 +459,30 @@ describe("Spårens form (STD-12, TKL42)", () => {
     owner.shown = { ...owners().shown!, train_numbers: false, switch_numbers: false };
     const html = renderToStaticMarkup(<Panelen panel={soft.panel} soft={soft} drawn={actual} skin={skinOf("95")} say={say} owner={ownerChoices(owner)} />);
     expect(html).toContain("Syd");
+    expect(html).not.toContain("data-jump-train=");
     expect(html).not.toContain("data-number=");
     expect(html).not.toContain("data-switch-number=");
     expect(p).toEqual(saved);
+  });
+
+  it("offers only current, visible numbers, in the skin's notation, even when the goal has a number", () => {
+    const soft = softPanel(p)!;
+    const state = filled(onTheRoute(referenceStation(), 0));
+    const red = state.numbers[0]!;
+    const other = state.numbers[1]!;
+    const frame = (skin: "85" | "95" | "59" | "foto", numbers = state.numbers) => {
+      const current = { ...state, numbers };
+      const drawn = drawing(soft.panel, current, new Set(), ends);
+      const props = { panel: soft.panel, skin: skinOf(skin), say, drawn };
+      return renderToStaticMarkup(skin === "foto" ? <Foto {...props} state={current} /> : <Panelen {...props} soft={soft} />);
+    };
+    for (const skin of ["85", "95", "59", "foto"] as const) {
+      const both = frame(skin, [{ ...other, colour: "green" }, red, other]);
+      expect(both.match(/data-jump-train=/g)).toHaveLength(2);
+      expect(both).toContain(skin === "85" ? "Visa tåg 00041 i närbild" : "Visa tåg 41 i närbild");
+      expect(frame(skin, [{ ...red, colour: "green" }, { ...other, number: null }])).not.toContain("data-jump-train=");
+      expect(frame(skin, [])).not.toContain("data-jump-train=");
+    }
   });
 
   it("centres on the track in a bend and avoids showing an incomplete control panel", () => {
