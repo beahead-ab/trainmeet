@@ -152,7 +152,23 @@ try {
       await sheet.getByText("14:32", { exact: true }).waitFor();
       assert.notEqual(await position(), before);
       await sheet.getByRole("button", { name: /Visa tåg 8042/ }).press("Enter");
-      await sheet.getByRole("button", { name: "Visa hela banan" }).press("Enter");
+      const area = sheet.locator(".stor-karta");
+      assert.ok(await area.evaluate(el => el === document.activeElement));
+      const fit = sheet.getByRole("button", { name: "Visa hela banan" });
+      const panned = await area.evaluate(el => {
+        el.scrollLeft = el.scrollLeft > 160 ? el.scrollLeft - 140 : el.scrollLeft + 140;
+        return [el.scrollLeft, el.clientHeight];
+      });
+      await fit.focus();
+      // The new row for 116 and 8042 takes up space, but must not pull the
+      // map back, nor steal keyboard focus from the next button.
+      await page.evaluate(() => window.visa("grimslov", true, "sv", 1, 33));
+      await sheet.locator(".delade-spar").getByText("116").waitFor();
+      await area.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+      assert.ok(await area.evaluate(el => el.clientHeight) < panned[1]);
+      assert.equal(await area.evaluate(el => el.scrollLeft), panned[0]);
+      assert.ok(await fit.evaluate(el => document.activeElement === el));
+      await fit.press("Enter");
       await page.keyboard.press("Escape");
       await sheet.waitFor({ state: "detached" });
       assert.ok(await whole.evaluate(el => el === document.activeElement));
