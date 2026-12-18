@@ -24,6 +24,7 @@ import { kopplaIn, type Loconet } from "./kopplain";
 import { DriftformBar, Stationsrad } from "./Fjarrstyrning";
 import { arrowsOf, controlled, specsOf } from "./fjarrstation";
 import { Foto, FotoGreyed } from "./Foto.tsx";
+import { revealAfterChange } from "./HittaTag";
 import { hasRealForm } from "./foto";
 import { softPanel } from "./mjuk";
 import type { Happening } from "./handelser";
@@ -680,7 +681,10 @@ function ScreenBar({ screen, settings, say, clock, fotoReady, softReady, symbols
           const ready = id !== "foto" || fotoReady;
           const title = !ready ? `${SKIN_NAMES[id]} · ${say("fotoGreyed")}` : id === "manover" ? say("skinTitleManover", { skin: symbols }) : SKIN_NAMES[id];
           return (
-            <button key={id} type="button" aria-pressed={settings.skin === id} className={ready ? undefined : "gratt"} onClick={() => onChange({ skin: id })} title={title}>
+            <button key={id} type="button" aria-pressed={settings.skin === id} className={ready ? undefined : "gratt"} onClick={e => {
+              onChange({ skin: id });
+              if (id === "foto" && ready) revealAfterChange(e.currentTarget);
+            }} title={title}>
               {SKIN_NAMES[id]}
             </button>
           );

@@ -4,15 +4,26 @@ import type { Say } from "./texter";
 
 type Position = { train: number; number: string | null };
 
+/** An explicit click can change both the controls and the frame height.
+ * Do not depend on focus (a tap in Safari may leave it elsewhere). */
+export function revealAfterChange(button: HTMLButtonElement) {
+  const screen = button.closest(".stv");
+  if (!screen) return;
+  requestAnimationFrame(() => {
+    const frame = screen.querySelector<HTMLElement>(".stv-ram:has(svg.stv-panel)");
+    if (frame?.isConnected) revealPanel(frame);
+  });
+}
+
 /** On a phone the frame itself may sit below the fold. Keep the
  * buttons and the train between the two menus after an explicit jump. */
-export function revealTrain(frame: HTMLElement, train: Element) {
+export function revealPanel(frame: HTMLElement, target: Element = frame) {
   const top = (document.querySelector(".tm-sidhuvud")?.getBoundingClientRect().bottom ?? 0) + 6;
   const bottom = window.innerHeight - (document.querySelector(".tm-bottenmeny")?.getBoundingClientRect().height ?? 0) - 6;
   const box = frame.getBoundingClientRect();
   const start = frame.parentElement?.querySelector(".stv-foto-rad")?.getBoundingClientRect().top ?? box.top;
   if (start >= top && box.bottom <= bottom) return;
-  const here = train.getBoundingClientRect();
+  const here = target.getBoundingClientRect();
   const y = here.top + here.height / 2;
   const pad = Math.min(64, (bottom - top) / 4);
   const shift = Math.max(y + pad - bottom, Math.min(y - pad - top, start - top));
