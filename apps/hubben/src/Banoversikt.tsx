@@ -120,7 +120,7 @@ export function lineStrip(pkg: Package, aspect?: number, phoneWidth = 0) {
   // column just outside the window. The same inset works at the far end.
   const margin = phoneWidth < drawn.width && phoneWidth <= BOX_W + 2 * GAP_X
     ? Math.max(sideMargin(drawn), phoneWidth - BOX_W - GAP_X + 6) : sideMargin(drawn);
-  return { drawn, margin, width: drawn.width + 2 * margin, height: drawn.height + 2 * MARGIN + CALLOUT };
+  return { drawn, margin, top: MARGIN + CALLOUT, width: drawn.width + 2 * margin, height: drawn.height + 2 * MARGIN + CALLOUT };
 }
 
 export type BanoversiktProps = {
@@ -151,7 +151,7 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), language 
     return () => observer.disconnect();
   }, [fit]);
   const ratio = room ? room.width / room.height : aspect;
-  const { drawn, margin, width, height } = useMemo(
+  const { drawn, margin, top, width, height } = useMemo(
     () => strip ?? lineStrip(pkg, ratio), [pkg, strip, ratio]
   );
   // Keep the direction and the whole number inside the same field even for a five-digit
@@ -172,7 +172,7 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), language 
   const places = new Map(pkg.places.map((place) => [place.id, place]));
   const clearances = new Map(now.clearances.map((clearance) => [clearance.clearance_id, clearance]));
   const waited = (entry: OnSection) => reminderMinutes(entry.leg.clearance_id ? clearances.get(entry.leg.clearance_id)?.reminders : 0);
-  const shift = (point: Point): Point => [point[0] + margin, point[1] + MARGIN + CALLOUT];
+  const shift = (point: Point): Point => [point[0] + margin, point[1] + top];
   const name = (id: string) => places.get(id)?.name ?? id;
   const trackLabel = (entry: OnTrack, box: Box) => {
     const toward = entry.toward ? drawn.boxes.get(entry.toward) : undefined;
