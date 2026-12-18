@@ -28,6 +28,7 @@ from drift.store import MissingRun
 from hub import tmbox_mqtt
 from hub.app import create_app
 from hub.build_info import BuildInfo
+from hub.tests.test_tmbox_web import Tab
 from hub.tmbox_mqtt import BOX_QUEUE, BoxError, Bridge, Gateway, MeetBoxes, topic
 
 PIN = "482915"
@@ -469,12 +470,12 @@ class FakeBox:
     def send(self, leaf: str, **body: Any) -> None:
         self.client.publish(topic(self.device, leaf), json.dumps(body), qos=1)
 
-    def rejoin_at_norrby(self, code: str) -> Frame:
+    def rejoin_at_norrby(self, code: str, display: dict[str, int] | None = None) -> Frame:
         # The assignment itself must arrive without another hello.
         until(lambda: self.got["frame"][-1]["frame"]["station"] == "Norrby", timeout=5)
         # The first contact after assignment mans the place, changing the token.
         # Take that picture even when the hello while waiting was already consumed.
-        self.send("hello", device_code=code, model="TMBox", boot="b1")
+        self.send("hello", device_code=code, model="TMBox", boot="b1", display=display)
         until(lambda: self.got["frame"][-1]["boot"] == "b1", timeout=5)
         first = Frame.model_validate(self.got["frame"][-1]["frame"])
         assert first.station == "Norrby"
@@ -508,6 +509,7 @@ def test_shared_box_switches_place_over_mqtt_and_refuses_a_late_key(
         until(lambda: box.got["ack"], timeout=5)
         reply = Ack.model_validate(box.got["ack"][0])
         assert reply.status == "accepted" and reply.frame.station == "Åsen"
+        assert first.entry is not None
         box.send(
             "command",
             command_id="b1-2",
@@ -546,15 +548,19 @@ def test_old_digits_with_a_new_mqtt_picture_cannot_make_a_request(
             json={"client_id": client["client_id"], "places": ["nby"]},
         ).raise_for_status()
         first = box.rejoin_at_norrby("713")
+        assert first.entry is not None
+        old_context = first.entry.context
         hub.post("/api/drift/1/clock", json={"action": "jump", "time": "05:59"}).raise_for_status()
         until(
-            lambda: box.got["frame"][-1]["frame"]["entry"]["context"] != first.entry.context,
+            lambda: box.got["frame"][-1]["frame"]["entry"]["context"] != old_context,
             timeout=5,
         )
         latest = Frame.model_validate(box.got["frame"][-1]["frame"])
         assert latest.station == first.station
+        assert latest.entry is not None
 
         def enter(n: int, picture: Frame, digits: Frame) -> Ack:
+            assert digits.entry is not None
             box.send(
                 "command",
                 command_id=f"b1-{n}",
@@ -569,12 +575,96 @@ def test_old_digits_with_a_new_mqtt_picture_cannot_make_a_request(
 
         stale = enter(1, latest, first)
         assert stale.status == "rejected" and stale.message == "Ogiltig eller gammal inmatning"
-        assert stale.frame.entry.context == latest.entry.context
+        assert stale.frame.entry is not None and stale.frame.entry.context == latest.entry.context
         assert not hub.get("/api/drift/1/now").json()["clearances"]
         assert enter(2, stale.frame, stale.frame).status == "accepted"
         assert len(hub.get("/api/drift/1/now").json()["clearances"]) == 1
     finally:
         box.close()
+        bridge.stop()
+
+
+@pytest.mark.parametrize(("rows", "cols"), [(2, 16), (4, 20)])
+def test_mqtt_and_web_run_one_train_when_the_first_answer_is_lost(
+    broker: int, hub: TestClient, rows: int, cols: int
+) -> None:
+    """BOXWEB-05. One end speaks MQTT, the other HTTP. Keep the first command
+    until after the web box answers and deliver it again, as with QoS 1."""
+    api = "/api/drift/1"
+    size = {"rows": rows, "cols": cols}
+    terminals = MeetBoxes(hub.app.state.running)  # type: ignore[attr-defined]
+    bridge = Bridge(terminals, "127.0.0.1", broker, client_id=f"trainmeet-hub-{uuid4().hex[:6]}")
+    bridge.start()
+    norrby = FakeBox(broker, "box-mixed")
+    try:
+        until(lambda: bridge.client.is_connected(), timeout=10)
+        norrby.send("hello", device_code="Nby", model="TMBox", boot="b0", display=size)
+        until(lambda: norrby.got["frame"], timeout=5)
+        # The real ServerTerminal checks the raw profile and entry coordinates
+        # before accepting even the first frame. Model defaults cannot help it.
+        waiting = norrby.got["frame"][-1]["frame"]
+        assert waiting["profile"] == "server-16x2"
+        assert waiting["waiting"] and waiting["entry"] is None and not waiting["keys"]
+        Frame.model_validate(waiting)
+        [client] = hub.get(api + "/clients").json()
+        asen = Tab(hub, "Åsen web", hub.get(api + "/connect").json()["code"], size)
+        for target, place in ((client["client_id"], "nby"), (asen.client_id, "asn")):
+            hub.post(
+                api + "/clients/assign", json={"client_id": target, "places": [place]}
+            ).raise_for_status()
+        web = asen.frame()
+        assert web["station"] == "Åsen" and web["profile"] == "server-16x2"
+        first = norrby.rejoin_at_norrby("Nby", size)
+        raw = norrby.got["frame"][-1]["frame"]
+        assert raw["profile"] == "server-16x2"
+        assert [raw["entry"][k] for k in ("row", "column", "max_length")] == [0, 5, 5]
+        assert (first.rows, first.cols) == (rows, cols)
+
+        def press(command: str, picture: Frame, **extra: str) -> Ack:
+            replies = norrby.got["ack"]
+            index = len(replies)
+            norrby.send(
+                "command",
+                command_id=command,
+                boot="b1",
+                key="#",
+                view_token=picture.view_token,
+                **extra,
+            )
+            until(lambda: len(replies) > index, timeout=5)
+            assert replies[index]["frame"]["profile"] == "server-16x2"
+            ack = Ack.model_validate(replies[index])
+            assert (ack.boot, ack.command_id) == ("b1", command)
+            return ack
+
+        assert first.entry is not None
+        entry = {"train_number": "101", "entry_context": first.entry.context}
+        reply = press("b1-1", first, **entry)
+        assert reply.status == "accepted", reply.message
+        assert "Nby?101" in asen.frame()["lines"][0]
+        asen.press("#")
+        # Neither a new hello nor a retry is needed to see the answer from Åsen.
+        until(lambda: "101>Ån" in norrby.got["frame"][-1]["frame"]["lines"][0], timeout=5)
+        again = press("b1-1", first, **entry)
+        assert again.status == "duplicate"
+        assert "101>Ån" in again.frame.lines[0]
+        assert press("b1-2", again.frame).status == "accepted"
+        assert "Nby▶101" in asen.frame()["lines"][0]
+        asen.press("#")
+        assert asen.frame()["lines"][0].startswith("101 ANK SP1")
+        until(
+            lambda: norrby.got["frame"][-1]["frame"]["lines"][0].startswith("101 MOTTAGET"),
+            timeout=5,
+        )
+        events = hub.get(api + "/log").json()
+        assert [e["kind"] for e in reversed(events) if e.get("train")] == [
+            "clearance.requested",
+            "clearance.answered",
+            "train.departed",
+            "train.arrived",
+        ]
+    finally:
+        norrby.close()
         bridge.stop()
 
 

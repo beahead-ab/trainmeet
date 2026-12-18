@@ -4,8 +4,10 @@
 import type { components } from "../../../contracts/types";
 
 type Schemas = components["schemas"];
-export type Frame = Schemas["trainmeet.terminal16.frame"];
-export type Ack = Schemas["trainmeet.terminal16.ack"];
+// Only an unassigned physical box over MQTT receives a null entry.
+type TerminalFrame = Schemas["trainmeet.terminal16.frame"];
+export type Frame = TerminalFrame & { entry: NonNullable<TerminalFrame["entry"]> };
+export type Ack = Schemas["trainmeet.terminal16.ack"] & { frame: Frame };
 export type KeyPress = Schemas["trainmeet.terminal16.key-press"];
 export type WebLogin = Schemas["trainmeet.terminal-web-1.login"];
 export type WebSession = Schemas["trainmeet.terminal-web-1.session"];
