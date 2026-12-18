@@ -254,6 +254,18 @@ try {
       assert.ok(runs.some(r => r.train === "RE 54205"));
     }
     assert.deepEqual(runs.filter(r => !r.number || r.train.split(" ").at(-1) !== r.number), []);
+    // A late train used to draw straight across an earlier train's number.
+    // Each page owns its curves, even when two lines carry the same train.
+    assert.ok(await print.locator(".graf-blad").evaluateAll(sheets => sheets.every(svg => {
+      const paths = svg.querySelectorAll(".tag path");
+      const first = svg.querySelector(".tagg .nr");
+      return first && paths.length === svg.querySelectorAll(".tagg").length &&
+        [...paths].every(p => p.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING) &&
+        [...svg.querySelectorAll(".tagg")].every(g => {
+          const ref = g.querySelector("use")?.getAttribute("href");
+          return ref && document.getElementById(ref.slice(1))?.ownerSVGElement === svg;
+        });
+    })));
     // On the main line, 20:37–20:43 and 20:47–20:48 used to print as one number, 34.
     const sheet = print.locator(".utskriftssida").nth(labels.indexOf(main));
     const rings = await sheet.locator(".intervall circle").evaluateAll(els => els.map(el => ({
@@ -295,7 +307,8 @@ try {
   const number = stop.locator(".nr");
   const link = stop.locator(".hanvisning");
   assert.equal(await number.textContent(), "54205");
-  assert.equal(await stop.locator("path").getAttribute("d"), "M369.0,36.0 L371.0,36.0");
+  assert.equal(await stop.locator("use").evaluate(el =>
+    document.getElementById(el.getAttribute("href").slice(1)).getAttribute("d")), "M369.0,36.0 L371.0,36.0");
   assert.equal(await link.evaluate(el => el.points[0].x), 370);
   // The complete number and its leader appear together. Never leave half a
   // number or a line pointing at a different train when scrolling sideways.
