@@ -174,6 +174,29 @@ try {
     assert.equal(await page.locator('button[data-key="#"]').getAttribute("aria-label"), "# · Ge klart");
     if (process.env.PROV_BILDER) await page.screenshot({path: process.env.PROV_BILDER + "/box-" + width + ".png", fullPage: true});
   }
+  // A five-digit number is a single train, also on a 320 px phone. Keep
+  // leading zeroes and verify where the text was drawn, not just the HTML.
+  waiting.web.upcoming[0].number = "10412";
+  waiting.web.upcoming[1].number = "00451";
+  waiting.view_revision = 4;
+  waiting.view_token = "v4";
+  await page.reload();
+  const numbers = page.locator(".boxtabell b");
+  await numbers.filter({ hasText: "10412" }).waitFor();
+  for (const width of [320, 360, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.evaluate(() => document.fonts.ready.then(() => true));
+    assert.deepEqual(await numbers.allTextContents(), ["10412", "00451"]);
+    assert.ok(await numbers.evaluateAll(nodes => nodes.every(node => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const box = range.getBoundingClientRect();
+      const next = node.nextElementSibling.getBoundingClientRect();
+      return range.getClientRects().length === 1 && box.right < next.left;
+    })), "Complete train numbers before the destination at " + width);
+    assert.ok(await page.locator(".boxtabell").evaluate(el =>
+      el.getBoundingClientRect().bottom <= innerHeight && el.scrollWidth <= el.clientWidth));
+  }
   await page.locator("#logout").press("Enter");
   await page.locator("#login").waitFor();
   assert.equal(await page.locator(".boxtabell").count(), 0);
