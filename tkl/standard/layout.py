@@ -90,6 +90,7 @@ from contracts.tkl import (
 )
 from tkl.standard.graph import SLIP_TYPES, Graph, length
 from tkl.standard.grid import Hit, derailers, describe, hits
+from tkl.standard.turntable import drawing_centres
 
 CELL_PX = 24
 ROW = 3
@@ -2270,8 +2271,9 @@ def _panel(layout: _Layout, paths: dict[str, list[Cell]], cells: dict[str, Cell]
         for piece in shape.model.pieces
         if piece.id in paths
     ]
+    real = shape.real | drawing_centres(shape.graph)
     nodes = [
-        PanelNode(id=n.id, type=n.type, cell=cells[n.id], real=shape.real.get(n.id))
+        PanelNode(id=n.id, type=n.type, cell=cells[n.id], real=real.get(n.id))
         for n in shape.model.nodes
         if n.id in cells
     ]
@@ -2285,7 +2287,7 @@ def _panel(layout: _Layout, paths: dict[str, list[Cell]], cells: dict[str, Cell]
                 node=table.node,
                 cell=cells[table.node],
                 radius=TABLE_RIM,
-                real=shape.real.get(table.node) or _table_centre(shape, table.node),
+                real=real.get(table.node),
                 real_radius=(table.diameter / 2) if table.diameter else None,
             )
         )
@@ -2313,19 +2315,6 @@ def _panel(layout: _Layout, paths: dict[str, list[Cell]], cells: dict[str, Cell]
         tables=tables,
         real_box=box,
     )
-
-
-def _table_centre(shape: Shape, node: str) -> Point | None:
-    """The turntable's centre in the drawing: where its tracks point to."""
-    graph = shape.graph
-    points = []
-    for piece in graph.touching.get(node, []):
-        geometry = graph.pieces[piece].geometry
-        if len(geometry) >= 2:
-            points.append(geometry[0] if graph.pieces[piece].start == node else geometry[-1])
-    if not points:
-        return None
-    return (sum(p[0] for p in points) / len(points), sum(p[1] for p in points) / len(points))
 
 
 def prepare(model: StationModel) -> tuple[Shape, _Plan, _Reach]:
