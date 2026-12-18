@@ -644,6 +644,29 @@ describe("A skin change sends nothing (STV-18)", () => {
 describe("The turntable in the panel (RS4, STV-04)", () => {
   const turned = (piece: string | null): Filled => filled({ ...quiet, turntables: { T: piece } });
 
+  it.each([-1, 1])("keeps names apart on a fan of stall tracks on side %s", (side) => {
+    const stops: Pt[] = [0.12, 0.4, 0.62, 0.86].map(a => [24 + side * 2.5 * Math.cos(a), 5 + 2.5 * Math.sin(a)]);
+    const panel: Panel = {
+      ...provby,
+      source: "engine",
+      lines: [...provby.lines, ...stops.map((at, i) => ({ piece: "s" + i, track: null, cells: [[24, 5] as Pt, at], free: true }))],
+      nodes: [...provby.nodes, ...stops.map((cell, i) => ({ id: "Stall" + i, type: "buffer_stop" as const, cell, real: null }))],
+      labels: stops.map(([x, y], i) => ({ kind: "point", text: "Stall" + i, cell: [x + 0.8 * side, y + 0.3], anchor: side < 0 ? "end" : "start", real: null })),
+    };
+    const saved = JSON.stringify(panel);
+    const drawn = drawing(panel, turned(null), new Set(), ends);
+    const names = (id: SkinId) => {
+      const html = renderToStaticMarkup(<Panelen panel={panel} drawn={drawn} skin={skinOf(id)} say={say} />);
+      return Array.from(html.matchAll(/<text [^>]* y="([.0-9]+)"[^>]*>Stall(\d)<\/text>/gi), m => Number(m[1]));
+    };
+    for (const skin of ["85", "95", "59"] as const) {
+      const rows = names(skin);
+      expect(rows).toHaveLength(stops.length);
+      for (let i = 1; i < rows.length; i++) expect(rows[i]! - rows[i - 1]!).toBeGreaterThan(0.9 * panel.cell[1]);
+    }
+    expect(JSON.stringify(panel)).toEqual(saved);
+  });
+
   it("selects the turntable by its route name at its own node, in both directions and in Foto", () => {
     const panel: Panel = {
       ...provby,
