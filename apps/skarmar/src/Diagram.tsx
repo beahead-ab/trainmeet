@@ -49,6 +49,26 @@ export function mainLine(pkg: HubPackage): Line | undefined {
   return [...all].sort((a, b) => score(b) - score(a) || b.places.length - a.places.length)[0];
 }
 
+// Use the plan's track count, including sections whose intermediate halts
+// the selected graph page omits. Never draw across a different branch.
+function doubleTrack(pkg: HubPackage, line: Line) {
+  const sections = (pkg.sections ?? []).map(section => ({
+    double: section.tracks === "double",
+    places: new Set([section.place_a, section.place_b,
+      ...(section.parts ?? []).flatMap(part => [part.from_place, part.to_place])]),
+  }));
+  const bands: { from: string; to: string }[] = [];
+  for (let i = 1; i < line.places.length; i++) {
+    const from = line.places[i - 1]!, to = line.places[i]!;
+    const matches = sections.filter(s => s.places.has(from) && s.places.has(to));
+    if (!matches.length || !matches.every(s => s.double)) continue;
+    const previous = bands.at(-1);
+    if (previous?.to === from) previous.to = to;
+    else bands.push({ from, to });
+  }
+  return bands;
+}
+
 type XY = readonly [x: number, y: number];
 
 /** Place numbers alongside the visible part of their own path. Avoid other numbers
@@ -147,6 +167,11 @@ export function DiagramView({ picture, pkg, fetchedAt, now, notice }: ClockReadi
   const names = new Map(pkg.places.map((place) => [place.id, place.name]));
   const x = (minute: number) => LEFT + ((minute - start) / WINDOW) * (W - LEFT - RIGHT);
   const y = (row: number) => TOP + row * (H - TOP - BOTTOM);
+  const bands = doubleTrack(hub, line).map(({ from, to }) => ({
+    label: `Dubbelspår ${names.get(from) ?? from}–${names.get(to) ?? to}`,
+    top: y(rows.get(from)!),
+    bottom: y(rows.get(to)!),
+  })).filter(band => band.bottom > band.top);
   const legs = new Map(seen.legs.map((leg) => [leg.leg, leg]));
   const halts = new Set(pkg.places.filter((place) => place.kind === "halt").map((place) => place.id));
   const online = new Set(seen.legs.filter((leg) => leg.state === "on_the_way").map((leg) => leg.train));
@@ -195,7 +220,7 @@ export function DiagramView({ picture, pkg, fetchedAt, now, notice }: ClockReadi
     const fits = (minute: number) => x(minute) - 34 >= left && x(minute) + 34 <= right;
     return (
       <svg className="diagram" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Tågdiagram för ${line.name}, tre timmar från ${hhmm(start)}`}>
-        {narrow && <desc>{line.places.map(id => names.get(id) ?? id).join(", ")}</desc>}
+        <desc>{[line.places.map(id => names.get(id) ?? id).join(", "), ...bands.map(band => band.label)].join(". ")}</desc>
         <defs>
           <clipPath id="ruta">
             <rect x={LEFT} y={0} width={W - LEFT - RIGHT} height={H} />
@@ -204,6 +229,11 @@ export function DiagramView({ picture, pkg, fetchedAt, now, notice }: ClockReadi
             <rect x={LEFT} y={0} width={Math.max(0, x(clock) - LEFT)} height={H} />
           </clipPath>
         </defs>
+        {bands.map(({ label, top, bottom }) => (
+          <rect key={top} className="dubbel-bana" x={LEFT} y={top} width={W - RIGHT - LEFT} height={bottom - top}>
+            <title>{label}</title>
+          </rect>
+        ))}
         {ticks.map((minute) => (
           <g key={minute} className="tidslinje">
             <line x1={x(minute)} y1={TOP} x2={x(minute)} y2={H - BOTTOM} />
@@ -263,6 +293,7 @@ export function DiagramView({ picture, pkg, fetchedAt, now, notice }: ClockReadi
         <span className="teckning kort-teckning">kört</span>
         <span className="teckning">planerat</span>
         <span className="teckning nu-teckning">{notice ? "senast" : "nu"}</span>
+        {bands.length > 0 && <span className="teckning dubbel-teckning">dubbelspår</span>}
       </footer>
     </section>
   );
