@@ -201,6 +201,30 @@ describe("TrainMeet ID's web app", () => {
     expect(member).toContain("Gå ur klubben");
   });
 
+  it("lists only effective fleet rights and links sharing only for a club administrator", () => {
+    const fleets = [
+      { owner: { kind: "fleet", id: club.id }, title: "Vagnparken · Västby MJK", role: "owner", club: true },
+      { owner: { kind: "fleet", id: sara.id }, title: "Vagnparken · Sara Holm", role: "editor", club: false },
+    ] as const;
+    const html = render({ data: { clubs: [club], fleets: [...fleets] } });
+    expect(html).toContain(`href="/vagnparker/${club.id}"`);
+    expect(html).toContain("Ägarrätt");
+    expect(html).toContain("Sara Holm");
+    expect(html).toContain("Redigera");
+    expect(html).not.toContain(`/vagnparker/${sara.id}`);
+    const viewer = render({ language: "en", data: { clubs: [], fleets: [{ ...fleets[0], role: "viewer" }] } });
+    expect(viewer).toContain("Club fleet");
+    expect(viewer).toContain(">View<");
+    expect(viewer).not.toMatch(/Vagnparken|not in a club|vagnparker\//);
+  });
+
+  it("distinguishes unavailable fleet rights from no rights", () => {
+    const html = render({ data: { clubs: [club], fleets: null } });
+    expect(html).toContain(club.name);
+    expect(html).toContain("Det gick inte att hämta vagnparkerna.");
+    expect(render({ data: { clubs: [], fleets: [] } })).not.toContain("Det gick inte att hämta vagnparkerna.");
+  });
+
   it("shares the fleet to look at or to edit, and stops sharing", () => {
     const fleet: FleetPage = {
       owner: { kind: "fleet", id: kim.id },
