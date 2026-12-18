@@ -216,7 +216,7 @@ export function trainLength(kind: TrainKind): number {
 
 /** A train where it stands: on the real geometry of its section, its centre `at` along `path`,
  * which runs in the train's direction. `key` says where it stands, so a move shows. */
-export type FotoTrain = { train: number; number: string | null; kind: TrainKind; key: string; path: Pt[]; at: number };
+export type FotoTrain = { train: number; number: string | null; track: string | null; kind: TrainKind; key: string; path: Pt[]; at: number };
 
 /** A vehicle placed: its centre, its heading and its length, all in the drawing's units. */
 export type Placed = { at: Pt; heading: Pt; length: number; index: number };
@@ -258,7 +258,7 @@ export function trainsOf(panel: Panel, state: Filled): FotoTrain[] {
     path = facing(path, towards);
     if (path.length < 2) continue;
     const key = n.section ? `s:${n.section}` : `e:${n.exit ?? ""}:${pieces.join(",")}`;
-    found.push({ train: n.train, number: n.number ?? null, kind: trainKind(n.number ?? null), key, path, at: lengthOf(path) / 2 });
+    found.push({ train: n.train, number: n.number ?? null, track: n.track ?? null, kind: trainKind(n.number ?? null), key, path, at: lengthOf(path) / 2 });
   }
   return found;
 }
@@ -547,9 +547,12 @@ export function fotoScene(panel: Panel, drawn: Drawing, state: Filled, photo: Fo
   });
   const points: FotoPoint[] = drawn.points.flatMap((p) => p.real ? [{ name: p.name, at: p.real }] : []);
   const trackNames = new Map((panel.track_names ?? []).map((t) => [t.name, t]));
+  // Foto shows a number on a train, never on its expected destination (STV-57).
+  const trains = trainsOf(panel, state);
+  const numberedTracks = new Set(trains.filter((t) => t.number).map((t) => t.track));
   const names: FotoName[] = drawn.names.flatMap((n) => {
     const found = trackNames.get(n.name)?.real;
-    return found ? [{ name: n.name, at: found as Pt, hidden: n.hidden }] : [];
+    return found ? [{ name: n.name, at: found as Pt, hidden: numberedTracks.has(n.name) }] : [];
   });
   const labels: FotoLabel[] = (panel.labels ?? []).flatMap((l) => (l.real ? [{ text: l.text, kind: l.kind, at: l.real as Pt }] : []));
   const nodeReal = new Map(panel.nodes.map((n) => [n.id, n.real]));
@@ -560,7 +563,7 @@ export function fotoScene(panel: Panel, drawn: Drawing, state: Filled, photo: Fo
   });
   const { platforms, building } = platformsOf(panel, u);
   const trees = treesOf(box, tracks, building ? [...platforms, building] : platforms, u);
-  return { box, u, tracks, signals, switches, buffers, points, names, labels, tables, buttons, platforms, building, trees, trains: trainsOf(panel, state) };
+  return { box, u, tracks, signals, switches, buffers, points, names, labels, tables, buttons, platforms, building, trees, trains };
 }
 
 // --- Mätbilden under (#89 del d4) -----------------------------------------------------------------

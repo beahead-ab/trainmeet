@@ -310,8 +310,8 @@ describe("Ställverket at level 1–2: the drawing in skin 85", () => {
       ["green", [20.1, 1.15], "middle"],
     ]);
     expect(drawn.names).toEqual([
-      { name: "1", cell: [18, 1.4], hidden: true },
-      { name: "2", cell: [18, 4.4], hidden: false },
+      { name: "1", cell: [18, 1.4] },
+      { name: "2", cell: [18, 4.4] },
     ]);
     const html = renderToStaticMarkup(<Panelen panel={panel} drawn={drawn} skin={skinOf("85")} say={say} />);
     expect(html).toContain('data-number="41" data-colour="red"');

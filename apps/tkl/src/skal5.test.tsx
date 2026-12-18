@@ -255,6 +255,59 @@ describe("Manöver: the owner's free panel (STV-46)", () => {
   });
 });
 
+describe("Track names and the numbers actually shown in each view (STV-46, STV-57)", () => {
+  const here = { ...quiet.numbers![0]!, track: "1", estimated: false };
+  const ahead = { ...here, colour: "green" as const, track: "2", section: "Spår 2", pieces: ["c"] };
+  const state = filled({ ...quiet, numbers: [here, ahead] });
+  const drawn = drawing(provby, state, new Set(), ends);
+  const one = 'data-track-name="1"';
+  const two = 'data-track-name="2"';
+
+  it("keeps the name of the expected track in 59 without affecting the other skins", () => {
+    for (const id of ["85", "59", "95"] as const) {
+      const html = renderToStaticMarkup(<Panelen panel={provby} drawn={drawn} skin={skinOf(id)} say={say} />);
+      expect(html).not.toContain(one);
+      expect(html.includes(two)).toBe(id === "59");
+      expect(html.includes('data-colour="green"')).toBe(id !== "59");
+    }
+  });
+
+  it.each(["59", "85", "95"] as const)("honours the owner's names with symbols from %s", (symbols) => {
+    const custom = ownerChoices(owners({ labels: { tracks: { "1": "Lastspår", "2": "Godsspåret" }, switches: {}, signals: {} } }));
+    const render = (track_names: boolean, train_numbers: boolean) => renderToStaticMarkup(
+      <Panelen panel={provby} drawn={drawn} skin={skinOf("manover", symbols)} say={say}
+        owner={{ ...custom, shown: { ...custom.shown, track_names, train_numbers } }} />
+    );
+    const names = render(true, false);
+    expect(names).toMatch(symbols === "59" ? /data-track-name="1"[^>]*>LASTSPÅR</ : /data-track-name="1"[^>]*>Lastspår</);
+    expect(names).toMatch(symbols === "59" ? /data-track-name="2"[^>]*>GODSSPÅRET</ : /data-track-name="2"[^>]*>Godsspåret</);
+    expect(render(false, false)).not.toContain("data-track-name=");
+    expect(render(true, true)).not.toContain(one);
+    expect(render(true, true).includes(two)).toBe(symbols === "59");
+  });
+
+  it("keeps the Foto sign until a numbered train can be drawn there and restores it after departure", () => {
+    const p: Panel = {
+      ...provby,
+      real_box: [0, 0, 1200, 300],
+      lines: provby.lines.map(l => l.track ? { ...l, real: [[0, +l.track * 100], [1200, +l.track * 100]] } : l),
+      track_names: provby.track_names!.map(t => ({ ...t, real: [600, +t.name * 100] })),
+    };
+    const render = (...numbers: Filled["numbers"]) => {
+      const now = filled({ ...quiet, numbers });
+      return renderToStaticMarkup(<Foto panel={p} drawn={drawing(p, now, new Set(), ends)} state={now} skin={skinOf("foto")} say={say} />);
+    };
+    expect(render(here, ahead)).not.toContain(one);
+    expect(render(here, ahead)).toContain(two);
+    const arrived = render({ ...ahead, colour: "red" });
+    expect(arrived).toContain(one);
+    expect(arrived).not.toContain(two);
+    expect(render({ ...here, pieces: [] })).toContain(one);
+    expect(render({ ...here, number: null })).toContain(one);
+    expect(render()).toContain(two);
+  });
+});
+
 // --- Foto ----------------------------------------------------------------------------------------
 
 type Model = components["schemas"]["trainmeet.station-model-1"];
