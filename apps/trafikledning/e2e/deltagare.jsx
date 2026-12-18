@@ -23,6 +23,8 @@ window.visa = (meet_id = "grimslov", access = true, language = "sv", version = 1
     now.clock.seconds = 14 * 3600 + minute * 60;
     now.legs = [{ leg: "l2", train: "t8042", train_number: "8042", section: "s-asn-mla",
       from_place: "mla", to_place: "asn", state: "on_the_way", departure: "14:29", arrival: "14:40" }];
+    if (minute === 33) now.legs.push({ leg: "l3", train: "t116", train_number: "116", section: "s-nby-asn",
+      from_place: "nby", to_place: "asn", state: "arrived", departure: "14:24", arrival: "14:33" });
   }
   if (now) now.run_key = run_key;
   root.render(<DeltagarePage now={now} nowStatus={nowStatus} elapsedMs={0} message="" accessKey={access} language={language} onLogIn={() => {}} />);
