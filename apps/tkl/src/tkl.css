@@ -563,6 +563,18 @@ svg.panel .signal.planerad {
   line-height: 1.45;
 }
 .stv-okand strong { margin-right: 6px; }
+.stv-utan-lista, .stv-utan summary {
+  padding: 4px 8px;
+  font-size: 14px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  color: var(--tm-text);
+  background: var(--tm-panel-2);
+}
+.stv-utan-lista { display: flex; flex-wrap: wrap; gap: 2px 16px; }
+.stv-utan-lista strong, .stv-utan summary { color: var(--tm-blue-text); }
+.stv-utan summary { font-weight: 650; cursor: pointer; }
+.stv-utan[open] .stv-utan-lista { max-height: 25dvh; overflow-y: auto; }
 .stv-skarm {
   display: flex;
   flex-wrap: wrap;

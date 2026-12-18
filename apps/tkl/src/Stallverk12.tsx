@@ -178,6 +178,44 @@ export function StallverketSida(props: Props) {
 
 type PanelProps = Props & { plan: TrackPlan; panel: NonNullable<TrackPlan["panel"]>; state: Interlocking; manover?: Manover | null; automats?: AutomatSpec[]; onState: (state: Interlocking) => void };
 
+/** TKL26: show deliberate exceptions even with the bus disconnected. A planned switch or
+ * one outside TKL's control can also have state "without". Neither is a manual switch. */
+function WithoutAddress({ state, panel, owner, say }: {
+  state: Filled; panel: PanelProps["panel"]; owner: ReturnType<typeof ownerChoices> | null; say: Say;
+}) {
+  const manual = Object.keys(state.switches).filter((name) => {
+    const sw = state.switches[name]!;
+    return sw.state === "without" && sw.control === "manual";
+  });
+  const virtual = Object.keys(state.signals).filter((name) => state.signals[name]?.state === "without");
+  const n = manual.length + virtual.length;
+  if (!n) return null;
+
+  const stops = new Set(panel.derailers?.map((d) => d.number));
+  const derailers = manual.filter((name) => stops.has(name));
+  const switches = manual.filter((name) => !stops.has(name));
+  const names = (parts: string[], labels?: Record<string, string>) =>
+    parts.map((name) => {
+      const label = labels?.[name];
+      return label && label !== name ? `${label} (${name})` : name;
+    }).join(", ");
+  const long = n > 5;
+  const list = (
+    <div className="stv-utan-lista" tabIndex={long ? 0 : undefined}>
+      {!long && <strong>{say("withoutAddress")}</strong>}
+      {switches.length > 0 && <span>{say(switches.length === 1 ? "manualSwitch" : "manualSwitches", { names: names(switches, owner?.labels.switches) })}</span>}
+      {derailers.length > 0 && <span>{say(derailers.length === 1 ? "manualDerailer" : "manualDerailers", { names: names(derailers) })}</span>}
+      {virtual.length > 0 && <span>{say(virtual.length === 1 ? "virtualSignal" : "virtualSignals", { names: names(virtual, owner?.labels.signals) })}</span>}
+    </div>
+  );
+  return !long ? list : (
+    <details className="stv-utan">
+      <summary>{say("withoutCount", { n })}</summary>
+      {list}
+    </details>
+  );
+}
+
 export function Stallverk12({ plan, panel, state: raw, manover = null, automats = [], onState, view, hubNote, connection = null, outside, journal, sounds, busy, onSend, onExit, initial, display }: PanelProps) {
   const [screen] = useState(() => (typeof location === "undefined" ? 1 : screenNumber(location.search)));
   const [local, setSettings] = useState<Screen>(() => display?.settings ?? initial?.screen ?? readScreen(screen, storage()));
@@ -331,6 +369,7 @@ export function Stallverk12({ plan, panel, state: raw, manover = null, automats 
       ) : null}
       {settings.view !== "row" ? (
         <section className="stv-ruta" aria-label={say("panel")}>
+          {state.level === 3 && <WithoutAddress state={state} panel={panel} owner={owner} say={say} />}
           {settings.skin === "foto" ? (
             fotoReady ? (
               <Foto
