@@ -26,8 +26,11 @@ export function describeLine(
   const lines: string[] = [];
   const train = en ? "Train" : "Tåg";
   const direction = (to: string) => (en ? " to " : " mot ") + name(to);
-  for (const { section, a } of drawn.links) {
-    if (!section) continue;
+  for (const { section, a, b } of drawn.links) {
+    if (!section) {
+      lines.push(`${name(a)}–${name(b)} ${en ? "without clearance" : "utan klarering"}.`);
+      continue;
+    }
     for (const entry of traffic.sections.get(section.id) ?? []) {
       const trip = en
         ? `Train ${entry.number} from ${name(entry.from)} to ${name(entry.to)}`
