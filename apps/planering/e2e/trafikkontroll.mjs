@@ -273,7 +273,21 @@ try {
     await print.evaluate(el => el.replaceChildren());
   }
   await reader.setViewportSize({ width: 320, height: 790 });
+  const inTjarby = reader.locator("#graph-findings li").filter({ hasText: "i Tjärby samtidigt" });
+  for (const time of ["05:29", "14:56", "16:26"]) {
+    const finding = inTjarby.filter({ hasText: time });
+    await finding.getByRole("button", { name: "Visa " + time }).press("Enter");
+    const n = await finding.locator(".fyndnummer").innerText();
+    assert.ok(await reader.locator(`#graph [data-fynd="${n}"] circle`).evaluate(el => {
+      const frame = el.closest(".graf-rulla"), view = frame.getBoundingClientRect();
+      const r = el.getBoundingClientRect();
+      const header = document.querySelector(".tm-sidhuvud")?.getBoundingClientRect().bottom ?? 0;
+      return frame === document.activeElement && r.left >= view.left && r.right <= view.right &&
+        r.top >= header && r.bottom < innerHeight;
+    }));
+  }
   await line.selectOption({ label: "2 · Industrispor" });
+  assert.equal(await inTjarby.getByRole("button").count(), 0);
   const smaller = reader.locator("#zoom-out");
   for (let i = 0; i < 7 && await smaller.isEnabled(); i++) await smaller.press("Enter");
   const branch = reader.locator("#graph .graf-rulla");
