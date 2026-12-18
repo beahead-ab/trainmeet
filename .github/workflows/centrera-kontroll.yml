@@ -1,0 +1,45 @@
+name: Kontrollera apparna hos Centrera
+
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: "Hela den godkända Git-revisionen. Tomt fält kontrollerar main."
+        required: false
+        type: string
+  workflow_run:
+    workflows: [Tester]
+    branches: [main]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  kontroll:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+        (github.event.workflow_run.event == 'push' &&
+         github.event.workflow_run.head_repository.full_name == github.repository &&
+         github.event.workflow_run.conclusion == 'success' &&
+         github.event.workflow_run.head_sha == github.sha &&
+         vars.TRAINMEET_DEPLOY_TARGET == 'centrera' &&
+         vars.TRAINMEET_CENTRERA_AUTO == 'true'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Jämför sex publika versioner, hälsosvar och taggadressen
+        env:
+          REVISION: ${{ inputs.revision || github.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
+          git merge-base --is-ancestor "$REVISION" "$GITHUB_SHA"
+          args=()
+          if [[ "$GITHUB_EVENT_NAME" == workflow_run ]]; then args=(--vanta); fi
+          python3 -m deploy.centrera.publik "$REVISION" "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
