@@ -5,7 +5,7 @@ export { instructionParts } from "./instruktioner";
 export { InstructionText } from "./InstructionText";
 export { useHub, type Hub } from "./useHub";
 export { callsOf, changeText, placeName, placesOf, sectionName, trainsOf, type DriftChange, type Package } from "./andringar";
-export { BanaSvep } from "./BanaSvep";
+export { BanaSvep, DeladeSpar } from "./BanaSvep";
 export { Banoversikt, lineStrip, type BanoversiktProps } from "./Banoversikt";
 export { between, drawing, gridOf, linksOf, minutesOf, plural, reminderMinutes, sectionLabel, summary, trafficOf, type Leg, type Link, type Traffic } from "./bana";
 export { callDays, clock, DAY, KIND, lines, marksOf, minutes, onLine, runTimes, runs, times, trafficDays, WEEK, type Line, type Mark, type Point } from "./graf";

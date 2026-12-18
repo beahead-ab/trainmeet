@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Banoversikt, clockText, ENGLISH, lineStrip, numbers, SWEDISH, type Now, type Package, type Traffic } from "@trainmeet/hubben";
+import { Banoversikt, DeladeSpar, clockText, ENGLISH, lineStrip, numbers, SWEDISH, type Now, type Package, type Traffic } from "@trainmeet/hubben";
 
 type Props = {
   now: Now;
@@ -92,6 +92,7 @@ function MapDialog({ now, pkg, traffic, elapsedMs, stale, language = "sv", close
           <Banoversikt pkg={pkg} now={now} traffic={traffic} strip={strip} language={language} sectionPrefix={prefix} />
         </div>
       </div>
+      <DeladeSpar pkg={pkg} traffic={traffic} language={language} />
       <div className="stor-val">
         <button type="button" onClick={() => setZoom(zoom ? null : {})}>
           {zoom ? (en ? "Fit whole layout" : "Visa hela banan") : (en ? "Zoom in" : "Förstora")}
