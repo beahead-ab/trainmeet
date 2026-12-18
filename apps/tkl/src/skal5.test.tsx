@@ -124,6 +124,23 @@ const page = {
 const owners = (extra: Partial<Manover> = {}): Manover => ({ symbols: "85", shown: { track_names: true, switch_numbers: true, signal_ids: true, train_numbers: true, functions: true }, labels: { tracks: {}, signals: {}, switches: {} }, ...extra });
 const screen = (skin: SkinId): Screen => ({ view: "all", skin, proportion: 50 });
 
+describe("Givare på nivå 3 (STV-29)", () => {
+  it("names only the circuits whose occupancy is unknown, on every screen", () => {
+    const state: Interlocking = { ...quiet, level: 3, field: {
+      mode: "pretend", since: "2026-12-17T10:00:00Z",
+      sections: { "Vx1": false, "Spår A": null, "Spår B": true },
+    } };
+    for (const skin of ["95", "85", "59", "manover", "foto"] as const) {
+      const render = (s: Interlocking) => renderToStaticMarkup(
+        <Stallverk12 {...page} plan={plan} panel={provby} state={s} initial={{plan, state:s, screen:screen(skin)}} />
+      );
+      expect(render(state)).toContain("Okänd beläggning</strong> Spår A</p>");
+      expect(render({ ...state, field: null })).not.toContain("Okänd beläggning");
+      expect(render({ ...state, field: { ...state.field!, sections: { "Spår A": false } } })).not.toContain("Okänd beläggning");
+    }
+  });
+});
+
 describe("Manöver: the owner's free panel (STV-46)", () => {
   it("draws with each of the three standard skins' symbols, their very entries", () => {
     for (const symbols of ["85", "95", "59"] as const) {
