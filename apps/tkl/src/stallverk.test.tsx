@@ -342,7 +342,7 @@ describe("Ställverket at level 1–2: the drawing in skin 85", () => {
 
   it("makes the buffer stop a goal to click, red when a route ends there", () => {
     const drawn = drawing(panel, filled({ ...quiet, routes: [route(8, "shunting", { end: "S", leaves: null })] }), new Set(), ends);
-    expect(drawn.points).toEqual([{ name: "S", cell: [20, 5] }]);
+    expect(drawn.points).toEqual([{ name: "S", cell: [20, 5], real: null }]);
     expect(drawn.buffers).toEqual([{ id: "S", cell: [20, 5], toward: [1, 0], end: true }]);
     expect(drawn.labels.find((l) => l.text === "S")?.end).toBe(true);
   });
