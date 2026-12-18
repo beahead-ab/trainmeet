@@ -1,8 +1,8 @@
-import { Fragment } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { describeLine, fieldAt, yardLabel } from "./bantext";
 import type { Now } from "./api";
 import type { Package } from "./andringar";
-import { bestBands, BOX_W, drawing, FIELD_H, FIELD_W, FOLD_EDGE, GAP_X, HEAD_H, KIND_ENGLISH, KIND_TEXT, plural, reminderMinutes, ROW_H, sectionLabel, sectionNote, trafficOf, type Box, type OnSection, type OnTrack, type Traffic } from "./bana";
+import { BOX_W, drawing, FIELD_H, FIELD_W, fitDrawing, FOLD_EDGE, GAP_X, HEAD_H, KIND_ENGLISH, KIND_TEXT, plural, reminderMinutes, ROW_H, sectionLabel, sectionNote, trafficOf, type Box, type OnSection, type OnTrack, type Traffic } from "./bana";
 
 // Banöversikten (SKARM-21, H47) as SVG, drawn for a 1920 × 1080 screen and scaled to fit: a box
 // per place that clears with a field per track, the sections with a field per track and part,
@@ -115,7 +115,7 @@ function sideMargin(drawn: ReturnType<typeof drawing>) {
 // In a scrolling view the picture and its edge buttons need the same unwrapped
 // coordinates. The large view can use the screen's folded line when it fits better.
 export function lineStrip(pkg: Package, aspect?: number, phoneWidth = 0) {
-  const drawn = drawing(pkg, aspect ? bestBands(pkg, aspect, 2 * MARGIN + CALLOUT) : 1);
+  const drawn = aspect ? fitDrawing(pkg, aspect, 2 * MARGIN + CALLOUT, sideMargin) : drawing(pkg);
   // Where only one station and its approaches fit, start with the next
   // column just outside the window. The same inset works at the far end.
   const margin = phoneWidth < drawn.width && phoneWidth <= BOX_W + 2 * GAP_X
@@ -129,14 +129,40 @@ export type BanoversiktProps = {
   traffic?: Traffic;
   label?: string;
   sectionPrefix?: string;
-  /** The room's width over its height. */
+  /** Width over height until the actual space on the screen is measured. */
   aspect?: number;
   strip?: ReturnType<typeof lineStrip>;
   language?: "sv" | "en";
 };
 
 export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), language = "sv", label = language === "en" ? "Track layout" : "Banöversikt", sectionPrefix, aspect = 3, strip }: BanoversiktProps) {
-  const drawn = strip?.drawn ?? drawing(pkg, bestBands(pkg, aspect, 2 * MARGIN + CALLOUT));
+  const svg = useRef<SVGSVGElement>(null);
+  const [room, setRoom] = useState<{ width: number; height: number }>();
+  const fit = !strip;
+  useEffect(() => {
+    const parent = svg.current?.parentElement;
+    if (!fit || !parent) return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (!entry) return;
+      const { width, height } = entry.contentRect;
+      if (width > 0 && height > 0) setRoom({ width, height });
+    });
+    observer.observe(parent);
+    return () => observer.disconnect();
+  }, [fit]);
+  const ratio = room ? room.width / room.height : aspect;
+  const { drawn, margin, width, height } = useMemo(
+    () => strip ?? lineStrip(pkg, ratio), [pkg, strip, ratio]
+  );
+  // Keep the direction and the whole number inside the same field even for a five-digit
+  // train or a second train on the same track. A scrolling strip already has full-size text.
+  const small = fit && room && Math.min(room.width / width, room.height / height) < 0.8;
+  function trainNumber(label: string, x: number, y: number, available: number) {
+    const limit = available - 8;
+    const fitText = label.length * (small ? 13 : 11) > limit;
+    return <text x={x} y={y + (small ? 7 : 6)} className="tagnummer" textAnchor="middle"
+      textLength={fitText ? limit : undefined} lengthAdjust="spacingAndGlyphs">{label}</text>;
+  }
   const en = language === "en";
   const sections = drawn.links.filter((link) => link.section).length;
   const description = en
@@ -145,9 +171,6 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), language 
   const places = new Map(pkg.places.map((place) => [place.id, place]));
   const clearances = new Map(now.clearances.map((clearance) => [clearance.clearance_id, clearance]));
   const waited = (entry: OnSection) => reminderMinutes(entry.leg.clearance_id ? clearances.get(entry.leg.clearance_id)?.reminders : 0);
-  const margin = strip?.margin ?? sideMargin(drawn);
-  const width = drawn.width + 2 * margin;
-  const height = drawn.height + 2 * MARGIN + CALLOUT;
   const shift = (point: Point): Point => [point[0] + margin, point[1] + MARGIN + CALLOUT];
   const name = (id: string) => places.get(id)?.name ?? id;
   const trackLabel = (entry: OnTrack, box: Box) => {
@@ -157,7 +180,7 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), language 
   };
   const text = describeLine(drawn, traffic, id => places.get(id)?.name ?? (en ? "unknown location" : "okänd plats"), waited, en);
   return (
-    <svg className="banoversikt" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${label}: ${description}`}>
+    <svg ref={svg} className="banoversikt" data-liten={small || undefined} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${label}: ${description}`}>
       {text && <desc>{text}</desc>}
       {drawn.links.map((link) => {
         const a = drawn.boxes.get(link.a) as Box;
@@ -189,6 +212,7 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), language 
               const state = STATE_ORDER.find(s => trains.some(entry => entry.state === s));
               const track = parallel(points, direction, a.band !== b.band);
               const row = a.band === b.band ? track : parallel(fields, direction);
+              const fieldWidth = a.band === b.band && a.y === b.y ? FIELD_W * a.w / BOX_W : FIELD_W;
               return (
                 <g key={direction}>
                   <polyline points={coordinates(track)} className={`spar ${double ? "dubbel" : "enkel"}${state ? " " + SECTION_CLASS[state] : ""}`} />
@@ -198,13 +222,9 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), language 
                     const shown = trains.find(entry => entry.state === "occupied" && fieldAt(entry, link.a, count) === k);
                     return (
                       <g key={k}>
-                        <rect x={x - FIELD_W / 2} y={y - FIELD_H / 2} width={FIELD_W} height={FIELD_H} rx={3}
+                        <rect x={x - fieldWidth / 2} y={y - FIELD_H / 2} width={fieldWidth} height={FIELD_H} rx={3}
                           data-leg={sectionPrefix && shown?.leg.leg} className={`falt ${shown ? "belagt" : ""}`} />
-                        {shown && (
-                          <text x={x} y={y + 6} className="tagnummer" textAnchor="middle">
-                            {directed(shown.number, row, at, shown.from !== link.a)}
-                          </text>
-                        )}
+                        {shown && trainNumber(directed(shown.number, row, at, shown.from !== link.a), x, y, fieldWidth)}
                       </g>
                     );
                   })}
@@ -254,19 +274,21 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), language 
       {[...drawn.boxes.values()].map((box) => {
         const [x, y] = shift([box.x, box.y]);
         const place = box.place;
-        const nameWidth = place.phone ? 94 : 152;
-        const shortName = shorten(place.name, place.phone ? 13 : 19);
+        const more = box.w - BOX_W;
+        const roomy = small && more >= 40;
+        const nameWidth = (place.phone ? 94 : 152) + more;
+        const shortName = shorten(place.name, (place.phone ? 13 : 19) + Math.floor(more / 10));
         const yard = place.kind === "shadow_yard";
         const tracks = traffic.tracks.get(place.id);
         const sub = place.kind === "remote" && place.remote_from
           ? `${en ? "controlled from" : "styrs från"} ${name(place.remote_from)}`
           : ((en ? KIND_ENGLISH : KIND_TEXT)[place.kind] ?? "");
         return (
-          <g key={place.id} className={`driftplats ${yard ? "skugga" : ""}`}>
+          <g key={place.id} className={`driftplats ${yard ? "skugga" : ""}`} data-bred={roomy || undefined}>
             <rect x={x} y={y} width={box.w} height={box.h} rx={6} className="ruta" />
             {shortName !== place.name && <title>{place.name}</title>}
-            <text x={x + 12} y={y + 22} className="plats-namn" aria-label={place.name}
-              textLength={place.name.length > (place.phone ? 9 : 14) ? nameWidth : undefined} lengthAdjust="spacingAndGlyphs">
+            <text x={x + 12} y={y + (roomy ? 20 : 22)} className="plats-namn" aria-label={place.name}
+              textLength={shortName.length * (roomy ? 13 : 10.5) > nameWidth ? nameWidth : undefined} lengthAdjust="spacingAndGlyphs">
               {shortName}
             </text>
             {place.phone && (
@@ -274,7 +296,7 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), language 
                 {`${en ? "ext." : "tel"} ${place.phone}`}
               </text>
             )}
-            <text x={x + 12} y={y + 38} className="plats-sort">
+            <text x={x + 12} y={y + (roomy ? 39 : 38)} className="plats-sort">
               {sub}
             </text>
             {yard && (
@@ -292,11 +314,8 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), language 
                     {track}
                   </text>
                   <rect x={x + 40} y={ty + 2} width={box.w - 52} height={FIELD_H} rx={3} className={`falt ${entry ? TRACK_CLASS[entry.state] : ""}`} />
-                  {entry && (
-                    <text x={x + 40 + (box.w - 52) / 2} y={ty + 19} className="tagnummer" textAnchor="middle">
-                      {`${trackLabel(entry, box)}${list.length > 1 ? ` +${list.length - 1}` : ""}`}
-                    </text>
-                  )}
+                  {entry && trainNumber(`${trackLabel(entry, box)}${list.length > 1 ? ` +${list.length - 1}` : ""}`,
+                    x + 40 + (box.w - 52) / 2, ty + 13, box.w - 52)}
                 </g>
               );
             })}
