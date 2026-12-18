@@ -48,3 +48,28 @@ export function grimslov() {
       status: "waiting", requested_at: "14:20", reminders: 1 }] };
   return { pkg, now };
 }
+
+// A long line with a busy branch, tall neighbours and trains meeting on the return track.
+// All inputs here belong to the local screen test.
+export function longLine() {
+  const { pkg, now } = grimslov();
+  const sizes = [2, 3, 9, 3, 4, 3, 4, 4, 6, 3, 2, 2, 8, 4, 3, 3];
+  const names = sizes.map((_, i) => "p" + i);
+  pkg.places = sizes.map((count, i) => ({
+    id: names[i], name: "Station " + (i + 1), kind: "manned",
+    tracks: Array.from({ length: count }, (_, k) => ({ name: String(k + 1) })),
+  }));
+  pkg.sections = names.slice(1).map((id, i) => ({
+    id: "s" + i, place_a: names[i === 13 ? 5 : i === 14 ? 12 : i], place_b: id,
+    tracks: i === 6 ? "double" : "single", clearance_mode: "requested",
+  }));
+  pkg.trains = [];
+  pkg.display = {};
+  now.clearances = [];
+  now.places = pkg.places.map(p => ({ place: p.id, name: p.name }));
+  now.legs = ["54206", "102"].map((number, i) => ({
+    leg: "run" + i, train: "t" + i, train_number: number, state: "on_the_way", section: "s6",
+    from_place: names[6 + i], to_place: names[7 - i], track: "1", departure: "14:30", arrival: "14:35",
+  }));
+  return { pkg, now };
+}
