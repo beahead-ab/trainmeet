@@ -91,20 +91,38 @@ function crosses(a: [number, number], b: [number, number], x: number, y: number,
   return false;
 }
 
+/** A place keeps its rows when it lights up as a goal. Signal goals have no bar. */
+function isPlace(face: DeckFace) {
+  return !face.top && (face.type === "place" || face.type === "track" || (face.type === "goal" && !!face.bar));
+}
+
+function keyDetails(face: DeckFace) {
+  if (face.type === "clock") return face.under || undefined;
+  if (!isPlace(face)) return undefined;
+  const state = face.chip_colour === "red" ? " står här" : face.chip_colour === "green" ? " väntas" : "";
+  return [
+    face.chip && `tåg ${face.chip}${state}`,
+    face.under,
+    face.small && `signaler ${face.small}`,
+  ].filter(Boolean).join(", ") || undefined;
+}
+
 /** One key, drawn as the prototype's canvas draws it (src/streamdeck.js, rita). */
 export function DeckKey({ face, now, plan, size = KEY }: { face: DeckFace; now: number; plan: Plan; size?: number }) {
   const text = face.text ?? "";
   const top = face.top ?? "";
   const under = face.under ?? "";
   const small = face.small ?? "";
+  const place = isPlace(face);
+  const marked = small || face.dot || face.star;
   const children: ReactNode[] = [];
   if (face.band) children.push(<span key="band" className="sd-band" style={{ background: face.band }} />);
   if (face.type === "fika") children.push(<Cup key="cup" />);
   if (face.tile) children.push(<TileDrawing key="tile" tile={face.tile} plan={plan} />);
   if (top) children.push(<span key="top" className="sd-top">{top}</span>);
   if (text) {
-    const fontSize = face.type === "place" && !top
-      ? Math.max(8, size * Math.min(0.24, 0.82 / ([...text].length * 0.62)))
+    const fontSize = place
+      ? Math.max(6, size * Math.min(marked ? 0.19 : 0.24, 0.82 / ([...text].length * 0.62)))
       : size * textSize(text);
     children.push(
       <span key="text" className={`sd-text${top ? " med-top" : under || face.chip ? " med-under" : ""}`} style={{ fontSize: Math.round(fontSize) }}>
@@ -113,7 +131,15 @@ export function DeckKey({ face, now, plan, size = KEY }: { face: DeckFace; now: 
     );
   }
   if (face.chip) children.push(<span key="chip" className={`sd-chip ${face.chip_colour === "red" ? "rod" : face.chip_colour === "green" ? "gron" : ""}`}>{face.chip}</span>);
-  if (under) children.push(<span key="under" className={`sd-under${top ? " med-top" : ""}`}>{under}</span>);
+  if (under) {
+    const station = face.type === "clock";
+    const fontSize = station ? size * Math.max(0.10, Math.min(0.14, 1.45 / [...under].length)) : undefined;
+    children.push(
+      <span key="under" className={`sd-under${top ? " med-top" : ""}`} style={station ? { fontSize } : undefined} title={station ? under : undefined}>
+        {under}
+      </span>,
+    );
+  }
   if (small) children.push(<span key="small" className="sd-small">{small}</span>);
   if (face.dot) children.push(<span key="dot" className="sd-dot" style={{ background: face.dot }} />);
   // Klart att skicka (SD62): the green mark on the train key.
@@ -122,7 +148,7 @@ export function DeckKey({ face, now, plan, size = KEY }: { face: DeckFace; now: 
   if (face.line) children.push(<span key="line" className="sd-line" style={{ background: face.line }} />);
   if (face.bar) children.push(<span key="bar" className={`sd-bar${face.bar_dashed ? " streckad" : ""}`} style={{ color: face.bar, background: face.bar_dashed ? undefined : face.bar }} />);
   return (
-    <span className={`sd-face${face.dim ? " dim" : ""}`} style={keyStyle(face, now, size)} data-type={face.type} data-blink={face.blink ? "ja" : undefined}>
+    <span className={`sd-face${face.dim ? " dim" : ""}${place ? " sd-plats" : ""}`} style={keyStyle(face, now, size)} data-type={face.type} data-blink={face.blink ? "ja" : undefined}>
       {children}
     </span>
   );
@@ -174,6 +200,7 @@ export function DeckGrid({ view, faces, now, plan, onDown, onUp, onLeave, onKey,
               type="button"
               className="sd-key"
               aria-label={face.label || [face.top, face.text, face.under].filter(Boolean).join(" ") || `Knapp ${i + 1}`}
+              aria-description={keyDetails(face)}
               data-key={i}
               data-fixed={(view.fixed ?? []).includes(i) ? "ja" : undefined}
               onPointerDown={(e) => {
