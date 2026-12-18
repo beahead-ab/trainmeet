@@ -13,6 +13,7 @@ type Mark = { at: Cell; colour: string };
 type Props = {
   frame: RefObject<HTMLDivElement | null>;
   box: [number, number, number, number];
+  cuts?: number[];
   rails: Rail[];
   marks: Mark[];
   ground: string;
@@ -31,7 +32,7 @@ function geometry(div: HTMLElement) {
   return { x: corner.x, y: corner.y, width: div.clientWidth / matrix.a, height: div.clientHeight / matrix.d, matrix };
 }
 
-export function Oversikt({ frame, box, rails, marks, ground, say }: Props) {
+export function Oversikt({ frame, box, rails, marks, ground, say, cuts }: Props) {
   const [left, top, width, height] = box;
   const outline = useRef<SVGRectElement>(null);
   useEffect(() => {
@@ -104,6 +105,9 @@ export function Oversikt({ frame, box, rails, marks, ground, say }: Props) {
     <button type="button" className="stv-oversikt" onClick={click} onKeyDown={key} aria-label={say("overview")} title={say("moveOverview")}
       style={{ background: ground, width: `calc((var(--mini-height) - 8px) * ${width / height} + 8px)` }}>
       <svg viewBox={box.map(round).join(" ")} aria-hidden="true">
+        {cuts?.map(x => (
+          <line key={x} x1={x} x2={x} y1={top} y2={top + height} stroke="#9badbf" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
+        ))}
         {rails.map(r => (
           <polyline key={r.piece} data-mini-state={r.state} points={r.cells.map(p => p.map(round).join(",")).join(" ")}
             fill="none" stroke={r.colour} opacity={r.dim ? 0.28 : 1} strokeLinejoin="round"
