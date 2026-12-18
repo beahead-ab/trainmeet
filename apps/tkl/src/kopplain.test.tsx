@@ -70,6 +70,47 @@ const connected: KopplaIn = {
   learning: { kind: "track_circuit", name: "Spår 2", text: "Ställ en vagn på Spår 2." },
 };
 
+describe("Flera givare på en spårledning (STV-29)", () => {
+  const track = object({
+    kind: "track_circuit", name: "Spår 1", state: "yellow", drop_delay: 2.5,
+    sensors: [
+      { address: 301, reversed: false, confirmed: true },
+      { address: 302, reversed: true, confirmed: false },
+    ],
+  });
+
+  it("names both addresses with independent confirmations, polarity and one release time", () => {
+    const view = { ...connected, objects: [track], learning: { ...connected.learning!, name: track.name } };
+    const html = renderToStaticMarkup(<KopplaInView view={view} ports={ports} listen={null} {...nothing} />);
+    expect(addressText(track)).toBe("301 · bekräftad, 302 · omvänd · ej bekräftad · släpptid 2,5 s");
+    expect(html).toContain("Vagn på 301");
+    expect(html).toContain("Vagn på 302");
+    expect(html).toContain("Lyft av 302");
+  });
+
+  it("sends the entire list even when the owner removes all but one input", () => {
+    const e = editOf(track, "före");
+    expect(e.sensors).toEqual([{ address: "301", reversed: false }, { address: "302", reversed: true }]);
+    expect(changeOf(track, e)).toMatchObject({ change: { address: null, reversed: null, sensors: [
+      { address: 301, reversed: false }, { address: 302, reversed: true },
+    ], drop_delay: 2.5 } });
+    expect(changeOf(track, { ...e, sensors: e.sensors!.slice(1) })).toMatchObject({
+      change: { address: null, sensors: [{ address: 302, reversed: true }] },
+    });
+    expect(changeOf(track, { ...e, without: true })).toMatchObject({ change: { without: true, sensors: [] } });
+    expect(changeOf(track, { ...e, sensors: [] })).toMatchObject({ change: { without: false, sensors: [] } });
+  });
+
+  it("cannot send a duplicate, incomplete or outdated list", () => {
+    const e = editOf(track);
+    for (const address of ["", "0", "2.3", "4097", "0301", "1e2", "0x12", "+102"]) {
+      const sensors = [e.sensors![0]!, { address, reversed: false }];
+      expect(changeOf(track, { ...e, sensors })).toHaveProperty("error");
+    }
+    expect(changeOf(track, editOf(objects[4]!))).toHaveProperty("error");
+  });
+});
+
 const asking: KopplaIn = {
   ...connected,
   question: {
@@ -355,14 +396,14 @@ describe("Koppla in", () => {
     const yellow = objects[1] as KopplaObject;
     const edit = { ...editOf(yellow), address: "12", reversed: true, feedback: "sensors" as const, straight: "41", diverging: "42" };
     expect(changeOf(yellow, edit)).toEqual({
-      change: { kind: "switch", name: "2", address: 12, without: false, reversed: true, feedback: "sensors", straight: 41, diverging: 42, drop_delay: null },
+      change: { kind: "switch", name: "2", address: 12, without: false, reversed: true, feedback: "sensors", straight: 41, diverging: 42, drop_delay: null, sensors: null },
     });
     expect(changeOf(yellow, { ...edit, address: "x" })).toEqual({ error: "Adressen är ett heltal 1–4096." });
     const { asked, failed, done } = pretend(connected);
     done.onChange(yellow, { ...editOf(yellow, "när ägaren öppnade raden"), without: true });
     done.onChange(yellow, { ...edit, address: "0" });
     done.onLevel(3);
-    expect(asked[0]).toBe('change({"kind":"switch","name":"2","address":2,"without":true,"reversed":false,"feedback":null,"straight":null,"diverging":null,"drop_delay":null}, "när ägaren öppnade raden")');
+    expect(asked[0]).toBe('change({"kind":"switch","name":"2","address":2,"without":true,"reversed":false,"feedback":null,"straight":null,"diverging":null,"drop_delay":null,"sensors":null}, "när ägaren öppnade raden")');
     expect(failed).toEqual(["Adressen är ett heltal 1–4096."]);
     expect(asked[1]).toBe('level(3, "aktuellt")');
     const html = render(quiet);
@@ -377,7 +418,7 @@ describe("Koppla in", () => {
     const edit = editOf(track);
     expect(edit.dropDelay).toBe("2,5");
     expect(changeOf(track, { ...edit, dropDelay: "10" })).toEqual({
-      change: { kind: "track_circuit", name: "Spår 1", address: 3, without: false, reversed: false, feedback: null, straight: null, diverging: null, drop_delay: 10 },
+      change: { kind: "track_circuit", name: "Spår 1", address: 3, without: false, reversed: false, feedback: null, straight: null, diverging: null, drop_delay: 10, sensors: null },
     });
     expect(changeOf(track, { ...edit, dropDelay: "1.5" })).toMatchObject({ change: { drop_delay: 1.5 } });
     expect(changeOf(track, { ...edit, dropDelay: "" })).toMatchObject({ change: { drop_delay: 0 } });

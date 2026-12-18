@@ -35,7 +35,7 @@ export type Calls = {
   answer: (question: number, answer: Answer, object: string | null, revision: string | null) => Promise<KopplaIn>;
   level: (level: number, revision: string | null) => Promise<KopplaIn>;
   listen: () => Promise<Listen>;
-  wagon: (trackCircuit: string, occupied: boolean) => Promise<KopplaIn>;
+  wagon: (trackCircuit: string, occupied: boolean, sensor?: number, revision?: string | null) => Promise<KopplaIn>;
 };
 
 function wiring(path: string, method: string, body: unknown, revision: string | null) {
@@ -55,7 +55,8 @@ export const kopplaIn: Calls = {
   answer: (question, answer, object, revision) => wiring("/answer", "POST", { question, answer, object }, revision),
   level: (level, revision) => wiring("/level", "POST", { level }, revision),
   listen: () => call<Listen>(`${K}/lyssna`),
-  wagon: (trackCircuit, occupied) => call<KopplaIn>(`${K}/latsas`, "POST", { track_circuit: trackCircuit, occupied }),
+  wagon: (trackCircuit, occupied, sensor, revision) =>
+    wiring("/latsas", "POST", { track_circuit: trackCircuit, occupied, sensor }, revision ?? null),
 };
 
 /** The four states (STUDIO-17), as the page names them. */
@@ -108,8 +109,13 @@ export function seconds(value: number): string {
 /** The address as the row shows it, with a track circuit's släpptid (STUDIO-35). */
 export function addressText(object: KopplaObject): string {
   if (object.state === "without") return "–";
-  if (object.address === null || object.address === undefined) return "ingen";
   const drop = object.kind === "track_circuit" && object.drop_delay ? ` · släpptid ${seconds(object.drop_delay)} s` : "";
+  if (object.sensors && object.sensors.length > 1) {
+    return object.sensors.map((s) =>
+      `${s.address}${s.reversed ? " · omvänd" : ""} · ${s.confirmed ? "bekräftad" : "ej bekräftad"}`
+    ).join(", ") + drop;
+  }
+  if (object.address === null || object.address === undefined) return "ingen";
   return `${object.address}${object.default ? " (förval)" : ""}${object.reversed ? " · omvänd" : ""}${drop}`;
 }
 
@@ -130,7 +136,19 @@ export function connectAsk(type: LoconetType, port: string, channel: number): { 
 }
 
 /** The owner's edit of one row. */
-export type Edit = { revision: string | null; address: string; without: boolean; reversed: boolean; feedback: FeedbackType | ""; straight: string; diverging: string; dropDelay: string };
+export type EditedSensor = { address: string; reversed: boolean };
+export type Edit = {
+  revision: string | null;
+  address: string;
+  without: boolean;
+  reversed: boolean;
+  feedback: FeedbackType | "";
+  straight: string;
+  diverging: string;
+  dropDelay: string;
+  /** null is the original single-address editor. An empty list removes a whole group. */
+  sensors: EditedSensor[] | null;
+};
 
 export function editOf(object: KopplaObject, revision: string | null = null): Edit {
   return {
@@ -142,20 +160,43 @@ export function editOf(object: KopplaObject, revision: string | null = null): Ed
     straight: object.straight ? String(object.straight) : "",
     diverging: object.diverging ? String(object.diverging) : "",
     dropDelay: object.drop_delay ? seconds(object.drop_delay) : "",
+    sensors: object.sensors && object.sensors.length > 1
+      ? object.sensors.map((s) => ({ address: String(s.address), reversed: s.reversed }))
+      : null,
   };
 }
 
-const number = (text: string): number | null => {
-  const found = Number(text.trim());
-  return text.trim() && Number.isInteger(found) && found >= 1 && found <= 4096 ? found : null;
+/** LocoNet addresses are decimal digits. Number alone would turn 1e2 into 100. */
+export const addressNumber = (text: string): number | null => {
+  const value = text.trim();
+  if (!/^[0-9]+$/.test(value)) return null;
+  const found = Number(value);
+  return found >= 1 && found <= 4096 ? found : null;
 };
 
 /** The change the server takes for an edit, or why it is not one. */
 export function changeOf(object: KopplaObject, edit: Edit): { change: ObjectChange } | { error: string } {
-  const address = edit.address.trim() ? number(edit.address) : null;
-  if (edit.address.trim() && address === null) return { error: "Adressen är ett heltal 1–4096." };
-  const change: ObjectChange = { kind: object.kind, name: object.name, address, without: edit.without, reversed: edit.reversed, feedback: null, straight: null, diverging: null, drop_delay: null };
+  const single = edit.sensors === null;
+  const address = single ? addressNumber(edit.address) : null;
+  if (single && edit.address.trim() && address === null) return { error: "Adressen är ett heltal 1–4096." };
+  const change: ObjectChange = {
+    kind: object.kind, name: object.name, address, without: edit.without, reversed: single ? edit.reversed : null,
+    feedback: null, straight: null, diverging: null, drop_delay: null, sensors: null,
+  };
   if (object.kind === "track_circuit") {
+    if (edit.sensors !== null) {
+      change.sensors = [];
+      const used = new Set<number>();
+      for (const [i, s] of (edit.without ? [] : edit.sensors).entries()) {
+        const n = addressNumber(s.address);
+        if (n === null) return { error: `Ange ett heltal 1–4096 för givare ${i + 1} eller ta bort raden.` };
+        if (used.has(n)) return { error: `Givare ${n} finns redan på den här spårledningen.` };
+        used.add(n);
+        change.sensors.push({ address: n, reversed: s.reversed });
+      }
+    } else if ((object.sensors?.length ?? 0) > 1) {
+      return { error: "Granska alla givare på spårledningen innan du sparar." };
+    }
     // Släpptid (STUDIO-35): empty is none; a comma or a point for the decimals.
     const given = edit.dropDelay.trim().replace(",", ".");
     const drop = given ? Number(given) : 0;
@@ -165,8 +206,8 @@ export function changeOf(object: KopplaObject, edit: Edit): { change: ObjectChan
   if (object.kind === "switch" && edit.feedback) {
     change.feedback = edit.feedback;
     if (edit.feedback === "sensors") {
-      change.straight = number(edit.straight);
-      change.diverging = number(edit.diverging);
+      change.straight = addressNumber(edit.straight);
+      change.diverging = addressNumber(edit.diverging);
     }
   }
   return { change };
