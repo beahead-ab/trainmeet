@@ -12,6 +12,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { ImageUnder, Panel } from "./api";
 import { along, ease, FOTO, fotoScene, imagesOf, middleOf, offset, onPhoto, placeIn, placeTrain, PX_PER_UNIT, ROLL_MS, rollOf, trackOnPhoto, type FotoImage, type FotoScene, type FotoTrain, type Pt, type Roll } from "./foto";
+import { exitWidth, signalWidth, trackWidth } from "./fotoSkyltar";
 import type { Skin } from "./skal";
 import { round } from "./sparplan";
 import { angleOf, goals, slice, type Choice, type Drawing, type Filled, type TrackState } from "./stallverk";
@@ -523,7 +524,7 @@ function Texts({ scene }: { scene: FotoScene }) {
   return (
     <g className="texter" fontWeight={700}>
       {scene.signals.map((s) => {
-        const w = 6 * s.name.length + 7;
+        const w = signalWidth(s.name);
         return at(
           s.sign,
           <>
@@ -549,7 +550,7 @@ function Texts({ scene }: { scene: FotoScene }) {
       {scene.names
         .filter((n) => !n.hidden)
         .map((n) => {
-          const w = 7.5 * n.name.length + 8;
+          const w = trackWidth(n.name);
           return at(
             n.at,
             <>
@@ -572,9 +573,9 @@ function Texts({ scene }: { scene: FotoScene }) {
             `p${l.text}`,
           );
         }
-        const w = 6.2 * l.text.length + 12;
+        const w = exitWidth(l.text);
         return at(
-          [l.at[0], l.at[1] - 18 * u],
+          l.at,
           <>
             <rect x={-w / 2} y={-7.5} width={w} height={15} rx={7.5} fill="#1f2421" opacity={0.82} />
             <text x={0} y={3.4} textAnchor="middle" fontSize={9.5} fill="#ffffff">
