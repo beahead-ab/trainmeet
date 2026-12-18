@@ -217,6 +217,30 @@ describe("Banöversikten (SKARM-21, H47)", () => {
     }
   });
 
+  it("distinguishes a passed stabling time from the current minute after a jump", () => {
+    const end: Leg = {
+      ...leg("t125", "mla", "sjv", "arrived", "07:43", "07:52"),
+      terminus: { arrived_at: "07:52", set_aside: false, stabling_at: "07:57" },
+    };
+    const at = (time: string) => nextHappenings(now([end], time), new Map());
+    expect(at("07:56")).toMatchObject([{ note: "om 1 min" }]);
+    expect(at("07:57")).toMatchObject([{ note: "nu" }]);
+    expect(at("08:03")).toMatchObject([{ note: "tid passerad" }]);
+    expect(at("08:07")).toMatchObject([{ note: "tid passerad" }]);
+    expect(at("08:08")).toEqual([]);
+  });
+
+  it("shows a past arrival across midnight without displacing a clearance or waiting reply", () => {
+    const seen = now([
+      leg("t101", "mla", "sjv", "on_the_way", "23:48", "23:57"),
+      leg("t102", "nby", "asn", "requested", "23:58", "00:05"),
+      leg("t103", "asn", "nby", "cleared", "23:59", "00:06"),
+      leg("t104", "sjv", "mla", "planned", "00:01", "00:08"),
+    ], "00:03");
+    expect(nextHappenings(seen, new Map(), 4, ENGLISH).map(item => item.note))
+      .toEqual(["past due", "waiting for an answer", "cleared"]);
+  });
+
   it("respects the station across midnight and keeps the ten minute display window", () => {
     const names = new Map([["nby", "Norrby"]]);
     const end: Leg = {
