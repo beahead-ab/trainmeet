@@ -9,6 +9,7 @@ from pathlib import Path
 from threading import Event, Thread
 from time import monotonic, sleep
 from typing import Any
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
@@ -37,6 +38,67 @@ def test_the_report_and_what_is_acceptable() -> None:
     assert not acceptable(slow)
 
 
+def test_a_hundred_pictures_for_one_phone_cannot_replace_one_for_another() -> None:
+    kind = "telefonens bild"
+    tally = Tally(expected={kind: 2})
+    for _ in range(100):
+        tally.took(kind, 0.01, 200)
+    assert not acceptable(tally)
+    shown = report(tally, 10)
+    assert "telefonens bild (1 av 2)" in shown and "Inga fel." not in shown
+    other = Thread(target=tally.took, args=(kind, 0.01, 200))
+    other.start()
+    other.join()
+    assert acceptable(tally)
+    assert "Inga fel." in report(tally, 11)
+    assert "Alla 2 klienter" in report(tally, 11)
+
+
+def test_a_successful_http_status_alone_is_not_a_picture() -> None:
+    for raw in (b"<html>Hubben</html>", b"", b"{", b'{"place": {"place":"asn"}}'):
+        tally = Tally()
+        local = belastning.Hub("http://localhost", tally)
+        with patch("urllib.request.urlopen") as request:
+            response = request.return_value.__enter__.return_value
+            response.status, response.read.return_value = 200, raw
+            assert local.call("GET", "/api/station/1/places/asn", kind="ögonblicksbild") == (
+                200,
+                None,
+            )
+        tally.took("ögonblicksbild", 0.01, 200)
+        assert "ogiltigt svar" in report(tally, 10)
+        assert not acceptable(tally)
+        assert len(tally.seconds["ögonblicksbild"]) == 1
+
+
+def test_the_picture_must_match_the_station_and_the_answer_the_lookup() -> None:
+    valid = belastning._valid_reply
+    context = {"meet_id": "test", "game_day": 2, "version": 1, "epoch": 0}
+    snapshot = {
+        "place": {"place": "asn"},
+        "context": context,
+        "clock": {"running": False},
+        "calls": [],
+    }
+    for kind in ("telefonens bild", "ögonblicksbild"):
+        assert valid(kind, "/api/station/1/places/asn", None, snapshot)
+        assert not valid(kind, "/api/station/1/places/nby", None, snapshot)
+        assert not valid(kind, "/api/station/1/places/asn", None, {**snapshot, "context": {}})
+    command = {"message_id": "this", "place": "asn"}
+    reply = {"status": "rejected", "message_id": "this", "snapshot": snapshot}
+    assert valid("kommando", "", command, reply)
+    assert not valid("kommando", "", command, {**reply, "message_id": "last"})
+    assert not valid("kommando", "", command, {**reply, "snapshot": None})
+
+
+def test_the_box_must_get_every_line() -> None:
+    for rows, cols in ((2, 16), (4, 20)):
+        frame = {"rows": rows, "cols": cols, "lines": [" " * cols] * rows}
+        assert belastning._valid_reply("boxens bild", "", None, frame)
+        for wrong in (None, [], ["x"] * rows, [" " * cols] * (rows - 1)):
+            assert not belastning._valid_reply("boxens bild", "", None, {**frame, "lines": wrong})
+
+
 def test_strict_verdict_and_report_share_the_p99_boundary() -> None:
     tally = Tally()
     assert not acceptable(tally)
@@ -54,6 +116,10 @@ def test_strict_verdict_and_report_share_the_p99_boundary() -> None:
     assert shown_p99() == "2000ms" and not acceptable(tally)  # 98 of 99 within a second
     tally.took("kommando", 1.0, 200)
     assert shown_p99() == "1000ms" and acceptable(tally)  # exactly 99 of 100
+    tally.took("kommando", 1.0001, 200)
+    assert not acceptable(tally)
+    shown = report(tally, 1)
+    assert "Över en sekund vid p99: kommando" in shown and "Inga fel." not in shown
 
 
 def test_phones_and_reports_run_against_a_hub(tmp_path: Path) -> None:
