@@ -52,6 +52,7 @@ from contracts.tkl import (
     TklObjectChange,
     TklPort,
     TklReport,
+    TklSensor,
 )
 from tkl.loconet.learning import LearnError, Learning
 from tkl.loconet.link import Link, LinkError
@@ -78,9 +79,11 @@ from tkl.loconet.objects import (
     SwitchReported,
     Wired,
     changed,
+    detection_for,
     explicit,
     find,
     objects,
+    state_of,
 )
 from tkl.loconet.simulator import MOVEMENT_SECONDS, PretendLoconet
 from tkl.loconet.transports import (
@@ -766,15 +769,31 @@ class Service:
             kept["modules"] = {str(k): v for k, v in modules.items()}
             self.store.save_loconet(self.slot, kept)
 
-    def pretend_wagon(self, track_circuit: str, occupied: bool) -> None:
+    def pretend_wagon(
+        self,
+        track_circuit: str,
+        occupied: bool,
+        sensor: int | None = None,
+        expected: str | None = None,
+    ) -> None:
         """Låtsas-LocoNet: a wagon put on a track circuit, or lifted off."""
         with self._lock:
             if self.pretend is None:
                 raise Refused("Det går bara med låtsas-LocoNet.")
-            try:
-                self.pretend.occupy(track_circuit, occupied)
-            except KeyError as error:
-                raise Refused(f"{track_circuit} finns inte på låtsas-LocoNet.", 404) from error
+            if sensor is None:
+                try:
+                    self.pretend.occupy(track_circuit, occupied)
+                except KeyError as error:
+                    raise Refused(f"{track_circuit} finns inte på låtsas-LocoNet.", 404) from error
+            else:
+                o = find(self._model(expected), ObjectKind.TRACK_CIRCUIT, track_circuit)
+                if o is None or not any(a.number == sensor for a in o.sensors):
+                    raise Refused("Givaren hör inte till den valda spårledningen.")
+                wired = self.pretend.wiring.circuits.get(track_circuit)
+                polarity = dict(wired.sensors).get(sensor) if wired else None
+                if polarity is None:
+                    raise Refused("Kopplingen har ändrats. Anslut låtsas-LocoNet igen före provet.")
+                self.pretend.touch_sensor(sensor, occupied != polarity)
         self.pump()
 
     def listen(self) -> TklListen:
@@ -914,6 +933,14 @@ def _row(o: Wired, cards: list[TklCard]) -> TklKopplaObject:
         diverging=feedback.diverging.number if feedback and feedback.diverging else None,
         control=o.control,
         drop_delay=o.drop_delay if o.kind == ObjectKind.TRACK_CIRCUIT else None,
+        sensors=[
+            TklSensor(
+                address=a.number,
+                reversed=a.reversed,
+                confirmed=state_of(a, False) == AddressState.GREEN,
+            )
+            for a in o.sensors
+        ],
         card=card,
         module=module,
         channel=channel,
@@ -928,6 +955,33 @@ def object_changed(model: StationModel, ask: TklObjectChange) -> StationModel:
     o = find(model, ask.kind, ask.name)
     if o is None:
         raise Refused(f"{_cap(_said(ask.kind, ask.name))} finns inte i stationsmodellen.", 404)
+    if ask.sensors is None and len(o.sensors) > 1:
+        raise Refused(
+            "Spårledningen har flera givare. Läs in sidan igen och granska alla ingångar."
+        )
+    if ask.sensors is not None:
+        if (
+            ask.kind != ObjectKind.TRACK_CIRCUIT
+            or ask.address is not None
+            or ask.reversed is not None
+            or (ask.without and ask.sensors)
+        ):
+            raise Refused("Ange antingen spårledningens givare eller Utan adress.", 422)
+        if len({s.address for s in ask.sensors}) != len(ask.sensors):
+            raise Refused("Samma givare kan inte stå två gånger på en spårledning.", 422)
+        # A confirmation belongs to the address and its polarity, never to the row number.
+        prior = {(a.number, a.reversed): a for a in o.sensors}
+        sensors = [
+            prior.get((s.address, s.reversed)) or Address(number=s.address, reversed=s.reversed)
+            for s in ask.sensors
+        ]
+        return changed(
+            model,
+            ask.kind,
+            ask.name,
+            address=WITHOUT if ask.without else detection_for(sensors),
+            drop_delay=ask.drop_delay if ask.drop_delay is not None else KEEP,
+        )
     if ask.kind == ObjectKind.SWITCH:
         if ask.without or ask.feedback == FeedbackType.MANUAL:
             return changed(

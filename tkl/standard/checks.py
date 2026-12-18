@@ -551,8 +551,9 @@ def _level_3(model: StationModel) -> list[str]:
         elif wired.kind == ObjectKind.SIGNAL:
             if wired.address is not None:
                 claim(outputs, wired.address, who, "Adressen")
-        elif wired.address is not None:
-            claim(sensors, wired.address, f"spårledningen {wired.name}", "Givaren")
+        elif wired.sensors:
+            for sensor in wired.sensors:
+                claim(sensors, sensor, f"spårledningen {wired.name}", "Givaren")
         elif wired.state != AddressState.WITHOUT:
             found.append(f"Spårledningen {wired.name} saknar givare: ange en givare eller utan.")
     return found

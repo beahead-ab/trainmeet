@@ -15,6 +15,21 @@
       "default": true,
       "title": "Occupied",
       "type": "boolean"
+    },
+    "sensor": {
+      "anyOf": [
+        {
+          "maximum": 4096,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Prova just denna givare på spårledningen.",
+      "title": "Sensor"
     }
   },
   "required": [

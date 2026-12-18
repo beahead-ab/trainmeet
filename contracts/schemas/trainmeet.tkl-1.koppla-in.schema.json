@@ -296,6 +296,14 @@
           "description": "Spårledningens släpptid i sekunder (STUDIO-35).",
           "title": "Drop Delay"
         },
+        "sensors": {
+          "description": "Alla givare. En ensam givare visas också i address.",
+          "items": {
+            "$ref": "#/$defs/TklSensor"
+          },
+          "title": "Sensors",
+          "type": "array"
+        },
         "card": {
           "anyOf": [
             {
@@ -624,6 +632,31 @@
         "answers"
       ],
       "title": "TklQuestion",
+      "type": "object"
+    },
+    "TklSensor": {
+      "additionalProperties": true,
+      "description": "En av spårledningens ingångar. Bara inlärning kan bekräfta en adress.",
+      "properties": {
+        "address": {
+          "title": "Address",
+          "type": "integer"
+        },
+        "reversed": {
+          "title": "Reversed",
+          "type": "boolean"
+        },
+        "confirmed": {
+          "title": "Confirmed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "address",
+        "reversed",
+        "confirmed"
+      ],
+      "title": "TklSensor",
       "type": "object"
     }
   },
