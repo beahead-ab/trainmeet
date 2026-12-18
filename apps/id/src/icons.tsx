@@ -1,5 +1,15 @@
 // The bottom menu's icons, drawn with lines in the text colour, as Catalog's.
 
+export function FleetIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M2 15h20M4 15V6h16v9M4 9h16M9 9v6m6-6v6" />
+      <circle cx="7" cy="17.5" r="2" />
+      <circle cx="17" cy="17.5" r="2" />
+    </svg>
+  );
+}
+
 export function AccountIcon() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
