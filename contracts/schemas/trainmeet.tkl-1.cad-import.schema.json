@@ -1313,6 +1313,26 @@
       "title": "RouteOut",
       "type": "object"
     },
+    "SensorGroup": {
+      "additionalProperties": true,
+      "description": "Multiple inputs on one track circuit (STV-29), each with its own polarity and origin.",
+      "properties": {
+        "inputs": {
+          "items": {
+            "$ref": "#/$defs/Address"
+          },
+          "maxItems": 4096,
+          "minItems": 2,
+          "title": "Inputs",
+          "type": "array"
+        }
+      },
+      "required": [
+        "inputs"
+      ],
+      "title": "SensorGroup",
+      "type": "object"
+    },
     "Signal": {
       "additionalProperties": true,
       "properties": {
@@ -2742,16 +2762,19 @@
               "type": "string"
             },
             {
+              "$ref": "#/$defs/SensorGroup"
+            },
+            {
               "type": "null"
             }
           ],
           "default": null,
-          "description": "Givare, eller utan.",
+          "description": "En eller flera givare, Utan adress eller ännu inte kopplad.",
           "title": "Detection"
         },
         "drop_delay": {
           "default": 0,
-          "description": "Släpptid i sekunder (STUDIO-35): spårledningen räknas som belagd tills givaren har varit fri så länge, för en IR-givare som släpper mellan vagnarna. 0 är ingen.",
+          "description": "Släpptid i sekunder (STUDIO-35): spårledningen räknas som belagd tills alla givare har varit fria så länge, för en IR-givare som släpper mellan vagnarna. 0 är ingen.",
           "maximum": 60.0,
           "minimum": 0,
           "title": "Drop Delay",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { failureNotice } from "./resa-fel.mjs";
+import { contactNotice, failureNotice } from "./resa-fel.mjs";
 
 describe("failure annotations for the two-box exercise", () => {
   it("only includes the step, known code and first local line", () => {
@@ -14,5 +14,17 @@ describe("failure annotations for the two-box exercise", () => {
     const error = { name: "untrusted", message: "sensitive", code: "ERR_ASSERTION", stack: "    at /tmp/apps/trafikledning/e2e/secret.mjs:1:2" };
     expect(failureNotice("Logg", error)).toBe("::error title=Resan med två webboxar::Logg · Kontrollen stämde inte");
     expect(failureNotice("Klienter", undefined)).toBe("::error title=Resan med två webboxar::Klienter · Provet avbröts");
+  });
+});
+
+describe("failure annotations for the participant clock", () => {
+  it("names the width and local line without exposing the browser error", () => {
+    const error = {
+      code: "ERR_ASSERTION",
+      message: "private response",
+      stack: "Error: private response\n    at /tmp/apps/trafikledning/e2e/resa.mjs:2:7\n    at async file:///work/apps/trafikledning/e2e/kontakt.mjs:121:3",
+    };
+    expect(contactNotice("390 px", error)).toBe("::error file=apps/trafikledning/e2e/kontakt.mjs,line=121,title=Hubbens klocka vid kontaktavbrott::390 px · Kontrollen stämde inte");
+    expect(contactNotice("Två fönster", { stack: "    at /tmp/other.mjs:1:2" })).toBe("::error title=Hubbens klocka vid kontaktavbrott::Två fönster · Provet avbröts");
   });
 });
