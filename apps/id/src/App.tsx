@@ -7,6 +7,7 @@ import {
   loginHref,
   type Club,
   type ClubPage,
+  type FleetAccess,
   type FleetPage,
   type FleetRole,
   type Grant,
@@ -28,8 +29,8 @@ import {
   type TokenShop,
 } from "./api";
 import { storeLanguage, text, type Language, type TextKey } from "./i18n";
-import { AccountIcon, ClubsIcon, MeetsIcon, TokensIcon } from "./icons";
-import { clubPath, meetPath, PATHS, routeFor, tabOf, type Page, type Route } from "./routes";
+import { AccountIcon, ClubsIcon, FleetIcon, MeetsIcon, TokensIcon } from "./icons";
+import { clubPath, fleetPath, meetPath, PATHS, routeFor, tabOf, type Page, type Route } from "./routes";
 
 export type T = (key: TextKey, vars?: Record<string, string | number>) => string;
 
@@ -78,6 +79,7 @@ export type Data = {
   clubs?: Club[];
   invitations?: Invitation[];
   club?: ClubPage;
+  fleets?: FleetAccess[] | null;
   fleet?: FleetPage;
   meets?: Meet[];
   meet?: MeetPage;
@@ -400,16 +402,17 @@ function RoleChip({ t, role }: { t: T; role: string }) {
 
 /** Only roles returned for this person, not every meet in a club's calendar. */
 function AccountRoles({ t, data, navigate }: { t: T; data: Data; navigate?: Navigate }) {
-  const { clubs, meets } = data;
+  const { clubs, meets, fleets } = data;
   const assigned = meets?.filter(meet => meet.roles.length > 0) ?? [];
-  if (!clubs && !meets) return null;
+  if (!clubs && !meets && fleets === undefined) return null;
   return (
     <section className="tm-kort id-roller" aria-labelledby="mina-roller">
       <h2 id="mina-roller">{t("myRoles")}</h2>
-      {clubs?.length === 0 && assigned.length === 0 ? <p className="id-detalj">{t("noClubs")}</p> : (
+      {fleets === null && <p role="status" className="id-detalj">{t("fleetsUnavailable")}</p>}
+      {clubs?.length === 0 && assigned.length === 0 && !fleets?.length ? <p className="id-detalj">{t("noClubs")}</p> : (
         <ul className="id-lista">
           {clubs?.map(club => (
-            <li key={club.id}>
+            <li key={`club-${club.id}`}>
               <span className="id-symbol"><ClubsIcon /></span>
               <div>
                 <a href={clubPath(club.id)} onClick={linkClick(navigate, clubPath(club.id))}>{club.name}</a>
@@ -419,7 +422,7 @@ function AccountRoles({ t, data, navigate }: { t: T; data: Data; navigate?: Navi
             </li>
           ))}
           {assigned.map(meet => (
-            <li key={meet.id}>
+            <li key={`meet-${meet.id}`}>
               <span className="id-symbol"><MeetsIcon /></span>
               <div>
                 <a href={meetPath(meet.id)} onClick={linkClick(navigate, meetPath(meet.id))}>{meet.name}</a>
@@ -430,6 +433,21 @@ function AccountRoles({ t, data, navigate }: { t: T; data: Data; navigate?: Navi
               </div>
             </li>
           ))}
+          {fleets?.map(({ owner, title, club, role }) => {
+            // ID prefixes fleet titles in Swedish. The caption already describes the resource.
+            const name = title.replace(/^Vagnparken · /, "");
+            const share = club && role === "owner" ? fleetPath(owner.id) : null;
+            return (
+              <li key={`fleet-${owner.id}`}>
+                <span className="id-symbol"><FleetIcon /></span>
+                <div>
+                  {share ? <a href={share} onClick={linkClick(navigate, share)}>{name}</a> : <strong>{name}</strong>}
+                  <p className="id-detalj">{t(club ? "clubFleet" : "sharedFleet")} · Catalog</p>
+                </div>
+                {role === "owner" ? <span className="id-chip id-chip-admin">{t("fleetOwner")}</span> : <RoleChip t={t} role={role} />}
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>
@@ -1337,8 +1355,14 @@ function FleetView({ t, page, actions, language }: { t: T; page: FleetPage; acti
 async function readPage(route: Route): Promise<Data> {
   switch (route.page) {
     case "account": {
-      const [clubs, meets, invitations, tokens] = await Promise.all([api.clubs(), api.meets(), api.invitations(), api.tokens()]);
-      return { clubs, meets, invitations, tokens };
+      const [clubs, meets, invitations, tokens, fleets] = await Promise.all([
+        api.clubs(), api.meets(), api.invitations(), api.tokens(),
+        api.fleets().catch(error => {
+          if (error instanceof ApiError && error.status === 401) throw error;
+          return null;
+        }),
+      ]);
+      return { clubs, meets, invitations, tokens, fleets };
     }
     case "invitations":
       return { invitations: await api.invitations() };
