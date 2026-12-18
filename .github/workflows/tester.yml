@@ -2161,29 +2161,7 @@ jobs:
       - name: Gör om grenen centrera-${{ matrix.tjanst }} ur main
         env:
           TJANST: ${{ matrix.tjanst }}
-        run: |
-          set -eu
-          gren="centrera-$TJANST"
-          mapp="$RUNNER_TEMP/gren"
-          python3 deploy/centrera/paketera.py "$TJANST" "$RUNNER_TEMP/kontext"
-          if git ls-remote --exit-code origin "refs/heads/$gren" >/dev/null; then
-            git fetch --depth=1 origin "refs/heads/$gren"
-            git worktree add --detach "$mapp" FETCH_HEAD
-          else
-            git worktree add --detach "$mapp" HEAD
-            git -C "$mapp" checkout -q --orphan "$gren"
-          fi
-          git -C "$mapp" rm -rqf --ignore-unmatch .
-          cp -a "$RUNNER_TEMP/kontext/." "$mapp/"
-          git -C "$mapp" add -A
-          if git -C "$mapp" diff --cached --quiet; then
-            echo "$gren är redan som main."
-            exit 0
-          fi
-          git -C "$mapp" -c user.name='github-actions[bot]' \
-            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-            commit -qm "Publicera $TJANST för Centrera från $GITHUB_SHA"
-          git -C "$mapp" push origin "HEAD:refs/heads/$gren"
+        run: bash deploy/centrera/publicera-gren.sh
 
   # Inga servernycklar i byggjobbet. Driften hämtar enbart paket från kontrollerad main.
   centrera-server:
