@@ -106,6 +106,13 @@ export function Panelen({ panel, drawn, skin, say, title, sample, choice = null,
   const lit = goals(choice);
   // Manöver: the owner's label instead of the name, the id kept for every click (STV-46).
   const show = owner?.shown ?? EVERYTHING;
+  // Only a number we actually paint takes its track name's place (STV-57).
+  // In particular 59 has no green numbers, and Manöver can hide all numbers.
+  const numbers = drawn.numbers.flatMap((n) => {
+    const colour = skin.numbers[n.colour];
+    return show.train_numbers && colour ? [{ n, colour }] : [];
+  });
+  const numberedTracks = new Set(numbers.map(({ n }) => n.track));
   const trackLabel = (name: string) => owner?.labels.tracks[name] ?? name;
   const signalLabel = (name: string) => owner?.labels.signals[name] ?? name;
   const switchLabel = (number: string) => owner?.labels.switches[number] ?? number;
@@ -404,7 +411,7 @@ export function Panelen({ panel, drawn, skin, say, title, sample, choice = null,
             </text>
           ))}
           {drawn.names
-            .filter((n) => show.track_names && !n.hidden)
+            .filter((n) => show.track_names && !numberedTracks.has(n.name))
             .map((n) => (
               <text key={n.name} data-track-name={n.name} x={n.cell[0] * dx} y={n.cell[1] * dy} textAnchor="end" fill={skin.trackName} fontWeight={700}>
                 {said(trackLabel(n.name))}
@@ -412,9 +419,7 @@ export function Panelen({ panel, drawn, skin, say, title, sample, choice = null,
             ))}
         </g>
         <g className="tagnummer" display={show.train_numbers ? undefined : "none"} fontSize={skin.numbers.size * u} fontWeight={skin.numbers.weight} textAnchor="middle" style={{ fontFamily: skin.numbers.font }}>
-          {drawn.numbers.map((n) => {
-            const colour = n.colour === "red" ? skin.numbers.red : skin.numbers.green;
-            if (!colour) return null;
+          {numbers.map(({ n, colour }) => {
             const shown = n.number ? skin.numberText(n.number) : "-----";
             const w = (shown.length * 0.62 + 0.5) * skin.numbers.size * u;
             const h = skin.numbers.size * u * 1.3;
