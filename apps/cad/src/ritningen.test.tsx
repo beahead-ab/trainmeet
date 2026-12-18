@@ -36,6 +36,15 @@ describe("Ritningen", () => {
     expect(page({ changes: 0, undone: 0 })).toMatch(/disabled="" title="Ctrl\+Z"><span>Ångra<\/span>/);
   });
 
+  it("waits for the current drawing before allowing another undo or redo", () => {
+    const waiting = page({ busy: true });
+    expect(waiting).toContain('disabled="" title="Ctrl+Z"');
+    expect(waiting).toContain('disabled="" title="Ctrl+Skift+Z"');
+    const ready = page({ busy: false });
+    expect(ready).not.toContain('disabled="" title="Ctrl+Z"');
+    expect(ready).not.toContain('disabled="" title="Ctrl+Skift+Z"');
+  });
+
   it("draws the canvas: the tabs, the cursor, the gables and their measures, switches and what to check", () => {
     const html = page({});
     expect(html).toContain("Ritning</button>");
