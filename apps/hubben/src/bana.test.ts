@@ -96,6 +96,54 @@ describe("Banöversikten (SKARM-21, H47)", () => {
     expect(boxes.get("e")!.y).toBeGreaterThan(gaps[0]!);
   });
 
+  describe("A gap before the last reported arrival (H41, H47)", () => {
+    const first = leg("t108", "sjv", "mla", "arrived", "09:05", "09:13", "2");
+    const gap = leg("t108", "mla", "asn", "planned", "09:15", "09:24", "2");
+    const last = leg("t108", "asn", "nby", "arrived", "09:26", "09:34", "2");
+    const end = { ...last, terminus: { arrived_at: "15:16", set_aside: false, stabling_at: "15:21" } };
+    const inside = (seen: Now) => trafficOf(pkg, seen).tracks.get("nby")?.get("2");
+
+    it("does not draw a return arrow for an earlier leg still marked planned", () => {
+      const read = (time: string) => inside(now([first, gap, last], time));
+      expect(read("09:34")).toMatchObject([{ number: "108", state: "ends", toward: null }]);
+      expect(read("15:18")).toBeUndefined();
+    });
+
+    it("uses the actual final report even if the departure times are out of visit order", () => {
+      const seen = now([end, first, gap], "15:18");
+      expect(inside(seen)).toMatchObject([{ number: "108", state: "ends", at: "15:16" }]);
+      expect(trafficOf(pkg, seen).tracks.has("mla")).toBe(false);
+      const gone = { ...end, terminus: { ...end.terminus, set_aside: true, stabling_at: null } };
+      expect(trafficOf(pkg, now([first, gap, gone], "15:18")).tracks.size).toBe(0);
+    });
+
+    it("does not offer a skipped departure after a clock change or affect another train with the same number", () => {
+      const other = { ...gap, train: "extra", leg: "extra-mla" };
+      const seen = now([first, gap, last, other], "09:10");
+      expect(nextHappenings(seen, new Map()).map(item => item.leg.train)).toEqual(["extra"]);
+      const shuffled = now([last, first, gap, other], "09:10");
+      expect(nextHappenings(shuffled, new Map(), 4, ENGLISH, pkg).map(item => item.leg.train)).toEqual(["extra"]);
+      expect(shuffled.legs).toEqual([last, first, gap, other]);
+    });
+
+    it("keeps an open clearance and the train on the line, even with conflicting reports", () => {
+      const requested = { ...gap, state: "requested" as const };
+      const active = now([first, requested, end], "09:15");
+      expect(trafficOf(pkg, active).requested).toEqual([requested]);
+      expect(nextHappenings(active, new Map(), 4, ENGLISH, pkg).map(item => item.leg)).toContain(requested);
+      const moving = { ...gap, state: "on_the_way" as const };
+      expect(trafficOf(pkg, now([first, moving, end])).online).toEqual([moving]);
+    });
+
+    it("keeps the real next departure when the missing report was earlier in the run", () => {
+      const from = { ...first, state: "planned" as const };
+      const atAsen = { ...gap, state: "arrived" as const };
+      const future = { ...last, state: "planned" as const };
+      const seen = now([from, atAsen, future], "09:24");
+      expect(trafficOf(pkg, seen).tracks.get("asn")?.get("2")).toMatchObject([{ number: "108", toward: "nby" }]);
+    });
+  });
+
   it("puts each train where the buttons say: start track, section, destination track", () => {
     const traffic = trafficOf(
       pkg,

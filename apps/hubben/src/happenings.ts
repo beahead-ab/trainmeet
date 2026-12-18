@@ -1,5 +1,6 @@
 import type { Now } from "./api";
-import { between, minutesOf, type Leg, type Traffic } from "./bana";
+import type { Package } from "./andringar";
+import { between, currentLegs, minutesOf, type Leg, type Traffic } from "./bana";
 
 // The next things that happen on the whole line, and the numbers above the line: the same on the
 // screens' Översikt (SKARM-18) and on the participant page (DELT-01), in the page's language.
@@ -41,11 +42,14 @@ export const ENGLISH: Words = {
 
 /** The next things that happen, from now on: departures, the trains that wait for an answer,
  * arrivals of those on the line and automatic stabling at their final stop. */
-export function nextHappenings(seen: Now, names: Map<string, string>, count = 4, words: Words = SWEDISH): Happening[] {
+export function nextHappenings(seen: Now, names: Map<string, string>, count = 4, words: Words = SWEDISH, pkg?: Package | null): Happening[] {
   const clock = minutesOf(seen.clock.time) ?? 0;
   const name = (id: string) => names.get(id) ?? id;
   const found: Happening[] = [];
+  // Keep Drift's order for events at the same minute.
+  const current = new Set([...currentLegs(seen.legs, pkg).values()].flat());
   for (const leg of seen.legs) {
+    if (!current.has(leg)) continue;
     if (leg.state === "arrived" && leg.terminus?.stabling_at && !leg.terminus.set_aside) {
       const minute = minutesOf(leg.terminus.stabling_at);
       if (minute !== null) found.push({ minute, number: leg.train_number, text: words.stables(name(leg.to_place), leg.track ?? null), note: null, leg });
