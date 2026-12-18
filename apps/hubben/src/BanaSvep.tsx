@@ -40,8 +40,8 @@ export function BanaSvep({ trimEmpty, ...props }: Omit<BanoversiktProps, "strip"
   useLayoutEffect(() => {
     const pan = scroll.current;
     const map = pan?.querySelector<SVGSVGElement>(".banoversikt");
-    if (!trimEmpty || !pan || !map) return;
-    return fitStrip(pan, map, setPhoneWidth);
+    if (!pan || !map) return;
+    return fitStrip(pan, map, trimEmpty ? setPhoneWidth : undefined);
   }, [trimEmpty, pkg, props.now, language, phoneWidth]);
   const t = language === "en" ? { left: "To the left", right: "To the right" } : { left: "Till vänster", right: "Till höger" };
   return (
@@ -59,10 +59,12 @@ export function BanaSvep({ trimEmpty, ...props }: Omit<BanoversiktProps, "strip"
 // H49. A branch far outside the phone's viewport can be many rows deep.
 // Trim only empty space above and below. Keep even a partly visible place,
 // and measure the whole section including its reminder, labels and fields.
-function fitStrip(pan: HTMLElement, map: SVGSVGElement, setWidth: (width: number) => void) {
+function fitStrip(pan: HTMLElement, map: SVGSVGElement, setWidth?: (width: number) => void) {
   const phone = matchMedia("(max-width: 760px)");
+  let placeRequests: () => void;
   const update = () => {
-    if (!phone.matches) return;
+    placeRequests();
+    if (!setWidth || !phone.matches) return;
     const view = pan.getBoundingClientRect();
     const bounds = map.getBoundingClientRect();
     let top = bounds.bottom, bottom = bounds.top;
@@ -80,17 +82,76 @@ function fitStrip(pan: HTMLElement, map: SVGSVGElement, setWidth: (width: number
   // Changing the trim resizes the scroll area itself. Listen to the window
   // and fonts instead so the observer cannot trigger its own resize.
   const resize = () => {
-    setWidth(phone.matches ? pan.clientWidth : 0);
+    setWidth?.(phone.matches ? pan.clientWidth : 0);
+    placeRequests = measureRequests(pan, map);
     update();
   };
   window.addEventListener("resize", resize);
-  document.fonts.addEventListener("loadingdone", update);
+  document.fonts.addEventListener("loadingdone", resize);
   pan.addEventListener("scroll", update, { passive: true });
   resize();
   return () => {
     window.removeEventListener("resize", resize);
-    document.fonts.removeEventListener("loadingdone", update);
+    document.fonts.removeEventListener("loadingdone", resize);
     pan.removeEventListener("scroll", update);
+  };
+}
+
+// H39, H49. Slide a partly visible request into view. Use the original SVG
+// positions (not last frame's translations) so swiping back restores the
+// same layout. When two requests share an edge, make room above the tracks.
+function measureRequests(pan: HTMLElement, map: SVGSVGElement) {
+  const view = map.viewBox.baseVal;
+  const height = view.height + view.y;
+  const notes = Array.from(map.querySelectorAll<SVGGElement>(".pratbubbla"), note => {
+    const { e: x, f: y } = note.transform.baseVal.getItem(0).matrix;
+    const { width, height } = note.getBBox();
+    return { note, x, y, width, height };
+  });
+  // Only measure when the picture, fonts or viewport change. Reuse the
+  // original coordinates throughout a swipe, without moving the rails.
+  const scale = map.getBoundingClientRect().width / view.width;
+  const visible = pan.clientWidth / scale;
+  if (!notes.length || !scale || visible >= view.width) {
+    for (const { note } of notes) note.style.removeProperty("translate");
+    if (view.y) {
+      view.y = 0;
+      view.height = height;
+    }
+    return () => {};
+  }
+  const fixed = Array.from(map.querySelectorAll<SVGGraphicsElement>(".driftplats, .sidogren, .hallplats, .strecka-namn, .falt"),
+    node => node.getBBox()).sort((a, b) => b.y - a.y);
+  return () => {
+    const start = pan.scrollLeft / scale;
+    const end = start + visible;
+    const obstacles = [...fixed];
+    let extra = 0;
+    for (const { note, x, y, width, height: h } of notes) {
+      const half = width / 2;
+      const inset = half + 3;
+      if (x + half <= start || x - half >= end || visible < 2 * inset) {
+        note.style.removeProperty("translate");
+        continue;
+      }
+      const center = Math.max(start + inset, Math.min(end - inset, x));
+      let bottom = y;
+      // Visit lower rows first. A collision can only move the request up.
+      for (const r of obstacles) {
+        if (center + half + 5 <= r.x || center - half - 5 >= r.x + r.width) continue;
+        if (bottom > r.y - 5 && bottom - h < r.y + r.height + 5) bottom = r.y - 5;
+      }
+      note.style.translate = `${center - x}px ${bottom - y}px`;
+      const row = new DOMRect(center - half, bottom - h, width, h);
+      const pos = obstacles.findIndex(r => r.y < row.y);
+      obstacles.splice(pos < 0 ? obstacles.length : pos, 0, row);
+      extra = Math.max(extra, 12 - row.y);
+    }
+    // Keep the same horizontal scale when two requests need separate rows.
+    if (view.y !== -extra) {
+      view.height = height + extra;
+      view.y = extra ? -extra : 0;
+    }
   };
 }
 
