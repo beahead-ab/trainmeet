@@ -1274,6 +1274,9 @@ main.planering .versionshem a {
 .versionsval #double-track { padding-bottom: 4px; border-bottom: 1px solid var(--tm-line); }
 .versionsval #double-track .rad { gap: 8px; }
 .till-rimlighet { display: inline-block; margin-top: 12px; }
+#findings .till-graf { display: flex; align-items: center; width: fit-content; min-height: 44px;
+  font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+#graf-lankfel a { display: inline-flex; min-height: 44px; align-items: center; }
 .versionsnummer { display: flex; align-items: baseline; flex-wrap: wrap; gap: 5px 16px; margin: 10px 0 18px; }
 .versionsnummer b { font-size: 58px; line-height: 1.2; letter-spacing: -.03em; }
 .versionsinnehall h3 { font-size: 17px; margin: 0 0 8px; }

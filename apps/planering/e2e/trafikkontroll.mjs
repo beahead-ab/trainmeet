@@ -87,6 +87,10 @@ try {
     assert.equal(await page.locator("[data-fynd]").count(), 0);
     assert.doesNotMatch(await page.locator("#graph-findings").innerText(), /Inga fynd/);
   };
+  await page.goto(open("versioner"));
+  const oldLink = page.locator("#findings li").filter({ hasText: "05:29" }).getByRole("link");
+  await oldLink.waitFor();
+  const oldAddress = await oldLink.getAttribute("href");
   const changed = await interrupted("graf", 2);
   assert.equal(changed.findings.length, 12);
   assert.equal(changed.double_track.length, 1);
@@ -97,6 +101,11 @@ try {
   await snapshot("ny");
   assert.equal(await findings.count(), 12);
   assert.ok(await page.locator("#print-line").isEnabled());
+  await page.goto(oldAddress);
+  await page.locator("#graf-lankfel a").press("Enter");
+  await page.locator("#i-grafen:focus").waitFor();
+  assert.equal(await findings.count(), 12);
+  assert.equal(await page.locator(".graf-rulla:focus").count(), 0);
   console.log("Graf · 10 fynd på revision 1, kontroll av revision 2 avskild tills det nya utkastet hämtats, sedan 12 fynd");
 
   await page.setViewportSize({ width: 320, height: 640 });
@@ -214,12 +223,16 @@ try {
   await reader.locator("#findings .pill").first().waitFor();
   assert.equal(await reader.locator("#publish,#double-track button,#deviations button").count(), 0);
   assert.equal(await reader.locator("#findings .pill").count(), last.findings.length);
-  await reader.goto(open("graf"));
+  const tjarby = reader.locator("#findings li").filter({ hasText: "05:29" }).getByRole("link");
+  await tjarby.press("Enter");
+  await reader.locator(".graf-rulla:focus").waitFor();
   const line = reader.locator("#line");
   await line.waitFor();
   const names = await line.locator("option").allTextContents();
   assert.equal(names.length, 9);
   const main = "5 · Huvudlinje i Sverige";
+  assert.equal(await line.locator("option:checked").innerText(), main);
+  assert.equal(await reader.locator('#days [aria-pressed="true"]').innerText(), "Måndag");
   await line.selectOption({ label: main });
   const chooseDay = async name => {
     const day = reader.locator("#days button").filter({ hasText: name });

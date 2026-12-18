@@ -1,7 +1,8 @@
 import { changeText, type Now } from "@trainmeet/hubben";
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { planning, type Check, type Deviation, type Draft, type DoubleTrackQuestion, type Finding, type Follower, type Home, type LinkCode, type Proposal, type StationProposal, type Version } from "./api";
 import { days } from "./data";
+import { DAY_FULL, firstOccurrence, lines, marksOf, trafficDays } from "./graf";
 import { when } from "./text";
 
 // Versioner (S6): the traffic check, Publicera for the administrator, the proposals from Drift
@@ -121,6 +122,12 @@ export function VersionerPage({ admin, home, planner = admin, mayReclaim = false
     ? <ReviewDecision message={decisionNotice.message} revision={reviewed ? check.revision : undefined} /> : null;
   const result = reviewed ? check : null;
   const findings = result?.findings ?? [];
+  const targets = useMemo(() => {
+    const pkg = draft?.package;
+    if (!pkg?.meet || !result?.findings?.length) return [];
+    const sheets = lines(pkg), week = trafficDays(pkg);
+    return marksOf(pkg, result.findings).map(mark => firstOccurrence(mark, sheets, week));
+  }, [draft?.package, result]);
   const blocking = result?.blocking ?? [];
   const questions = result?.double_track ?? [];
   const missing = (draft?.taken ?? []).filter((item) => item.applied === false);
@@ -195,12 +202,20 @@ export function VersionerPage({ admin, home, planner = admin, mayReclaim = false
             ) : !planned ? (
               <li className="tom">Lägg till underlag under Data först.</li>
             ) : findings.length ? (
-              findings.map((finding) => (
-                <li key={finding.id}>
+              findings.map((finding, i) => {
+                const target = targets[i];
+                return <li key={finding.id}>
                   <span className={`pill ${finding.severity}`}>{finding.severity === "conflict" ? "Konflikt" : "Iakttagelse"}</span>
-                  <span>{findingText(finding)}</span>
-                </li>
-              ))
+                  <span>
+                    {findingText(finding)}
+                    {target && (
+                      <a className="till-graf" href={`/planering/${encodeURIComponent(meet)}/graf?revision=${result.revision}&fynd=${encodeURIComponent(finding.id)}`}>
+                        {`Visa i Graf · ${(DAY_FULL[target.day] ?? target.day).toLowerCase()} ${target.time}`}
+                      </a>
+                    )}
+                  </span>
+                </li>;
+              })
             ) : (
               <li className="tom">Inga fynd.</li>
             )}
