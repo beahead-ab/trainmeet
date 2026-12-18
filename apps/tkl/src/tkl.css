@@ -650,6 +650,8 @@ svg.panel .signal.planerad {
    scrolls; Kör rolls the train and the frame follows it. */
 .stv-foto-rad {
   display: flex;
+  align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
   justify-content: flex-end;
   margin-bottom: 6px;
@@ -657,6 +659,37 @@ svg.panel .signal.planerad {
 .stv-foto-rad button {
   padding: 2px 8px;
   font-size: 12px;
+}
+.stv-hitta,
+.stv-tagval {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.stv-hitta {
+  margin-right: auto;
+  max-width: 100%;
+  font-size: 12px;
+  color: var(--tm-muted);
+}
+.stv-tagval {
+  overflow-x: auto;
+  padding: 3px;
+}
+.stv-tagval button {
+  min-width: 44px;
+  white-space: nowrap;
+  font: 600 13px var(--tm-mono);
+  color: var(--tm-blue);
+}
+@media (max-width: 600px) {
+  .stv-hitta {
+    flex-basis: 100%;
+  }
+  .stv-tagval button {
+    min-height: 34px;
+  }
 }
 .stv-ram.skal-foto {
   border: 1px solid #7d8a55;

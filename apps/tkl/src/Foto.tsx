@@ -9,8 +9,9 @@
 // d4, CAD-33): for a station from CAD, the modules' measuring images under the tracks, each clipped
 // to its board, where Foto leaves out its own landscape, ballast and sleepers; the station's
 // choice, off by default, and grey with the reason without images.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { ImageUnder, Panel } from "./api";
+import { HittaTag, revealTrain } from "./HittaTag";
 import { along, ease, FOTO, fotoScene, imagesOf, middleOf, offset, onPhoto, placeIn, placeTrain, PX_PER_UNIT, ROLL_MS, rollOf, trackOnPhoto, type FotoImage, type FotoScene, type FotoTrain, type Pt, type Roll } from "./foto";
 import { exitWidth, signalWidth, trackWidth } from "./fotoSkyltar";
 import type { Skin } from "./skal";
@@ -136,12 +137,33 @@ export function Foto({ panel, drawn, state, skin, say, choice = null, chosen = n
     div.scrollTo({ left: fx * div.scrollWidth - div.clientWidth / 2, top: fy * div.scrollHeight - div.clientHeight / 2, behavior: smooth ? "smooth" : "auto" });
   };
   const { rolls, t } = useRolling(scene?.trains ?? [], scene?.u ?? 1, (to) => follow(to));
-  // Närbild opens at the first train, or mid-station without one.
-  useEffect(() => {
+  const requested = useRef<number | null>(null);
+  const showTrain = (train: FotoTrain, explicit: boolean) => {
+    const roll = rolls.get(train.train);
+    const s = roll ? roll.from + (roll.to - roll.from) * ease(t) : train.at;
+    follow(along(roll?.path ?? train.path, s).at, false);
+    const div = frame.current;
+    const target = explicit && div?.querySelector(`[data-train-id="${train.train}"]`);
+    if (div && target) revealTrain(div, target);
+  };
+  const goToTrain = (id: number) => {
+    const train = scene?.trains.find(x => x.train === id);
+    if (!train) return;
+    if (zoom === "near") showTrain(train, true);
+    else {
+      requested.current = id;
+      setZoom("near");
+    }
+  };
+  // Consume the request once. A state update must not pull the view back.
+  useLayoutEffect(() => {
     if (!scene || zoom !== "near") return;
-    const train = scene.trains[0];
+    const chosenTrain = scene.trains.find(x => x.train === requested.current);
+    const train = chosenTrain ?? scene.trains[0];
+    requested.current = null;
     const [x, y, w, h] = scene.box;
-    follow(train ? along(train.path, train.at).at : [x + w / 2, y + h / 2], false);
+    if (train) showTrain(train, !!chosenTrain);
+    else follow([x + w / 2, y + h / 2], false);
   }, [zoom, scene === null]);
   if (!scene) return null;
   const { u, box } = scene;
@@ -165,6 +187,7 @@ export function Foto({ panel, drawn, state, skin, say, choice = null, chosen = n
   return (
     <div className="stv-foto">
       <div className="stv-foto-rad" role="group" aria-label={say("fotoZoom")}>
+        <HittaTag trains={scene.trains} say={say} onChoose={goToTrain} />
         <button type="button" aria-pressed={zoom === "near"} onClick={() => setZoom("near")}>
           {say("fotoNear")}
         </button>

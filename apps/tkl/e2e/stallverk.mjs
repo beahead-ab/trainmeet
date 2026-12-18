@@ -720,6 +720,20 @@ try {
     await signal(page, "23").click();
     const start = panel(page).locator('circle[data-start="23"]');
     await start.waitFor();
+    // #976. A jump from the overview and another one while already in
+    // close-up must preserve the route choice. Kör still rolls 102 below.
+    const find = page.getByRole("button", { name: "Visa tåg 102 i närbild", exact: true });
+    const beforeJump = await revision();
+    if (view === "Hela stationen") await find.press("Enter");
+    else await find.click();
+    await start.waitFor();
+    check(await page.getByRole("button", { name: "Närbild", exact: true }).getAttribute("aria-pressed") === "true", "Tåg 102 gav ingen närbild i Foto.");
+    check(await train.evaluate(g => {
+      const area = g.closest(".stv-ram").getBoundingClientRect();
+      const { x, y } = new DOMPoint(+g.dataset.x, +g.dataset.y).matrixTransform(g.getScreenCTM());
+      return x >= area.left && x <= area.right && y >= area.top && y <= area.bottom;
+    }), "Tåg 102 syns inte i Närbild.");
+    check(await revision() === beforeJump, "Tågvalet ändrade ställverket.");
     await page.keyboard.press("Escape");
     await start.waitFor({ state: "detached" });
   }
