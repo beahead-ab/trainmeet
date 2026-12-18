@@ -418,16 +418,17 @@ async function dela(page) {
   await screenshot(page, "del-gatan");
 }
 
-/** #946. On the local test station, try the common points first. Only
+/** #946, #969. On the local test station, try the common points first. Only
  * the numbered buttons can throw the levers. Restore them by keyboard. */
-async function vaxelpar(page, panel) {
+async function vaxelpar(page, panel, soft) {
   const skin = (name) => page.getByRole("group", { name: "Skal" }).getByRole("button", { name, exact: true });
   const orders = [];
   const listen = (request) => {
     if (request.method() === "POST" && request.url().endsWith("/stallverk/lever")) orders.push(request.postDataJSON().switch);
   };
   page.on("request", listen);
-  await skin("Foto").click();
+  if (soft) await page.getByRole("button", { name: "Mjuk", exact: true }).press("Enter");
+  else await skin("Foto").click();
   const parts = ["172", "174", "113", "112", "153", "152"];
   const read = async () => (await (await page.request.get(`${TKL}/api/tkl/1/stallverk`)).json()).switches;
   const positions = await read();
@@ -455,6 +456,7 @@ async function vaxelpar(page, panel) {
     }
   }
   page.off("request", listen);
+  if (soft) await page.getByRole("button", { name: "Schematisk", exact: true }).click();
   await skin("95").click();
 }
 
@@ -496,7 +498,8 @@ async function signaler(page) {
       check(!covered.length, `${station} i ${skin}, signaler som går in i varandra: ${covered.join(", ")}`);
     }
   }
-  await vaxelpar(page, panel);
+  await vaxelpar(page, panel, false);
+  await vaxelpar(page, panel, true);
   await signal("1/1").click();
   await panel.locator('[data-start="1/1"]').waitFor();
   await panel.locator('[data-goal="1/11"]').waitFor();
@@ -514,6 +517,22 @@ async function signaler(page) {
   check(size && size.width >= 24, "Närbilden gav inte signal 1/1 en tydlig träffyta.");
   check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Närbilden gjorde sidan för bred.");
   await screenshot(page, "charlottendal-narbild");
+  const writes = [];
+  const listen = (request) => {
+    if (request.method() === "POST") writes.push(request.method());
+  };
+  page.on("request", listen);
+  await page.getByRole("button", { name: "Mjuk", exact: true }).press("Enter");
+  await panel.locator('[data-goal="1/11"]').waitFor();
+  const frame = page.locator(".stv-ram:has(svg.stv-panel)");
+  const ring = await panel.locator('[data-start="1/1"]').boundingBox();
+  const box = await frame.boundingBox();
+  check(ring && box && ring.x >= box.x && ring.y >= box.y && ring.x + ring.width <= box.x + box.width && ring.y + ring.height <= box.y + box.height, "Vald start syns inte i Mjuk.");
+  check(await panel.getAttribute("data-form") === "soft", "Mjuk form saknas.");
+  await page.getByRole("button", { name: "Schematisk", exact: true }).click();
+  await panel.locator('[data-goal="1/11"]').waitFor();
+  page.off("request", listen);
+  check(!writes.length, "Ett byte av form skickade en order.");
   await zoom.getByRole("button", { name: "Hela stationen" }).click();
   await page.setViewportSize(before);
   await panel.locator('[data-start="1/1"]').waitFor();
