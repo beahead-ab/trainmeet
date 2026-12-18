@@ -35,7 +35,7 @@ import re
 from enum import StrEnum
 from typing import Annotated, Any, Final, Literal
 
-from pydantic import Field, StringConstraints
+from pydantic import Field, StringConstraints, field_validator
 
 from contracts.common import Contract, Id, Text
 
@@ -293,6 +293,21 @@ DROP_DELAY_MAX: Final = 60.0
 """The longest släpptid, in seconds (STUDIO-35)."""
 
 
+class SensorGroup(Contract):
+    """Multiple inputs on one track circuit (STV-29), each with its own polarity and origin."""
+
+    inputs: list[Address] = Field(min_length=2, max_length=4096)
+
+    @field_validator("inputs")
+    @classmethod
+    def distinct(cls, inputs: list[Address]) -> list[Address]:
+        if any(not 1 <= a.number <= 4096 for a in inputs):
+            raise ValueError("Givarens adress ska vara 1–4096.")
+        if len({a.number for a in inputs}) != len(inputs):
+            raise ValueError("Samma givare kan inte stå två gånger på en spårledning.")
+        return inputs
+
+
 class TrackCircuit(Contract):
     """Spårledning.
 
@@ -303,16 +318,24 @@ class TrackCircuit(Contract):
 
     name: Name
     pieces: list[Name]
-    detection: Detection | None = Field(default=None, description="Givare, eller utan.")
+    detection: Detection | SensorGroup | None = Field(
+        default=None, description="En eller flera givare, Utan adress eller ännu inte kopplad."
+    )
     drop_delay: float = Field(
         default=0,
         ge=0,
         le=DROP_DELAY_MAX,
         description="Släpptid i sekunder (STUDIO-35): spårledningen räknas som belagd tills "
-        "givaren har varit fri så länge, för en IR-givare som släpper mellan vagnarna. 0 är "
+        "alla givare har varit fria så länge, för en IR-givare som släpper mellan vagnarna. 0 är "
         "ingen.",
     )
     origin: Origin | None = None
+
+    @property
+    def sensors(self) -> tuple[Address, ...]:
+        if isinstance(self.detection, SensorGroup):
+            return tuple(self.detection.inputs)
+        return (self.detection,) if isinstance(self.detection, Address) else ()
 
 
 class StationTrack(Contract):

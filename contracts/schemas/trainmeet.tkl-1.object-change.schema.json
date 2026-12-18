@@ -23,6 +23,27 @@
       ],
       "title": "ObjectKind",
       "type": "string"
+    },
+    "TklSensorSetting": {
+      "additionalProperties": true,
+      "properties": {
+        "address": {
+          "maximum": 4096,
+          "minimum": 1,
+          "title": "Address",
+          "type": "integer"
+        },
+        "reversed": {
+          "title": "Reversed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "address",
+        "reversed"
+      ],
+      "title": "TklSensorSetting",
+      "type": "object"
     }
   },
   "additionalProperties": true,
@@ -55,6 +76,23 @@
       "default": false,
       "title": "Without",
       "type": "boolean"
+    },
+    "sensors": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/TklSensorSetting"
+          },
+          "maxItems": 4096,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Hela listan vid ändring av flera givare. Tom lista tar bort alla. Äldre svar med bara address får inte ersätta en grupp.",
+      "title": "Sensors"
     },
     "reversed": {
       "anyOf": [

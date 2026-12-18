@@ -32,11 +32,13 @@ from tkl.loconet.objects import (
     KIND_WORD,
     changed,
     confirmed,
+    detection_for,
     find,
     objects,
     output_for,
     position_for,
     signal_output,
+    state_of,
 )
 
 Answer = Literal["yes", "no", "reversed"]
@@ -194,9 +196,17 @@ class Learning:
 
     def _sensor(self, model: StationModel, address: int, active: bool) -> bool:
         circuits = [o for o in objects(model) if o.kind == ObjectKind.TRACK_CIRCUIT]
-        holder = next((o for o in circuits if o.address and o.address.number == address), None)
-        if holder is not None and holder.state == AddressState.GREEN:
-            if active != holder.reversed:
+        matches = [(o, a) for o in circuits for a in o.sensors if a.number == address]
+        if len(matches) > 1 and any(len(o.sensors) > 1 for o, _ in matches):
+            self.message = f"Givare {address} används på flera spårledningar. Granska adresserna."
+            return True
+        holder, sensor = matches[0] if matches else (None, None)
+        if (
+            holder is not None
+            and sensor is not None
+            and state_of(sensor, False) == AddressState.GREEN
+        ):
+            if active != sensor.reversed:
                 self.message = f"Givaren {address} slog till: {holder.name}, redan bekräftad."
                 return True
             return False
@@ -210,8 +220,17 @@ class Learning:
         choices = [
             o.name
             for o in circuits
-            if o.state in (AddressState.GREY, AddressState.YELLOW) and o.name != proposed
+            if o.state in (AddressState.GREY, AddressState.YELLOW)
+            and o.name != proposed
+            and len(o.sensors) <= 1
         ]
+        if holder is not None and len(holder.sensors) > 1:
+            choices = []
+        elif holder is None and any(o.name == proposed and len(o.sensors) > 1 for o in circuits):
+            self.message = (
+                f"Givare {address} hör inte till {proposed}. Lägg till den i Ändra adress först."
+            )
+            return True
         if active:
             text = (
                 f"Givaren {address} slog till. Är det {proposed}?"
@@ -310,14 +329,42 @@ class Learning:
         if o.state == AddressState.WITHOUT:
             raise LearnError(f"{name} är Utan adress och kopplas inte in.")
         address = confirmed(Address(number=q.address, reversed=not q.active))
-        taken = [
-            c.name
+        holders = [
+            c
             for c in objects(model)
             if c.kind == ObjectKind.TRACK_CIRCUIT
             and c.name != name
-            and c.address is not None
-            and c.address.number == q.address
+            and any(a.number == q.address for a in c.sensors)
         ]
+        if any(len(c.sensors) > 1 for c in holders):
+            raise LearnError("Givaren ingår i en grupp. Granska kopplingen i Ändra adress.")
+        if len(o.sensors) > 1:
+            if holders or other is not None or not any(a.number == q.address for a in o.sensors):
+                raise LearnError("Granska spårledningens givare i Ändra adress först.")
+            if answer not in {value for value, _ in q.answers}:
+                raise LearnError("Svaret gäller inte den här givaren. Kontrollera polariteten.")
+            # A reply confirms just the input that changed. A different sensor on
+            # the same circuit may have a different polarity and confirmation.
+            inputs = [
+                confirmed(a.model_copy(update={"reversed": not q.active}))
+                if a.number == q.address
+                else a
+                for a in o.sensors
+            ]
+            model = changed(model, ObjectKind.TRACK_CIRCUIT, name, address=detection_for(inputs))
+            ready = sum(state_of(a, False) == AddressState.GREEN for a in inputs)
+            self.question = None
+            if self.target == (ObjectKind.TRACK_CIRCUIT, name):
+                self.target = None
+            next_step = " Välj Lär in igen för nästa givare." if ready < len(inputs) else ""
+            return Learnt(
+                model,
+                [],
+                f"Givare {q.address} på {name} är bekräftad"
+                f"{' med omvänd polaritet' if not q.active else ''}. "
+                f"Du har bekräftat {ready} av {len(inputs)} givare.{next_step}",
+            )
+        taken = [c.name for c in holders]
         for before in taken:
             model = changed(model, ObjectKind.TRACK_CIRCUIT, before, address=None)
         model = changed(model, ObjectKind.TRACK_CIRCUIT, name, address=address)

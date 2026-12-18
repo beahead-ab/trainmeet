@@ -4953,7 +4953,12 @@ def create_app(
         """The pretend LocoNet: a wagon put on a track circuit, or lifted off it."""
         found = doing(request, response, slot, session)
         try:
-            local().pretend_wagon(ask.track_circuit, ask.occupied)
+            local().pretend_wagon(
+                ask.track_circuit,
+                ask.occupied,
+                ask.sensor,
+                request.headers.get("X-TrainMeet-Model"),
+            )
         except loconet.Refused as error:
             raise said_no(error) from error
         return koppla(found)

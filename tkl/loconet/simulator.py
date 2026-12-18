@@ -96,6 +96,11 @@ class PretendCircuit:
     name: str
     address: int
     reversed: bool
+    extra: tuple[tuple[int, bool], ...] = ()
+
+    @property
+    def sensors(self) -> tuple[tuple[int, bool], ...]:
+        return ((self.address, self.reversed), *self.extra)
 
 
 @dataclass
@@ -124,9 +129,7 @@ class Wiring:
         outputs = {
             o.address.number for o in found if o.address and o.kind != ObjectKind.TRACK_CIRCUIT
         }
-        inputs = {
-            o.address.number for o in found if o.address and o.kind == ObjectKind.TRACK_CIRCUIT
-        }
+        inputs = {a.number for o in found for a in o.sensors}
         for o in found:
             if o.feedback is not None:
                 inputs |= {s.number for s in (o.feedback.straight, o.feedback.diverging) if s}
@@ -163,8 +166,10 @@ class Wiring:
                     o.name, address, wired_reversed, signal_output(False, wired_reversed)
                 )
             else:
-                address = o.address.number if o.address else free(inputs)
-                circuits[o.name] = PretendCircuit(o.name, address, o.reversed != flipped)
+                sensors = [(a.number, a.reversed != flipped) for a in o.sensors]
+                if not sensors:
+                    sensors = [(free(inputs), flipped)]
+                circuits[o.name] = PretendCircuit(o.name, *sensors[0], tuple(sensors[1:]))
         cards = _cards(
             sorted(s.address for s in switches.values()),
             sorted(s.address for s in signals.values()),
@@ -237,7 +242,8 @@ class PretendLoconet:
         self.movement = movement
         self.inputs: dict[int, bool] = {}
         for circuit in wiring.circuits.values():
-            self.inputs[circuit.address] = circuit.reversed
+            for address, reversed_ in circuit.sensors:
+                self.inputs[address] = reversed_
         for switch in wiring.switches.values():
             if switch.feedback == FeedbackType.SENSORS:
                 for sensor, lies in (
@@ -392,7 +398,7 @@ class PretendLoconet:
 
     def occupied(self, circuit: str) -> bool:
         wired = self.wiring.circuits[circuit]
-        return self.inputs.get(wired.address, wired.reversed) != wired.reversed
+        return any(self.inputs.get(n, rev) != rev for n, rev in wired.sensors)
 
     # --- what happens on the pretend layout ----------------------------------------------------
 
@@ -401,7 +407,13 @@ class PretendLoconet:
         wired = self.wiring.circuits.get(circuit)
         if wired is None:
             raise KeyError(circuit)
-        self._input(wired.address, occupied != wired.reversed)
+        # A wagon reaches the first sensor. A test can move it to any other
+        # input with touch_sensor. Lifting it removes it from the whole circuit.
+        if occupied:
+            self._input(wired.address, not wired.reversed)
+        else:
+            for n, rev in wired.sensors:
+                self._input(n, rev)
 
     def touch_sensor(self, address: int, active: bool) -> None:
         """A sensor by its address, as a finger on the layout."""
