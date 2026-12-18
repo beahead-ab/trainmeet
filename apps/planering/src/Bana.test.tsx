@@ -209,6 +209,26 @@ describe("Graf (S6)", () => {
     expect(mark(["mon"], "00:01", "00:03")).toMatchObject({ days: [], minute: null });
   });
 
+  it.each([false, true])("moves crowded names in the margin, never a station or a train (print %s)", compact => {
+    const line = { id: "close", name: "Banan", places: ["a", "b", "c", "d", "e"], distances: [0, 10, 10.1, 10.2, 60], color: null };
+    const plan = { ...pkg, places: pkg.places.map(p => p.id === "b" ? { ...p, name: "Mellby industriområde" } : p) };
+    const props = { pkg: plan, line, day: "fri", marks: [], kinds: new Map(), perMinute: compact ? 1 : 2, compact, height: compact ? 780 : undefined };
+    if (compact) expect(sheet(props).height).toBe(840);
+    const html = renderToStaticMarkup(<GrafBlad {...props} />);
+    const rows = [...html.matchAll(/<line [^>]*y1="([^"]+)"[^>]*class="rad(?: halt)?"/g)].map(m => Number(m[1]));
+    expect(rows).toEqual(sheet(props).rowY);
+    expect(rows[2]! - rows[1]!).toBeLessThan(3);
+    const names = [...html.matchAll(/<text [^>]*y="([^"]+)"[^>]*class="plats(?: halt)?"/g)].map(m => Number(m[1]));
+    expect(names).toHaveLength(rows.length);
+    expect(names[2]! - names[1]!).toBeGreaterThan(23);
+    expect(names[3]! - names[2]!).toBeGreaterThan(15);
+    expect(html).toContain('aria-label="Mellby industriområde"');
+    expect(html).toContain(">industriområde</tspan>");
+    const leaders = [...html.matchAll(/<line class="graf-ledare"[^>]*y2="([^"]+)"/g)].map(m => Number(m[1]));
+    expect(leaders).toContain(rows[1]);
+    expect(leaders).toContain(rows[3]);
+  });
+
   it("draws the line through midnight even if the old plan has no day offset", () => {
     const late = pkg.trains![1]!;
     const train: typeof late = { ...late, days: ["sun"], calls: [

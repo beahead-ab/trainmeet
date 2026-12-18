@@ -22,7 +22,8 @@ try {
       window.graphTrial = data;
       window.print = () => { window.printed = document.querySelector("#print").innerHTML; };
     }, trial);
-    await page.goto(server.resolvedUrls.local[0] + "apps/planering/e2e/data.html");
+    // The first navigation includes Vite's dependency scan.
+    await page.goto(server.resolvedUrls.local[0] + "apps/planering/e2e/data.html", { timeout: 30000 });
     const graph = page.locator("#graph");
     const finding = page.locator("#graph-findings li").first();
     const sheet = page.locator(".graf-rulla");
@@ -40,6 +41,23 @@ try {
         }).map(el => el.textContent);
       });
       assert.deepEqual(cut, []);
+    }
+    async function stations(selector) {
+      await ready();
+      const labels = await page.locator(selector).evaluate(box => {
+        const bounds = box.getBoundingClientRect();
+        return Array.from(box.querySelectorAll("text.plats"), label => {
+          const { left, top, bottom } = label.getBoundingClientRect();
+          return { name: label.getAttribute("aria-label"), left: left - bounds.left, top, bottom };
+        });
+      });
+      assert.deepEqual(labels.map(item => item.name), [
+        "Fy Syd", "Östby", "Hammarbyterminalen", "Mellby", "Ekudden", "Västby industriområde", "Fy Norr",
+      ]);
+      for (const [i, label] of labels.entries()) {
+        assert.ok(label.left >= 0, JSON.stringify(label));
+        if (i) assert.ok(label.top >= labels[i - 1].bottom, JSON.stringify(labels.slice(i - 1, i + 1)));
+      }
     }
     async function axis(parent, halves) {
       const rows = await parent.locator("svg.graf-blad").evaluate(svg => {
@@ -178,6 +196,7 @@ try {
     assert.deepEqual(await numbers(), []);
     await page.selectOption("#line", "back");
     assert.deepEqual(await numbers(), ["1", "2"]);
+    await stations(".graf-vanster");
     await button("Söndag").click();
     assert.deepEqual(await numbers(), []);
     await button("Lördag").click();
@@ -194,6 +213,7 @@ try {
       return [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft];
     }), ["0px", "0px", "0px", "0px"]);
     await axis(print, false);
+    await stations("#print .graf-blad");
     const bytes = await page.pdf({preferCSSPageSize:true, printBackground:true});
     const pdf = await PDFDocument.load(bytes);
     assert.equal(pdf.getPageCount(), 1);

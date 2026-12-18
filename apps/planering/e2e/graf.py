@@ -8,10 +8,10 @@ from planering.check import check
 
 names = {
     "FyN": "Fy Norr",
-    "Vby": "Västby",
+    "Vby": "Västby industriområde",
     "Eku": "Ekudden",
     "Mly": "Mellby",
-    "Trp": "Torp",
+    "Trp": "Hammarbyterminalen",
     "Oby": "Östby",
     "FyS": "Fy Syd",
     "Sjo": "Sjöhagen",
@@ -115,7 +115,12 @@ package = MeetPackage.model_validate(
         "display": {
             "graph_pages": [
                 {"id": "main", "name": "Huvudlinjen", "places": main},
-                {"id": "back", "name": "Omvänd linje", "places": main[::-1]},
+                {
+                    "id": "back",
+                    "name": "Omvänd linje",
+                    "places": main[::-1],
+                    "distances": [0, 7, 12, 12.2, 12.4, 12.6, 26],
+                },
                 {"id": "branch", "name": "Mellby – Sjöhagen", "places": paths[4]},
             ]
         },

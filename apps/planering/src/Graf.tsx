@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type Ref, type RefObject } from "react";
+import { labelRows } from "@trainmeet/hubben";
 import type { Draft, Finding } from "./api";
 import { plural, trainName, type Package } from "./data";
 import { clock, DAY, KIND, lines, marksOf, minutes, onLine, runTimes, runs, trafficDays, type Line, type Mark } from "./graf";
@@ -73,7 +74,9 @@ export function sheet({ pkg, line, day, kinds, perMinute, compact = false, heigh
   const smallest = Math.min(...gaps, total);
   const top = compact ? 34 : 36;
   const bottom = compact ? 26 : 30;
-  const inner = Math.min(Math.max(wanted ?? 520, (22 * total) / smallest), compact ? 1600 : 1100);
+  // A3 has a fixed height. Stretching a whole sheet for a single short
+  // section can push the plot off the page, away from its heading.
+  const inner = compact ? (wanted ?? 780) : Math.min(Math.max(wanted ?? 520, (22 * total) / smallest), 1100);
   const height = top + inner + bottom;
   const rows = new Map(line.places.map((place, i) => [place, i]));
   const rowY = line.places.map((_, i) => top + ((distance[i] ?? 0) / total) * inner);
@@ -85,6 +88,61 @@ export function sheet({ pkg, line, day, kinds, perMinute, compact = false, heigh
     .filter(({ found }) => found.length > 0)
     .map(({ train, found }) => ({ train, found, kind: KIND[kinds.get(train.train_type ?? "") ?? ""] ?? "okand", label: trainName(train) }));
   return { names, top, inner, height, rows, rowY, left, width, x, trains };
+}
+
+// The fixed margin narrows on a phone. Print uses a different margin and
+// is still hidden when React lays it out, so measure the type off-screen.
+function PlaceLabels({ line, names, rowY, height, left }: Pick<ReturnType<typeof sheet>, "names" | "rowY" | "height" | "left"> & { line: Line }) {
+  const group = useRef<SVGGElement>(null);
+  const edge = left || 168;
+  const labels = labelRows(line.places.map((place, i) => ({
+    place, name: names.get(place)?.name ?? place, y: rowY[i]!,
+  })), height, 16.5);
+  useLayoutEffect(() => {
+    const el = group.current!;
+    const margin = el.closest(".graf-vanster");
+    const ctx = document.createElement("canvas").getContext("2d")!;
+    const fit = () => {
+      const start = margin ? edge - margin.clientWidth : 0;
+      for (const word of el.querySelectorAll("tspan")) {
+        const style = getComputedStyle(word);
+        ctx.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+        const room = Number(word.getAttribute("x")) - start - 5;
+        if (room > 0 && ctx.measureText(word.textContent ?? "").width > room) word.setAttribute("textLength", String(room));
+        else word.removeAttribute("textLength");
+      }
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    if (margin) observer.observe(margin);
+    // Large screens use larger type even when the margin stays the same.
+    const large = matchMedia("(min-width: 1101px)");
+    large.addEventListener("change", fit);
+    document.fonts.addEventListener("loadingdone", fit);
+    return () => {
+      observer.disconnect();
+      large.removeEventListener("change", fit);
+      document.fonts.removeEventListener("loadingdone", fit);
+    };
+  }, [line, names, edge, height]);
+  return <g ref={group}>
+    {labels.map(({ place, words, at, y, step }, index) => {
+      const shifted = Math.abs(at - y) > 0.5;
+      const x = edge - (shifted ? 24 : 12);
+      const size = `min(1em, ${step * (words.length > 1 ? 0.85 : 1)}px)`;
+      return (
+        <g key={index}>
+          {shifted && <line className="graf-ledare" x1={x + 4} y1={at} x2={edge} y2={y} />}
+          <text x={x} y={at + 4} className={names.get(place)?.kind === "halt" ? "plats halt" : "plats"} aria-label={words.join(" ")}>
+            {words.map((word, i) => (
+              <tspan key={i} x={x} dy={i ? step : words.length === 2 ? -step / 2 : 0}
+                style={{ fontSize: size }} lengthAdjust="spacingAndGlyphs">{word}</tspan>
+            ))}
+          </text>
+        </g>
+      );
+    })}
+  </g>;
 }
 
 export function GrafBlad(props: SheetProps & { scroller?: Ref<HTMLDivElement> }) {
@@ -142,11 +200,7 @@ export function GrafBlad(props: SheetProps & { scroller?: Ref<HTMLDivElement> })
   const step = perMinute >= 3 ? 10 : 30;
   const ticks: number[] = [];
   for (let minute = 0; minute <= DAY; minute += step) ticks.push(minute);
-  const placeLabels = line.places.map((place, i) => (
-    <text key={place} x={compact ? left - 12 : 156} y={(rowY[i] ?? 0) + 4} className={names.get(place)?.kind === "halt" ? "plats halt" : "plats"}>
-      {names.get(place)?.name ?? place}
-    </text>
-  ));
+  const placeLabels = <PlaceLabels line={line} names={names} height={height} rowY={rowY} left={left} />;
   // Keep each interval at its exact minutes. When two numbers meet, move the
   // circle along its own band first. Only a full band needs a leader to the side.
   const badges: { x: number; y: number; r: number }[] = [];
@@ -288,7 +342,7 @@ export function GrafBlad(props: SheetProps & { scroller?: Ref<HTMLDivElement> })
           );
         })}
         {line.places.map((place, i) => (
-          <line key={place} x1={x(0)} x2={x(DAY)} y1={rowY[i]} y2={rowY[i]} className={names.get(place)?.kind === "halt" ? "rad halt" : "rad"} />
+          <line key={i} x1={x(0)} x2={x(DAY)} y1={rowY[i]} y2={rowY[i]} className={names.get(place)?.kind === "halt" ? "rad halt" : "rad"} />
         ))}
       </g>
       {compact && placeLabels}
