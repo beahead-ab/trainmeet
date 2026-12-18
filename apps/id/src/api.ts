@@ -9,6 +9,7 @@ export type Club = Schemas["trainmeet.id-1.club"];
 export type ClubPage = Schemas["trainmeet.id-1.club-page"];
 export type Member = Schemas["trainmeet.id-1.member"];
 export type Invitation = Schemas["trainmeet.id-1.invitation"];
+export type FleetAccess = Schemas["trainmeet.id-1.fleet-access"];
 export type FleetPage = Schemas["trainmeet.id-1.fleet-page"];
 export type Grant = Schemas["trainmeet.id-1.grant"];
 export type Problem = Schemas["trainmeet.id-1.problem"];
@@ -91,6 +92,7 @@ export const api = {
   club: (id: string) => call<ClubPage>("GET", `${A}/clubs/${id}`),
   inviteToClub: (id: string, email: string) => call<Invitation>("POST", `${A}/clubs/${id}/invitations`, { email }),
   removeMember: (club: string, person: string) => call<ClubPage | undefined>("DELETE", `${A}/clubs/${club}/members/${person}`),
+  fleets: () => call<FleetAccess[]>("GET", `${A}/fleets`),
   fleet: (owner: string) => call<FleetPage>("GET", `${A}/fleets/${owner}`),
   inviteToFleet: (owner: string, email: string, role: FleetRole) =>
     call<Invitation>("POST", `${A}/fleets/${owner}/invitations`, { email, role }),
