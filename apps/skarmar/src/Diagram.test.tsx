@@ -5,7 +5,7 @@ import { DiagramView } from "./Diagram";
 import { nameRows } from "./Platsnamn";
 import plan from "../../../contracts/examples/provbanan.meet.json";
 
-function diagram(seconds: number, days: string[], state: string, from = "06:00", via = "06:08", to = "06:18") {
+function diagram(seconds: number, days: string[], state: string, from = "06:00", via = "06:08", to = "06:18", elapsed = 0) {
   const calls = [
     { id: "n", place: "nby", departure: from },
     { id: "a", place: "asn", arrival: via, departure: via },
@@ -15,8 +15,8 @@ function diagram(seconds: number, days: string[], state: string, from = "06:00",
   const display = { graph_pages: [{ id: "main", name: "Huvudlinjen", places: calls.map((c) => c.place) }] };
   const pkg = { ...plan, trains: [train], display } as unknown as Package;
   const legs = [{ leg: "n", train: train.id, state }, { leg: "a", train: train.id, state: "requested" }];
-  const picture = { view: "graph", clock: { seconds, running: false }, now: { traffic_day: "mon", legs } } as unknown as ScreenPicture;
-  return renderToStaticMarkup(<DiagramView picture={picture} pkg={pkg} fetchedAt={0} now={0} />);
+  const picture = { view: "graph", clock: { seconds, running: elapsed > 0, speed: 4 }, now: { traffic_day: "mon", legs } } as unknown as ScreenPicture;
+  return renderToStaticMarkup(<DiagramView picture={picture} pkg={pkg} fetchedAt={0} now={elapsed} />);
 }
 
 describe("the screen's moving timetable", () => {
@@ -123,6 +123,35 @@ describe("the screen's moving timetable", () => {
     expect(diagram(0, ["mon"], "planned")).toContain('class="nu-text">00:00<');
     expect(diagram(30, ["mon"], "planned")).toContain('class="nu-text">00:00<');
     expect(diagram(60, ["mon"], "planned")).toContain('class="nu-text">00:01<');
+  });
+
+  it("keeps Monday's night train blue after midnight until the game day changes", () => {
+    const at = (seconds: number) => diagram(seconds, ["mon"], "on_the_way", "23:50", "00:10", "00:30");
+    for (const seconds of [86399, 86400, 86401, 86700]) {
+      const text = at(seconds);
+      expect(text.match(/class="tag planerat"/g)).toHaveLength(1);
+      expect(text.match(/class="tag kort"/g)).toHaveLength(1);
+      expect(text).toContain('class="tagnr kort">815<');
+    }
+    expect(at(86700)).toContain('class="nu-text">00:05<');
+  });
+
+  it("shows Tuesday's morning plan after 24:00 without applying Monday's departure to it", () => {
+    const at = (days: string[]) => diagram(86700, days, "arrived", "00:01", "00:20", "00:30");
+    expect(at(["mon"])).not.toContain('class="tag planerat"');
+    expect(at(["tue"])).toContain('class="tagnr">815<');
+    expect(at(["mon", "tue"])).not.toContain('class="tag kort"');
+  });
+
+  it("crosses midnight between pictures and clears the blue trace only on a new day", () => {
+    const at = (elapsed: number) => diagram(86399, ["mon"], "on_the_way", "23:55", "00:03", "00:14", elapsed);
+    expect(at(249)).toContain('class="nu-text">23:59<');
+    expect(at(250)).toContain('class="nu-text">00:00<');
+    expect(at(250)).toContain('class="tagnr kort">815<');
+    // After Starta ny dag, the previous day's run is timetable information.
+    const yesterday = diagram(60, ["sun", "mon"], "on_the_way", "23:55", "00:03", "00:14");
+    expect(yesterday).toContain('class="tagnr">815<');
+    expect(yesterday).not.toContain('class="tag kort"');
   });
 
   it("includes the previous day and draws a train crossing midnight just once", () => {
