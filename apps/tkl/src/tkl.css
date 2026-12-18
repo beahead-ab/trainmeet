@@ -691,6 +691,39 @@ svg.panel .signal.planerad {
     min-height: 34px;
   }
 }
+.stv-foto-rad button.stv-oversikt {
+  --mini-height: clamp(48px, 7dvh, 86px);
+  margin-inline: auto;
+  min-width: 0;
+  max-width: 100%;
+  height: var(--mini-height);
+  padding: 3px;
+  cursor: crosshair;
+  overflow: hidden;
+}
+.stv-oversikt svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+@media (min-width: 761px) {
+  .stv-foto-rad:has(.stv-oversikt) {
+    flex-wrap: nowrap;
+  }
+  .stv-foto-rad:has(.stv-oversikt) .stv-hitta {
+    margin-right: 0;
+    max-width: 28%;
+  }
+  .stv-foto-rad:has(.stv-oversikt) button:not(.stv-oversikt) {
+    flex-shrink: 0;
+  }
+}
+@media (max-width: 760px) {
+  .stv-foto-rad button.stv-oversikt {
+    order: 3;
+    flex-basis: 100%;
+  }
+}
 .stv-ram.skal-foto {
   border: 1px solid #7d8a55;
 }
@@ -1369,6 +1402,10 @@ main.tkl:has(.stv-svart) .prov-rad { padding: 4px 8px; margin-bottom: 5px; font-
 .stv-linjer .pa-vag { color: #ffda53; }
 @media (min-width: 981px) {
   .stv-svart { --stv-controls: 320px; }
+  /* Leave the first entries of all three lists in sight in close-up.
+     This changes the frame height only, never the zoom or track scale. */
+  .stv-svart:has(.stv-oversikt) { --stv-controls: 348px; }
+  .stv-svart:has(.stv-oversikt) .stv-ram { min-height: 120px; }
   .stv-svart .kolumn { min-height: 30vh; }
   .stv-svart .stv-nyckel:not([open]) { float: right; margin-left: 12px; }
 }
@@ -1385,6 +1422,10 @@ main.tkl:has(.stv-svart) .prov-rad { padding: 4px 8px; margin-bottom: 5px; font-
 /* A single line under the tracks when both the neighbour and the trains fit.
    A long name or several movements can still take the space they need. */
 @media (min-width: 981px) and (max-height: 800px) {
+  .stv-svart:has(.stv-oversikt) { --stv-controls: 400px; }
+  @media (max-width: 1151px) {
+    .stv-svart:has(.stv-oversikt) { --stv-controls: 512px; }
+  }
   .stv-svart .stv-linjer { margin-top: 4px; }
   .stv-svart .stv-nyckel, .stv-svart .stv-linjer .liten { margin-top: 0; }
   .stv-svart .stv-hjalp, .stv-svart .stv-svar { margin-block: 2px; }

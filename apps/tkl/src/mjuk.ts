@@ -11,7 +11,7 @@ const length = ([x, y]: Cell) => Math.hypot(x, y);
 
 /** The middle of a curved station may be empty. Open the close-up on
  * the nearest point on a rail, even between two far-apart endpoints. */
-export function nearestRail(lines: Panel["lines"], [x, y]: Cell): Cell {
+export function nearestRail(lines: { cells: Cell[] }[], [x, y]: Cell): Cell {
   let best: Cell = [x, y];
   let distance = Infinity;
   for (const line of lines) {
