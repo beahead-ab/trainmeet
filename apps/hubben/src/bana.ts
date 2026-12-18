@@ -267,6 +267,9 @@ export function trafficOf(pkg: Package, now: Now): Traffic {
   const traffic: Traffic = { tracks: new Map(), yards: new Map(), sections: new Map(), online: [], cleared: [], requested: [], ends: [] };
   const put = (place: string, track: string | null | undefined, entry: OnTrack) => {
     if (places.get(place)?.kind === "shadow_yard") {
+      // As on a numbered track, the destination of a moving train is
+      // a prediction. Count it at the station only after arrival.
+      if (entry.state === "coming") return;
       traffic.yards.set(place, (traffic.yards.get(place) ?? 0) + 1);
       return;
     }
