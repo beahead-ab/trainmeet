@@ -773,6 +773,7 @@ body:has(.stor-kartbild[open]) { overflow: hidden; }
 .forklaring { display: flex; flex-wrap: wrap; gap: 6px 22px; }
 .forklaring .bla { color: var(--tm-blue); }
 .lank path { fill: none; }
+.lank .mellanrum { stroke: #fbfaf9; stroke-width: 17; pointer-events: none; }
 .lank .enkel { stroke: #6b7280; stroke-width: 3; }
 .lank .yttre { stroke: #6b7280; stroke-width: 8; }
 .lank .inre { stroke: #fbfaf9; stroke-width: 3; }
