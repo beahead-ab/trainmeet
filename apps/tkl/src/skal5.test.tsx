@@ -9,8 +9,9 @@ import type { FunctionShown, Interlocking, InterlockingAnswer, Manover, Panel, T
 import { along, ease, fotoScene, gaugeOf, hasRealForm, placeTrain, rollOf, trainKind, trainLength, trainsOf, vehicles, type Pt } from "./foto";
 import { Foto } from "./Foto.tsx";
 import { cleaned } from "./ManoverInstallningar";
+import { nearestRail, softPanel } from "./mjuk";
 import { Panelen } from "./Panelen";
-import { changeScreen, ownerChoices, skinOf, STANDARD, type Screen, type SkinId } from "./skal";
+import { changeScreen, ownerChoices, readScreen, skinOf, STANDARD, type Screen, type SkinId } from "./skal";
 import { Stallverk12 } from "./Stallverk12";
 import { drawing, filled, functionCall, lengthOf, NOTHING, routeEnds, tables, type Calls, type Filled } from "./stallverk";
 import { text, type Say } from "./texter";
@@ -417,6 +418,75 @@ function onTheRoute(model: Model, at: 0 | 1): Interlocking {
     functions: [],
   };
 }
+
+describe("Spårens form (STD-12, TKL42)", () => {
+  const p = realPanel(referenceStation());
+  const frame = (panel: Panel, settings: Screen, language: "sv" | "en" = "sv") => renderToStaticMarkup(
+    <Stallverk12 {...page} plan={plan} panel={panel} state={quiet}
+      initial={{ plan, state: quiet, screen: settings, language }} />,
+  );
+
+  it.each(["85", "95", "59", "manover"] as const)("uses the grid first and shows the drawing in %s", skin => {
+    const normal = frame(p, screen(skin));
+    expect(normal).toContain('aria-pressed="true">Schematisk');
+    expect(normal).toContain('data-form="schematic"');
+    const soft = frame(p, { ...screen(skin), form: "soft" });
+    expect(soft).toContain('data-form="soft"');
+    expect(soft).toContain('aria-pressed="true">Mjuk');
+    expect(soft).toContain('Hela stationen');
+    expect(soft).toContain('Närbild');
+    expect(soft).not.toContain("NaN");
+    expect(soft).not.toContain("Infinity");
+    expect(soft.match(/data-signal-id=/g)).toHaveLength(p.signals!.length);
+  });
+
+  it("uses the measured curve and retains train colours, sections and owner choices without changing the model", () => {
+    const saved = structuredClone(p);
+    const soft = softPanel(p)!;
+    const [x, y] = p.real_box!;
+    const scale = gaugeOf(p) * 1.2;
+    for (const line of soft.panel.lines) {
+      expect(line.cells).toEqual(line.real!.map(([a, b]) => [(a - x) / scale, (b - y) / scale]));
+    }
+    const state = filled(onTheRoute(referenceStation(), 0));
+    const route = new Set<string>();
+    const actual = drawing(soft.panel, state, route, ends);
+    const original = drawing(p, state, route, ends);
+    expect(actual.lines.map(l => [l.piece, l.state])).toEqual(original.lines.map(l => [l.piece, l.state]));
+    expect(actual.numbers.map(n => [n.number, n.colour])).toEqual([["41", "red"], ["9103", "red"]]);
+    const first = p.signals![0]!.name;
+    const owner = owners({ symbols: "95", labels: { ...owners().labels, signals: { [first]: "Syd" } } });
+    owner.shown = { ...owners().shown!, train_numbers: false, switch_numbers: false };
+    const html = renderToStaticMarkup(<Panelen panel={soft.panel} soft={soft} drawn={actual} skin={skinOf("95")} say={say} owner={ownerChoices(owner)} />);
+    expect(html).toContain("Syd");
+    expect(html).not.toContain("data-number=");
+    expect(html).not.toContain("data-switch-number=");
+    expect(p).toEqual(saved);
+  });
+
+  it("centres on the track in a bend and avoids showing an incomplete control panel", () => {
+    const line = p.lines[0]!;
+    expect(nearestRail([{ ...line, cells: [[1, 5], [2, 7], [22, 7], [23, 5]] }], [12, 3])).toEqual([12, 7]);
+    expect(softPanel({ ...p, nodes: p.nodes.map(n => ({ ...n, real: null })) })).toBeNull();
+    const flat: Panel = { ...p, lines: [{ ...line, real: [[0, 0], [0, 0]] }, ...p.lines.slice(1)] };
+    expect(softPanel(flat)?.missing.has(line.piece)).toBe(true);
+    expect(frame(flat, { ...screen("95"), form: "soft" })).toContain("Utan egen längd");
+  });
+
+  it("keeps the choice local to a screen and recognises old settings", () => {
+    const kept = new Map<string, string>();
+    const local = { setItem: (k: string, v: string) => kept.set(k, v), getItem: (k: string) => kept.get(k) ?? null };
+    changeScreen(1, screen("85"), { form: "soft" }, local);
+    expect(readScreen(1, local).form).toBe("soft");
+    expect(readScreen(2, local).form).toBeUndefined();
+    expect(readScreen(1, { getItem: () => '{"form":"unknown"}' }).form).toBeUndefined();
+    expect(frame(p, screen("foto"))).not.toContain(">Schematisk<");
+    const noDrawing = frame(provby, { ...screen("95"), form: "soft" });
+    expect(noDrawing).toContain('data-form="schematic"');
+    expect(noDrawing).toContain("Mjuk kräver en ritning");
+    expect(frame(p, { ...screen("59"), form: "soft" }, "en")).toContain("Schematic");
+  });
+});
 
 describe("Foto: the station from above in its real shape (STV-06, STV-18)", () => {
   const model = referenceStation();
