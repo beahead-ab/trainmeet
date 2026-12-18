@@ -99,6 +99,15 @@ def meaning(message: Message, found: list[Wired]) -> list[str]:
     """The objects on the message's address, and what it means for each."""
     said: list[str] = []
     for o in found:
+        if o.kind == ObjectKind.TRACK_CIRCUIT:
+            if isinstance(message, SensorReport):
+                for a in o.sensors:
+                    if a.number == message.address:
+                        # One free sensor says nothing about the other inputs.
+                        which = f"givare {a.number} " if len(o.sensors) > 1 else ""
+                        status = "belagd" if message.active != a.reversed else "fri"
+                        said.append(f"{o.said}: {which}{status}")
+            continue
         if o.address is None or o.state == AddressState.WITHOUT:
             continue
         number = o.address.number
@@ -112,18 +121,18 @@ def meaning(message: Message, found: list[Wired]) -> list[str]:
             elif o.kind == ObjectKind.SIGNAL:
                 proceed = output == signal_output(True, o.reversed)
                 said.append(f"{o.said}: {'kör' if proceed else 'stopp'}")
-        if isinstance(message, SensorReport):
-            if o.kind == ObjectKind.TRACK_CIRCUIT and number == message.address:
-                occupied = message.active != o.reversed
-                said.append(f"{o.said}: {'belagd' if occupied else 'fri'}")
-            if o.kind == ObjectKind.SWITCH and o.feedback is not None:
-                for sensor, lies in (
-                    (o.feedback.straight, "rakt"),
-                    (o.feedback.diverging, "avvikande"),
-                ):
-                    if sensor is not None and sensor.number == message.address:
-                        level = "aktiv" if message.active else "passiv"
-                        said.append(f"{o.said}: givaren för {lies} {level}")
+        if (
+            isinstance(message, SensorReport)
+            and o.kind == ObjectKind.SWITCH
+            and o.feedback is not None
+        ):
+            for sensor, lies in (
+                (o.feedback.straight, "rakt"),
+                (o.feedback.diverging, "avvikande"),
+            ):
+                if sensor is not None and sensor.number == message.address:
+                    level = "aktiv" if message.active else "passiv"
+                    said.append(f"{o.said}: givaren för {lies} {level}")
     return said
 
 

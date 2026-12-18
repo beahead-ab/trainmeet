@@ -3030,6 +3030,16 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /**
+         * SensorGroup
+         * @description Multiple inputs on one track circuit (STV-29), each with its own polarity and origin.
+         */
+        "trainmeet.station-model-1.SensorGroup": {
+            /** Inputs */
+            inputs: components["schemas"]["trainmeet.station-model-1.Address"][];
+        } & {
+            [key: string]: unknown;
+        };
         /** Signal */
         "trainmeet.station-model-1.Signal": {
             /** Name */
@@ -3386,13 +3396,13 @@ export interface components {
             pieces: string[];
             /**
              * Detection
-             * @description Givare, eller utan.
+             * @description En eller flera givare, Utan adress eller ännu inte kopplad.
              * @default null
              */
-            detection: components["schemas"]["trainmeet.station-model-1.Address"] | "without" | null;
+            detection: components["schemas"]["trainmeet.station-model-1.Address"] | "without" | components["schemas"]["trainmeet.station-model-1.SensorGroup"] | null;
             /**
              * Drop Delay
-             * @description Släpptid i sekunder (STUDIO-35): spårledningen räknas som belagd tills givaren har varit fri så länge, för en IR-givare som släpper mellan vagnarna. 0 är ingen.
+             * @description Släpptid i sekunder (STUDIO-35): spårledningen räknas som belagd tills alla givare har varit fria så länge, för en IR-givare som släpper mellan vagnarna. 0 är ingen.
              * @default 0
              */
             drop_delay: number;
@@ -9025,6 +9035,16 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /**
+         * SensorGroup
+         * @description Multiple inputs on one track circuit (STV-29), each with its own polarity and origin.
+         */
+        "trainmeet.tkl-1.drawing.SensorGroup": {
+            /** Inputs */
+            inputs: components["schemas"]["trainmeet.tkl-1.drawing.Address"][];
+        } & {
+            [key: string]: unknown;
+        };
         /** Signal */
         "trainmeet.tkl-1.drawing.Signal": {
             /** Name */
@@ -9452,13 +9472,13 @@ export interface components {
             pieces: string[];
             /**
              * Detection
-             * @description Givare, eller utan.
+             * @description En eller flera givare, Utan adress eller ännu inte kopplad.
              * @default null
              */
-            detection: components["schemas"]["trainmeet.tkl-1.drawing.Address"] | "without" | null;
+            detection: components["schemas"]["trainmeet.tkl-1.drawing.Address"] | "without" | components["schemas"]["trainmeet.tkl-1.drawing.SensorGroup"] | null;
             /**
              * Drop Delay
-             * @description Släpptid i sekunder (STUDIO-35): spårledningen räknas som belagd tills givaren har varit fri så länge, för en IR-givare som släpper mellan vagnarna. 0 är ingen.
+             * @description Släpptid i sekunder (STUDIO-35): spårledningen räknas som belagd tills alla givare har varit fria så länge, för en IR-givare som släpper mellan vagnarna. 0 är ingen.
              * @default 0
              */
             drop_delay: number;
@@ -10272,6 +10292,16 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /**
+         * SensorGroup
+         * @description Multiple inputs on one track circuit (STV-29), each with its own polarity and origin.
+         */
+        "trainmeet.tkl-1.rita.SensorGroup": {
+            /** Inputs */
+            inputs: components["schemas"]["trainmeet.tkl-1.rita.Address"][];
+        } & {
+            [key: string]: unknown;
+        };
         /** Signal */
         "trainmeet.tkl-1.rita.Signal": {
             /** Name */
@@ -10793,13 +10823,13 @@ export interface components {
             pieces: string[];
             /**
              * Detection
-             * @description Givare, eller utan.
+             * @description En eller flera givare, Utan adress eller ännu inte kopplad.
              * @default null
              */
-            detection: components["schemas"]["trainmeet.tkl-1.rita.Address"] | "without" | null;
+            detection: components["schemas"]["trainmeet.tkl-1.rita.Address"] | "without" | components["schemas"]["trainmeet.tkl-1.rita.SensorGroup"] | null;
             /**
              * Drop Delay
-             * @description Släpptid i sekunder (STUDIO-35): spårledningen räknas som belagd tills givaren har varit fri så länge, för en IR-givare som släpper mellan vagnarna. 0 är ingen.
+             * @description Släpptid i sekunder (STUDIO-35): spårledningen räknas som belagd tills alla givare har varit fria så länge, för en IR-givare som släpper mellan vagnarna. 0 är ingen.
              * @default 0
              */
             drop_delay: number;
@@ -12573,6 +12603,16 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /**
+         * SensorGroup
+         * @description Multiple inputs on one track circuit (STV-29), each with its own polarity and origin.
+         */
+        "trainmeet.tkl-1.cad-import.SensorGroup": {
+            /** Inputs */
+            inputs: components["schemas"]["trainmeet.tkl-1.cad-import.Address"][];
+        } & {
+            [key: string]: unknown;
+        };
         /** Signal */
         "trainmeet.tkl-1.cad-import.Signal": {
             /** Name */
@@ -13310,13 +13350,13 @@ export interface components {
             pieces: string[];
             /**
              * Detection
-             * @description Givare, eller utan.
+             * @description En eller flera givare, Utan adress eller ännu inte kopplad.
              * @default null
              */
-            detection: components["schemas"]["trainmeet.tkl-1.cad-import.Address"] | "without" | null;
+            detection: components["schemas"]["trainmeet.tkl-1.cad-import.Address"] | "without" | components["schemas"]["trainmeet.tkl-1.cad-import.SensorGroup"] | null;
             /**
              * Drop Delay
-             * @description Släpptid i sekunder (STUDIO-35): spårledningen räknas som belagd tills givaren har varit fri så länge, för en IR-givare som släpper mellan vagnarna. 0 är ingen.
+             * @description Släpptid i sekunder (STUDIO-35): spårledningen räknas som belagd tills alla givare har varit fria så länge, för en IR-givare som släpper mellan vagnarna. 0 är ingen.
              * @default 0
              */
             drop_delay: number;
@@ -17000,6 +17040,11 @@ export interface components {
              */
             drop_delay: number | null;
             /**
+             * Sensors
+             * @description Alla givare. En ensam givare visas också i address.
+             */
+            sensors?: components["schemas"]["trainmeet.tkl-1.koppla-in.TklSensor"][];
+            /**
              * Card
              * @description Kortet adressen sitter på.
              * @default null
@@ -17144,6 +17189,20 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * TklSensor
+         * @description En av spårledningens ingångar. Bara inlärning kan bekräfta en adress.
+         */
+        "trainmeet.tkl-1.koppla-in.TklSensor": {
+            /** Address */
+            address: number;
+            /** Reversed */
+            reversed: boolean;
+            /** Confirmed */
+            confirmed: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * TklPort
          * @description A port in the list (STUDIO-11).
          */
@@ -17223,6 +17282,12 @@ export interface components {
              */
             without: boolean;
             /**
+             * Sensors
+             * @description Hela listan vid ändring av flera givare. Tom lista tar bort alla. Äldre svar med bara address får inte ersätta en grupp.
+             * @default null
+             */
+            sensors: components["schemas"]["trainmeet.tkl-1.object-change.TklSensorSetting"][] | null;
+            /**
              * Reversed
              * @default null
              */
@@ -17260,6 +17325,15 @@ export interface components {
          * @enum {string}
          */
         "trainmeet.tkl-1.object-change.ObjectKind": "switch" | "signal" | "track_circuit";
+        /** TklSensorSetting */
+        "trainmeet.tkl-1.object-change.TklSensorSetting": {
+            /** Address */
+            address: number;
+            /** Reversed */
+            reversed: boolean;
+        } & {
+            [key: string]: unknown;
+        };
         /**
          * TklLearnAsk
          * @description Lär in: Lägg om a switch, Skicka kör to a signal, or wait for a wagon on a track
@@ -17351,6 +17425,12 @@ export interface components {
              * @default true
              */
             occupied: boolean;
+            /**
+             * Sensor
+             * @description Prova just denna givare på spårledningen.
+             * @default null
+             */
+            sensor: number | null;
         } & {
             [key: string]: unknown;
         };

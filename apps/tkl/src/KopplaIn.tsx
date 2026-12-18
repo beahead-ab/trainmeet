@@ -6,11 +6,12 @@
 // shows the last messages in Swedish. A track circuit's Ändra also sets its släpptid, for an IR
 // sensor that is free between the wagons (STUDIO-35, #274). While connected the page asks the
 // server every second, so that a question comes as soon as a sensor reports.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { api, type TrackPlan } from "./api";
 import { Kopplingsplan, type Selection } from "./Kopplingsplan";
 import "./kopplain.css";
 import {
+  addressNumber,
   addressText,
   attempt,
   changeOf,
@@ -23,6 +24,7 @@ import {
   KINDS,
   kopplaIn,
   learnLabel,
+  seconds,
   STATE_CLASS,
   STATE_LABEL,
   TYPE_LABEL,
@@ -196,7 +198,8 @@ export function handlers(calls: Calls, run: (work: () => Promise<View>) => void,
     onLearn: (kind, name) => run(() => calls.learn(kind, name, revision)),
     onAnswer: (question, answer, other) => run(() => calls.answer(question, answer, other, revision)),
     onLevel: (level) => run(() => calls.level(level, revision)),
-    onWagon: (name, occupied) => run(() => calls.wagon(name, occupied)),
+    onWagon: (name, occupied, sensor) => run(() => sensor === undefined
+      ? calls.wagon(name, occupied) : calls.wagon(name, occupied, sensor, revision)),
     onListen: (open) => shown(open ? { connected: false, messages: [] } : null),
     onError: fail,
   };
@@ -211,7 +214,7 @@ export type Handlers = {
   onLearn: (kind: ObjectKind, name: string) => void;
   onAnswer: (question: number, answer: Answer, other: string | null) => void;
   onLevel: (level: number) => void;
-  onWagon: (name: string, occupied: boolean) => void;
+  onWagon: (name: string, occupied: boolean, sensor?: number) => void;
   onListen: (open: boolean) => void;
   onError: (message: string) => void;
 };
@@ -249,6 +252,7 @@ export function KopplaInView({
   const kinds: ObjectKind[] = ["track_circuit", "switch", "signal"];
   const objects = view.objects ?? [];
   const learning = view.learning;
+  const inputs = objects.find((o) => o.kind === "track_circuit" && o.name === learning?.name)?.sensors ?? [];
   const cards = useRef<HTMLDivElement>(null);
   const prompt = view.question?.id ?? view.learning?.name;
   const ready = !!plan?.model_revision && plan.model_revision === view.model_revision;
@@ -316,8 +320,28 @@ export function KopplaInView({
         ) : learning ? (
           <section className="ruta lar" role="status" tabIndex={-1}>
             <p className="overrad">Spårledning · TKL lyssnar</p>
-            <p>{learning.text} Koppla in lyssnar efter givaren som slår till.</p>
-            {pretend ? (
+            <p>{learning.text} {inputs.length > 1
+              ? "Koppla in lyssnar efter en givare som ändrar läge."
+              : "Koppla in lyssnar efter givaren som slår till."}</p>
+            {inputs.length > 1 ? (
+              <div className="koppla-givare">
+                {inputs.map((s) => (
+                  <div key={s.address} className="rad">
+                    <span className={`lage ${s.confirmed ? "gron" : "gul"}`}>
+                      {s.address}{s.reversed ? " · omvänd" : ""} · {s.confirmed ? "bekräftad" : "ej bekräftad"}
+                    </span>
+                    {pretend && <div className="rad">
+                      <button type="button" disabled={busy || offline} onClick={() => on.onWagon(learning.name, true, s.address)}>
+                        Vagn på {s.address}
+                      </button>
+                      <button type="button" className="lank" disabled={busy || offline} onClick={() => on.onWagon(learning.name, false, s.address)}>
+                        Lyft av {s.address}
+                      </button>
+                    </div>}
+                  </div>
+                ))}
+              </div>
+            ) : pretend ? (
               <button type="button" className="primar" disabled={busy || offline} onClick={() => on.onWagon(learning.name, true)}>
                 Ställ en vagn (låtsas)
               </button>
@@ -468,7 +492,24 @@ function ObjectCard({ object, options, revision, busy, connected, on, onPick, ba
         <span className={`lage ${STATE_CLASS[state]}`}>{STATE_LABEL[state].split(" · ").at(-1)}</span>
       </div>
       <dl>
-        <dt>{kind === "track_circuit" ? "Givare" : "LocoNet-adress"}</dt><dd>{addressText(object)}</dd>
+        {kind === "track_circuit" && object.sensors && object.sensors.length > 1 ? (
+          <>
+            {object.sensors.map((s) => (
+              <Fragment key={s.address}>
+                <dt>Givare {s.address}</dt>
+                <dd className="koppla-ingang">
+                  {s.reversed ? "Omvänd" : "Normal"}
+                  <span className={`lage ${s.confirmed ? "gron" : "gul"}`}>
+                    {s.confirmed ? "bekräftad" : "ej bekräftad"}
+                  </span>
+                </dd>
+              </Fragment>
+            ))}
+            <dt>Släpptid</dt><dd>{seconds(object.drop_delay ?? 0)} s</dd>
+          </>
+        ) : (
+          <><dt>{kind === "track_circuit" ? "Givare" : "LocoNet-adress"}</dt><dd>{addressText(object)}</dd></>
+        )}
         {where(object) ? <><dt>Kort och kanal</dt><dd>{where(object)}</dd></> : null}
         {kind === "switch" && state !== "without" ? <><dt>Återrapport</dt><dd>{object.feedback ? FEEDBACK_LABEL[object.feedback] : "ej vald"}</dd></> : null}
       </dl>
@@ -735,6 +776,47 @@ function ObjectRow({ object, revision, busy, connected, pretend, on }: { object:
   );
 }
 
+function SensorRows({ object, edit, onEdit }: {
+  object: KopplaObject; edit: Edit; onEdit: (next: Edit) => void;
+}) {
+  const rows = edit.sensors ?? [];
+  if (edit.without || !rows.length) {
+    return <p className="liten">När du sparar tas alla givare bort från {object.name}.</p>;
+  }
+  const update = (i: number, patch: { address?: string; reversed?: boolean }) =>
+    onEdit({ ...edit, sensors: rows.map((row, index) => index === i ? { ...row, ...patch } : row) });
+
+  return (
+    <div className="koppla-givare" role="group" aria-label={`Givare på ${object.name}`}>
+      {rows.map((s, i) => {
+        const address = addressNumber(s.address);
+        const known = object.sensors?.some((a) =>
+          a.address === address && a.reversed === s.reversed && a.confirmed);
+        return (
+          <div className="rad" key={i}>
+            <label>
+              Givare {i + 1}
+              <input className="kort-falt" inputMode="numeric" value={s.address}
+                onChange={(e) => update(i, { address: e.target.value })} />
+            </label>
+            <label className="kryss">
+              <input type="checkbox" checked={s.reversed} aria-label={`Omvänd polaritet för givare ${i + 1}`}
+                onChange={(e) => update(i, { reversed: e.target.checked })} />
+              Omvänd
+            </label>
+            <span className="liten">{known ? "Bekräftad" : "Ej bekräftad"}</span>
+            <button type="button" className="lank" aria-label={`Ta bort givare ${i + 1}`}
+              onClick={() => onEdit({ ...edit, sensors: rows.filter((_, k) => i !== k) })}>
+              Ta bort
+            </button>
+          </div>
+        );
+      })}
+      <p className="liten">Släpptiden gäller hela spårledningen. Bekräfta varje givare för sig med Lär in.</p>
+    </div>
+  );
+}
+
 function AddressForm({ object, revision, busy, on, editing: edit, setEditing: onEdit }: {
   object: KopplaObject; revision: string | null; busy: boolean; on: Handlers;
   editing: Edit;
@@ -752,14 +834,28 @@ function AddressForm({ object, revision, busy, on, editing: edit, setEditing: on
   const switchRow = object.kind === "switch";
   return (
     <div className="rad redigering">
-      <label>
-        Adress
-        <input className="kort-falt" inputMode="numeric" value={edit.address} disabled={edit.without} onChange={(e) => onEdit({ ...edit, address: e.target.value })} />
-      </label>
-      <label className="kryss">
-        <input type="checkbox" checked={edit.reversed} disabled={edit.without} onChange={(e) => onEdit({ ...edit, reversed: e.target.checked })} />
-        Omvänd polaritet
-      </label>
+      {edit.sensors === null ? (
+        <>
+          <label>
+            Adress
+            <input className="kort-falt" inputMode="numeric" value={edit.address} disabled={edit.without} onChange={(e) => onEdit({ ...edit, address: e.target.value })} />
+          </label>
+          <label className="kryss">
+            <input type="checkbox" checked={edit.reversed} disabled={edit.without} onChange={(e) => onEdit({ ...edit, reversed: e.target.checked })} />
+            Omvänd polaritet
+          </label>
+        </>
+      ) : (
+        <SensorRows object={object} edit={edit} onEdit={onEdit} />
+      )}
+      {object.kind === "track_circuit" && object.sensors && !edit.without && (
+        <button type="button" onClick={() => onEdit({
+          ...edit,
+          sensors: [...(edit.sensors ?? [{ address: edit.address, reversed: edit.reversed }]), { address: "", reversed: false }],
+        })}>
+          Lägg till givare
+        </button>
+      )}
       <label className="kryss">
         <input type="checkbox" checked={edit.without} onChange={(e) => onEdit({ ...edit, without: e.target.checked })} />
         Utan adress{switchRow ? " (manuell växel)" : object.kind === "signal" ? " (virtuell signal)" : " (ingen givare)"}
@@ -778,7 +874,7 @@ function AddressForm({ object, revision, busy, on, editing: edit, setEditing: on
         </label>
       ) : null}
       {object.kind === "track_circuit" && !edit.without ? (
-        <label title="För en IR-givare som släpper mellan vagnarna: spårledningen räknas som belagd tills givaren har varit fri så länge.">
+        <label title="Spårledningen räknas som belagd tills alla givare har varit fria så länge.">
           Släpptid (sekunder)
           <input className="kort-falt" inputMode="decimal" placeholder="0" value={edit.dropDelay} onChange={(e) => onEdit({ ...edit, dropDelay: e.target.value })} />
         </label>
