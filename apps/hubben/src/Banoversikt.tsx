@@ -1,5 +1,5 @@
 import { Fragment } from "react";
-import { describeLine, fieldAt } from "./bantext";
+import { describeLine, fieldAt, yardLabel } from "./bantext";
 import type { Now } from "./api";
 import type { Package } from "./andringar";
 import { bestBands, BOX_W, drawing, FIELD_H, FIELD_W, FOLD_EDGE, GAP_X, HEAD_H, KIND_ENGLISH, KIND_TEXT, plural, reminderMinutes, ROW_H, sectionLabel, sectionNote, trafficOf, type Box, type OnSection, type OnTrack, type Traffic } from "./bana";
@@ -279,7 +279,7 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), language 
             </text>
             {yard && (
               <text x={x + 12} y={y + HEAD_H + 16} className="plats-antal">
-                {plural(traffic.yards.get(place.id) ?? 0, en ? "train" : "tåg", en ? "trains" : "tåg")}
+                {yardLabel(traffic, place.id, en)}
               </text>
             )}
             {box.tracks.map((track, i) => {
