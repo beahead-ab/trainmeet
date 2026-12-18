@@ -332,11 +332,50 @@ try {
   await branch.evaluate((el, x) => { el.scrollLeft = x - 20; }, start);
   await number.waitFor();
   await link.waitFor();
+  // RE 535 visits Tjärby twice. The earlier visit on track 3 is not part
+  // of the conflict. Open the exact pair by keyboard, then lift the filter.
+  assert.equal(await inTjarby.getByRole("link").count(), 0);
+  await line.selectOption({ label: main });
+  await inTjarby.filter({ hasText: "14:56" }).getByRole("link", { name: /Visa i Data/ }).press("Enter");
+  const visits = reader.locator('[aria-labelledby="block-calls"] tbody tr[tabindex]');
+  const scope = reader.locator("#graph-visits.grafbesok:focus");
+  await scope.waitFor();
+  const visitUrl = reader.url();
+  assert.ok(await scope.evaluate(el =>
+    el.getBoundingClientRect().top >= document.querySelector(".tm-sidhuvud").getBoundingClientRect().bottom));
+  assert.ok(await visits.last().evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
+  assert.deepEqual(await visits.evaluateAll(list => list.map(row =>
+    [...row.querySelectorAll("td")].slice(0, 5).map(cell => cell.innerText.trim()))), [
+    ["RE 535", "Tjärby", "2", "14:56", "14:56"], ["G 47525", "Tjärby", "2", "14:56", "14:56"],
+  ]);
+  assert.equal(await reader.locator("#save").count(), 0);
+  await scope.getByRole("button", { name: "Ta bort urvalet" }).press("Enter");
+  await reader.locator("#row-count:focus").waitFor();
+  assert.ok(await visits.count() > 2);
   await reader.setViewportSize({ width: 1440, height: 900 });
   assert.deepEqual(writes, []);
   assert.deepEqual(await get(path), draft);
   console.log("Läsning utan inloggning · Tjärby–Rotebro, fredag och lördag, 113 tåg i Sverige, 61 i Danmark, 1 och 9 liggande A3-sidor");
   await nightTrain({ page, reader, open, get, path });
+  // Munkerød is now different. Never open an old selection against a new
+  // revision, even if the conflict at Tjärby still has the same id.
+  await reader.goto(visitUrl);
+  const latest = await get(path);
+  const reviewVisits = reader.getByRole("button", { name: "Granska fynden i revision " + latest.revision });
+  await reviewVisits.waitFor();
+  assert.equal(await visits.count(), 0);
+  await reviewVisits.press("Enter");
+  await reader.locator("#block-check:focus").waitFor();
+  await reader.goto(open("versioner"));
+  const following = reader.locator("#findings li").filter({ hasText: "122 följer tåg 4104" });
+  await following.getByRole("link", { name: /Visa i Graf/ }).press("Enter");
+  const interval = reader.locator("#graph-findings li").filter({ hasText: "122 följer tåg 4104" });
+  await interval.getByRole("link", { name: /Visa i Data/ }).press("Enter");
+  await scope.waitFor();
+  assert.equal(await visits.count(), 4);
+  assert.equal(await visits.filter({ hasText: "4104" }).count(), 2);
+  assert.equal(await visits.filter({ hasText: "122" }).count(), 2);
+  assert.deepEqual(await get(path), latest);
   assert.deepEqual(writes, []);
   assert.deepEqual(errors, []);
 } catch (error) {

@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type Ref, type RefObject } from "react";
 import { labelRows, lineSections } from "@trainmeet/hubben";
-import type { Draft, Finding } from "./api";
+import type { Check, Draft, Finding } from "./api";
 import { plural, trainName, type Package } from "./data";
 import { clock, DAY, DAY_FULL, endTime, firstOccurrence, KIND, lines, marksOf, minutes, onLine, runTimes, runs, trafficDays, type Line, type Mark } from "./graf";
 
@@ -453,9 +453,15 @@ export function GrafBlad(props: SheetProps & { scroller?: Ref<HTMLDivElement> })
   );
 }
 
-export type GrafProps = { draft: Draft | null; findings: Finding[] | null; revision?: string; findingId?: string };
+export type GrafProps = {
+  draft: Draft | null;
+  findings: Finding[] | null;
+  lineVisits?: Check["line_visits"];
+  revision?: string;
+  findingId?: string;
+};
 
-export function GrafPage({ draft, findings, revision, findingId }: GrafProps) {
+export function GrafPage({ draft, findings, lineVisits, revision, findingId }: GrafProps) {
   const pkg = draft?.package ?? null;
   const all = pkg ? lines(pkg) : [];
   const days = pkg ? trafficDays(pkg) : [];
@@ -472,7 +478,7 @@ export function GrafPage({ draft, findings, revision, findingId }: GrafProps) {
   const keep = useRef<number | null>(null);
 
   const kinds = new Map((draft?.rulebook?.train_types ?? []).map((rule) => [rule.code, rule.content ?? null]));
-  const marks = pkg && findings ? marksOf(pkg, findings) : [];
+  const marks = pkg && findings ? marksOf(pkg, findings, lineVisits) : [];
   const matches = findingId && draft && revision === String(draft.revision)
     ? marks.filter(mark => findings?.[mark.number - 1]?.id === findingId) : [];
   const selected = matches.length === 1 ? matches[0] : null;
@@ -647,7 +653,8 @@ export function GrafPage({ draft, findings, revision, findingId }: GrafProps) {
               <li className="tom">Trafikkontroll saknas för den här revisionen.</li>
             ) : marks.length ? (
               marks.map((mark) => {
-                const title = findingNames.get(findings[mark.number - 1]?.code ?? "");
+                const finding = findings[mark.number - 1];
+                const title = findingNames.get(finding?.code ?? "");
                 const minute = mark.minute;
                 return (
                   <li key={mark.number} className={onLine(mark, line) ? undefined : "annan"}>
@@ -671,6 +678,12 @@ export function GrafPage({ draft, findings, revision, findingId }: GrafProps) {
                         Visa {clock(start)}–{endTime(end)}
                       </button>
                     ))}
+                    {finding && mark.visits && onLine(mark, line) && mark.days?.includes(shownDay) && (
+                      <a className="till-data" aria-label={`Visa i Data · fynd ${mark.number}`}
+                        href={`/planering/${encodeURIComponent(draft.meet.id)}/data?block=calls&revision=${draft.revision}&fynd=${encodeURIComponent(finding.id)}`}>
+                        Visa i Data
+                      </a>
+                    )}
                   </li>
                 );
               })

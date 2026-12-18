@@ -123,6 +123,61 @@ describe("Data (S6, PLAN-37)", () => {
     expect(grid("sections", "SJv · Sjövik")).not.toContain("Inget som passar filtret.");
   });
 
+  it("shows only the two visits of the selected track conflict, even on the second visit (#314)", () => {
+    const given = structuredClone(draft);
+    const pkg = given.package!, train = pkg.trains![0]!;
+    given.revision = 5;
+    train.calls.push({ ...train.calls[0]!, id: "x", arrival: "06:25", departure: "06:28", track: "1" });
+    pkg.trains!.push({ ...train, id: "t2", number: "1010", calls: [
+      { ...train.calls[0]!, id: "y", arrival: "06:26", departure: "06:29", track: "1" },
+      { ...train.calls[1]!, id: "z", arrival: "06:36" },
+    ] });
+    const show = (revision = "5", id = "sparet", refs = ["nby", "y", "x"]) => renderToStaticMarkup(
+      <DataPage admin={false} meet="varnamo" draft={given} initialBlocks={["calls"]} versions={[]}
+        initialFinding={{ revision, id }} findings={[{ id: "sparet", code: "track_conflict", severity: "conflict", refs, message: "Samtidigt" }]} />,
+    );
+    const html = show();
+    expect(html).toContain("Samtidigt");
+    expect(html).toContain("06:25");
+    expect(html).toContain("06:26");
+    expect(html).not.toContain("06:00");
+    expect(html).not.toContain("06:36");
+    for (const other of [show("4"), show("5", "annat"), show("5", "sparet", ["nby", "x"])]) {
+      expect(other).not.toContain("06:25");
+      expect(other).toContain("Ta bort urvalet");
+      expect(other).toContain("Granska fynden i revision 5");
+    }
+    train.calls.at(-1)!.track = "2";
+    expect(show()).not.toContain("06:25");
+  });
+
+  it.each(["single_track_conflict", "close_following"])("uses train and section ids for %s, never a partial train number", code => {
+    const given = structuredClone(draft);
+    given.revision = 4;
+    const trains = given.package!.trains!, train = trains[0]!;
+    for (const id of ["2", "3"]) trains.push({
+      ...train, id: "t" + id, number: "101" + id, calls: train.calls.map(v => ({ ...v, id: v.id + id })),
+    });
+    const finding = { id: "section", code, severity: "conflict" as const, message: "Sträckan", refs: ["nby", "sjv", "t1", "t3", "s1"],
+      line_intervals: [{ day: "fri" as const, start: 360, end: 367 }] };
+    train.calls.unshift({ ...train.calls[0]!, id: "earlier:1", departure: "04:50" });
+    const show = (ids?: string[]) => renderToStaticMarkup(
+      <DataPage admin={false} meet="varnamo" draft={given} initialBlocks={["calls"]} versions={[]}
+        initialFinding={{ revision: "4", id: finding.id }} findings={[finding]} lineVisits={ids ? { section: ids } : undefined} />,
+    );
+    const visits = ["c1", "c2", "c13", "c23"];
+    const html = show(visits);
+    expect(html).toContain("<b>P 101</b>");
+    expect(html).toContain("<b>P 1013</b>");
+    expect(html).not.toContain("<b>P 1012</b>");
+    expect(html).not.toContain("04:50");
+    expect(html.match(/class="markerad"/g)).toHaveLength(4);
+    for (const bad of [show(), show(visits.slice(1)), show([...visits, "c22"]), show([...visits, "okänt"])]) {
+      expect(bad).toContain("Granska fynden i revision 4");
+      expect(bad).not.toContain("<b>P 101</b>");
+    }
+  });
+
   it("searches the two neighbouring calls by position, including a second visit (PLAN-25)", () => {
     const given = structuredClone(draft);
     const train = given.package!.trains![0]!;
