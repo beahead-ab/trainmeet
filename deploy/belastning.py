@@ -92,7 +92,9 @@ class Tally:
     seconds: dict[str, list[float]] = field(default_factory=lambda: defaultdict(list))
     errors: Counter[str] = field(default_factory=Counter)
     expected: dict[str, int] = field(default_factory=dict)
-    answered: dict[str, set[Thread]] = field(default_factory=lambda: defaultdict(set))
+    by_client: dict[str, dict[Thread, list[float]]] = field(
+        default_factory=lambda: defaultdict(dict)
+    )
     lock: Lock = field(default_factory=Lock)
 
     def took(self, kind: str, spent: float, status: int, *, valid: bool = True) -> None:
@@ -104,13 +106,13 @@ class Tally:
             else:
                 self.seconds[kind].append(spent)
                 # One worker per simulated client. Never retain keys in the report.
-                if kind in self.expected:
-                    self.answered[kind].add(current_thread())
+                if kind in self.expected or kind == "kommando":
+                    self.by_client[kind].setdefault(current_thread(), []).append(spent)
 
     def missing(self) -> list[str]:
         missing = []
         for kind, count in self.expected.items():
-            answered = len(self.answered.get(kind, set()))
+            answered = len(self.by_client.get(kind, {}))
             if answered < count:
                 missing.append(f"{kind} ({answered} av {count})")
         return missing
@@ -331,7 +333,10 @@ def run_reports(tally: Tally, began: float, every: float, stop: Event) -> None:
                 seconds=defaultdict(list, {k: list(v) for k, v in tally.seconds.items()}),
                 errors=Counter(tally.errors),
                 expected=tally.expected,
-                answered={k: set(v) for k, v in tally.answered.items()},
+                by_client={
+                    k: {t: list(times) for t, times in group.items()}
+                    for k, group in tally.by_client.items()
+                },
             )
         print(report(seen, time.monotonic() - began), flush=True)
         print(flush=True)
@@ -357,6 +362,24 @@ def report(tally: Tally, seconds: float) -> str:
             f"{p99:>8.0f}ms{ordered[-1] * 1000:>8.0f}ms"
         )
     lines.append("")
+    delayed = False
+    if tally.by_client:
+        lines.append("Per klient som fått svar")
+        for kind, clients in sorted(tally.by_client.items()):
+            counts = [len(times) for times in clients.values()]
+            times99 = [percentile(sorted(times), 99) for times in clients.values()]
+            late = sum(t > 1 for t in times99)
+            delayed |= late > 0
+            worst = max(times99) * 1000
+            shown = ">1000" if worst > 1000 and round(worst) == 1000 else f"{worst:.0f}"
+            how_many = "1 klient" if len(clients) == 1 else f"{len(clients)} klienter"
+            low, high = min(counts), max(counts)
+            span = str(low) if low == high else f"{low}–{high}"
+            lines.append(
+                f"{kind} ({how_many}) · {span} svar · högsta p99 {shown} ms"
+                f" · {late} av {len(clients)} över en sekund"
+            )
+        lines.append("")
     if tally.errors:
         lines.append("Fel: " + ", ".join(f"{k} × {n}" for k, n in sorted(tally.errors.items())))
     if slow:
@@ -367,7 +390,10 @@ def report(tally: Tally, seconds: float) -> str:
         answered = any(values for kind, values in tally.seconds.items() if kind != "import")
         if answered and tally.expected:
             lines.append(f"Alla {sum(tally.expected.values())} klienter har fått svar.")
-        lines.append("Inga fel." if answered else "Inga svar från Drift.")
+        if delayed:
+            lines.append("Grupperna klarar tidsgränsen. Se väntetiden för enskilda klienter.")
+        else:
+            lines.append("Inga fel." if answered else "Inga svar från Drift.")
     return "\n".join(lines)
 
 
