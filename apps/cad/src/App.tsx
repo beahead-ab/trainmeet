@@ -1,6 +1,6 @@
 // TrainMeet CAD's web app: the header and the pages from the state (Shell), and the state from
 // CAD's API (App). Shell fetches nothing, so the tests can render it.
-import { AccountMenu, AppSwitcher, Header, linkClick, type App as SwitcherApp, type Navigate } from "@trainmeet/design";
+import { AccountMenu, AppSwitcher, hostedLinks, Header, linkClick, type App as SwitcherApp, type Navigate } from "@trainmeet/design";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LatestRead } from "./latestRead";
 import {
@@ -51,10 +51,9 @@ import { drawingPath, isMobilePath, modulePath, PATHS, photoPath, routeFor, tabO
 
 const PRODUCTS: Record<AppKey, string> = { hub: "HUB", tkl: "TKL", cad: "CAD", catalog: "CATALOG", driver: "LOKFÖRAREN", id: "ID" };
 
-/** Every TrainMeet app, with the test environment's addresses where it runs there. */
+/** Every TrainMeet app, with links on the hosted installation. */
 export function switcherApps(host: string, apps?: AppKey[] | null): SwitcherApp[] {
-  const test = host.startsWith("test.") || host.startsWith("localhost") || host.startsWith("127.");
-  const at = (name: string) => (test ? `https://test.${name}.trainmeet.app` : undefined);
+  const at = hostedLinks(host);
   const all: SwitcherApp[] = [
     { product: "HUB", label: "TrainMeet Hub", what: "Träffen: planering och drift", href: at("hub") },
     { product: "TKL", label: "TrainMeet TKL", what: "Ställverket och Studio", href: at("tkl") },

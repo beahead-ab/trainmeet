@@ -9,6 +9,7 @@ import shutil
 import sqlite3
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, call
@@ -20,8 +21,12 @@ from scaleway.instance.v1.custom_api import InstanceUtilsV1API
 from scaleway.instance.v1.types import Server, ServerAction, ServerState
 from scaleway_core.api import ScalewayException
 
+from contracts.station import ApprovalStatus
+from contracts.sync import Hello
 from deploy import testmiljo
 from deploy.testmiljo import Keys, cloud_init, known_hosts_line
+from synk.link import Links, Reach
+from tkl.store import Connection, TklStore
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -141,6 +146,8 @@ def test_only_the_original_hosted_name_changes_once(tmp_path: Path) -> None:
         run("localhost")
         assert db.execute("SELECT name FROM hub").fetchone() == ("Testhubben",)
         run("test.hub.trainmeet.app")
+        assert db.execute("SELECT name FROM hub").fetchone() == ("Testhubben",)
+        run("hub.trainmeet.se")
         assert db.execute("SELECT name, pin_hash FROM hub").fetchone() == ("Hubben", b"\x01")
         db.execute("UPDATE hub SET name='Testhubben'")
         db.commit()
@@ -153,17 +160,111 @@ def test_only_the_original_hosted_name_changes_once(tmp_path: Path) -> None:
         assert db.execute("SELECT name FROM hub").fetchone() == ("Klubbens station",)
 
 
-def test_old_hub_links_follow_the_switch_but_api_clients_still_reach_the_hub() -> None:
+def test_hosted_links_keep_the_same_meet_and_relay_after_the_move(tmp_path: Path) -> None:
     folder = ROOT / "deploy" / "testmiljo"
-    old = (folder / "tidigare-hubb.caddy").read_text()
-    assert "test.hub.trainmeet.app {" in old
-    assert "redir @page https://hub.trainmeet.se{uri} 302" in old
-    assert "not path /api/* /relay/*" in old and "reverse_proxy hub:8080" in old
-    assert "redir /api/hub/id/login https://hub.trainmeet.se{uri} 302" in old
+    up = (folder / "up.sh").read_text()
+    migration = up[up.index("if [ ! -f .hub-links-w27") :].split("\nfi", 1)[0] + "\nfi\n"
+    shutil.copyfile(folder / "flytta_lankar.py", tmp_path / "flytta_lankar.py")
+    script = (
+        migration.replace("docker compose exec -T pi python", '"$1"')
+        .replace("docker compose exec -T tkl python", '"$1"')
+        .replace("/data/", "./")
+    )
+
+    def run(domain: str, tkl: str = "tkl.trainmeet.se") -> None:
+        subprocess.run(
+            ["sh", "-ec", script, "up", sys.executable],
+            env={"DOMAIN": domain, "PI_DOMAIN": "pi.trainmeet.se", "TKL_DOMAIN": tkl},
+            cwd=tmp_path,
+            check=True,
+        )
+
+    old, new = "https://test.hub.trainmeet.app", "https://hub.trainmeet.se"
+    relay = "/relay/tur-15.1"
+    keep = [old + ".example.org", old + "/relay/x/y", old + "/annan", "http://hub:8080"]
+    pi = Links(tmp_path / "planering.sqlite3")
+    cloud = Hello(hub_id="molnet", hub_name="Hubben", software="1")
+    pi.lead(old, "pi-key", "tur", "Träffen", cloud)
+    pi.lead(keep[-1], "local-key", "lokal", "Klubben", cloud)
+    tkl = TklStore(tmp_path / "tkl.sqlite3")
+    direct = Connection(
+        old,
+        old + relay,
+        "Hubben",
+        "client",
+        ApprovalStatus.APPROVED,
+        ["norrby"],
+        7,
+        None,
+        key="key",
+    )
+    via = replace(direct, address=old + relay, relay=None, key="relay-key")
+    original = [direct, via, *(replace(via, address=u) for u in keep)]
+    for i, link in enumerate(original):
+        tkl.set_up(str(i), f"station-{i}", "Norrby", "3210")
+        tkl.connected(str(i), link)
+    run("localhost")
+    run("hub.trainmeet.se", "lokal")
+    assert Reach("tur", old, "pi-key") in pi.reaches()
+    assert tkl.connection("0") == direct
+
+    run("hub.trainmeet.se")
+    assert set(pi.reaches()) == {Reach("lokal", keep[-1], "local-key"), Reach("tur", new, "pi-key")}
+    after = [
+        replace(direct, address=new, relay=new + relay),
+        replace(via, address=new + relay),
+        *original[2:],
+    ]
+    assert [tkl.connection(str(i)) for i in range(len(original))] == after
+    # A partial run can safely start over. A later deployment leaves user changes alone.
+    (tmp_path / ".hub-links-w27").unlink()
+    run("hub.trainmeet.se")
+    assert tkl.connection("0") == after[0]
+    pi.lead(old, "pi-key", "tur", "Träffen", cloud)
+    run("hub.trainmeet.se")
+    assert Reach("tur", old, "pi-key") in pi.reaches()
+
+
+def test_only_the_new_app_names_are_published() -> None:
+    folder = ROOT / "deploy" / "testmiljo"
+    assert not (folder / "tidigare-hubb.caddy").exists()
     workflow = (ROOT / ".github" / "workflows" / "tester.yml").read_text()
-    assert "vars.TESTHUB_DOMAIN || 'hub.trainmeet.se'" in workflow
-    gate = workflow.split('if [ "$DOMAIN" = hub.trainmeet.se ]; then')[1].split("# Plats")[0]
-    assert gate.index("getent ahostsv4") < gate.index("exit 1") < gate.index("tidigare-hubb")
+    assert "tidigare-hubb" not in workflow
+    config = "\n".join(
+        [workflow] + [(folder / p).read_text() for p in ("Caddyfile", "compose.yaml", "up.sh")]
+    )
+    for app in ("hub", "catalog", "id", "pi", "tkl", "cad"):
+        assert f"vars.TEST{app.upper()}_DOMAIN || '{app}.trainmeet.se'" in workflow
+        assert f"test.{app}.trainmeet.app" not in config
+    assert workflow.index("sh deploy/testmiljo/domaner.sh") < workflow.index(
+        "# Plats för de nya bilderna"
+    )
+
+
+def test_domain_gate_rejects_an_old_name_a_parked_name_or_missing_dns(tmp_path: Path) -> None:
+    script = ROOT / "deploy" / "testmiljo" / "domaner.sh"
+    names = [f"{app}.trainmeet.se" for app in ("hub", "catalog", "id", "pi", "tkl", "cad")]
+    lookup = tmp_path / "getent"
+    lookup.write_text(
+        '#!/bin/sh\ncase "$2" in\n'
+        '  "$MISSING") exit 2 ;;\n'
+        '  "$PARKED") echo "192.0.2.2 STREAM" ;;\n'
+        'esac\necho "192.0.2.1 STREAM"\necho "192.0.2.1 DGRAM"\n'
+    )
+    lookup.chmod(0o700)
+
+    def verify(*addresses: str, **env: str) -> int:
+        return subprocess.run(
+            ["sh", str(script), "192.0.2.1", *addresses],
+            env={"PATH": f"{tmp_path}:/bin:/usr/bin", **env},
+            check=False,
+        ).returncode
+
+    assert verify(*names) == 0
+    assert verify(*names, MISSING="id.trainmeet.se") != 0
+    assert verify(*names, PARKED="cad.trainmeet.se") != 0
+    assert verify(*names[:-1]) != 0
+    assert verify("test.hub.trainmeet.app", *names[1:]) != 0
 
 
 def test_a_pretend_pi_follows_the_test_hub() -> None:
@@ -179,7 +280,7 @@ def test_a_pretend_pi_follows_the_test_hub() -> None:
     assert "image: trainmeet-hub:${HUB_TAG}" in pi and "TRAINMEET_HUB_NAME: Låtsas-Pi" in pi
     assert "- pi-data:/data" in pi and "127.0.0.1:8084:8080" in pi
     assert "{$PI_DOMAIN}" in caddyfile and "reverse_proxy pi:8080" in caddyfile
-    assert 'PI_DOMAIN="${7:-test.pi.trainmeet.app}"' in up and "pi:8084" in up
+    assert 'PI_DOMAIN="${7:-pi.trainmeet.se}"' in up and "pi:8084" in up
     assert '"$TAG_BASE" "$PI_DOMAIN" "$TKL_DOMAIN" "$CAD_DOMAIN" < /dev/null' in workflow
     hub_image = (ROOT / "hub" / "Dockerfile").read_text()
     assert "mkdir /data && chown hub:hub /data" in hub_image
@@ -232,9 +333,8 @@ def test_catalog_has_its_own_database_behind_the_same_caddy() -> None:
     assert "ports:" not in database
 
 
-def test_the_tags_final_address_goes_on_to_catalog_once_its_dns_row_is_there() -> None:
-    """C38: trainmeet.app/t/<uid> answers in the test environment, and the tags get that address
-    only once trainmeet.app points at the server, so no label carries an address that is dead."""
+def test_the_printed_address_survives_the_catalog_move() -> None:
+    """C9, C38: a tag keeps its URL even when Centrera still points to the old Catalog."""
     folder = ROOT / "deploy" / "testmiljo"
     caddyfile = (folder / "Caddyfile").read_text()
     up = (folder / "up.sh").read_text()
@@ -244,19 +344,71 @@ def test_the_tags_final_address_goes_on_to_catalog_once_its_dns_row_is_there() -
     assert "redir /t/* https://{$CATALOG_DOMAIN}{uri} 302" in site
     assert "redir https://trainmeet.se 302" in site
     assert "TAGS_DOMAIN: ${TAGS_DOMAIN:?" in compose
-    assert 'TAG_BASE="${6:-https://$CATALOG_DOMAIN/t/}"' in up
+    assert 'TAG_BASE="${6:-https://$TAGS_DOMAIN/t/}"' in up
     assert "printf 'TAGS_DOMAIN=%s\\nCATALOG_TAG_BASE=%s\\n'" in up
     assert "TAGS_DOMAIN: ${{ vars.TESTTAGS_DOMAIN || 'trainmeet.app' }}" in workflow
-    assert 'TAG_BASE="https://$TAGS_DOMAIN/t/"' in workflow
+    assert re.findall(r"^\s*TAG_BASE=(.+)$", workflow, re.M) == ['"https://$TAGS_DOMAIN/t/"']
     assert (
         '"$TAGS_DOMAIN" "$TAG_BASE" "$PI_DOMAIN" "$TKL_DOMAIN" "$CAD_DOMAIN" '
         "< /dev/null" in workflow
     )
     assert "- name: Prova taggarnas adress" in workflow
+    check = workflow.split("- name: Prova taggarnas adress")[1]
+    assert 'if [ "$PEKAR" != "$IP" ]' not in check
+    assert 'if sh deploy/testmiljo/taggar.sh "$TAGS_DOMAIN" "$CATALOG_DOMAIN"; then' in check
+    tags = (ROOT / "deploy" / "centrera" / "taggar" / "Caddyfile").read_text()
+    assert "redir https://catalog.trainmeet.se{uri} 302" in tags
+
+
+def test_check_printed_links_without_following_the_redirect(tmp_path: Path) -> None:
+    """The check has to fail on the old destination, a changed UID, or a permanent redirect."""
+    script = ROOT / "deploy" / "testmiljo" / "taggar.sh"
+    curl = tmp_path / "curl"
+    curl.write_text(
+        "#!/bin/sh\nset -eu\n"
+        'echo "$*" >> calls\n'
+        "for url do :; done\n"
+        "path=${url#https://trainmeet.app}\n"
+        'case "$path" in\n'
+        "  /t/prov) ;;\n"
+        '  "/t/A01bc?prov=1")\n'
+        '    [ "$MODE" != drop ] || path=/t/A01bc\n'
+        '    [ "$MODE" != case ] || path="/t/a01bc?prov=1" ;;\n'
+        "  *) exit 99 ;;\n"
+        "esac\n"
+        'case "$MODE" in\n'
+        "  fail) exit 60 ;;\n"
+        '  old) echo "302 https://test.catalog.trainmeet.app$path" ;;\n'
+        '  code) echo "301 https://catalog.trainmeet.se$path" ;;\n'
+        '  *) echo "302 https://catalog.trainmeet.se$path" ;;\n'
+        "esac\n"
+    )
+    curl.chmod(0o700)
+
+    def check(mode: str) -> int:
+        return subprocess.run(
+            ["/bin/sh", str(script), "trainmeet.app", "catalog.trainmeet.se"],
+            cwd=tmp_path,
+            env={"PATH": str(tmp_path), "MODE": mode},
+            check=False,
+        ).returncode
+
+    assert check("ok") == 0
+    calls = (tmp_path / "calls").read_text().splitlines()
+    assert [line.split()[-1] for line in calls] == [
+        "https://trainmeet.app/t/prov",
+        "https://trainmeet.app/t/A01bc?prov=1",
+    ]
+    for line in calls:
+        assert "--max-redirs 0" in line and "--proto =https" in line
+        assert "%{http_code} %{redirect_url}" in line
+        assert not {"--location", "--insecure", "-L", "-k"} & set(line.split())
+    for mode in ("old", "code", "case", "drop", "fail"):
+        assert check(mode) != 0
 
 
 def test_tkl_in_the_cloud_reaches_the_test_hub_only_over_the_internet() -> None:
-    """KLAR-22, #76: test.tkl.trainmeet.app is TKL in the cloud, one station per browser. It
+    """KLAR-22, #76: tkl.trainmeet.se is TKL in the cloud, one station per browser. It
     reaches the test hub by its public address, through Caddy, so the hub counts it as over the
     internet and asks for a code (H23); never by compose's network, where it would look near."""
     folder = ROOT / "deploy" / "testmiljo"
@@ -273,10 +425,10 @@ def test_tkl_in_the_cloud_reaches_the_test_hub_only_over_the_internet() -> None:
     assert "TKL_KONTO: ${TKL_KONTO:-off}" in tkl
     assert "if [ -s id-vault/trainmeet_smtp-password ]; then TRIAL=off; KONTO=on; fi" in up
     assert "printf 'TKL_KONTO=%s\\n' \"$KONTO\"" in up
-    assert "TKL_DOMAIN: ${TKL_DOMAIN:-test.tkl.trainmeet.app}" in compose
+    assert "TKL_DOMAIN: ${TKL_DOMAIN:-tkl.trainmeet.se}" in compose
     site = caddyfile.split("{$TKL_DOMAIN} {")[1].split("\n}")[0]
     assert "reverse_proxy tkl:8090" in site and 'X-Robots-Tag "noindex, nofollow"' in site
-    assert 'TKL_DOMAIN="${8:-test.tkl.trainmeet.app}"' in up and "tkl:8085" in up
+    assert 'TKL_DOMAIN="${8:-tkl.trainmeet.se}"' in up and "tkl:8085" in up
     assert 'docker build -f tkl/Dockerfile -t "trainmeet-tkl:$TAG"' in workflow
     assert "- name: Prova TKL:s adress" in workflow
     assert "name: TKL:s bild" in workflow
@@ -295,7 +447,7 @@ def test_the_cad_check_gives_compose_every_name_it_requires() -> None:
 
 
 def test_cad_has_its_own_database_behind_the_same_caddy() -> None:
-    """#89: test.cad.trainmeet.app is CAD with its own PostgreSQL, backed up before every
+    """#89: cad.trainmeet.se is CAD with its own PostgreSQL, backed up before every
     migration and every night as Catalog's. Its three secrets come from deploy/testmiljo.py to
     cad.env, as Catalog's, so CAD always runs and no one adds a secret by hand."""
     folder = ROOT / "deploy" / "testmiljo"
@@ -317,7 +469,7 @@ def test_cad_has_its_own_database_behind_the_same_caddy() -> None:
     assert "ID_API_APPS: catalog,hub,cad" in compose
     site = caddyfile.split("{$CAD_DOMAIN} {")[1].split("\n}")[0]
     assert "reverse_proxy cad:8080" in site and 'X-Robots-Tag "noindex, nofollow"' in site
-    assert 'CAD_DOMAIN="${9:-test.cad.trainmeet.app}"' in up
+    assert 'CAD_DOMAIN="${9:-cad.trainmeet.se}"' in up
     assert "COMPOSE_PROFILES=cad" in up and "cad:8086" in up
     assert up.index("cad-backup.sh fore-migrering") < up.index("python -m cad.migrate")
     assert "cad-backup.sh natt" in up

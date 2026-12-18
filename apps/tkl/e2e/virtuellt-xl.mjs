@@ -6,7 +6,7 @@
 //
 //   PROV_TKL=http://127.0.0.1:8090 CHROME_PATH=/usr/bin/google-chrome node apps/tkl/e2e/virtuellt-xl.mjs
 //
-// PROV_TKL är en nystartad TKL:s adress, i molnläget som test.tkl.trainmeet.app; PROV_BILDER en mapp
+// PROV_TKL är en nystartad TKL:s adress, i molnläget som tkl.trainmeet.se; PROV_BILDER en mapp
 // för skärmbilderna och XL:ets framsida i varje steg. Provet:
 //
 // 1. Utan lov att använda XL:et öppnas inget: Anslut Stream Deck står i Ställverkets Stream Deck.

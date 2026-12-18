@@ -1,4 +1,4 @@
-import { AccountMenu, AppSwitcher, BottomNav, Header, linkClick, type App as SwitcherApp, type Navigate } from "@trainmeet/design";
+import { AccountMenu, AppSwitcher, hostedLinks, BottomNav, Header, linkClick, type App as SwitcherApp, type Navigate } from "@trainmeet/design";
 import { useCallback, useEffect, useRef, useState, type ReactElement } from "react";
 import { api, EXPORT_HREF, idLoginHref, workIn, type Account, type AppKey, type CatalogVersion, type FleetChoice, type Session } from "./api";
 import { storeLanguage, text, type Language, type TextKey } from "./i18n";
@@ -22,7 +22,7 @@ import { VehiclesPage } from "./VehiclesPage";
 
 export type T = (key: TextKey, vars?: Record<string, string | number>) => string;
 
-/** The other TrainMeet apps, with the test environment's addresses where it runs there. */
+/** The other TrainMeet apps, with links on the hosted installation. */
 const PRODUCTS: Record<AppKey, string> = { hub: "HUB", tkl: "TKL", cad: "CAD", catalog: "CATALOG", driver: "LOKFÖRAREN", id: "ID" };
 
 /** With the person's apps from ID, only those they have something in (KONTO-38, ID11). */
@@ -40,15 +40,15 @@ export function helpHref(helpUrl: string, path: string, version: CatalogVersion 
 }
 
 function everyApp(t: T, host: string): SwitcherApp[] {
-  const test = host.startsWith("test.") || host.startsWith("localhost") || host.startsWith("127.");
+  const at = hostedLinks(host);
   return [
-    { product: "HUB", label: "TrainMeet Hub", what: t("appHub"), href: test ? "https://hub.trainmeet.se" : undefined },
-    { product: "TKL", label: "TrainMeet TKL", what: t("appTkl") },
-    { product: "CAD", label: "TrainMeet CAD", what: t("appCad"), href: test ? "https://test.cad.trainmeet.app" : undefined },
+    { product: "HUB", label: "TrainMeet Hub", what: t("appHub"), href: at("hub") },
+    { product: "TKL", label: "TrainMeet TKL", what: t("appTkl"), href: at("tkl") },
+    { product: "CAD", label: "TrainMeet CAD", what: t("appCad"), href: at("cad") },
     { product: "CATALOG", label: "TrainMeet Catalog", what: t("appCatalog") },
     { product: "TMBOX", label: "TMBox", what: t("appTmbox") },
     { product: "LOKFÖRAREN", label: "Lokföraren", what: t("appDriver") },
-    { product: "ID", label: "TrainMeet ID", what: t("appId"), href: test ? "https://test.id.trainmeet.app" : undefined },
+    { product: "ID", label: "TrainMeet ID", what: t("appId"), href: at("id") },
   ];
 }
 

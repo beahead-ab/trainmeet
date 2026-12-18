@@ -190,8 +190,7 @@ export function box(points: Point[], margin = 0.06): { x: number; y: number; w: 
   return { x: Math.min(...xs) - pad, y: Math.min(...ys) - pad, w: w + 2 * pad, h: h + 2 * pad };
 }
 
-/** TKL Studio's Rita, where Från CAD is: the test environment's, or TKL's own. */
-export function studioHref(host: string): string {
-  const test = host.startsWith("test.") || host.startsWith("localhost") || host.startsWith("127.");
-  return test ? "https://test.tkl.trainmeet.app/studio/rita" : "https://tkl.trainmeet.app/studio/rita";
+/** TKL Studio's Rita, where Från CAD is. */
+export function studioHref(_host: string): string {
+  return "https://tkl.trainmeet.se/studio/rita";
 }

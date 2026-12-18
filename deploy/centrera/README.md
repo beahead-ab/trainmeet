@@ -90,7 +90,7 @@ I Centreras portal, för varje tjänst:
 Grenarna ändras bara av jobbet; skriv aldrig i dem. Grenen ändrar inget hos Centrera förrän en
 tjänst där pekar på den.
 
-TrainMeet ID är tre program i en container, på en adress som `test.id.trainmeet.app`: Keycloak
+TrainMeet ID är tre program i en container, på en adress som `id.trainmeet.se`: Keycloak
 med vårt tillägg och realmen, ID:s API med webbappen, och Caddy framför dem på `PORT`
 (`deploy/centrera/id/start.py` och `Caddyfile`). Keycloak och API:t lyssnar bara inne i
 containern, så Keycloaks administration och realmen master nås inte utifrån. Hemligheterna
@@ -115,7 +115,7 @@ lagring, också säkerhetskopiorna.
   inställningar och lås, som en pool i transaktionsläge inte släpper igenom.
 - `CATALOG_PUBLIC_URL`, `CATALOG_ID_ISSUER`, `CATALOG_ID_SECRET` och `CATALOG_ID_API`: inloggningen
   med TrainMeet ID och ID:s API.
-- `CATALOG_TAG_BASE`: taggarnas adress, `https://trainmeet.app/t/` när den pekar hit (C38).
+- `CATALOG_TAG_BASE` är `https://trainmeet.app/t/` även vid flytt. Tryckta länkar och taggar behåller sin adress. Kontrollera med `sh deploy/testmiljo/taggar.sh trainmeet.app catalog.trainmeet.se` från repots rot efter bytet. Båda anropen ska ge 302 med samma sökväg och frågesträng (C38).
 - `CATALOG_PICTURES_S3_ENDPOINT`, `_BUCKET`, `_REGION` (`se-sto-4`), `_ACCESS_KEY` och
   `_SECRET_KEY`: hinken för bilderna, med Catalogs egen nyckel. Adressen får ha en sökväg, som
   Supabase Storages `https://<värd>/storage/v1/s3`. Utan hink kan bilderna inte sparas här,
@@ -132,7 +132,7 @@ lagring, också säkerhetskopiorna.
 
 **TrainMeet ID**
 
-- `ID_PUBLIC_URL`: ID:s adress, till exempel `https://id.trainmeet.app`. Keycloaks
+- `ID_PUBLIC_URL`: ID:s adress, till exempel `https://id.trainmeet.se`. Keycloaks
   `KC_HOSTNAME` och API:ts adress om inget annat sägs.
 - `KC_DB_URL` (`jdbc:postgresql://<värd>:5432/<databas>?sslmode=require`), `KC_DB_USERNAME` och
   `KC_DB_PASSWORD`: Keycloaks databas. `ID_API_DATABASE_URL`: ID:s API:s, en annan databas.
