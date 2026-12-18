@@ -176,6 +176,8 @@ def test_the_address_is_an_origin_only() -> None:
     [
         ("https://server.trainmeet.app", "address_trainmeet_cloud"),
         ("https://trainmeet.app", "address_trainmeet_cloud"),
+        ("https://trainmeet.se", "address_trainmeet_cloud"),
+        ("https://HUB.trainmeet.se.", "address_trainmeet_cloud"),
         ("https://TrainMeet.app.", "address_trainmeet_cloud"),
         ("ftp://192.168.1.2", "address_scheme"),
         ("http://user:pw@192.168.1.2", "address_credentials"),

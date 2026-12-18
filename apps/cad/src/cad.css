@@ -1563,6 +1563,19 @@
   color: var(--tm-blue-text);
   border-color: currentColor;
 }
+.cad-visa-gavel {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+.cad-visa-gavel .tm-knapp {
+  min-height: 44px;
+  padding: 4px 8px;
+  font-size: 14px;
+}
+.cad-mattvy { overflow-x: auto; }
+.cad-mattvy[tabindex] .cad-kontrollbild { max-height: none; }
 .cad-kontrollbild .cad-spar-mitt { stroke: var(--tm-panel); fill: none; }
 .cad-kontrollbild .cad-egen-linje,
 .cad-kontrollbild .cad-egetvarde path { stroke: var(--tm-blue-text); }

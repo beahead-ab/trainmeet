@@ -9,7 +9,7 @@ import type { Module, PhotoChoice, PhotoConsent, PhotoJob, PhotoLayer, PhotoMeas
 import { count, dayText } from "./common";
 import { f, kantOne, outline, pathOf, poly, segsOf } from "./Drawing";
 import { mmText, type Point } from "./geometry";
-import { dimensions, GableMarks } from "./FotomattBild";
+import { dimensions, DrawingView, GableMarks } from "./FotomattBild";
 import { compared, samePhoto, withMeasurement, type MeasureChoice } from "./fotomatt";
 import { drawingPath, editPath, modulePath, PATHS, photoPath, type PhotoView } from "./routes";
 
@@ -644,10 +644,11 @@ function Straightened({ module, job, measures, under }: { module: Module; job: P
   const labels = [...a.labels, ...b.labels].flatMap(m => [m.at[1], m.y]);
   const minY = Math.min(top, ...labels) - unit * 7;
   const maxY = Math.max(bottom, ...labels) + unit * 6;
-  const view = [left - a.gutter, minY, right - left + a.gutter + b.gutter, maxY - minY].map(f).join(" ");
+  const width = right - left + a.gutter + b.gutter;
+  const view = [left - a.gutter, minY, width, maxY - minY].map(f).join(" ");
   const segs = segsOf(module.graph);
   const marked = (module.graph.nodes ?? []).filter(n => n.type === "buffer_stop" || n.type === "switch");
-  return (
+  const drawing = (
     <svg className="cad-ritning cad-kontrollbild" data-status={module.status} viewBox={view} role="img" aria-label="Uträtad ritning">
       <path className="cad-skiva" d={poly(board, p => p, true)} strokeWidth={unit * 0.25} />
       {under && job.measure && <PhotoImage layer={job.measure} opacity={0.55} />}
@@ -678,6 +679,7 @@ function Straightened({ module, job, measures, under }: { module: Module; job: P
       <GableMarks side={b} edge={right} unit={unit} />
     </svg>
   );
+  return <DrawingView key={`${module.id}-${module.version}-${job.id}`} width={width} height={maxY - minY} unit={unit}>{drawing}</DrawingView>;
 }
 
 // --- Foto och kontroll ---------------------------------------------------------------------------

@@ -251,6 +251,19 @@ def test_cad_logs_in_and_asks_like_catalog_in_the_file_and_the_update() -> None:
     assert "throw new IllegalStateException" in updates.split("cadLogsIn(KeycloakSession")[1]
 
 
+def test_hosted_callback_changes_match_the_five_clients_of_a_fresh_realm() -> None:
+    updates = UPDATES.read_text()
+    routes = re.findall(r'new HostedClient\("(\w+)", "(\w+)", "([^"]+)"\)', updates)
+    assert len(routes) == 5
+    assert {name for name, _, _ in routes} == {"hub", "catalog", "id", "cad", "tkl"}
+    for name, variable, callback in routes:
+        client = next(c for c in realm()["clients"] if c["clientId"] == name)
+        origin = "${" + variable + "}"
+        assert client["webOrigins"] == [origin]
+        assert origin + callback in client["redirectUris"]
+        assert client["attributes"]["post.logout.redirect.uris"] == origin + "/*"
+
+
 def test_there_is_one_update_for_every_number_after_the_first() -> None:
     """Update i takes the realm from i - 1 to i; the list runs in order, one transaction each."""
     updates = UPDATES.read_text(encoding="utf-8")
