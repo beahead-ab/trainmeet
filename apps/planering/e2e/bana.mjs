@@ -63,10 +63,30 @@ try {
     assert.ok(await page.locator("#choice").evaluate(el => el === document.activeElement));
     assert.match(await page.locator("#choice h2").innerText(), /Sjöhagen/);
     assert.equal(await page.evaluate(() => window.sent.length), 0);
+    const inMap = () => page.locator("#map").evaluate(el => {
+      const frame = el.getBoundingClientRect();
+      const items = [...el.querySelectorAll(".plats.vald, .lank.vald .traff")];
+      return items.length > 0 && items.every(item => {
+        const b = item.getBoundingClientRect();
+        return b.left >= frame.left - 1 && b.right <= frame.right + 1;
+      });
+    });
+    // From the far left of the ordinary map, select the opposite end
+    // in Hela banan. The map and the details must agree on return.
+    await page.locator("#map").evaluate(el => { el.scrollLeft = 0; });
+    await whole.click();
+    await dialog.getByRole("button", { name: "Förstora" }).click();
+    await dialog.getByRole("combobox").selectOption({ label: "Fy Syd" });
+    await dialog.getByRole("button", { name: "Visa uppgifter" }).click();
+    await page.locator("#map .plats.vald").getByText("Fy Syd", { exact: true }).waitFor();
+    assert.match(await page.locator("#choice h2").innerText(), /Fy Syd/);
+    assert.ok(await inMap(), "Fy Syd måste synas i kartan när vi läser uppgifterna");
+    assert.equal(await page.evaluate(() => window.sent.length), 0);
     const other = page.getByRole("button", { name: /^Sträcka A / });
     await other.press("Enter");
     assert.equal(await other.getAttribute("aria-pressed"), "true");
     await c.press("Space");
+    assert.ok(await inMap(), "Båda delarna av C ska synas");
     assert.equal(await c.getAttribute("aria-pressed"), "true");
     assert.equal(await other.getAttribute("aria-pressed"), "false");
     const exits = page.locator("#section-exits");
