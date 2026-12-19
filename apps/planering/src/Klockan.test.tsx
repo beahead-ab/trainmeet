@@ -91,4 +91,30 @@ describe("Klockan (F13, H75)", () => {
     expect(html).not.toContain('checked=""');
     expect(html).toContain("disabled");
   });
+
+  it("shows both screen themes at 10:10 with the same hands, stacking and dark fallback as the clock screen", () => {
+    const layers = { dial: "dial.svg", hour: "hour.svg", minute: "minute.svg", second: "second.svg", top: "top.svg" };
+    for (const language of ["sv", "en"] as const) {
+      const html = renderToStaticMarkup(
+        <KlockanPage admin meet="grimslov" draft={draft} stamps={[]} language={language}
+          preview={{
+            revision: 3, fingerprint: "c".repeat(64),
+            packs: [{
+              id: "ur-c", name: "Ur C", version: "2", replaces: false, unchanged: false,
+              layers, dark: { dial: "night.svg", hour: "white.svg" },
+            }],
+          }}
+          onDraft={nothing} onTell={nothing} onFail={nothing} />,
+      );
+      expect(html).toContain(language === "sv" ? "Mörkt" : "Dark");
+      expect(html.match(/<image [^>]+/g)?.map(tag => tag.match(/href="([^"]+)"/)?.[1])).toEqual([
+        "dial.svg", "hour.svg", "minute.svg", "second.svg", "top.svg",
+        "night.svg", "white.svg", "minute.svg", "second.svg", "top.svg",
+      ]);
+      expect(html.match(/rotate\(305 100 100\)/g)).toHaveLength(2);
+      expect(html.match(/rotate\(60 100 100\)/g)).toHaveLength(2);
+      expect(html.match(/rotate\(0 100 100\)/g)).toHaveLength(2);
+      expect(html).not.toContain('checked=""');
+    }
+  });
 });

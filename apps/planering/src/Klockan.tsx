@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Problem } from "@trainmeet/hubben";
+import { ClockLayers, handAngles, Problem } from "@trainmeet/hubben";
 import { planning, reviewConflict, type ClockCheck, type ClockPackSeen, type ClockStamp, type Draft } from "./api";
 
 // Egna urtavlor (F13, H75, SKARM-05): the organiser uploads a clock pack, confirms the right
@@ -26,6 +26,9 @@ const TEXT = {
     none: "Inga egna urtavlor. Den analoga klockan är inbyggd.",
     remove: "Ta bort",
     approve: "Godkänn urtavlorna",
+    sample: "Exempel kl. 10.10",
+    ljust: "Ljust",
+    morkt: "Mörkt",
     rights: "Jag intygar att jag har rätt att använda tavlan.",
     rightsNote: "Varje klocka godkänns för sig. Intyget loggas med vem och när.",
     save: "Lägg in de godkända",
@@ -66,6 +69,9 @@ const TEXT = {
     none: "No own clock faces. The analog clock is built in.",
     remove: "Remove",
     approve: "Approve the faces",
+    sample: "Sample at 10:10",
+    ljust: "Light",
+    morkt: "Dark",
     rights: "I confirm that I have the right to use the face.",
     rightsNote: "Each clock is approved on its own. The confirmation is logged, with who and when.",
     save: "Add the approved ones",
@@ -126,6 +132,7 @@ export function Godkann({
       <h2 id="godkann-rubrik" tabIndex={-1}>{text.approve}</h2>
       <p className="liten">{text.checked} {preview.revision}.</p>
       <p className="liten">{text.rightsNote}</p>
+      <p className="liten">{text.sample}</p>
       <ul className="klockor">
         {packs.map((pack) => (
           <FaceRow key={pack.id} pack={pack} text={text} picked={picked.includes(pack.id)} onToggle={() => toggle(pack.id)} />
@@ -146,6 +153,9 @@ export function Godkann({
   );
 }
 
+// At a whole minute every supported motion has the same hand positions.
+const sample = handAngles(10 * 3600 + 10 * 60);
+
 function FaceRow({ pack, text, picked, onToggle }: { pack: ClockPackSeen; text: Text; picked: boolean; onToggle: () => void }) {
   const warnings = pack.warnings ?? [];
   return (
@@ -153,7 +163,18 @@ function FaceRow({ pack, text, picked, onToggle }: { pack: ClockPackSeen; text: 
       <label className="valj">
         <input type="checkbox" checked={picked} onChange={onToggle} /> <b>{pack.name}</b> <span className="liten">{pack.id} · {pack.version}</span>
       </label>
-      {pack.layers?.dial && <img className="forhands" src={pack.layers.dial} alt="" />}
+      {pack.layers?.dial && (
+        <div className="forhands">
+          {(["ljust", "morkt"] as const).map(theme => (
+            <figure key={theme} className={theme}>
+              <svg viewBox="0 0 200 200" role="img" aria-label={`${pack.name} · ${text[theme]} · ${text.sample}`}>
+                <ClockLayers layers={pack.layers ?? {}} dark={pack.dark} theme={theme} angles={sample} />
+              </svg>
+              <figcaption>{text[theme]}</figcaption>
+            </figure>
+          ))}
+        </div>
+      )}
       {pack.replaces && <p className="liten">{pack.unchanged ? text.unchanged : text.replaces}</p>}
       {warnings.length > 0 ? (
         <ul className="punkter">
