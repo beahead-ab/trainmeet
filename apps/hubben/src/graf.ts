@@ -173,30 +173,44 @@ export function callDays(train: Train) {
 /** The runs of one train along the line on a day: points of [minute, row]. A train from the day
  * before that runs on past midnight comes in at the left edge. */
 export function runs(train: Train, rows: Map<string, number>, day: string): Point[][] {
+  // Call times have minute precision. The next midnight belongs to the next sheet.
+  return runsBetween(train, rows, day, 0, DAY - 1).map(run => run.points);
+}
+
+/** The window is in minutes from the start of the traffic day, inclusive.
+ * Only runs starting on day zero can own that day's recorded departures.
+ * A later piece of a route may have no visible point before midnight. */
+export function runsBetween(train: Train, rows: Map<string, number>, day: string, start: number, end: number) {
   const index = WEEK.indexOf(day as (typeof WEEK)[number]);
   const days = train.days as string[];
   const { calls, last } = timeline(train);
-  const shifts: number[] = [];
-  for (let d = 0; d <= Math.floor(last / DAY); d++) {
-    const weekday = WEEK[(index + 7 - (d % 7)) % 7];
-    if (weekday && days.includes(weekday)) shifts.push(-d * DAY);
-  }
-  const result: Point[][] = [];
-  for (const shift of shifts) {
+  const result: { offset: number; points: Point[] }[] = [];
+  const first = Math.ceil((start - last) / DAY);
+  const final = Math.floor(end / DAY);
+  if (index < 0 || !Number.isSafeInteger(first) || !Number.isSafeInteger(final)) return result;
+  for (let offset = final; offset >= first; offset--) {
+    const weekday = WEEK[(index + 7 + offset % 7) % 7];
+    if (!weekday || !days.includes(weekday)) continue;
+    const shift = offset * DAY;
     let current: Point[] = [];
+    const add = () => {
+      if (current.length > 1 && current[0]![0] <= end && current[current.length - 1]![0] >= start) {
+        result.push({ offset, points: current });
+      }
+    };
     for (const { call, arrival, departure } of calls) {
       const row = rows.get(call.place);
       if (row === undefined) {
-        if (current.length > 1) result.push(current);
+        add();
         current = [];
         continue;
       }
       if (arrival !== null) current.push([arrival + shift, row, call]);
       if (departure !== null && departure !== arrival) current.push([departure + shift, row, call]);
     }
-    if (current.length > 1) result.push(current);
+    add();
   }
-  return result.filter((points) => points[0]![0] < DAY && points[points.length - 1]![0] >= 0);
+  return result;
 }
 
 /** A finding as a mark in the graph: a ring at a moment, or a band between two places. */
