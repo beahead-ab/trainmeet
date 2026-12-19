@@ -192,7 +192,7 @@
     }
   },
   "additionalProperties": true,
-  "description": "En förare som de andra ser den, på kartorna och i Förare (LOK-27).",
+  "description": "En förare som de andra ser den i Förare (LOK-27).",
   "properties": {
     "driver": {
       "$ref": "#/$defs/Driver"

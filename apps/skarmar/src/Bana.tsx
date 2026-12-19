@@ -1,4 +1,4 @@
-import { Banoversikt, BanaSvep, reminderMinutes, summary, trafficOf, type Leg, type Package as HubPackage, type Traffic } from "@trainmeet/hubben";
+import { Banoversikt, useDriverIcons, BanaSvep, reminderMinutes, summary, trafficOf, type Leg, type Package as HubPackage, type Traffic } from "@trainmeet/hubben";
 import { useNarrow } from "./useNarrow";
 import type { Package, ScreenPicture } from "./api";
 import { clockText, type ClockReading } from "./Klocka";
@@ -71,6 +71,7 @@ function Group({ title, legs, line, note, state, columns = 1, scroll }: TrainLis
 export function BanaView({ picture, pkg, fetchedAt, now, notice }: ClockReading & { pkg: Package | null }) {
   const swipe = useNarrow();
   const seen = picture.now as Now | null | undefined;
+  const drivers = useDriverIcons(pkg && !notice ? seen?.switch_revision : null);
   if (!seen || !pkg) return <p className="laddar" role="status">{notice ?? "Hämtar banan …"}</p>;
   const hub = pkg as unknown as HubPackage;
   const traffic: Traffic = trafficOf(hub, seen);
@@ -93,8 +94,8 @@ export function BanaView({ picture, pkg, fetchedAt, now, notice }: ClockReading 
       </header>
       <div className="bana-ritning">
         {swipe
-          ? <BanaSvep trimEmpty pkg={hub} now={seen} traffic={traffic} label="Banöversikt" />
-          : <Banoversikt pkg={hub} now={seen} traffic={traffic} />}
+          ? <BanaSvep drivers={drivers} trimEmpty pkg={hub} now={seen} traffic={traffic} label="Banöversikt" />
+          : <Banoversikt drivers={drivers} pkg={hub} now={seen} traffic={traffic} />}
       </div>
       <Strip scroll={swipe} groups={[
         { title: "På linjen", state: "belagt", legs: traffic.online, line: way,

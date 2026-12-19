@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Checkins, driverSummary, type DriverIcons } from "./DriverIcons";
 import { describeLine, fieldAt, orderedTrack, trackNote, yardLabel } from "./bantext";
 import type { Now } from "./api";
 import type { Package } from "./andringar";
@@ -127,6 +128,7 @@ export type BanoversiktProps = {
   pkg: Package;
   now: Now;
   traffic?: Traffic;
+  drivers?: DriverIcons;
   label?: string;
   sectionPrefix?: string;
   /** Width over height until the actual space on the screen is measured. */
@@ -135,7 +137,7 @@ export type BanoversiktProps = {
   language?: "sv" | "en";
 };
 
-export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), language = "sv", label = language === "en" ? "Track layout" : "Banöversikt", sectionPrefix, aspect = 3, strip }: BanoversiktProps) {
+export function Banoversikt({ pkg, now, drivers, traffic = trafficOf(pkg, now), language = "sv", label = language === "en" ? "Track layout" : "Banöversikt", sectionPrefix, aspect = 3, strip }: BanoversiktProps) {
   const svg = useRef<SVGSVGElement>(null);
   const [room, setRoom] = useState<{ width: number; height: number }>();
   const fit = !strip;
@@ -195,9 +197,11 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), language 
       : list.map(entry => trackLabel(entry, box)).join("·");
     return joined.length <= 15 ? joined : `${label} · ${list.length - 1} ${en ? "more" : "till"}`;
   };
+  const checkedIn = en ? "Drivers checked in" : "Incheckade förare";
+  const driverText = driverSummary(drivers, pkg.places, checkedIn);
   const text = describeLine(drawn, traffic, id => places.get(id)?.name ?? (en ? "unknown location" : "okänd plats"), waited, en);
   return (
-    <svg ref={svg} className="banoversikt" data-liten={small || undefined} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${label}: ${description}`}>
+    <svg ref={svg} className="banoversikt" data-liten={small || undefined} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={[`${label}: ${description}`, driverText].filter(Boolean).join(". ")}>
       {text && <desc>{text}</desc>}
       {drawn.links.map((link) => {
         const a = drawn.boxes.get(link.a) as Box;
@@ -291,6 +295,7 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), language 
       {[...drawn.boxes.values()].map((box) => {
         const [x, y] = shift([box.x, box.y]);
         const place = box.place;
+        const icons = <Checkins icons={drivers?.get(place.id)} x={x + box.w - 48} y={y - 6} title={checkedIn} />;
         const more = box.w - BOX_W;
         const roomy = small && more >= 40;
         const nameWidth = (place.phone ? 94 : 152) + more;
@@ -300,6 +305,7 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), language 
             <rect className="ruta" x={x} y={y} width={box.w} height={box.h} rx={box.h / 2} />
             <text x={x + box.w / 2} y={y + 22} textAnchor="middle" className="plats-namn" aria-label={place.name}
               textLength={shortName.length * 11 > nameWidth ? nameWidth : undefined} lengthAdjust="spacingAndGlyphs">{shortName}</text>
+            {icons}
             <title>{`${place.name} · ${en ? "halt without clearance" : "hållplats utan klarering"}`}</title>
           </g>
         );
@@ -312,6 +318,7 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), language 
           <g key={place.id} className={`driftplats ${yard ? "skugga" : ""}`} data-bred={roomy || undefined}
             data-station={sectionPrefix ? place.id : undefined}>
             <rect x={x} y={y} width={box.w} height={box.h} rx={6} className="ruta" />
+            {icons}
             {shortName !== place.name && <title>{place.name}</title>}
             <text x={x + 12} y={y + (roomy ? 20 : 22)} className="plats-namn" aria-label={place.name}
               textLength={shortName.length * (roomy ? 13 : 10.5) > nameWidth ? nameWidth : undefined} lengthAdjust="spacingAndGlyphs">

@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.driver-1.map.schema.json",
+  "title": "trainmeet.driver-1.map",
+  "$defs": {
+    "DriverIcon": {
+      "additionalProperties": true,
+      "description": "En incheckning vid en driftplats, aldrig tågets läge (LF14, LOK-37).",
+      "properties": {
+        "place": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Place",
+          "type": "string"
+        },
+        "initials": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Initials",
+          "type": "string"
+        },
+        "photo": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Photo"
+        },
+        "fading": {
+          "title": "Fading",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "place",
+        "initials",
+        "fading"
+      ],
+      "title": "DriverIcon",
+      "type": "object"
+    }
+  },
+  "additionalProperties": true,
+  "description": "Bara valda ikoner på träffens nät eller efter inloggning. Aldrig i publika Nu.",
+  "properties": {
+    "revision": {
+      "anyOf": [
+        {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Samma kartunderlag som i Drift.",
+      "title": "Revision"
+    },
+    "icons": {
+      "items": {
+        "$ref": "#/$defs/DriverIcon"
+      },
+      "title": "Icons",
+      "type": "array"
+    }
+  },
+  "type": "object"
+}

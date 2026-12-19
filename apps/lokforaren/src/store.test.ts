@@ -18,6 +18,119 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe("the driver's map choice (LF14, LOK-27)", () => {
+  const choice = (shown: boolean) => me({ service: null, assignment: "forare-a", show_on_map: shown });
+  const path = "/api/drift/1/drivers/me";
+
+  it("ignores a late read from before a confirmed change even at the same event number", async () => {
+    const lok = lokWith({ me: choice(true) });
+    let deliver!: () => void;
+    vi.stubGlobal("fetch", async (_: string, init: RequestInit) => {
+      if (init.method === "GET") {
+        await new Promise<void>(resolve => { deliver = resolve; });
+        return Response.json(choice(true));
+      }
+      return Response.json(choice(false));
+    });
+    const reading = lok.refresh();
+    expect(await lok.profile({ show_on_map: false })).toBe(true);
+    deliver();
+    await reading;
+    expect(lok.state.me?.show_on_map).toBe(false);
+  });
+
+  it("checks the saved choice after a lost answer without sending another change", async () => {
+    const lok = lokWith({ me: choice(false) });
+    const { calls } = hub({
+      ["POST " + path]: { status: 503 },
+      ["GET " + path]: { body: choice(true) },
+    });
+    expect(await lok.profile({ show_on_map: true })).toBe(false);
+    expect(lok.state.me?.show_on_map).toBe(true);
+    expect(calls.filter(c => c.method === "POST")).toHaveLength(1);
+  });
+
+  it.each([true, false])("reads the choice back after a truncated success when setting %s", async shown => {
+    const lok = lokWith({ me: choice(!shown) });
+    const fetch = vi.fn(async (_: string, init: RequestInit) => init.method === "POST"
+      ? new Response('{"driver":', { headers: { "X-TrainMeet-Assignment": "forare-a" } })
+      : Response.json(choice(shown)));
+    vi.stubGlobal("fetch", fetch);
+    expect(await lok.profile({ show_on_map: shown })).toBe(false);
+    expect(fetch.mock.calls.map(([, req]) => req.method)).toEqual(["POST", "GET"]);
+    expect(lok.state.me?.show_on_map).toBe(shown);
+    expect(lok.state.mapFeedback).toBe("reread");
+    expect(lok.state.problem).toBeNull();
+  });
+
+  it("does not treat a missing choice or two broken replies as proof that sharing is off", async () => {
+    const lok = lokWith({ me: choice(false) });
+    let readable = false;
+    const { calls } = hub({
+      ["POST " + path]: { body: me({ assignment: "forare-a" }) },
+      ["GET " + path]: () => ({ body: readable ? choice(true) : {} }),
+    });
+    expect(await lok.profile({ show_on_map: true })).toBe(false);
+    expect(lok.state.mapFeedback).toBe("unknown");
+    expect(lok.state.problem).toBeNull();
+    expect(lok.state.busy).toBe(false);
+    expect(await lok.profile({ show_on_map: true })).toBe(false);
+    expect(calls.map(c => c.method)).toEqual(["POST", "GET"]);
+    readable = true;
+    await lok.readMapChoice();
+    expect(lok.state.me?.show_on_map).toBe(true);
+    expect(lok.state.mapFeedback).toBe("reread");
+    expect(lok.state.problem).toBeNull();
+    expect(calls.map(c => c.method)).toEqual(["POST", "GET", "GET"]);
+  });
+
+  it.each(["wrong-driver", "wrong-value", "no-assignment"])(
+    "checks a mismatched confirmation and waits for a complete answer (%s)", async mode => {
+      const lok = lokWith({ me: choice(true) });
+      const answer = choice(mode === "wrong-value");
+      if (mode === "wrong-driver") answer.driver.id = "other";
+      if (mode === "no-assignment") delete answer.assignment;
+      const incomplete = choice(false);
+      delete incomplete.assignment;
+      const { calls } = hub({
+        ["POST " + path]: { body: answer },
+        ["GET " + path]: { body: incomplete },
+      });
+      expect(await lok.profile({ show_on_map: false })).toBe(false);
+      expect(lok.state.mapFeedback).toBe("unknown");
+      expect(lok.state.me?.driver.id).toBe("forare-a");
+      expect(calls.map(c => c.method)).toEqual(["POST", "GET"]);
+    },
+  );
+
+  it("limits both the write and its one re-read when the network goes silent", async () => {
+    const lok = lokWith({ me: choice(true) });
+    const requests: string[] = [];
+    vi.stubGlobal("fetch", (_: string, init: RequestInit) => new Promise((_, reject) => {
+      requests.push(init.method!);
+      init.signal?.addEventListener("abort", () => reject(new DOMException("Timeout", "AbortError")));
+    }));
+    const answer = lok.profile({ show_on_map: false });
+    await vi.advanceTimersByTimeAsync(14_999);
+    expect(requests).toEqual(["POST"]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(requests).toEqual(["POST", "GET"]);
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(await answer).toBe(false);
+    expect(lok.state.busy).toBe(false);
+    expect(lok.state.mapFeedback).toBe("unknown");
+    expect(lok.state.problem).toBeNull();
+    expect(requests).toEqual(["POST", "GET"]);
+  });
+
+  it("does not submit a choice for a driver without a current assignment marker", async () => {
+    const lok = lokWith({ me: me({ show_on_map: false }) });
+    const { calls } = hub({});
+    expect(await lok.profile({ show_on_map: true })).toBe(false);
+    expect(calls).toHaveLength(0);
+  });
+});
+
 describe("language on the phone (ST10)", () => {
   it("honours the first supported language, Norwegian variants and an explicit choice on return", () => {
     vi.stubGlobal("navigator", { languages: ["fr", "da-DK"], language: "fr" });
