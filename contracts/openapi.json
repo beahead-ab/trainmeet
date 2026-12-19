@@ -2166,6 +2166,23 @@
         }
       }
     },
+    "/api/drift/1/drivers/map": {
+      "get": {
+        "operationId": "driverMap",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.driver-1.map"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/drift/1/drivers/wait": {
       "get": {
         "operationId": "driverWait",
@@ -36648,6 +36665,11 @@
           "driver": {
             "$ref": "#/components/schemas/trainmeet.driver-1.me.Driver"
           },
+          "show_on_map": {
+            "description": "Mitt eget val i den här träffen. Av vid inträdet.",
+            "title": "Show On Map",
+            "type": "boolean"
+          },
           "service": {
             "anyOf": [
               {
@@ -37716,6 +37738,19 @@
             "description": "Ta bort Paus eller Inväntar start.",
             "title": "Clear State",
             "type": "boolean"
+          },
+          "show_on_map": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Visa min incheckning på träffens kartor. Lämna tomt för att behålla valet.",
+            "title": "Show On Map"
           }
         },
         "title": "DriverProfile",
@@ -39241,7 +39276,7 @@
       },
       "trainmeet.driver-1.presence": {
         "additionalProperties": true,
-        "description": "En förare som de andra ser den, på kartorna och i Förare (LOK-27).",
+        "description": "En förare som de andra ser den i Förare (LOK-27).",
         "properties": {
           "driver": {
             "$ref": "#/components/schemas/trainmeet.driver-1.presence.Driver"
@@ -39483,6 +39518,75 @@
         ],
         "title": "DriverState",
         "type": "string"
+      },
+      "trainmeet.driver-1.map": {
+        "additionalProperties": true,
+        "description": "Bara valda ikoner på träffens nät eller efter inloggning. Aldrig i publika Nu.",
+        "properties": {
+          "revision": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Samma kartunderlag som i Drift.",
+            "title": "Revision"
+          },
+          "icons": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.driver-1.map.DriverIcon"
+            },
+            "title": "Icons",
+            "type": "array"
+          }
+        },
+        "title": "DriverMap",
+        "type": "object"
+      },
+      "trainmeet.driver-1.map.DriverIcon": {
+        "additionalProperties": true,
+        "description": "En incheckning vid en driftplats, aldrig tågets läge (LF14, LOK-37).",
+        "properties": {
+          "place": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Place",
+            "type": "string"
+          },
+          "initials": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Initials",
+            "type": "string"
+          },
+          "photo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Photo"
+          },
+          "fading": {
+            "title": "Fading",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "place",
+          "initials",
+          "fading"
+        ],
+        "title": "DriverIcon",
+        "type": "object"
       },
       "trainmeet.driver-1.wait": {
         "additionalProperties": true,

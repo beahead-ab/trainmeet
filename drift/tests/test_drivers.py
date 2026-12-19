@@ -830,6 +830,28 @@ def test_the_key_is_kept_only_as_its_hash(store: PreviewStore, tmp_path: Path) -
         store.driver_by_key("fel-" + key)
 
 
+def test_driver_map_choice_starts_off_even_after_an_upgrade(
+    store: PreviewStore, tmp_path: Path
+) -> None:
+    run = store.start(replace=True)
+    anna, key = store.join_driver(run, "Anna Ek", DriverLevel.EASY, person="anna")
+    path = tmp_path / "drift.sqlite3"
+    # Reproduce an existing phone on the previous version's database.
+    with closing(sqlite3.connect(path)) as db:
+        db.execute("ALTER TABLE driver DROP COLUMN show_on_map")
+        db.commit()
+    upgraded = PreviewStore(path, provbanan())
+    assert upgraded.driver_by_key(key) == anna
+    assert not anna.show_on_map
+    upgraded.change_driver(run, anna.id, show_on_map=True)
+    again = PreviewStore(path, provbanan())
+    assert again.driver_by_key(key).show_on_map
+    assert again.change_driver(run, anna.id, level=DriverLevel.MEDIUM).show_on_map
+    new_run = again.start(replace=True)
+    returned, _ = again.join_driver(new_run, "Anna Ek", DriverLevel.MEDIUM, person="anna")
+    assert not returned.show_on_map
+
+
 def test_a_driver_stays_for_the_meet_and_a_new_meet_needs_a_new_join(store: PreviewStore) -> None:
     """LOK-41: without an account the driver is kept as long as the meet runs. Byt träff lets the
     drivers go, as it does the boxes (B14)."""

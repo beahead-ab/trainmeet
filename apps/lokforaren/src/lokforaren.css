@@ -870,6 +870,13 @@ section > .lok-lista {
 .lok-topologi .pa-vagen circle.uppehall {
   fill: var(--tm-blue);
 }
+.lok-topologi-forklaring .forartecken {
+  width: 12px;
+  height: 12px;
+  border: 2px solid #aff0ff;
+  background: #174668;
+  border-radius: 50%;
+}
 .lok-topologi text {
   fill: var(--tm-mute);
   font-size: 12px;
@@ -2183,8 +2190,8 @@ section > .lok-lista {
 .lok-min-sida .lok-sidhuvud { padding-block: 8px; margin-bottom: 10px; }
 .lok-min-sida .lok-rubrik h1 { font-size: 24px; }
 .lok-min-sida .lok-rubrik p { margin-top: 2px; font-size: 15px; }
-.lok-min-sida .lok-avsnitt { margin: 12px 0 4px; font-size: 13px; }
-.lok-min-sida .lok-kort { padding: 10px 12px; margin-bottom: 0; border-radius: 14px; }
+.lok-min-sida .lok-avsnitt { margin: 8px 0 3px; font-size: 13px; }
+.lok-min-sida .lok-kort { padding: 8px 12px; margin-bottom: 0; border-radius: 14px; }
 .lok-min-sida .lok-knappar { flex-wrap: wrap; gap: 6px; margin: 6px 0 0; }
 .lok-min-sida .lok-knappar > * { flex: 1 1 8em; }
 .lok-min-sida .lok-knapp, .lok-min-sida .lok-chip {
@@ -2214,6 +2221,9 @@ section > .lok-lista {
 .lok-min-sida .lok-val { gap: 6px; padding-block: 6px; }
 .lok-min-sida .lok-val .lok-chip { flex-grow: 1; }
 .lok-min-sida .lok-vaxel { font-size: 16px; }
+@media (max-width: 899px) {
+  .lok-min-sida .lok-kort:has(.lok-vaxel) { padding-top: 4px; }
+}
 .lok-min-sida .lok-installningar { padding-block: 0; }
 .lok-min-sida .lok-installning { min-height: 46px; padding-block: 1px; font-size: 16px; }
 .lok-min-sida .lok-installning select {

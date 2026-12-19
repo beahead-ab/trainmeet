@@ -29,7 +29,7 @@ from contracts.meet import AttachmentKind
 from core.clock_pack import ClockPackError, chosen_face, read_pack
 from drift.engine import Drift, model_time
 from drift.now import now
-from drift.store import MissingRun, RunLimit, ScreenState, UnknownClient
+from drift.store import MissingRun, RunLimit, ScreenState, UnknownClient, switch_revision
 from hub.stores import AnyRun
 
 Authorization = Annotated[str | None, Header(max_length=200)]
@@ -169,7 +169,11 @@ def router(
                 speed=drift.clock.speed,
                 game_day=drift.game_day,
             ),
-            now=now(drift, at) if drawn else None,
+            now=now(drift, at).model_copy(
+                update={"switch_revision": switch_revision(state.run_id, drift)}
+            )
+            if drawn
+            else None,
             stop_reason=(
                 stop_reason(state.run_id)
                 if stop_reason is not None and view in CLOCKS and not drift.clock.running

@@ -311,6 +311,119 @@ def test_the_photo_is_a_small_png_jpeg_or_webp_and_nothing_else(
     assert removed.driver.photo is None
 
 
+def test_the_map_is_opt_in_for_each_driver_and_meet(made: Any, admin: TestClient) -> None:
+    anna, bo = phone(made, admin, "Anna Ek"), phone(made, admin, "Bo Lok")
+    local = TestClient(made, client=ON_THE_MEET)
+    url = API + "/map"
+    for who in (anna, bo):
+        assert who.get(API + "/me").json()["show_on_map"] is False
+        assert who.post(API + "/checkin", json={"place": "nby"}).is_success
+    assert local.get(url).json()["icons"] == []
+    original = admin.get("/api/drift/1/now").json()
+    chosen = anna.post(API + "/me", json={"show_on_map": True})
+    assert chosen.json()["show_on_map"] is True
+    shown = local.get(url)
+    assert "no-store" in shown.headers["cache-control"]
+    assert shown.json()["revision"] == original["switch_revision"]
+    (icon,) = shown.json()["icons"]
+    assert icon == {"place": "nby", "initials": "AE", "photo": None, "fading": False}
+    # A station report alone places a train. No names or check-in icons in public traffic.
+    updated = admin.get("/api/drift/1/now").json()
+    assert updated["places"] == original["places"] and updated["legs"] == original["legs"]
+    assert "Anna Ek" not in str(updated) and "show_on_map" not in str(updated)
+    assert bo.post(API + "/me", json={"show_on_map": True}).is_success
+    assert len(local.get(url).json()["icons"]) == 2
+    assert anna.post(API + "/me", json={"show_on_map": False}).is_success
+    assert [i["initials"] for i in local.get(url).json()["icons"]] == ["BL"]
+    # The other drivers and the dispatcher still have their ordinary driver list.
+    assert len(local.get(API + "/list").json()) == 2
+    assert bo.post(API + "/leave").is_success
+    assert local.get(url).json()["icons"] == []
+    back = phone(made, admin, "Bo Lok")
+    assert back.get(API + "/me").json()["show_on_map"] is False
+
+
+def test_the_map_never_discloses_even_ones_own_icon_on_the_public_link(
+    made: Any,
+    admin: TestClient,
+) -> None:
+    anna = phone(made, admin, "Anna Ek")
+    assert anna.post(API + "/me/photo", content=PNG).is_success
+    assert anna.post(API + "/me", json={"show_on_map": True}).is_success
+    assert anna.post(API + "/checkin", json={"place": "asn"}).is_success
+    outside = TestClient(made, client=CLOUD)
+    url = API + "/map"
+    for who in (anna, outside):
+        assert who.get(url).json()["icons"] == []
+    near = TestClient(made, client=ON_THE_MEET)
+    assert near.get(url, headers={"X-Forwarded-For": "203.0.113.1"}).json()["icons"] == []
+    assert outside.post("/api/hub/login", json={"pin": PIN}).is_success
+    response = outside.get(url)
+    assert response.json() == near.get(url).json()
+    assert "Anna Ek" not in response.text
+    (icon,) = response.json()["icons"]
+    assert icon["place"] == "asn" and icon["initials"] == "AE"
+    assert outside.get(icon["photo"]).content == PNG
+    outside.cookies.clear()
+    assert outside.get(url).json()["icons"] == []
+    assert outside.get(icon["photo"]).status_code == 404
+
+
+def test_a_revoked_role_loses_the_map_and_photo(made: Any, admin: TestClient) -> None:
+    driver = phone(made, admin, "Kim Ek")
+    assert driver.post(API + "/me/photo", content=PNG).is_success
+    assert driver.post(API + "/me", json={"show_on_map": True}).is_success
+    assert driver.post(API + "/checkin", json={"place": "asn"}).is_success
+    code = admin.post("/api/drift/1/codes", json={}).json()["code"]
+    other = TestClient(made, client=CLOUD)
+    assert other.post("/api/hub/login/code", json={"code": code}).is_success
+    icon = other.get(API + "/map").json()["icons"][0]
+    assert other.get(icon["photo"]).content == PNG
+    person = admin.get("/api/drift/1/let-in").json()[0]["person"]
+    assert admin.post(f"/api/drift/1/let-in/{person}/remove").is_success
+    assert other.get(API + "/map").json()["icons"] == []
+    assert other.get(icon["photo"]).status_code == 404
+    assert admin.get(API + "/map").json()["icons"] == [icon]
+
+
+def test_a_paused_or_expired_checkin_is_not_on_the_map(made: Any, admin: TestClient) -> None:
+    driver = phone(made, admin, "Bo")
+    profile = API + "/me"
+    assert driver.post(profile, json={"show_on_map": True}).is_success
+    assert driver.post(API + "/checkin", json={"place": "nby"}).is_success
+    url = API + "/map"
+    for state in ("pause", "waiting_start"):
+        assert driver.post(profile, json={"state": state}).json()["show_on_map"] is True
+        assert admin.get(url).json()["icons"] == []
+    assert driver.post(profile, json={"clear_state": True}).is_success
+    assert admin.get(url).json()["icons"][0]["fading"] is False
+    clock = "/api/drift/1/clock"
+    shown = admin.get("/api/drift/1/now").json()["clock"]["time"]
+    h, m = (int(n) for n in shown.split(":"))
+    for minutes in (11, 16):
+        hour, minute = divmod(h * 60 + m + minutes, 60)
+        assert admin.post(
+            clock, json={"action": "jump", "time": f"{hour:02}:{minute:02}"}
+        ).is_success
+        icons = admin.get(url).json()["icons"]
+        if minutes == 11:
+            assert icons[0]["fading"] is True
+        else:
+            assert icons == []
+
+
+def test_a_map_choice_cannot_move_to_another_phone(made: Any, admin: TestClient) -> None:
+    anna, bo = phone(made, admin, "Anna"), phone(made, admin, "Bo")
+    path = API + "/me"
+    marker = "X-TrainMeet-Assignment"
+    old = anna.get(path).headers[marker]
+    choice = {"show_on_map": True}
+    assert not bo.post(path, json=choice, headers={marker: old}).is_success
+    assert not bo.post(path, json=choice, headers={"Origin": "https://example.org"}).is_success
+    assert not bo.post(path, json={"show_on_map": "yes"}).is_success
+    assert bo.get(path).json()["show_on_map"] is False
+
+
 def test_paus_and_invantar_start_and_the_level(made: Any, admin: TestClient) -> None:
     """LOK-27, LOK-32: the others see Paus or Inväntar start; the level orders the list."""
     anna = phone(made, admin, "Anna")

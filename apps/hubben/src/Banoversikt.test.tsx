@@ -6,6 +6,7 @@ import type { Now } from "./api";
 import { Banoversikt, lineStrip } from "./Banoversikt";
 import { linksOf, type Leg } from "./bana";
 import { neighbours } from "./grannar";
+import { iconsOf, type DriverIcons } from "./DriverIcons";
 
 const pkg = provbanan as unknown as Package;
 const crossing = [
@@ -13,14 +14,52 @@ const crossing = [
   { leg: "t102-mla", train: "b", train_number: "102", from_place: "mla", to_place: "asn", departure: "06:15", arrival: "06:24" },
 ];
 
-function meeting(time: string, options: { plan?: Package; fold?: boolean; prefix?: string; first?: Leg["state"]; second?: Leg["state"] } = {}) {
+function meeting(time: string, options: { drivers?: DriverIcons; plan?: Package; fold?: boolean; prefix?: string; first?: Leg["state"]; second?: Leg["state"] } = {}) {
   const { plan = pkg, fold, prefix, first = "on_the_way", second = "on_the_way" } = options;
   const now = { clock: { time }, clearances: [],
     legs: crossing.map((leg, index) => ({ ...leg, section: "s-asn-mla", state: index === 0 ? first : second, track: "1" })),
   } as unknown as Now;
   const strip = lineStrip(plan, fold ? 1 : undefined);
-  return renderToStaticMarkup(<Banoversikt pkg={plan} now={now} strip={strip} sectionPrefix={prefix} />);
+  return renderToStaticMarkup(<Banoversikt pkg={plan} drivers={options.drivers} now={now} strip={strip} sectionPrefix={prefix} />);
 }
+
+describe("check-ins (LF14, S8)", () => {
+  const icon = { place: "asn", initials: "KE", fading: false, photo: null };
+  const image = "/api/drift/1/drivers/photos/forare-cafe1234abcd?v=2-4";
+
+  it("keeps the public map free of private or obsolete markers", () => {
+    const answer = { revision: "revision-1", icons: [icon] };
+    expect(iconsOf(answer, "revision-2").size).toBe(0);
+    expect(iconsOf({ revision: null, icons: [icon] }, "").size).toBe(0);
+    expect(iconsOf({ revision: "revision-1" }, "revision-1").size).toBe(0);
+    expect(meeting("06:12")).not.toContain("forarikoner");
+  });
+
+  it("preserves positions, renders only same-hub photos and describes checked-in drivers", () => {
+    const drivers = iconsOf({ revision: "run", icons: [
+      { ...icon, photo: image }, { ...icon, initials: "BL", fading: true, photo: "//other.example/a.png" },
+      { ...icon, place: "unknown", initials: "ZZ" },
+    ] }, "run");
+    for (const fold of [true, false]) {
+      const without = meeting("06:12", { fold });
+      const withDrivers = meeting("06:12", { fold, drivers });
+      expect(fields(withDrivers)).toEqual(fields(without));
+      expect(withDrivers).toContain("Incheckade förare. Åsen · KE, BL");
+      expect(withDrivers).toContain(image);
+      expect(withDrivers).toContain('opacity="0.55"');
+      expect(withDrivers).not.toContain("other.example");
+      expect(withDrivers).not.toContain("ZZ");
+    }
+  });
+
+  it("shows the rest as a count without losing their initials from the description", () => {
+    const drivers = iconsOf({ revision: "run", icons:
+      ["KE", "BL", "AB", "NH", "GR"].map(initials => ({ ...icon, initials })) }, "run");
+    const html = meeting("06:12", { drivers });
+    expect(html).toContain(">+2</text>");
+    expect(html).toContain("Åsen · KE, BL, AB, NH, GR");
+  });
+});
 
 const fields = (html: string) => Array.from(html.matchAll(/<rect x="([^"]+)" y="([^"]+)"[^>]+data-leg="([^"]+)"[^>]*><\/rect><text [^>]*>([^<]+)</g),
   ([, x, y, leg, text]) => ({ x: Number(x), y: Number(y), leg, text }));
