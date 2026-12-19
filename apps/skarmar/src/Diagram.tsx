@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNarrow } from "./useNarrow";
 import { nameRows, PlaceName } from "./Platsnamn";
 import { DAY, lines, lineSections, runTimes, runsBetween, type Line, type Package as HubPackage } from "@trainmeet/hubben";
@@ -14,8 +14,7 @@ import { gameSeconds, type ClockReading } from "./Klocka";
 type Now = NonNullable<ScreenPicture["now"]>;
 export const WINDOW = 180;
 export const BEFORE = 30;
-const W = 1920;
-const H = 860;
+const fullSize = { width: 1920, height: 860 };
 const LEFT = 170;
 const RIGHT = 50;
 const TOP = 50;
@@ -67,32 +66,66 @@ export function mainLine(pkg: HubPackage): Line | undefined {
 
 type XY = readonly [x: number, y: number];
 
+type Trace = { x0: number; y0: number; x1: number; y1: number };
+type Box = { x: number; y: number; width: number };
+
+// Time increases from left to right. Keep vertical legs at a single time.
+function within({ x0, y0, x1, y1 }: Trace, left: number, right: number): Trace | undefined {
+  if (x1 < left || x0 > right) return;
+  const start = x0 < left && x1 > x0 ? (left - x0) / (x1 - x0) : 0;
+  const end = x1 > right && x1 > x0 ? (right - x0) / (x1 - x0) : 1;
+  return { x0: Math.max(x0, left), y0: y0 + start * (y1 - y0), x1: Math.min(x1, right), y1: y0 + end * (y1 - y0) };
+}
+
+function visiblePath(points: XY[], left: number, right: number) {
+  const traces: Trace[] = [];
+  for (let i = 1; i < points.length; i++) {
+    const [x0, y0] = points[i - 1]!, [x1, y1] = points[i]!;
+    const part = within({ x0, y0, x1, y1 }, left, right);
+    if (part) traces.push(part);
+  }
+  return traces;
+}
+
+function crosses(trace: Trace, { x, y, width }: Box) {
+  const part = within(trace, x - 2, x + width);
+  return part && Math.min(part.y0, part.y1) < y + 5 && Math.max(part.y0, part.y1) > y - 17;
+}
+
 /** Place numbers alongside the visible part of their own path. Avoid other numbers
  * and the yellow time line. A crowded graph must not change the train's times. */
-function labels(nowX: number, left: number, right: number) {
-  const placed: { x: number; y: number; width: number }[] = [];
-  return (points: XY[], number: string) => {
+function labels(nowX: number, left: number, edge: number, height: number, traces: Trace[]) {
+  const placed: Box[] = [];
+  return (path: Trace[], number: string) => {
     const width = Math.max(16, 11 * number.length + 4);
-    for (let i = 1; i < points.length; i++) {
-      const [x0, y0] = points[i - 1]!;
-      const [x1, y1] = points[i]!;
-      if (x1 < left || x0 > right) continue;
-      const start = x0 < left && x1 > x0 ? (left - x0) / (x1 - x0) : 0;
-      const end = x1 > right && x1 > x0 ? (right - x0) / (x1 - x0) : 1;
-      for (const fraction of [0, 0.25, 0.5, 0.75, 1]) {
-        const t = start + (end - start) * fraction;
+    let fallback: Box | undefined;
+    for (const { x0, y0, x1, y1 } of path) {
+      for (const t of [0, 0.25, 0.5, 0.75, 1]) {
         const px = x0 + t * (x1 - x0), py = y0 + t * (y1 - y0);
-        for (const dx of [6, -width - 4]) {
-          for (const dy of (y1 >= y0) === (dx > 0) ? [-6, 20] : [20, -6]) {
+        // Try the closest side first, then one or two digits farther
+        // away. Only the number can use the margin beyond the last tick.
+        for (const dx of [6, -width - 4, -width / 2, 16, -width - 14, 26, -width - 24]) {
+          for (const dy of (y1 >= y0) === (dx > 0) ? [-6, 20, 5, -26, 40] : [20, -6, 5, 40, -26]) {
             const x = px + dx, y = py + dy;
-            if (x < left || x + width > right || y < TOP + 10 || y > H - BOTTOM + 4) continue;
+            if (x < left || x + width > edge || y < TOP + 10 || y > height - BOTTOM + 4) continue;
             if (x <= nowX + 5 && x + width >= nowX - 5) continue;
             if (placed.some((b) => Math.abs(b.y - y) < 23 && b.x < x + width && x < b.x + b.width)) continue;
-            placed.push({ x, y, width });
-            return { x, y };
+            const box = { x, y, width };
+            if (traces.some(trace => crosses(trace, box))) {
+              fallback ??= box;
+              continue;
+            }
+            placed.push(box);
+            return box;
           }
         }
       }
+    }
+    // Never label another train's arrival with the departing number if
+    // the only visible part of that departure is a stop at the edge.
+    if (fallback && path.some(({ y0, y1 }) => y0 !== y1)) {
+      placed.push(fallback);
+      return fallback;
     }
     return null;
   };
@@ -101,6 +134,7 @@ function labels(nowX: number, left: number, right: number) {
 // SKARM-18. Keep the station names next to the same rows when the three
 // hours are wider than the phone. A clock tick must not undo a swipe.
 function TimeAxis({ children, places, stale }: { children: (left: number, right: number) => ReactNode; places: ReactNode; stale: boolean }) {
+  const { width: W, height: H } = fullSize;
   const ref = useRef<HTMLDivElement>(null);
   const [range, setRange] = useState<[number, number]>([LEFT, W]);
   function readArea(area: HTMLDivElement) {
@@ -150,8 +184,30 @@ function TimeAxis({ children, places, stale }: { children: (left: number, right:
   );
 }
 
+// On a laptop, fit the *axes* into the available space. Scaling down
+// the whole 1920-wide drawing also shrinks the numbers and the clock.
+// A phone instead scrolls the unbroken time axis behind fixed names.
+function useChartSize() {
+  const [size, setSize] = useState(fullSize);
+  const measure = useCallback((svg: SVGSVGElement) => {
+    const observer = new ResizeObserver(([entry]) => {
+      if (!entry) return;
+      const { width, height } = entry.contentRect;
+      if (!width || !height) return;
+      // At least 14 CSS pixels for train numbers (16 drawing units).
+      const scale = 14 / 16;
+      setSize({ width: Math.min(fullSize.width, width / scale), height: Math.min(fullSize.height, height / scale) });
+    });
+    observer.observe(svg);
+    return () => observer.disconnect();
+  }, []);
+  return { size, measure };
+}
+
 export function DiagramView({ picture, pkg, fetchedAt, now, notice }: ClockReading & { pkg: Package | null }) {
   const narrow = useNarrow();
+  const { size, measure } = useChartSize();
+  const { width: W, height: H } = narrow ? fullSize : size;
   const seen = picture.now as Now | null | undefined;
   const hub = pkg as unknown as HubPackage | null;
   const line = useMemo(() => hub && mainLine(hub), [hub]);
@@ -208,11 +264,13 @@ export function DiagramView({ picture, pkg, fetchedAt, now, notice }: ClockReadi
   const placeName = (place: string) =>
     <PlaceName key={place} label={captions.get(place)!} left={LEFT} halt={halts.has(place)} />;
   const plot = (left = 0, right = W) => {
-    const placeLabel = labels(x(clock), Math.max(LEFT, left + 2), Math.min(W - RIGHT, right - 2));
+    const startX = Math.max(LEFT, left + 2), endX = Math.min(W - RIGHT, right - 2);
+    const paths = drawn.map(run => visiblePath(run.positions, startX, endX));
+    const placeLabel = labels(x(clock), startX, right - 2, H, paths.flat());
     // A partial number at either edge could be misread as a different train.
     const fits = (minute: number) => x(minute) - 34 >= left && x(minute) + 34 <= right;
     return (
-      <svg className="diagram" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Tågdiagram för ${line.name}, tre timmar från ${hhmm(start)}`}>
+      <svg className="diagram" ref={narrow ? undefined : measure} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Tågdiagram för ${line.name}, tre timmar från ${hhmm(start)}`}>
         <desc>{[line.places.map(id => names.get(id) ?? id).join(", "), ...bands.map(band => band.label)].join(". ")}</desc>
         <defs>
           <clipPath id="ruta">
@@ -248,15 +306,15 @@ export function DiagramView({ picture, pkg, fetchedAt, now, notice }: ClockReadi
           <g clipPath="url(#kort)">
             {drawn.flatMap((run) => run.driven.map((path, i) => <polyline key={`${run.key}-${i}`} points={path} className="tag kort" />))}
           </g>
-          {drawn.map((run) => {
-            const label = placeLabel(run.positions, run.number);
-            return label && (
-              <text key={run.key} x={label.x} y={label.y} className={run.driven.length ? "tagnr kort" : "tagnr"}>
-                {run.number}
-              </text>
-            );
-          })}
         </g>
+        {drawn.map((run, i) => {
+          const label = placeLabel(paths[i]!, run.number);
+          return label && (
+            <text key={run.key} x={label.x} y={label.y} className={run.driven.length ? "tagnr kort" : "tagnr"}>
+              {run.number}
+            </text>
+          );
+        })}
         <line x1={x(clock)} y1={TOP - 10} x2={x(clock)} y2={H - BOTTOM} className="nu" />
         {fits(clock) && (
           <>
