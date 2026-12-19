@@ -29,6 +29,7 @@ from contracts import driver as drivers
 from contracts import planning
 from contracts.meet import AttachmentKind, MapPoint, Meet, MeetPackage
 from contracts.station_outside import StationOutside
+from contracts.sync import Home
 from contracts.tokens import TOKENS_PER_PAGE, TokenOwner, TokenOwnerKind
 from core.clock_pack import ClockPack, ClockPackError, Layer, split_packs, style_id
 from hub.cad_access import NO_CAD, CadReach
@@ -104,9 +105,20 @@ def router(
                 409, f"Träffens hem är {home.hub_name}. Planera där, eller ta hem träffen hit."
             )
 
+        def writable(current: Home) -> None:
+            if homes.returning(current):
+                raise HTTPException(
+                    409,
+                    "Pi:n väntar på besked om flytten. "
+                    "Gå till Molnet och välj Lämna tillbaka igen.",
+                )
+
+        writable(home)
+
         def still_here() -> None:
             # H81: only read inside the shared write transaction. me() can itself write.
             current = homes.home(meet, hub_id, hub_name)
+            writable(current)
             if not current.here or current.generation != home.generation:
                 raise HTTPException(409, "Träffens hem har ändrats. Läs in träffen igen.")
 
@@ -1860,6 +1872,7 @@ def router(
         meet: str,
         number: int,
         response: Response,
+        still_here: Callable[[], None] = home_check,
         session: SessionCookie = None,
         authorization: Authorization = None,
     ) -> dict[str, Any]:
@@ -1867,7 +1880,7 @@ def router(
         response.headers["Cache-Control"] = "no-store"
         may.require_withdrawer(session_of(session, authorization), id_meet_of(meet))
         try:
-            withdrawn = kept.withdraw(meet, number)
+            withdrawn = kept.withdraw(meet, number, guard=still_here)
         except SyncError as error:
             _fail(error)
         published(meet)

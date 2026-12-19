@@ -58826,8 +58826,14 @@
           },
           "home_here": {
             "default": false,
-            "description": "Träffens hem är Pi:n: här planeras och publiceras (H35).",
+            "description": "Pi:n är senast bekräftade hem för träffen (H35).",
             "title": "Home Here",
+            "type": "boolean"
+          },
+          "home_pending": {
+            "default": false,
+            "description": "Flytten väntar på besked. Lämna tillbaka om home_here, annars Ta hem.",
+            "title": "Home Pending",
             "type": "boolean"
           }
         },
