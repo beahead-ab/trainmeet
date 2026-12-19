@@ -25,6 +25,17 @@ const page = (participant: Participant, language: "sv" | "en" = "sv") =>
   renderToStaticMarkup(<DeltagarePage now={now} elapsedMs={0} message="" language={language} initial={{ participant, pkg }} onLogIn={() => undefined} />);
 
 describe("Deltagarna: what everyone sees without logging in (DELT-01, S1)", () => {
+  it("can open the count of trains at stations, only on a current picture with trains inside", () => {
+    expect(page(outside)).toContain('aria-label="1 tåg inne på driftplatserna"');
+    expect(page(outside, "en")).toContain('aria-label="1 train at a station"');
+    const show = (data: Now, stale = false) => renderToStaticMarkup(
+      <DeltagarePage now={data} elapsedMs={0} message="" language="sv" initial={{ participant: outside, pkg }}
+        nowStatus={stale ? "stale" : "ready"} onLogIn={() => undefined} />);
+    expect(show(now, true)).not.toContain('aria-controls="deltagare-inne"');
+    const moving = { ...now, legs: [{ ...now.legs[0], state: "on_the_way" }] } as Now;
+    expect(show(moving)).not.toContain('aria-controls="deltagare-inne"');
+  });
+
   it("names the trains sharing a track without relying on hover, colour or a sign-in", () => {
     const shared = { ...now, legs: [
       { ...now.legs[0], leg: "t106-sjv", train: "t106", train_number: "106", from_place: "sjv", to_place: "mla", section: "s-mla-sjv", track: "2", state: "on_the_way" },
