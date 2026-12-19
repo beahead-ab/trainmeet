@@ -16,6 +16,7 @@ from contracts.planning import (
     Version,
     VersionComparison,
 )
+from planering import assembly
 
 
 def _difference[T](before: Sequence[T], after: Sequence[T], key: Callable[[T], Any]) -> Difference:
@@ -121,10 +122,14 @@ def preview(
     before: MeetPackage | None = draft.package
     after = fresh.package if fresh.package is not None else result.package
     times, tracks = _visits(before, after)
+    report = fresh.report if fresh.report and fresh.report.source == source.id else result.report
+    lost = assembly.lost_confirmations(draft, fresh)
+    if lost:
+        report = report.model_copy(update={"left_out": [*report.left_out, *lost]})
     return ImportPreview(
         review=review,
         source=source,
-        report=fresh.report if fresh.report and fresh.report.source == source.id else result.report,
+        report=report,
         first=before is None,
         places=_difference(before.places if before else [], after.places, lambda p: p.id),
         sections=_difference(before.sections if before else [], after.sections, lambda s: s.id),

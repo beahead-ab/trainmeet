@@ -1718,7 +1718,7 @@ def _laid_in(draft: Draft, source: Source, result: ImportResult) -> Draft:
         stations=draft.stations,
         assembly=draft.assembly,
     )
-    changed = _lay_taken(_replay(fresh, answers))
+    changed = _lay_taken(_replay(fresh, answers, previous=draft))
     # Keep originals only across an identical duty and its exact referenced trains.
     # Never trust a checksum from a new source or infer a match by the printed number.
     if changed.package is None:
@@ -1753,7 +1753,7 @@ def _with_assembly(draft: Draft, source: Source, layout: AssemblyLayout) -> Draf
     updated = draft.model_copy(
         update={"sources": sources, "assembly": layout.model_copy(update={"source": source.id})}
     )
-    return _replay(updated, answers)
+    return _replay(updated, answers, previous=draft)
 
 
 def _lay_taken(draft: Draft) -> Draft:
@@ -1774,7 +1774,12 @@ def _lay_taken(draft: Draft) -> Draft:
     return draft.model_copy(update={"package": package, "taken": reviewed})
 
 
-def _replay(draft: Draft, answers: Mapping[str, str]) -> Draft:
+def _replay(
+    draft: Draft,
+    answers: Mapping[str, str],
+    *,
+    previous: Draft | None = None,
+) -> Draft:
     """The planner's changes and answers on top of what the sources gave. The stations are
     coupled anew each time, their parts first (PLAN-34), so that a change to a part's place
     counts as one to any other place."""
@@ -1822,6 +1827,20 @@ def _replay(draft: Draft, answers: Mapping[str, str]) -> Draft:
         laid = assembly.lay(places, sections, draft.assembly, answers, source)
         sections = laid.sections
         facts.update({fact.ref: fact for fact in laid.facts})
+        # ConfirmChange names the fact, not its value. Retire obsolete confirmations
+        # now, so that a later import cannot resurrect them by reusing a section id.
+        still_same = assembly.same_lengths(previous or draft, draft.assembly, laid)
+        changes = [
+            c
+            for c in draft.changes
+            if not (
+                isinstance(c, ConfirmChange)
+                and c.confirm.startswith("section:")
+                and c.confirm.endswith(".length")
+                and c.confirm not in still_same
+            )
+        ]
+        draft = draft.model_copy(update={"changes": changes})
     about = dict(package.about)
     attachments = list(package.attachments)
     meet = draft.meet
