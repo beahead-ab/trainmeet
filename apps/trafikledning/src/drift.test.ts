@@ -94,6 +94,10 @@ group("Dygnsskiftet (F7, TRAFIK-22)", () => {
 
   it("says when the next day starts and who starts it", () => {
     expect(dayNote(day)).toBe("Nästa: dag 2 · tisdag. Dygnsskiftet kl. 05:00, en timme före första tåget 06:00. Trafikledningen startar dagen.");
+    for (const first of ["00:00", "00:01", "00:59"]) {
+      expect(dayNote({ ...day, first, time: "00:00" })).toContain(`Dygnsskiftet kl. 00:00. Första tåget kl. ${first}.`);
+    }
+    expect(dayNote({ ...day, first: "01:00", time: "00:00" })).toContain("en timme före första tåget 01:00");
     expect(dayNote({ ...day, first: null })).toBe("Nästa: dag 2 · tisdag. Dygnsskiftet kl. 05:00, dagen har inga tåg. Trafikledningen startar dagen.");
     expect(dayNote({ ...day, mode: "automatic", time: "04:30", fixed: true })).toBe("Nästa: dag 2 · tisdag. Dygnsskiftet kl. 04:30. Dagen startar av sig själv.");
   });
