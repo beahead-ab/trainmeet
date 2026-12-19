@@ -80,8 +80,10 @@ export function BanaSvep({ trimEmpty, ...props }: Omit<BanoversiktProps, "strip"
 function fitStrip(pan: HTMLElement, map: SVGSVGElement, setWidth?: (width: number) => void) {
   const phone = matchMedia("(max-width: 760px)");
   let placeRequests: () => void;
+  let showNumbers: () => void;
   const update = () => {
     placeRequests();
+    showNumbers();
     if (!setWidth || !phone.matches) return;
     const view = pan.getBoundingClientRect();
     const bounds = map.getBoundingClientRect();
@@ -102,6 +104,7 @@ function fitStrip(pan: HTMLElement, map: SVGSVGElement, setWidth?: (width: numbe
   const resize = () => {
     setWidth?.(phone.matches ? pan.clientWidth : 0);
     placeRequests = measureRequests(pan, map);
+    showNumbers = measureNumbers(pan, map);
     update();
   };
   window.addEventListener("resize", resize);
@@ -112,6 +115,25 @@ function fitStrip(pan: HTMLElement, map: SVGSVGElement, setWidth?: (width: numbe
     window.removeEventListener("resize", resize);
     document.fonts.removeEventListener("loadingdone", resize);
     pan.removeEventListener("scroll", update);
+  };
+}
+
+// A fragment such as "042" at the edge can be mistaken for another train.
+// Keep the field and the map description, but show the number as a whole.
+// Measure once per picture or resize. Scrolling only compares positions.
+function measureNumbers(pan: HTMLElement, map: SVGSVGElement) {
+  const offset = pan.scrollLeft - pan.getBoundingClientRect().left;
+  const labels = Array.from(map.querySelectorAll<SVGTextElement>(".tagnummer"), label => {
+    const box = label.getBoundingClientRect();
+    return { label, left: offset + box.left, right: offset + box.right };
+  });
+  return () => {
+    const start = pan.scrollLeft;
+    const end = start + pan.clientWidth;
+    for (const { label, left, right } of labels) {
+      const partial = left < end && right > start && (left < start || right > end);
+      label.toggleAttribute("data-klippt", partial);
+    }
   };
 }
 
