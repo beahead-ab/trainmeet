@@ -19,6 +19,7 @@ from pydantic import Field, model_validator
 from contracts import station
 from contracts.common import Contract, Id, Text
 from contracts.drift import DriftEvent, ProposalStatus
+from contracts.driver_card import ICON_BYTES
 from contracts.planning import Draft, Proposal, PublicationDetails, StationProposal, Version
 from contracts.station_outside import StationOutside
 
@@ -256,7 +257,25 @@ KEY_HASH = Field(
 )
 
 
+class MapRead(Contract):
+    """LF29. En begäran till Pi:n som leder samma körning. Ett foto hämtas separat."""
+
+    meet: Id
+    revision: str = Field(pattern=r"^[0-9a-f]{64}$")
+    photo: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+
+
+class MapIcon(Contract):
+    """En delad incheckning med en hänvisning till fotot, utan namn eller förar-id."""
+
+    place: Id
+    initials: Text = Field(max_length=6)
+    fading: bool
+    photo: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+
+
 class RelayKind(StrEnum):
+    DRIVER_MAP = "driver_map"  # LF29. Only for a Pi requesting map calls for this meet.
     CONNECT = "connect"
     CONNECTION = "connection"
     SNAPSHOT = "snapshot"
@@ -276,6 +295,7 @@ class RelayCall(Contract):
 
     id: Id
     kind: RelayKind
+    map_read: MapRead | None = Field(default=None, exclude_if=lambda value: value is None)
     key_hash: str | None = KEY_HASH
     place: Id | None = None
     client_id: Id | None = None
@@ -307,6 +327,10 @@ class RelayAnswer(Contract):
     reply: station.Reply | None = None
     revision: int | None = Field(default=None, ge=0)
     overview: station.Overview | None = None
+    map_icons: list[MapIcon] = Field(default_factory=list, exclude_if=lambda icons: not icons)
+    map_photo: str | None = Field(
+        default=None, max_length=4 * ((ICON_BYTES + 2) // 3), exclude_if=lambda value: value is None
+    )
 
 
 # --- Push (SYNK-05, F20) -----------------------------------------------------------------------

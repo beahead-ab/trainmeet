@@ -421,6 +421,41 @@
       "title": "LinePlaceKind",
       "type": "string"
     },
+    "MapRead": {
+      "additionalProperties": true,
+      "description": "LF29. En begäran till Pi:n som leder samma körning. Ett foto hämtas separat.",
+      "properties": {
+        "meet": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Meet",
+          "type": "string"
+        },
+        "revision": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Revision",
+          "type": "string"
+        },
+        "photo": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Photo"
+        }
+      },
+      "required": [
+        "meet",
+        "revision"
+      ],
+      "title": "MapRead",
+      "type": "object"
+    },
     "MeetContext": {
       "additionalProperties": true,
       "description": "Which meet, version and game day the client saw. A command for another is refused\nwith stale_meet_context, so an old choice never survives a change of meet or day.",
@@ -726,6 +761,7 @@
     },
     "RelayKind": {
       "enum": [
+        "driver_map",
         "connect",
         "connection",
         "snapshot",
@@ -1115,6 +1151,17 @@
     },
     "kind": {
       "$ref": "#/$defs/RelayKind"
+    },
+    "map_read": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/MapRead"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "key_hash": {
       "anyOf": [

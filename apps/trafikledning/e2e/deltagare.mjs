@@ -79,6 +79,37 @@ try {
     const events = page.locator("#visa-handelser");
     const extra = page.locator("#fler-handelser");
     const rows = page.locator(".handelser li:visible");
+    if (width === 390) {
+      // LF29. The check-in still arrives even if its first photo response is lost.
+      const photo = "/api/drift/1/drivers/map/photo/" + "ab".repeat(32);
+      const path = "**/api/drift/1/drivers/map";
+      const repl = "**" + photo;
+      const reads = [];
+      await page.route(path, route => {
+        reads.push("map");
+        return route.fulfill({ json: { revision: "revision-1", icons: [{ place: "nby", initials: "IA", fading: false, photo }] } });
+      });
+      await page.route(repl, route => {
+        const failed = !reads.includes("photo");
+        reads.push("photo");
+        return failed ? route.fulfill({ status: 503 }) : route.fulfill({ path: "apps/trafikledning/public/favicon.svg" });
+      });
+      const advance = async url => {
+        const reply = page.waitForResponse(url);
+        await page.clock.fastForward(5100);
+        return (await reply).status();
+      };
+      assert.equal(await advance(repl), 503);
+      await checkin.locator("image").waitFor({ state: "detached" });
+      assert.equal(await checkin.locator("text").textContent(), "IA");
+      assert.equal(await advance(repl), 200);
+      await checkin.locator("image").waitFor({ state: "attached" });
+      assert.equal(await advance(path), 200);
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.deepEqual(reads, ["map", "photo", "map", "photo", "map"]);
+      await page.unroute(repl);
+      await page.unroute(path);
+    }
     await page.evaluate(() => window.events(8, "sv"));
     await page.locator(".handelser").getByText("123", { exact: true }).waitFor({ state: "attached" });
     if (width <= 390) {
