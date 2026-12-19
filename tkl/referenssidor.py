@@ -4,7 +4,8 @@ The reference interlockings in the spec (trainmeet-spec, ref/<station>/stallverk
 from the same model files as TKL: for every model file in tkl/referens/ this writes
 ref/<station>/motorn.json in the spec's checkout beside the repo, with every route the engine
 derives and what the page draws: the track pieces, the nodes where they meet, the switches,
-levers, signals, track circuits, station tracks, line exits and the turntable. The spec's own
+levers, signals, track circuits, station tracks, line exits and the turntable, and the panel TKL
+draws for the station (its own track plan, else the engine's layout on the grid). The spec's own
 tools lay them into the page (tools/vagar.py and tools/ritning.py in trainmeet-spec), so the
 pages draw the model's tracks and set the same routes, with the same switches, levers and flank
 protection, as TKL does. The owners' addresses and detection on the bus stay in the model.
@@ -29,6 +30,7 @@ from contracts.station_model import StationModel
 from tkl.standard import Route, derive
 from tkl.standard.graph import Graph
 from tkl.standard.levers import Levers
+from tkl.standard.outside import OutsideError, panel_of
 from tkl.standard.turntable import drawing_centres
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -99,6 +101,25 @@ def _nodes(model: StationModel) -> dict[str, list[Any]]:
     return {n.id: [n.type.value, at.get(n.id)] for n in model.nodes}
 
 
+def _without_real(value: Any) -> Any:
+    """The panel on its grid only: the real geometry is in the pieces and nodes already."""
+    if isinstance(value, dict):
+        return {k: _without_real(v) for k, v in value.items() if not k.startswith("real")}
+    if isinstance(value, list):
+        return [_without_real(v) for v in value]
+    return value
+
+
+def _panel(model: StationModel) -> dict[str, Any] | None:
+    """The panel TKL draws: the station's own track plan, else the engine's; none when neither
+    can be made."""
+    try:
+        panel = panel_of(model)
+    except OutsideError:
+        return None
+    return dict(_without_real(panel.model_dump(mode="json", exclude_defaults=True)))
+
+
 def export(text: str) -> dict[str, Any]:
     """The page data for one model file, given as its text."""
     model = StationModel.model_validate_json(text)
@@ -124,6 +145,7 @@ def export(text: str) -> dict[str, Any]:
             ]
             for key, exclude in DRAWN.items()
         },
+        "panel": _panel(model),
     }
 
 
@@ -134,14 +156,17 @@ def dumps(data: dict[str, Any]) -> str:
     def line(value: Any) -> str:
         return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
-    def block(key: str, value: Any) -> str:
+    def block(key: str, value: Any, indent: str = " ") -> str:
+        if isinstance(value, dict) and value and key == "panel":
+            rows = ",\n".join(block(k, v, indent + " ") for k, v in value.items())
+            return f"{indent}{line(key)}:{{\n{rows}\n{indent}}}"
         if isinstance(value, dict) and value:
-            rows = ",\n".join(f"  {line(k)}:{line(v)}" for k, v in value.items())
-            return f" {line(key)}:{{\n{rows}\n }}"
+            rows = ",\n".join(f"{indent} {line(k)}:{line(v)}" for k, v in value.items())
+            return f"{indent}{line(key)}:{{\n{rows}\n{indent}}}"
         if isinstance(value, list) and value:
-            rows = ",\n".join(f"  {line(v)}" for v in value)
-            return f" {line(key)}:[\n{rows}\n ]"
-        return f" {line(key)}:{line(value)}"
+            rows = ",\n".join(f"{indent} {line(v)}" for v in value)
+            return f"{indent}{line(key)}:[\n{rows}\n{indent}]"
+        return f"{indent}{line(key)}:{line(value)}"
 
     return "{\n" + ",\n".join(block(k, v) for k, v in data.items()) + "\n}\n"
 
