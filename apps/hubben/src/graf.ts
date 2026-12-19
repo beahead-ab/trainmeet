@@ -113,9 +113,13 @@ export function trafficDays(pkg: Package): string[] {
 // Use the plan's track count, including sections whose intermediate halts
 // the selected graph page omits. Never draw across a different branch.
 export function lineSections(pkg: Package, line: Line) {
+  const halts = new Set(pkg.places.filter(place => place.kind === "halt").map(place => place.id));
+  const shown = new Set(line.places);
+  const bridges: string[][] = [];
   const sections = (pkg.sections ?? []).map(section => ({
     id: section.id,
     double: section.tracks === "double",
+    path: [section.place_a, ...(section.parts ?? []).map(part => part.to_place)],
     places: new Set([section.place_a, section.place_b,
       ...(section.parts ?? []).flatMap(part => [part.from_place, part.to_place])]),
   }));
@@ -124,15 +128,33 @@ export function lineSections(pkg: Package, line: Line) {
   for (let i = 1; i < line.places.length; i++) {
     const from = line.places[i - 1]!, to = line.places[i]!;
     const matches = sections.filter(s => s.places.has(from) && s.places.has(to));
-    for (const section of matches) ids.add(section.id);
+    for (const section of matches) {
+      ids.add(section.id);
+      // Lövhult need not have a row on the Åsen–Mellanå sheet. Keep the
+      // order from the actual section, not just membership on the page.
+      const a = section.path.indexOf(from), b = section.path.indexOf(to);
+      if (a < 0 || b < 0 || Math.abs(a - b) < 2) continue;
+      const path = section.path.slice(Math.min(a, b), Math.max(a, b) + 1);
+      if (path.slice(1, -1).every(p => halts.has(p) && !shown.has(p))) bridges.push(path, [...path].reverse());
+    }
     if (!matches.length || !matches.every(s => s.double)) continue;
     const previous = bands.at(-1);
     if (previous?.to === from) previous.to = to;
     else bands.push({ from, to });
   }
-  return { ids, bands };
+  const through: Through = (from, via, to) => bridges.some(path => {
+    if (path[0] !== from || path.at(-1) !== to) return false;
+    let i = 0;
+    for (const place of via) {
+      i = path.indexOf(place, i + 1);
+      if (i < 1 || i === path.length - 1) return false;
+    }
+    return true;
+  });
+  return { ids, bands, through };
 }
 
+type Through = (from: string, via: string[], to: string) => boolean;
 export type Point = [minute: number, row: number, call: Call];
 
 const clockTime = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
@@ -172,15 +194,15 @@ export function callDays(train: Train) {
 
 /** The runs of one train along the line on a day: points of [minute, row]. A train from the day
  * before that runs on past midnight comes in at the left edge. */
-export function runs(train: Train, rows: Map<string, number>, day: string): Point[][] {
+export function runs(train: Train, rows: Map<string, number>, day: string, through?: Through): Point[][] {
   // Call times have minute precision. The next midnight belongs to the next sheet.
-  return runsBetween(train, rows, day, 0, DAY - 1).map(run => run.points);
+  return runsBetween(train, rows, day, 0, DAY - 1, through).map(run => run.points);
 }
 
 /** The window is in minutes from the start of the traffic day, inclusive.
  * Only runs starting on day zero can own that day's recorded departures.
  * A later piece of a route may have no visible point before midnight. */
-export function runsBetween(train: Train, rows: Map<string, number>, day: string, start: number, end: number) {
+export function runsBetween(train: Train, rows: Map<string, number>, day: string, start: number, end: number, through?: Through) {
   const index = WEEK.indexOf(day as (typeof WEEK)[number]);
   const days = train.days as string[];
   const { calls, last } = timeline(train);
@@ -193,6 +215,7 @@ export function runsBetween(train: Train, rows: Map<string, number>, day: string
     if (!weekday || !days.includes(weekday)) continue;
     const shift = offset * DAY;
     let current: Point[] = [];
+    const missing: string[] = [];
     const add = () => {
       if (current.length > 1 && current[0]![0] <= end && current[current.length - 1]![0] >= start) {
         result.push({ offset, points: current });
@@ -201,9 +224,15 @@ export function runsBetween(train: Train, rows: Map<string, number>, day: string
     for (const { call, arrival, departure } of calls) {
       const row = rows.get(call.place);
       if (row === undefined) {
-        add();
-        current = [];
+        if (current.length) missing.push(call.place);
         continue;
+      }
+      if (missing.length) {
+        if (!through?.(current.at(-1)![2].place, missing, call.place)) {
+          add();
+          current = [];
+        }
+        missing.length = 0;
       }
       if (arrival !== null) current.push([arrival + shift, row, call]);
       if (departure !== null && departure !== arrival) current.push([departure + shift, row, call]);
