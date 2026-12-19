@@ -11,10 +11,11 @@ const outside = { full: false, logged_in: false, wifi: null, link: null };
 const shots = process.env.PROV_BILDER;
 if (shots) mkdirSync(shots, { recursive: true });
 await server.listen();
-let browser;
+let browser, screenWidth;
 try {
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
   for (const width of [390, 320, 1440]) {
+    screenWidth = width;
     const page = await browser.newPage({ viewport: { width, height: 844 }, colorScheme: width === 320 ? "dark" : "light" });
     page.setDefaultTimeout(5000);
     const errors = [];
@@ -544,6 +545,41 @@ try {
       await findTrain.click();
       assert.ok(await onScreen("8042"));
     }
+    // The count and the map describe the same trains. The fourth track in
+    // Mellby is reserved for 8042, which is still on the line.
+    const picture = options => page.evaluate(([visitor, options]) => window.bildprov(visitor, options), [outside, options]);
+    await picture({});
+    // The previous view has a button in the very same position. Wait for
+    // the public map with 8042 alone on the line before pressing Enter.
+    await publicOnly.waitFor();
+    await counts.locator("li").first().getByText("1", { exact: true }).waitFor();
+    await pan.locator('rect[data-leg="t8042-from"]').waitFor();
+    const atStations = counts.getByRole("button");
+    const stationList = page.locator("#deltagare-inne");
+    await atStations.press("Enter");
+    await stationList.waitFor();
+    assert.equal(await atStations.getAttribute("aria-expanded"), "true");
+    assert.doesNotMatch(await stationList.innerText(), /8042/);
+    const branchStation = stationList.getByRole("button", { name: /Sjöhagen.*7120.*spår 1/ });
+    await branchStation.press("Space");
+    await stationList.waitFor({ state: "hidden" });
+    await visibleHeight();
+    assert.ok(await pan.locator('[data-station="j"] .ruta').evaluate(box => {
+      const strip = box.closest(".bana-svep");
+      const b = strip.getBoundingClientRect(), r = box.getBoundingClientRect();
+      return document.activeElement === strip && r.left >= b.left - 1 && r.right <= b.right + 1 && r.top >= b.top - 1 && r.bottom <= b.bottom + 1;
+    }), "Hitta 7120 på grenen med tangentbord");
+    await picture({ language: "en", arrived: true, time: "14:40" });
+    await counts.getByRole("button", { name: /trains at stations/ }).click();
+    await stationList.getByRole("button", { name: /Mellby.*8042.*track 4/ }).waitFor();
+    assert.ok(await fits());
+    await picture({ run_key: "next" });
+    await stationList.waitFor({ state: "hidden" });
+    await atStations.click();
+    await stationList.waitFor();
+    await picture({ nowStatus: "stale" });
+    await atStations.waitFor({ state: "detached" });
+    assert.equal(await stationList.count(), 0);
     // The last scheduled train has passed. Participants can still find a
     // departure outside the three-hour window or a halt between two boxes.
     await page.setViewportSize({ width, height: 844 });
@@ -620,6 +656,12 @@ try {
     console.log(width, "Dela, Anslut, utloggning, 503, återanslutning, banbyte, sen version, tom vy, tåg på banan och tidtabell OK");
     await page.close();
   }
+} catch (error) {
+  // Report only the fixed test width and the source line, never the page contents.
+  const frame = error?.stack?.match(/^\s*at [^\n]*?\/deltagare\.mjs:(\d+):\d+\)?$/m);
+  const line = frame ? ",line=" + frame[1] : "";
+  console.log("::error file=apps/trafikledning/e2e/deltagare.mjs" + line + "::Deltagarna · " + (screenWidth ? screenWidth + " px" : "start"));
+  throw error;
 } finally {
   await browser?.close();
   await server.close();
