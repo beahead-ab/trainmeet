@@ -118,7 +118,7 @@ export function App() {
 
   // The package Drift goes by, for Ny driftändring and Logg's words: read again when a change
   // is made or let go (TRAFIK-02).
-  const { pkg } = usePackage(admin && (page === "nu" || page === "logg") ? now : null, settings.scope);
+  const { pkg, failed: lineFailed } = usePackage(admin && (page === "nu" || page === "logg") ? now : null, settings.scope);
 
   // Egen AI (H58) under Den här hubben: read under the gear, by the administrator only.
   const [ai, setAi] = useState<AiService | null | undefined>(undefined);
@@ -267,6 +267,7 @@ export function App() {
             onClock={(control) => void onClock(control)}
             onNewDay={(request) => void onNewDay(request)}
             pkg={pkg}
+            lineFailed={lineFailed}
             onChange={(change) => void onChange(change)}
             onDrop={(id) => void onDrop(id)}
             onForce={(id) => void onForce(id)}

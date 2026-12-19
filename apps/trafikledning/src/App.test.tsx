@@ -26,8 +26,9 @@ const go = () => undefined;
 describe("Nu, Klienter and Logg (S6)", () => {
   it("draws the shared line only for the current authorized package (SKARM-21)", () => {
     const pkg = provbanan as unknown as Package;
-    const show = (admin: boolean, meet: string) => renderToStaticMarkup(
-      <NuPage admin={admin} now={{ ...now, meet_id: meet }} pkg={pkg} clients={[]} choices={meetChoices([])} asked={null} automation={null} />
+    const show = (admin: boolean, meet: string, lineFailed = false) => renderToStaticMarkup(
+      <NuPage admin={admin} now={{ ...now, meet_id: meet }} pkg={lineFailed ? null : pkg} lineFailed={lineFailed}
+        clients={[]} choices={meetChoices([])} asked={null} automation={null} />
     );
     const html = show(true, "provbanan");
     expect(html).toContain("Banan just nu");
@@ -35,6 +36,10 @@ describe("Nu, Klienter and Logg (S6)", () => {
     expect(html).toContain("Norrby");
     expect(show(false, "provbanan")).not.toContain("Banan just nu");
     expect(show(true, "annan")).not.toContain("Banan just nu");
+    const retry = "Det gick inte att hämta banan. Sidan försöker igen.";
+    expect(show(true, "provbanan", true)).toContain(retry);
+    expect(show(false, "provbanan", true)).not.toContain(retry);
+    expect(html).not.toContain(retry);
   });
 
   it("shows a followed map to traffic control without unlocking the controls (#501)", () => {

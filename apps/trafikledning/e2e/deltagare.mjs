@@ -487,7 +487,7 @@ try {
     delay = Promise.withResolvers();
     const fetching = page.waitForRequest("**/api/drift/1/package");
     await page.evaluate(() => window.visa("var", false));
-    await fetching;
+    const oldPackage = await fetching;
     assert.ok(!(await text()).includes("Östby"), "Gamla orter under nya träffen.");
     assert.equal(await sheet.count(), 0);
     assert.equal(await page.locator(".deltagare-bana").count(), 0);
@@ -496,9 +496,8 @@ try {
     firstPlace = "Gårdsjö";
     await page.evaluate(() => window.visa("var", false, "en", 2));
     await page.locator(".handelser").getByText(/Gårdsjö/).waitFor();
-    const arrived = page.waitForResponse("**/api/drift/1/package");
     previous.resolve();
-    await (await arrived).finished();
+    assert.equal(await oldPackage.response(), null, "Hämtningen av den gamla banan ska vara avbruten");
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     assert.doesNotMatch(await text(), /Slättby|Östby/);
     assert.match(await page.locator(".deltagare-bana").innerText(), /Gårdsjö/);
@@ -536,6 +535,32 @@ try {
     firstPlace = "Alvik";
     await page.evaluate(() => window.visa("var", false, "sv", 5));
     await page.locator(".handelser").getByText(/Alvik/).waitFor();
+    if (width === 390) {
+      // The clock keeps running while the request for the track layout hangs.
+      // Retry the GET without a reload. A late old answer cannot replace it.
+      const path = "**/api/drift/1/package";
+      firstPlace = "Före avbrottet";
+      revision = "revision-6";
+      delay = Promise.withResolvers();
+      const blocked = delay;
+      const sent = page.waitForRequest(path);
+      await page.evaluate(() => window.visa("var", false, "sv", 6));
+      await sent;
+      await page.clock.fastForward(8100);
+      await page.getByText(/gick inte att hämta banan/).waitFor();
+      assert.equal(await pan.count(), 0);
+      assert.match(await text(), /14:32/);
+      firstPlace = "Lekby";
+      delay = null;
+      await page.clock.fastForward(11000);
+      await page.locator(".handelser").getByText(/Lekby/).waitFor();
+      blocked.resolve();
+      await page.clock.fastForward(11000);
+      await pan.waitFor();
+      assert.doesNotMatch(await text(), /Före avbrottet|Alvik/);
+      firstPlace = "Alvik";
+      revision = "revision-5";
+    }
     await page.evaluate(() => window.visa(null, false));
     await page.locator("#deltagare-ingen").waitFor();
     assert.equal(await page.locator(".deltagare-bana, .handelser").count(), 0);
