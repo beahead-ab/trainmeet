@@ -297,6 +297,9 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     "trainmeet.planning-1.track-picture": planning.TrackPicture,
     "trainmeet.planning-1.ai-pages": planning.AiPages,
     "trainmeet.planning-1.version": planning.Version,
+    "trainmeet.planning-1.publication": planning.Publication,
+    "trainmeet.planning-1.published-version": planning.PublishedVersion,
+    "trainmeet.planning-1.version-comparison": planning.VersionComparison,
     "trainmeet.planning-1.proposal": planning.Proposal,
     "trainmeet.planning-1.station-proposal": planning.StationProposal,
     "trainmeet.planning-1.cad-assemblies": planning.CadAssemblies,
@@ -1288,9 +1291,14 @@ def openapi() -> str:
         p + "let-stand",
         bearer=True,
     )
-    route("get", m + "/{meet}/versions", "planningVersions", p + "version", many=True)
+    route("get", m + "/{meet}/versions", "planningVersions", p + "published-version", many=True)
     route(
-        "post", m + "/{meet}/versions", "publish", p + "version", p + "reviewed-draft", bearer=True
+        "post",
+        m + "/{meet}/versions",
+        "publish",
+        p + "published-version",
+        p + "publication",
+        bearer=True,
     )
     route(
         "post",
@@ -1300,6 +1308,12 @@ def openapi() -> str:
         bearer=True,
     )
     route("get", m + "/{meet}/versions/{number}", "planningVersion", "trainmeet.meet-1")
+    route(
+        "get",
+        m + "/{meet}/versions/{number}/comparison",
+        "compareVersion",
+        p + "version-comparison",
+    )
     # Lägg till underlag: the file's own bytes, its name in the address.
     route("post", m + "/{meet}/sources", "addSource", p + "import-preview", bearer=True)
     route(

@@ -2314,6 +2314,11 @@ main:has(> #meet) { max-width: 1920px; padding-inline: clamp(12px, 1.65vw, 32px)
 .nu-spalter .rad.mellan, #nu-sida h2 { margin-top: 0; }
 #nu-sida h2, #nu-sida summary { font-size: 18px; }
 #nu-sida .kort { padding: clamp(14px, 1.3vw, 24px); }
+#nu-sida .versionsnotis { overflow-wrap: anywhere; }
+#nu-sida .versionsmeddelande {
+  white-space: pre-wrap; overflow-wrap: anywhere; padding: 4px 0 4px 12px;
+  margin: 10px 0; border-inline-start: 3px solid var(--tm-blue); line-height: 1.4;
+}
 #nu-sida .liten { font-size: 14px; }
 #nu-sida dl { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; }
 #nu-sida dt { color: var(--tm-mute); }

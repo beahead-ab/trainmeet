@@ -25,7 +25,7 @@ from pydantic import ValidationError
 
 from contracts.common import Weekday, checksum
 from contracts.meet import MeetPackage, TrafficWeek
-from contracts.planning import Version
+from contracts.planning import PublicationDetails, Version
 from core.sqlite import connect, prepare, reading
 
 # The same table Planering kept before Synk came (step 4a), so the versions in a hub's file
@@ -35,6 +35,11 @@ CREATE TABLE IF NOT EXISTS version (
     meet_id TEXT NOT NULL,
     number INTEGER NOT NULL, info TEXT NOT NULL, package TEXT NOT NULL,
     PRIMARY KEY (meet_id, number)
+);
+CREATE TABLE IF NOT EXISTS publication (
+    meet_id TEXT NOT NULL, number INTEGER NOT NULL, details TEXT NOT NULL,
+    PRIMARY KEY (meet_id, number),
+    FOREIGN KEY (meet_id, number) REFERENCES version(meet_id, number)
 );
 """
 _SEMVER: Final = re.compile(r"^(\d+)\.(\d+)\.(\d+)")
@@ -127,6 +132,17 @@ class Versions:
         with self._reading() as db:
             return _versions(db, meet)
 
+    def publications(self, meet: str) -> dict[str, PublicationDetails]:
+        """Only for authorized readers and linked hubs. Even after a rollback, the
+        public version rows and packages cannot disclose a publisher's name (#441)."""
+        with self._reading() as db:
+            return _publications(db, meet)
+
+    def history(self, meet: str) -> tuple[list[Version], dict[str, PublicationDetails]]:
+        """One snapshot for the linked hub, including the private part of its list."""
+        with self._reading() as db:
+            return _versions(db, meet), _publications(db, meet)
+
     @contextmanager
     def switch_target(self, meet: str, number: int) -> Iterator[bool]:
         """Keep a live decision valid through Drift's commit. Withdrawals here and via
@@ -160,7 +176,12 @@ class Versions:
     # --- Changing ----------------------------------------------------------------------------
 
     def publish(
-        self, meet: str, data: bytes, *, review: Callable[[], list[str]] | None = None
+        self,
+        meet: str,
+        data: bytes,
+        *,
+        review: Callable[[], list[str]] | None = None,
+        publication: PublicationDetails | None = None,
     ) -> Version:
         """The package, as published, becomes the meet's next version. The same package as the
         latest version is not a new version."""
@@ -190,9 +211,12 @@ class Versions:
                 "INSERT INTO version VALUES (?, ?, ?, ?)",
                 (meet, version.number, version.model_dump_json(), data.decode()),
             )
+            _record_publication(db, version, publication)
             return version
 
-    def receive(self, version: Version, data: bytes) -> bool:
+    def receive(
+        self, version: Version, data: bytes, *, publication: PublicationDetails | None = None
+    ) -> bool:
         """A version from the hub this one follows (SYNK-10): kept with the same number, only
         if the bytes match the checksum. A withdrawal there is noted here. True if anything
         changed. Raises Damaged, or SyncError if the number is taken by other bytes."""
@@ -208,10 +232,16 @@ class Versions:
                     "INSERT INTO version VALUES (?, ?, ?, ?)",
                     (version.meet, version.number, version.model_dump_json(), data.decode()),
                 )
+                _record_publication(db, version, publication)
                 return True
             kept = Version.model_validate_json(row[0])
             if kept.checksum != version.checksum:
                 raise SyncError(f"Version {version.number} finns redan här med ett annat innehåll.")
+            # An earlier receiver could keep the package without its publication.
+            # Only fill a gap for the original publication, never replace history.
+            recovered = kept.published == version.published and _record_publication(
+                db, version, publication
+            )
             if kept.withdrawn is None and version.withdrawn is not None:
                 pending.enter_context(self._withdrawals)
                 db.execute(
@@ -223,7 +253,7 @@ class Versions:
                     ),
                 )
                 return True
-            return False
+            return recovered
 
     def withdraw(self, meet: str, number: int) -> Version:
         """Dra tillbaka en version (PLAN-18, F21): it can no longer be started or switched to,
@@ -247,6 +277,18 @@ class Versions:
             return withdrawn
 
 
+def _record_publication(
+    db: sqlite3.Connection, version: Version, publication: PublicationDetails | None
+) -> bool:
+    if publication is None:
+        return False
+    result = db.execute(
+        "INSERT INTO publication VALUES (?, ?, ?) ON CONFLICT(meet_id, number) DO NOTHING",
+        (version.meet, version.number, publication.model_dump_json()),
+    )
+    return result.rowcount == 1
+
+
 def _same(db: sqlite3.Connection, latest: Version, digest: str, package: MeetPackage) -> bool:
     """The same package as the latest version: the same bytes, or the same content read with
     these contracts, so that a field the contracts gained since does not make a new version."""
@@ -259,6 +301,15 @@ def _same(db: sqlite3.Connection, latest: Version, digest: str, package: MeetPac
         return MeetPackage.model_validate_json(stored) == package
     except ValidationError:
         return False
+
+
+def _publications(db: sqlite3.Connection, meet: str) -> dict[str, PublicationDetails]:
+    return {
+        str(number): PublicationDetails.model_validate_json(details)
+        for number, details in db.execute(
+            "SELECT number, details FROM publication WHERE meet_id=?", (meet,)
+        )
+    }
 
 
 def _versions(db: sqlite3.Connection, meet: str) -> list[Version]:

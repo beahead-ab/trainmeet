@@ -1,0 +1,131 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.planning-1.published-version.schema.json",
+  "title": "trainmeet.planning-1.published-version",
+  "$defs": {
+    "PublicationDetails": {
+      "description": "Only with authority for the meet. Never a subject id, address or login token.",
+      "properties": {
+        "author": {
+          "description": "Visningsnamnet vid publiceringen eller Administratör vid PIN.",
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Author",
+          "type": "string"
+        },
+        "hub_name": {
+          "description": "Namnet på den Hubb som publicerade versionen.",
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Hub Name",
+          "type": "string"
+        },
+        "change_note": {
+          "anyOf": [
+            {
+              "description": "Vad har ändrats? Visas i Nu för trafikledningen.",
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Change Note"
+        }
+      },
+      "required": [
+        "author",
+        "hub_name"
+      ],
+      "title": "PublicationDetails",
+      "type": "object"
+    }
+  },
+  "additionalProperties": true,
+  "description": "Older versions and public readers only have the basic version information.",
+  "properties": {
+    "meet": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+      "title": "Meet",
+      "type": "string"
+    },
+    "number": {
+      "minimum": 1,
+      "title": "Number",
+      "type": "integer"
+    },
+    "published": {
+      "format": "date-time",
+      "title": "Published",
+      "type": "string"
+    },
+    "checksum": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Checksum",
+      "type": "string"
+    },
+    "conflicts": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Conflicts",
+      "type": "integer"
+    },
+    "observations": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Observations",
+      "type": "integer"
+    },
+    "included_changes": {
+      "anyOf": [
+        {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Driftändringarna som ingår i just den här versionen (H4). Tom lista om inga ingår. Uppgiften saknas för äldre versioner.",
+      "title": "Included Changes"
+    },
+    "withdrawn": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Tillbakadragen (PLAN-18): kan inte startas eller följas, men finns kvar.",
+      "title": "Withdrawn"
+    },
+    "publication": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PublicationDetails"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "meet",
+    "number",
+    "published",
+    "checksum"
+  ],
+  "type": "object"
+}

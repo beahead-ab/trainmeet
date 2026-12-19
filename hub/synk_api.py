@@ -90,9 +90,9 @@ def _key(authorization: str | None) -> str:
     return key
 
 
-def mark(listed: list[dict[str, Any]]) -> str:
-    """The version list's mark: changes when a version is published or withdrawn."""
-    return hashlib.sha256(repr(listed).encode()).hexdigest()[:24]
+def mark(listed: list[dict[str, Any]], with_details: list[str]) -> str:
+    """Wake other followers on a recovered publication, without names or messages."""
+    return hashlib.sha256(repr((listed, with_details)).encode()).hexdigest()[:24]
 
 
 def router(
@@ -227,10 +227,9 @@ def router(
         await run_in_threadpool(known, meet, _key(authorization))
         until = time.monotonic() + wait
         while True:
-            found = [
-                v.model_dump(mode="json") for v in await run_in_threadpool(versions.versions, meet)
-            ]
-            now_mark = mark(found)
+            rows, publications = await run_in_threadpool(versions.history, meet)
+            found = [v.model_dump(mode="json") for v in rows]
+            now_mark = mark(found, sorted(publications))
             if now_mark != known_mark or time.monotonic() >= until:
                 break
             await asyncio.sleep(POLL)
@@ -238,11 +237,18 @@ def router(
             name = (await run_in_threadpool(plans.draft, meet)).meet.name
         except PlanningError as error:
             _fail(error)
+        # The link may have been revoked while the caller waited.
+        await run_in_threadpool(known, meet, _key(authorization))
         return VersionList.model_validate(
             {
                 "meet": meet,
                 "meet_name": name,
                 "versions": found,
+                "publications": {
+                    number: publications[number]
+                    for row in found
+                    if (number := str(row["number"])) in publications
+                },
                 "mark": now_mark,
                 "home": await run_in_threadpool(home, meet),
             }
@@ -650,7 +656,11 @@ def router(
         try:
             package = MeetPackage.model_validate_json(given.package)
             originals.receive(plans, meet, package, given.originals)
-            versions.receive(given.version, given.package.encode())
+            versions.receive(
+                given.version,
+                given.package.encode(),
+                publication=given.publication,
+            )
         except ValidationError as error:
             raise HTTPException(422, "Versionen går inte att läsa.") from error
         except SyncError as error:

@@ -2212,6 +2212,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/planering/1/meets/{meet}/versions/{number}/comparison": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["compareVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/planering/1/meets/{meet}/sources": {
         parameters: {
             query?: never;
@@ -27694,6 +27710,162 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * Publication
+         * @description Texten sparas med den publicerade versionen, utanför det publika träffpaketet.
+         */
+        "trainmeet.planning-1.publication": {
+            /**
+             * Revision
+             * @description Utkastets granskade revision.
+             */
+            revision: number;
+            /**
+             * Change Note
+             * @default null
+             */
+            change_note: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * PublishedVersion
+         * @description Older versions and public readers only have the basic version information.
+         */
+        "trainmeet.planning-1.published-version": {
+            /** Meet */
+            meet: string;
+            /** Number */
+            number: number;
+            /**
+             * Published
+             * Format: date-time
+             */
+            published: string;
+            /** Checksum */
+            checksum: string;
+            /**
+             * Conflicts
+             * @default 0
+             */
+            conflicts: number;
+            /**
+             * Observations
+             * @default 0
+             */
+            observations: number;
+            /**
+             * Included Changes
+             * @description Driftändringarna som ingår i just den här versionen (H4). Tom lista om inga ingår. Uppgiften saknas för äldre versioner.
+             * @default null
+             */
+            included_changes: string[] | null;
+            /**
+             * Withdrawn
+             * @description Tillbakadragen (PLAN-18): kan inte startas eller följas, men finns kvar.
+             * @default null
+             */
+            withdrawn: string | null;
+            /** @default null */
+            publication: components["schemas"]["trainmeet.planning-1.published-version.PublicationDetails"] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * PublicationDetails
+         * @description Only with authority for the meet. Never a subject id, address or login token.
+         */
+        "trainmeet.planning-1.published-version.PublicationDetails": {
+            /**
+             * Author
+             * @description Visningsnamnet vid publiceringen eller Administratör vid PIN.
+             */
+            author: string;
+            /**
+             * Hub Name
+             * @description Namnet på den Hubb som publicerade versionen.
+             */
+            hub_name: string;
+            /**
+             * Change Note
+             * @default null
+             */
+            change_note: string | null;
+        };
+        /**
+         * VersionComparison
+         * @description Utkastets faktiska innehåll jämfört med ett fryst paket, utan väntande förslag.
+         */
+        "trainmeet.planning-1.version-comparison": {
+            /**
+             * Revision
+             * @description Utkastets granskade revision.
+             */
+            revision: number;
+            /** Meet */
+            meet: string;
+            /** Number */
+            number: number;
+            /** Checksum */
+            checksum: string;
+            /**
+             * Times
+             * @description Tågbesök med ändrad tid eller dygn, en gång per besök.
+             */
+            times: number;
+            /**
+             * Tracks
+             * @description Tågbesök med ändrat spår.
+             */
+            tracks: number;
+            /** Added Trains */
+            added_trains: string[];
+            /** Removed Trains */
+            removed_trains: string[];
+            /**
+             * Other Trains
+             * @description Andra ändringar på befintliga tåg.
+             */
+            other_trains: string[];
+            /** @description Telefonnummer räknas separat. */
+            places: components["schemas"]["trainmeet.planning-1.version-comparison.Difference"];
+            sections: components["schemas"]["trainmeet.planning-1.version-comparison.Difference"];
+            /**
+             * Phones
+             * @description Befintliga driftplatser med ändrat telefonnummer.
+             */
+            phones: string[];
+            /**
+             * Other
+             * @description Övriga ändrade delar av paketet.
+             */
+            other: string[];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * Difference
+         * @description What one kind of thing does in the draft if a source is laid in.
+         */
+        "trainmeet.planning-1.version-comparison.Difference": {
+            /**
+             * Added
+             * @default 0
+             */
+            added: number;
+            /**
+             * Removed
+             * @default 0
+             */
+            removed: number;
+            /**
+             * Changed
+             * @default 0
+             */
+            changed: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * Proposal
          * @description Förslag från Drift (4.4, PLAN-03): a driftändring made during the meet, for the next
          *     version. The planner takes it into the draft (Ta med) or rejects it (Avslå); Drift sees the
@@ -28691,6 +28863,10 @@ export interface components {
             meet_name: string;
             /** Versions */
             versions: components["schemas"]["trainmeet.sync-1.version-list.Version"][];
+            /** Publications */
+            publications?: {
+                [key: string]: components["schemas"]["trainmeet.sync-1.version-list.PublicationDetails"];
+            };
             /**
              * Mark
              * @description Listans kännetecken: ändras när en version publiceras.
@@ -28734,6 +28910,27 @@ export interface components {
             since: string | null;
         } & {
             [key: string]: unknown;
+        };
+        /**
+         * PublicationDetails
+         * @description Only with authority for the meet. Never a subject id, address or login token.
+         */
+        "trainmeet.sync-1.version-list.PublicationDetails": {
+            /**
+             * Author
+             * @description Visningsnamnet vid publiceringen eller Administratör vid PIN.
+             */
+            author: string;
+            /**
+             * Hub Name
+             * @description Namnet på den Hubb som publicerade versionen.
+             */
+            hub_name: string;
+            /**
+             * Change Note
+             * @default null
+             */
+            change_note: string | null;
         };
         /**
          * Version
@@ -31675,6 +31872,8 @@ export interface components {
             /** Generation */
             generation: number;
             version: components["schemas"]["trainmeet.sync-1.sent-version.Version"];
+            /** @default null */
+            publication: components["schemas"]["trainmeet.sync-1.sent-version.PublicationDetails"] | null;
             /**
              * Package
              * @description Paketet som det publicerades, som JSON-text.
@@ -31684,6 +31883,27 @@ export interface components {
             originals?: components["schemas"]["trainmeet.sync-1.sent-version.SourceFile"][];
         } & {
             [key: string]: unknown;
+        };
+        /**
+         * PublicationDetails
+         * @description Only with authority for the meet. Never a subject id, address or login token.
+         */
+        "trainmeet.sync-1.sent-version.PublicationDetails": {
+            /**
+             * Author
+             * @description Visningsnamnet vid publiceringen eller Administratör vid PIN.
+             */
+            author: string;
+            /**
+             * Hub Name
+             * @description Namnet på den Hubb som publicerade versionen.
+             */
+            hub_name: string;
+            /**
+             * Change Note
+             * @default null
+             */
+            change_note: string | null;
         };
         /**
          * SourceFile
@@ -39369,7 +39589,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["trainmeet.planning-1.version"][];
+                    "application/json": components["schemas"]["trainmeet.planning-1.published-version"][];
                 };
             };
         };
@@ -39385,7 +39605,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["trainmeet.planning-1.reviewed-draft"];
+                "application/json": components["schemas"]["trainmeet.planning-1.publication"];
             };
         };
         responses: {
@@ -39395,7 +39615,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["trainmeet.planning-1.version"];
+                    "application/json": components["schemas"]["trainmeet.planning-1.published-version"];
                 };
             };
             /** @description Utkastet är ändrat. Läs in det för ny granskning. */
@@ -39456,6 +39676,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["trainmeet.meet-1"];
+                };
+            };
+        };
+    };
+    compareVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meet: string;
+                number: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.planning-1.version-comparison"];
                 };
             };
         };

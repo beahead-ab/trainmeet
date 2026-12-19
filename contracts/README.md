@@ -87,6 +87,20 @@ Vid HTTP 412 har utkastet ändrats. Läs in det igen och visa underlaget för et
 
 Vid byte eller borttagning på `POST .../duties/{duty}/original.pdf` måste både utkastets revision och träffens hem stämma när Hubben sparar. Om hemmet har flyttats under överföringen får klienten 409, även om hemmet har hunnit tillbaka. Vid 412 ska klienten läsa in det ändrade utkastet. Välj tjänsten och granska sidorna igen innan ett nytt försök. Häftet med alla tjänster stannar i webbläsaren.
 
+## Jämförelse och publiceringshistorik i Versioner (H83, #441)
+
+`GET /api/planering/1/meets/{meet}/versions/{number}/comparison` jämför ett kontrollerat träffpaket med det aktuella utkastet. Välj numret från Drift för samma träff. Ange vad som är senast bekräftat när kontakten bryts. Saknas en körning finns ingen driftversion att jämföra med. Senaste publicering styr numret på nästa version.
+
+Svaret anger träff, versionsnummer, kontrollsumma och utkastets revision. Visa talen först när alla fyra stämmer. Tider och spår räknas var för sig per tågbesök. Ändringar av telefonnummer på befintliga driftplatser har en egen rad. Jämförelsen läser det som faktiskt finns i utkastet efter ett eventuellt byte av underlag. Förslagens status och ändringar i pågående trafik är separata uppgifter.
+
+Vid publicering kan planeraren lämna upp till 500 tecken i `change_note`. Texten hör till den nya versionen och följer med vid versionsbyte och tillbakadragande. Enbart en ny text skapar ingen version. Samma revisionskontroll gäller med och utan text.
+
+Hubben sparar `publication` med versionen. Av är den inloggades namn (`author`) eller Administratör vid gemensam PIN. Var är namnet på Hubben som publicerar (`hub_name`). Hubben hämtar båda själv vid publiceringen. Äldre versioner kan sakna uppgifterna. Visa då ett streck. Använd aldrig dagens namn som ersättning.
+
+Versionslistan lämnar ut uppgifterna och den frivilliga texten till den som får planera träffen eller leda den aktuella körningen. De saknas i den allmänna träfflistan, träffpaketet och det publika svaret från Nu. Mellan kopplade hubbar ligger uppgifterna vid sidan av versionslistan i `VersionList.publications`, per versionsnummer. Åt andra hållet ligger de i `SentVersion.publication`. Så kan även en äldre mottagare läsa versionerna utan att råka lämna ut en okänd uppgift i sin publika lista. Paketets kontrollsumma gäller även när historiken saknas.
+
+Efter en uppgradering kan samma publicering fylla en lucka i historiken. Träff, versionsnummer, publiceringstid och paketets kontrollsumma måste stämma. Uppgifter som redan finns ändras aldrig. En moln-Hubb som kan ta emot uppgifterna skickar alltid fältet `publications`, även när det är tomt. Saknas fältet skickar Pi:n inga äldre paket på nytt för att fylla i historiken.
+
 ## Driftändringar som ingår i en version (H4, H66, F5)
 
 När Planering publicerar ett granskat utkast fryser Synk listan `included_changes` i versionsuppgifterna. Där finns bara id för de driftändringar som ingår i utkastet. Om ett nytt underlag saknar exempelvis tåget sparas det tidigare beslutet med `applied` satt till `false`. Ändringen räknas då inte med vid publiceringen. Träffpaketets innehåll och kontrollsumma beräknas som tidigare.
