@@ -2,6 +2,7 @@ export { call, runHeaders, cloudLoginAddress, connectPicture, idLoginAddress, DR
 export { DRIFT_TABS, LOGIN_FRAGMENT, planningTabs, Sidhuvud, type HeaderProps, type Menu } from "./Sidhuvud";
 export { askedChoice, clockNote, clockText, dayName, leaderSilent, meetChoices, meetTitle, PROVBANAN, runningChoice, waitingCount, waits, WEEKDAYS, type MeetChoice } from "./traff";
 export { instructionParts } from "./instruktioner";
+export { ClockLayers, handAngles, handRotation, type HandMotion } from "./ClockLayers";
 export { InstructionText } from "./InstructionText";
 export { useHub, type Hub } from "./useHub";
 export { callsOf, changeText, placeName, placesOf, sectionName, trainsOf, type DriftChange, type Package } from "./andringar";
