@@ -2135,15 +2135,17 @@ class Drift:
     def _first(self, day: Weekday, *, departures: bool) -> float | None:
         """The day's first train movement in its timetable: an arrival or a departure, or only
         a departure, before midnight's calls of the night after."""
-        times = [
-            parse_time(time)
+        # A visit can begin today and end tomorrow. Its day_offset dates the arrival.
+        start = 1 if departures else 0
+        times = (
+            time
             for train in self.package.trains
             if day in train.days
             for call in train.calls
             if call.day_offset == 0
-            for time in ((call.departure,) if departures else (call.arrival, call.departure))
-            if time
-        ]
+            for time in driftchanges.times(call)[start:]
+            if time is not None and time < SECONDS_PER_DAY
+        )
         return min(times, default=None)
 
     def day_change_at(self) -> tuple[float, bool]:

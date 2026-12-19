@@ -1,10 +1,13 @@
-"""The routes of the reference pages in the spec, as the engine derives them (RS14, TKL126).
+"""The reference pages in the spec, drawn and laid as the engine and the model say (RS14, TKL126).
 
 The reference interlockings in the spec (trainmeet-spec, ref/<station>/stallverk.html) are built
 from the same model files as TKL: for every model file in tkl/referens/ this writes
 ref/<station>/motorn.json in the spec's checkout beside the repo, with every route the engine
-derives. The spec's own tool lays them into the page (tools/vagar.py in trainmeet-spec), so the
-pages set the same routes, with the same switches, levers and flank protection, as TKL does.
+derives and what the page draws: the track pieces, the nodes where they meet, the switches,
+levers, signals, track circuits, station tracks, line exits and the turntable. The spec's own
+tools lay them into the page (tools/vagar.py and tools/ritning.py in trainmeet-spec), so the
+pages draw the model's tracks and set the same routes, with the same switches, levers and flank
+protection, as TKL does. The owners' addresses and detection on the bus stay in the model.
 
     uv run python -m tkl.referenssidor                       # ../trainmeet-spec
     uv run python -m tkl.referenssidor --spec <spec checkout>
@@ -24,12 +27,26 @@ from typing import Any
 
 from contracts.station_model import StationModel
 from tkl.standard import Route, derive
+from tkl.standard.graph import Graph
 from tkl.standard.levers import Levers
+from tkl.standard.turntable import drawing_centres
 
 ROOT = Path(__file__).resolve().parents[1]
 MODELS = ROOT / "tkl" / "referens"
 SPEC = ROOT.parent / "trainmeet-spec"
 FILE = "motorn.json"
+
+# What the page draws, as the model holds it; the hardware on the bus stays in the model.
+DRAWN: dict[str, Any] = {
+    "switches": {"address": True, "feedback": True, "parts": {"__all__": {"address", "feedback"}}},
+    "derailers": {"address": True, "feedback": True},
+    "levers": None,
+    "signals": {"address": True},
+    "track_circuits": {"detection": True, "drop_delay": True},
+    "station_tracks": None,
+    "line_exits": None,
+    "turntables": None,
+}
 
 
 def stations() -> list[str]:
@@ -67,38 +84,66 @@ def _passed(route: Route, model: StationModel) -> list[list[str | int]]:
     return [[signal, starts.index(at[signal])] for signal in route.passed]
 
 
+def _nodes(model: StationModel) -> dict[str, list[Any]]:
+    """Each node's type and where it is: the end of the first piece with a length that meets it
+    (a piece without one only where no other piece does), and a turntable's centre where its
+    rays end on the rim, as Foto shows it. A node no piece draws has no place, and the page
+    cannot draw it."""
+    at: dict[str, list[float]] = {}
+    drawn = [p for p in model.pieces if p.geometry]
+    for p in sorted(drawn, key=lambda p: p.geometry[0] == p.geometry[-1]):
+        at.setdefault(p.start, list(p.geometry[0]))
+        at.setdefault(p.end, list(p.geometry[-1]))
+    for node, centre in drawing_centres(Graph(model)).items():
+        at[node] = [round(c, 1) for c in centre]
+    return {n.id: [n.type.value, at.get(n.id)] for n in model.nodes}
+
+
 def export(text: str) -> dict[str, Any]:
     """The page data for one model file, given as its text."""
     model = StationModel.model_validate_json(text)
     levers = Levers(model)
     routes = derive(model)
-    used = {s.piece for r in routes for s in r.steps}
     return {
         "about": (
-            "Vägarna som TKL:s motor räknar fram ur modellfilen i trainmeet (RS14, TKL126). "
-            "Görs med uv run python -m tkl.referenssidor och läggs in i sidan med "
-            "python tools/vagar.py; ändra aldrig för hand."
+            "Vägarna som TKL:s motor räknar fram ur modellfilen i trainmeet, och det som sidan "
+            "ritar ur samma modellfil (RS14, TKL126). Görs med uv run python -m tkl.referenssidor "
+            "och läggs in i sidan med python tools/vagar.py och python tools/ritning.py; ändra "
+            "aldrig för hand."
         ),
         "model_sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
-        "pieces": {
-            p.id: [list(point) for point in p.geometry or []] for p in model.pieces if p.id in used
-        },
+        "source": model.origin.source.value if model.origin else None,
+        "pieces": {p.id: [list(point) for point in p.geometry or []] for p in model.pieces},
+        "piece_nodes": {p.id: [p.start, p.end] for p in model.pieces},
+        "nodes": _nodes(model),
         "routes": [_route(r, model, levers) for r in routes],
+        **{
+            key: [
+                item.model_dump(mode="json", exclude_defaults=True, exclude=exclude)
+                for item in getattr(model, key)
+            ]
+            for key, exclude in DRAWN.items()
+        },
     }
 
 
 def dumps(data: dict[str, Any]) -> str:
-    """One piece and one route a line, so that a change in the model reads as a short diff."""
+    """One piece, node, route, switch or signal a line, so that a change in the model reads as a
+    short diff."""
 
     def line(value: Any) -> str:
         return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
-    pieces = ",\n".join(f"  {line(k)}:{line(v)}" for k, v in data["pieces"].items())
-    routes = ",\n".join(f"  {line(r)}" for r in data["routes"])
-    return (
-        f'{{\n "about":{line(data["about"])},\n "model_sha256":{line(data["model_sha256"])},\n'
-        f' "pieces":{{\n{pieces}\n }},\n "routes":[\n{routes}\n ]\n}}\n'
-    )
+    def block(key: str, value: Any) -> str:
+        if isinstance(value, dict) and value:
+            rows = ",\n".join(f"  {line(k)}:{line(v)}" for k, v in value.items())
+            return f" {line(key)}:{{\n{rows}\n }}"
+        if isinstance(value, list) and value:
+            rows = ",\n".join(f"  {line(v)}" for v in value)
+            return f" {line(key)}:[\n{rows}\n ]"
+        return f" {line(key)}:{line(value)}"
+
+    return "{\n" + ",\n".join(block(k, v) for k, v in data.items()) + "\n}\n"
 
 
 def main(argv: Sequence[str] | None = None) -> int:
