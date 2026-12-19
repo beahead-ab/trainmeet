@@ -249,7 +249,12 @@ export function jumpText(jump: Pick<LastJump, "from_time" | "to_time" | "closed"
 export const dayTitle = (gameDay: number, day: Weekday) => `Dag ${gameDay} · ${dayName(day)}`;
 /** When the next day starts, and who starts it. */
 export function dayNote(day: DayStatus): string {
-  const reason = day.fixed ? "" : day.first ? `, en timme före första tåget ${day.first}` : ", dagen har inga tåg";
+  let reason = "";
+  if (!day.fixed) {
+    if (!day.first) reason = ", dagen har inga tåg";
+    else if (day.first < "01:00") reason = `. Första tåget kl. ${day.first}`;
+    else reason = `, en timme före första tåget ${day.first}`;
+  }
   const when = `Dygnsskiftet kl. ${day.time}${reason}`;
   const who = day.mode === "automatic" ? "Dagen startar av sig själv." : "Trafikledningen startar dagen.";
   return `Nästa: ${dayTitle(day.next_game_day, day.next_traffic_day).toLowerCase()}. ${when}. ${who}`;
