@@ -17,7 +17,6 @@ try {
   for (const width of [390, 320, 1440]) {
     screenWidth = width;
     const page = await browser.newPage({ viewport: { width, height: 844 }, colorScheme: width === 320 ? "dark" : "light" });
-    page.setDefaultTimeout(5000);
     const errors = [];
     page.on("pageerror", e => errors.push(e.message));
     page.on("console", e => { if (e.text().includes("ResizeObserver loop")) errors.push(e.text()); });
@@ -81,6 +80,8 @@ try {
     };
     await page.clock.install();
     await page.goto(server.resolvedUrls.local[0] + "apps/trafikledning/e2e/deltagare.html");
+    // The initial Vite transform is separate from the page responding to a user.
+    page.setDefaultTimeout(5000);
     await page.locator(".deltagare-bana").waitFor();
     await connect.waitFor();
     await page.evaluate(() => document.fonts.ready.then(() => true));
@@ -804,6 +805,28 @@ try {
       await findTrain.press("Enter");
       await visibleHeight();
       assert.ok(await onScreen("8042"), "Tåg 8042 vid Torp ska synas efter ett tryck");
+      // H49. Either edge can cut 8042 into a different, plausible number.
+      // Keep the occupied field and the text alternative through the swipe.
+      const moving = pan.locator(".strecka .tagnummer").filter({ hasText: "8042" });
+      await moving.waitFor();
+      const position = await pan.evaluate(el => el.scrollLeft);
+      for (const right of [false, true]) {
+        await moving.evaluate((el, right) => {
+          const area = el.closest(".bana-svep");
+          const b = area.getBoundingClientRect(), r = el.getBoundingClientRect();
+          area.scrollLeft += (r.left + r.right) / 2 - (right ? b.right : b.left);
+        }, right);
+        await moving.waitFor({ state: "hidden" });
+        assert.ok(await moving.evaluate((el, right) => {
+          const area = el.closest(".bana-svep");
+          const b = area.getBoundingClientRect(), r = el.getBoundingClientRect();
+          const edge = right ? b.right : b.left;
+          return r.left < edge && r.right > edge && el.previousElementSibling.matches("rect.belagt") &&
+            area.querySelector("desc").textContent.includes("Tåg 8042");
+        }, right), "8042 should never show just a few digits");
+        await pan.evaluate((el, left) => { el.scrollLeft = left; }, position);
+        await moving.waitFor();
+      }
       if (width === 390) {
         const east = pan.locator(".driftplats").filter({ hasText: "Östby" }).locator(".ruta");
         assert.ok(await east.evaluate(el => el.getBoundingClientRect().right <= el.closest(".bana-svep").getBoundingClientRect().right),
