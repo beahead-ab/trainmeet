@@ -189,6 +189,22 @@ describe("Graf (S6)", () => {
     expect(trafficDays(pkg)).toEqual(["fri", "sat", "sun"]);
   });
 
+  it("keeps the organiser's complete graph order when the plan has no separate sheets", () => {
+    const reverse = ["sjv", "mla", "lvh", "asn", "nby"];
+    const plan = { ...provbanan, display: { graph_order: reverse } } as unknown as Package;
+    expect(lines(plan)[0]).toMatchObject({ id: "linjen", name: "Sjövik–Norrby", places: reverse });
+    expect(provbanan.places.map(p => p.id)).toEqual(["nby", "asn", "lvh", "mla", "sjv"]);
+    const sheets = { ...pkg, display: { ...pkg.display, graph_order: ["e", "d", "c", "b", "a"] } };
+    expect(lines(sheets).map(l => l.id)).toEqual(["g1", "g2"]);
+  });
+
+  it("uses the connected line if a draft's graph order is incomplete or repeats a place", () => {
+    for (const graph_order of [["sjv"], ["sjv", "mla", "lvh", "asn", "sjv"], ["sjv", "mla", "lvh", "asn", "x"]]) {
+      const plan = { ...provbanan, display: { graph_order } } as unknown as Package;
+      expect(lines(plan)[0]?.places).toEqual(["nby", "asn", "lvh", "mla", "sjv"]);
+    }
+  });
+
   it("draws a train on its day, and the one from the day before that runs past midnight", () => {
     const rows = new Map([["a", 0], ["b", 1], ["c", 2]]);
     const [t1, t2] = pkg.trains ?? [];
