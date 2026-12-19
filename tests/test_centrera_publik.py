@@ -1,13 +1,50 @@
 """Publik version, uppstart och tryckta taggar måste stämma samtidigt."""
 
 import json
+from http.client import HTTPResponse
 from pathlib import Path
+from unittest.mock import MagicMock, patch
+from urllib.request import HTTPSHandler, Request
 
 import pytest
 
 from deploy.centrera import publik
 
 REV = "a" * 40
+
+
+@pytest.mark.parametrize("status", [200, 302, 307, 503])
+def test_proxy_keeps_first_response(monkeypatch: pytest.MonkeyPatch, status: int) -> None:
+    monkeypatch.setenv("https_proxy", "http://proxy.example:3128")
+    monkeypatch.setenv("no_proxy", "localhost")
+    response = MagicMock(spec=HTTPResponse)
+    response.__enter__.return_value = response
+    response.status = response.code = status
+    response.getheader.return_value = "https://other.example/"
+    response.read.return_value = b"ok"
+    with patch.object(HTTPSHandler, "https_open", return_value=response) as send:
+        assert publik.get("hub.trainmeet.se", "/healthz") == (
+            status,
+            "https://other.example/",
+            b"ok",
+        )
+    send.assert_called_once()
+    request: Request = send.call_args.args[0]
+    assert request.host == "proxy.example:3128"
+    assert request.full_url == "https://hub.trainmeet.se/healthz"
+    assert request.get_header("Cache-control") == "no-cache"
+    response.read.assert_called_once_with(publik.LIMIT + 1)
+    response.__exit__.assert_called_once()
+
+
+def test_large_response_is_an_error() -> None:
+    with patch.object(HTTPSHandler, "https_open") as send:
+        response = send.return_value
+        response.__enter__.return_value = response
+        response.read.return_value = b"x" * (publik.LIMIT + 1)
+        with pytest.raises(ValueError, match="För stort svar"):
+            publik.get("hub.trainmeet.se", "/api/version")
+        response.__exit__.assert_called_once()
 
 
 @pytest.mark.parametrize(

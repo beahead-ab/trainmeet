@@ -2,7 +2,7 @@
 
 Centrera är produktionsmiljön för nästa generation (ST26).
 
-## Paket till Kubernetes
+## Serverpaket för Docker Compose
 
 Med målet `centrera` bygger *Tester* på `main` sex avbilder efter åtta godkända kontroller.
 Paketet `trainmeet-server-<full revision>` innehåller `avbilder.tar.gz` och `SHA256SUMS`
@@ -27,14 +27,22 @@ skrivningar på Centrera utan att först återföra och kontrollera ändringarna
 Kontrollera repo, gren, granskad revision, tester, arkivets SHA-256 hos GitHub och
 `sha256sum -c SHA256SUMS` innan avbilderna används. Kontrollera säkerhetskopior,
 lagringsutrymme och eventuella migreringar före bytet. Använd enbart de verifierade
-avbilderna med rätt kontrollsummor i klustret.
+avbilderna med rätt kontrollsummor på servern. Håll föregående version och
+dess konfiguration tillgängliga tills kontrollen har gått igenom. Byt inte tillbaka
+automatiskt om databasändringar eller nya skrivningar gör den gamla versionen osäker.
 
 Kör *Kontrollera apparna hos Centrera* på main efter ett versionsbyte. Ange hela
 revisionen för att även kunna kontrollera en tidigare godkänd version. Jobbet läser
 enbart publika HTTPS-svar. Det kräver rätt version och hälsosvar från alla sex
 appar samt rätt mål för tryckta taggar. Sätt `TRAINMEET_CENTRERA_AUTO=true` först
-när klustret hämtar nya paket automatiskt. Då körs kontrollen även efter ett paketbygge
+när servern hämtar nya paket automatiskt. Då körs kontrollen även efter ett paketbygge
 vid push på main. Den kan köras manuellt oberoende av inställningen.
+
+Samma kontroll kan köras i en molnmiljö med Python utan åtkomst till servern.
+Ange den fullständiga revisionen från den godkända leveransen, exempelvis
+`python3 -m deploy.centrera.publik "$REVISION"`. Standardinställningarna
+`HTTPS_PROXY` och `NO_PROXY` används när de finns. TLS-kontrollen är på och
+ompekningar följs aldrig. Ett svar från en inloggningssida får inte dölja ett fel.
 
 ## Bygggrenar för Railpack
 
