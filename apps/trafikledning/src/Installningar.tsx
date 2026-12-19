@@ -770,22 +770,48 @@ export function Molnet({ admin, initial, initialSaid }: { admin: boolean; initia
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState(() => initialSaid ?? linkedSaid());
+  const [move, setMove] = useState<{ meet: string; home_here: boolean; message: string } | null>(null);
+  const readNumber = useRef(0);
   useEffect(() => {
-    if (!admin || initial) return;
-    const read = () => void hub.cloud().then(setClouds, () => undefined);
+    if (!admin || initial || busy) return;
+    const read = () => {
+      const current = ++readNumber.current;
+      void hub.cloud().then(rows => {
+        if (current !== readNumber.current) return;
+        setClouds(rows);
+        // A later poll can confirm a transfer whose response was lost.
+        setMove(previous => {
+          if (!previous) return null;
+          const row = rows.find(c => c.meet === previous.meet);
+          return row && row.home_here === previous.home_here ? previous : null;
+        });
+      }, () => undefined);
+    };
     read();
     const timer = window.setInterval(read, 5000);
-    return () => window.clearInterval(timer);
-  }, [admin, initial]);
-  const act = async (doing: () => Promise<CloudLink[]>, done: string) => {
+    return () => {
+      readNumber.current++;
+      window.clearInterval(timer);
+    };
+  }, [admin, initial, busy]);
+  const act = async (doing: () => Promise<CloudLink[]>, done: string, moving?: CloudLink) => {
+    // A read started before the click must never replace a newer answer.
+    readNumber.current++;
     setBusy(true);
     setSaid("");
+    setMove(moving ? { meet: moving.meet, home_here: moving.home_here, message: "" } : null);
     try {
       setClouds(await doing());
-      setSaid(done);
+      if (moving) setMove({ meet: moving.meet, home_here: !moving.home_here, message: done });
+      else setSaid(done);
       return true;
     } catch (error) {
-      setSaid(error instanceof Error ? error.message : "Det gick inte.");
+      // If the browser lost the response, wait for the next fresh read from the Pi.
+      const message = error instanceof Error ? error.message : "Det gick inte.";
+      if (moving) {
+        setClouds(rows => rows?.map(c => c.meet === moving.meet ? { ...c, home_pending: true } : c) ?? null);
+        setMove({ meet: moving.meet, home_here: moving.home_here, message });
+      } else setSaid(message);
       return false;
     } finally {
       setBusy(false);
@@ -809,22 +835,40 @@ export function Molnet({ admin, initial, initialSaid }: { admin: boolean; initia
                   <div>
                     <b>{cloud.meet_name}</b>
                     <div className="liten">{`${cloud.cloud_name} · ${cloud.address} · ${cloud.versions === 1 ? "1 version" : `${cloud.versions} versioner`} · hörd ${when(cloud.heard)}`}</div>
-                    <div className="liten">{cloud.home_here ? "Träffens hem är här: planera och publicera här, molnet följer." : `Träffens hem är ${cloud.cloud_name}: där planeras och publiceras den.`}</div>
-                    {cloud.problem && <div className="liten varning">{cloud.problem}</div>}
+                    {busy && move?.meet === cloud.meet ? (
+                      <div className="liten" role="status">{cloud.home_here ? "Lämnar tillbaka träffen …" : "Tar hem träffen …"}</div>
+                    ) : cloud.home_pending ? (
+                      <div className="flytt-vantar liten" role="status">
+                        <strong>Flytten är inte bekräftad</strong>
+                        {cloud.home_here
+                          ? "Planeringen är pausad. Välj Lämna tillbaka igen när kontakten är tillbaka."
+                          : "Vänta med att planera. Välj Ta hem träffen hit igen när kontakten är tillbaka."}
+                      </div>
+                    ) : (
+                      <div className="liten">{cloud.home_here ? "Träffens hem är här: planera och publicera här, molnet följer." : `Träffens hem är ${cloud.cloud_name}: där planeras och publiceras den.`}</div>
+                    )}
+                    {cloud.problem && (move?.meet !== cloud.meet || cloud.problem !== move.message) && (
+                      <div className="liten varning">{cloud.problem}</div>
+                    )}
+                    {move?.meet === cloud.meet && (
+                      <div className="liten" role="status" id="cloud-said">{move.message}</div>
+                    )}
                   </div>
                   <span className="rad">
                     {cloud.home_here ? (
-                      <button type="button" className="primar" disabled={busy} onClick={() => void act(() => hub.handBack(cloud.meet), `${cloud.meet_name} är tillbaka i ${cloud.cloud_name}, med det som ändrades här.`)}>
+                      <button type="button" className="primar" disabled={busy} onClick={() => void act(() => hub.handBack(cloud.meet), `${cloud.meet_name} är tillbaka i ${cloud.cloud_name}, med det som ändrades här.`, cloud)}>
                         Lämna tillbaka
                       </button>
                     ) : (
                       <>
-                        <button type="button" disabled={busy} onClick={() => void act(() => hub.takeHome(cloud.meet), `Träffens hem är nu här. ${cloud.cloud_name} följer.`)}>
+                        <button type="button" disabled={busy} onClick={() => void act(() => hub.takeHome(cloud.meet), `Träffens hem är nu här. ${cloud.cloud_name} följer.`, cloud)}>
                           Ta hem träffen hit
                         </button>
-                        <button type="button" disabled={busy} onClick={() => void act(() => hub.disconnectCloud(cloud.meet), `${cloud.meet_name} följs inte längre. Versionerna finns kvar.`)}>
-                          Koppla bort
-                        </button>
+                        {!cloud.home_pending && (
+                          <button type="button" disabled={busy} onClick={() => void act(() => hub.disconnectCloud(cloud.meet), `${cloud.meet_name} följs inte längre. Versionerna finns kvar.`)}>
+                            Koppla bort
+                          </button>
+                        )}
                       </>
                     )}
                   </span>
@@ -853,8 +897,8 @@ export function Molnet({ admin, initial, initialSaid }: { admin: boolean; initia
             <span className="liten">från Planering → Versioner → Ge en kod i molnhubben; gäller en gång i 15 minuter</span>
           </div>
           <div className="installningsfot">
-            <span className="liten" role="status" id="cloud-said">
-              {busy ? "Kopplar …" : said}
+            <span className="liten" role="status" id={move ? undefined : "cloud-said"}>
+              {move ? "" : busy ? "Kopplar …" : said}
             </span>
             <button id="cloud-connect" type="button" disabled={busy || code.length !== 6 || !address.trim()} onClick={() => void link()}>
               Koppla med koden

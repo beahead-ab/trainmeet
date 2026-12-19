@@ -502,7 +502,7 @@ describe("Inställningar under the gear (TRAFIK-30, TRAFIK-31)", () => {
   });
 
   it("links the Pi to the cloud by logging in, or with a code, and shows how the synk goes (SYNK-02, F16)", () => {
-    const cloud = { address: "https://test.hub.trainmeet.app", meet: "varnamo", meet_name: "Värnamo Moduldagar", cloud_name: "Testhubben", linked: "2026-11-16T04:00:00Z", heard: "2026-11-16T04:01:00Z", versions: 2, problem: "Molnhubben svarar inte.", home_here: false };
+    const cloud = { address: "https://test.hub.trainmeet.app", meet: "varnamo", meet_name: "Värnamo Moduldagar", cloud_name: "Testhubben", linked: "2026-11-16T04:00:00Z", heard: "2026-11-16T04:01:00Z", versions: 2, problem: "Molnhubben svarar inte.", home_here: false, home_pending: false };
     const linked = renderToStaticMarkup(<Molnet admin initial={[cloud]} />);
     expect(linked).toContain("<b>Värnamo Moduldagar</b>");
     expect(linked).toContain("Testhubben · https://test.hub.trainmeet.app · 2 versioner");
@@ -520,6 +520,14 @@ describe("Inställningar under the gear (TRAFIK-30, TRAFIK-31)", () => {
     const home = renderToStaticMarkup(<Molnet admin initial={[{ ...cloud, home_here: true }]} />);
     expect(home).toContain("Lämna tillbaka");
     expect(home).not.toContain("Koppla bort");
+    for (const home_here of [false, true]) {
+      const waiting = renderToStaticMarkup(<Molnet admin initial={[{ ...cloud, home_here, home_pending: true }]} />);
+      expect(waiting).toContain("Flytten är inte bekräftad");
+      expect(waiting).toContain(home_here ? "Lämna tillbaka" : "Ta hem träffen hit");
+      expect(waiting).not.toContain("Koppla bort");
+      expect(waiting).not.toContain("Träffens hem är");
+      expect(waiting).not.toContain("planera och publicera här");
+    }
   });
 
   it("connects own AI under Den här hubben, and never shows the key (H58, H70)", () => {

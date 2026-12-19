@@ -17,7 +17,9 @@ import json
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime
+from threading import Lock
 from typing import Annotated, Any, NoReturn
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Header, HTTPException, Path, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
@@ -140,7 +142,18 @@ def router(
             originals=papers,
         )
 
-    def adopt(given: HomeBundle) -> None:
+    def check_bundle(moving: HomeBundle) -> None:
+        # Homes holds the SQLite writer. A new or withdrawn proposal need
+        # not change the draft revision, but it travels in the same bundle.
+        meet = moving.meet
+        if plans.draft(meet).revision != moving.draft.revision:
+            raise HomeError("Utkastet har ändrats. Läs in träffen igen före flytten.")
+        if {p.id: p for p in plans.proposals(meet)} != {p.id: p for p in moving.proposals} or (
+            plans.station_proposals(meet) != moving.station_proposals
+        ):
+            raise HomeError("Förslagen har ändrats. Granska dem innan du flyttar träffen igen.")
+
+    def adopt(given: HomeBundle, *, returning_from: str | None = None) -> None:
         if given.draft.meet.id != given.meet:
             raise HTTPException(409, "Utkastet hör till en annan träff.")
         try:
@@ -151,7 +164,23 @@ def router(
             files = [(f.id, base64.b64decode(f.data, validate=True)) for f in given.sources]
         except (binascii.Error, ValueError) as error:
             raise HTTPException(422, "Underlagen i flytten gick inte att läsa.") from error
-        plans.adopt(given.created, given.draft, files, given.proposals, given.station_proposals)
+        me = hello()
+        generation = given.generation if returning_from is None else given.generation + 1
+        claim = homes.on_adoption(
+            given.meet, me.hub_id, me.hub_name, generation, returning_from=returning_from
+        )
+        try:
+            plans.adopt(
+                given.created,
+                given.draft,
+                files,
+                given.proposals,
+                given.station_proposals,
+                claim=claim,
+            )
+            running.proposals.recover(running.data_dir / "drift", only=given.meet)
+        except (HomeError, PlanningError) as error:
+            _fail(error)
 
     def admin(session: str | None, authorization: str | None) -> None:
         require_admin(login, session, authorization)
@@ -591,6 +620,8 @@ def router(
     def take(
         meet: str,
         response: Response,
+        known_mark: Annotated[str, Query(alias="known", max_length=64)] = "",
+        previous: Annotated[int | None, Query(ge=0)] = None,
         authorization: Authorization = None,
         spoken: SyncHeader = None,
     ) -> dict[str, Any]:
@@ -603,7 +634,21 @@ def router(
         now = homes.home(meet, me.hub_id, me.hub_name)
         if not now.here and now.hub_id != asking.hub_id:
             raise HTTPException(409, f"Träffens hem är {now.hub_name}.")
+        if previous is not None and previous != now.generation and now.hub_id != asking.hub_id:
+            raise HTTPException(409, "Träffens hem har ändrats. Läs in träffen igen.")
         generation = now.generation if now.hub_id == asking.hub_id else now.generation + 1
+
+        def current_mark() -> str:
+            rows, publications = versions.history(meet)
+            return mark([v.model_dump(mode="json") for v in rows], sorted(publications))
+
+        expected = known_mark or current_mark()  # older Pis did not send their mark
+
+        def unchanged() -> None:
+            check_bundle(moving)
+            if current_mark() != expected:
+                raise HomeError("Versionslistan har ändrats. Försök ta hem träffen igen.")
+
         try:
             moving = bundle(meet, generation)
             homes.take(
@@ -613,6 +658,7 @@ def router(
                 asking.hub_id,
                 asking.hub_name,
                 generation,
+                check=unchanged,
             )
         except (HomeError, PlanningError) as error:
             _fail(error)
@@ -635,9 +681,7 @@ def router(
             raise HTTPException(409, f"Träffens hem är {now.hub_name}.")
         if given.meet != meet:
             raise HTTPException(409, "Utkastet hör till en annan träff.")
-        adopt(given)
-        me = hello()
-        homes.move(meet, me.hub_id, me.hub_name, now.generation + 1)
+        adopt(given, returning_from=asking.hub_id)
         return home(meet).model_dump(mode="json")
 
     @routes.post("/api/sync/1/meets/{meet}/versions")
@@ -657,6 +701,14 @@ def router(
             raise HTTPException(409, f"Träffens hem är {now.hub_name}.")
         if given.version.meet != meet:
             raise HTTPException(409, "Versionen hör till en annan träff.")
+
+        me = hello()
+
+        def still_owner() -> None:
+            current = homes.home(meet, me.hub_id, me.hub_name)
+            if current.hub_id != asking.hub_id or current.generation != given.generation:
+                raise SyncError("Träffens hem har ändrats. Läs in träffen igen.")
+
         try:
             package = MeetPackage.model_validate_json(given.package)
             originals.receive(plans, meet, package, given.originals)
@@ -664,6 +716,7 @@ def router(
                 given.version,
                 given.package.encode(),
                 publication=given.publication,
+                guard=still_owner,
             )
         except ValidationError as error:
             raise HTTPException(422, "Versionen går inte att läsa.") from error
@@ -687,18 +740,20 @@ def router(
             raise HTTPException(409, "Träffens hem är redan här.")
         me = hello()
         homes.move(meet, me.hub_id, me.hub_name, now.generation + 1)
+        running.proposals.recover(running.data_dir / "drift", only=meet)
         return home(meet).model_dump(mode="json")
 
     # --- On the Pi: Den här hubben → Molnet ---------------------------------------------------
 
     def clouds() -> list[dict[str, Any]]:
         counts = {meet: len(found) for meet, found in versions.meets().items()}
-        return [
-            c.model_copy(
-                update={"home_here": home(c.meet).here and home(c.meet).generation > 0}
-            ).model_dump(mode="json")
-            for c in links.clouds(counts)
-        ]
+        me = hello()
+        result = []
+        for cloud in links.clouds(counts):
+            here, pending = homes.status(cloud.meet, me.hub_id)
+            link = cloud.model_copy(update={"home_here": here, "home_pending": pending})
+            result.append(link.model_dump(mode="json"))
+        return result
 
     @routes.get("/api/hub/cloud")
     def cloud(
@@ -725,6 +780,9 @@ def router(
             _fail(error)
         return clouds()
 
+    # Even a Koppla bort click from another tab must see the latest handover.
+    moving_home = Lock()
+
     @routes.post("/api/hub/cloud/{meet}/disconnect")
     def disconnect(
         meet: str,
@@ -735,9 +793,15 @@ def router(
         """Koppla bort: the Pi no longer follows the meet. Its versions stay."""
         response.headers["Cache-Control"] = "no-store"
         admin(session, authorization)
-        if not links.forget(meet):
-            raise HTTPException(404, "Pi:n följer inte den träffen.")
-        return clouds()
+        with moving_home:
+            here, pending = homes.status(meet, hello().hub_id)
+            if pending:
+                raise HTTPException(409, "Flytten är inte bekräftad. Kontrollera träffens hem.")
+            if here:
+                raise HTTPException(409, "Lämna tillbaka träffen innan du kopplar bort den.")
+            if not links.forget(meet):
+                raise HTTPException(404, "Pi:n följer inte den träffen.")
+            return clouds()
 
     @routes.post("/api/hub/cloud/{meet}/take")
     def take_home(
@@ -749,19 +813,47 @@ def router(
         """Ta hem träffen hit (H35): the Pi becomes the meet's home before the meet."""
         response.headers["Cache-Control"] = "no-store"
         admin(session, authorization)
-        try:
-            status, answer = follower.send(meet, f"/api/sync/1/meets/{meet}/home/take", b"{}")
-        except LinkError as error:
-            _fail(error)
-        if status != 200:
-            raise HTTPException(409, _said(answer) or "Molnhubben lämnade inte över träffen.")
-        given = HomeBundle.model_validate_json(answer)
-        if given.meet != meet:
-            raise HTTPException(409, "Utkastet hör till en annan träff.")
-        adopt(given)
-        me = hello()
-        homes.move(meet, me.hub_id, me.hub_name, given.generation)
-        return clouds()
+        with moving_home:
+            here = home(meet)
+            if here.here and here.generation > 0:
+                return clouds()  # a retry must not replace a later edit on the Pi
+            try:
+                listed = follower.prepare_take(meet)
+                query = {"known": listed.mark}
+                if listed.home is not None:
+                    query["previous"] = str(listed.home.generation)
+                path = f"/api/sync/1/meets/{meet}/home/take?{urlencode(query)}"
+                # A retry after a lost reply may already be on the new generation.
+                seen = listed.home or here
+                already = seen.hub_id == hello().hub_id and seen.generation > 0
+                expected = seen.generation if already else seen.generation + 1
+                homes.request_take(meet, expected)
+                status, answer = follower.send(meet, path, b"{}")
+                if status != 200:
+                    if 400 <= status < 500 and not already:
+                        homes.refused_take(meet, expected)
+                    raise HTTPException(
+                        409, _said(answer) or "Molnhubben lämnade inte över träffen."
+                    )
+                given = HomeBundle.model_validate_json(answer)
+                if given.meet != meet:
+                    raise HTTPException(409, "Utkastet hör till en annan träff.")
+                # Also check an older cloud which ignored the query, or a reply
+                # delayed past a reclaim. Until adoption this Pi stays read-only.
+                confirmed = follower.prepare_take(meet).home
+            except (LinkError, SyncError) as error:
+                _fail(error)
+            except ValidationError as error:
+                raise HTTPException(409, "Flytten gick inte att läsa. Försök igen.") from error
+            me = hello()
+            if (
+                confirmed is None
+                or confirmed.hub_id != me.hub_id
+                or confirmed.generation != given.generation
+            ):
+                raise HTTPException(409, "Träffens hem har ändrats. Läs in träffen igen.")
+            adopt(given)
+            return clouds()
 
     @routes.post("/api/hub/cloud/{meet}/back")
     def hand_back(
@@ -773,26 +865,51 @@ def router(
         """Lämna tillbaka till molnet: after the meet, with what was changed here."""
         response.headers["Cache-Control"] = "no-store"
         admin(session, authorization)
-        now = home(meet)
-        if not now.here or now.generation == 0:
-            raise HTTPException(409, "Träffens hem är inte här.")
-        # The versions published here go up first, so nothing is left behind.
-        reach = next((r for r in links.reaches() if r.meet == meet), None)
-        if reach is not None:
+        with moving_home:
+            now = home(meet)
+            if not now.here or now.generation == 0:
+                raise HTTPException(409, "Träffens hem är inte här.")
+
+            def unchanged() -> None:
+                check_bundle(moving)
+                rows, publications = versions.history(meet)
+                if rows != confirmed.versions:
+                    raise HomeError(
+                        "Molnet har inte bekräftat alla versioner. Träffen är kvar här."
+                        " Försök igen."
+                    )
+                if publications != confirmed.publications:
+                    if "publications" not in confirmed.model_fields_set:
+                        raise HomeError(
+                            "Uppdatera molnhubben så att publiceringshistoriken kan följa med."
+                        )
+                    raise HomeError(
+                        "Molnet har inte bekräftat publiceringshistoriken. Träffen är kvar här."
+                        " Försök igen."
+                    )
+
             try:
-                follower.follow(reach, wait=0)
-            except Exception as error:
-                raise HTTPException(409, "Molnhubben svarar inte. Försök igen.") from error
-        try:
-            body = bundle(meet, now.generation).model_dump_json().encode()
-            status, answer = follower.send(meet, f"/api/sync/1/meets/{meet}/home/back", body)
-        except (LinkError, PlanningError) as error:
-            _fail(error)
-        if status != 200:
-            raise HTTPException(409, _said(answer) or "Molnhubben tog inte emot träffen.")
-        moved = Home.model_validate_json(answer)
-        homes.move(meet, moved.hub_id, moved.hub_name, moved.generation)
-        return clouds()
+                confirmed = follower.prepare_return(now)
+                moving = bundle(meet, now.generation)
+                body = moving.model_dump_json().encode()
+                homes.hold_for_return(now, unchanged)
+                status, answer = follower.send(meet, f"/api/sync/1/meets/{meet}/home/back", body)
+                if status != 200:
+                    raise HomeError(_said(answer) or "Molnhubben tog inte emot träffen.")
+                moved = Home.model_validate_json(answer)
+                if (
+                    moved.meet != meet
+                    or not moved.here
+                    or moved.hub_id == now.hub_id
+                    or moved.generation != now.generation + 1
+                ):
+                    raise HomeError("Molnhubben bekräftade inte flytten. Kontrollera träffens hem.")
+            except (LinkError, HomeError, SyncError, PlanningError) as error:
+                _fail(error)
+            except ValidationError as error:
+                raise HTTPException(409, "Flytten gick inte att läsa. Försök igen.") from error
+            homes.move(meet, moved.hub_id, moved.hub_name, moved.generation)
+            return clouds()
 
     return routes
 

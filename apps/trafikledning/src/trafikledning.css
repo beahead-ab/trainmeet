@@ -787,6 +787,16 @@ ul.moln .rad {
 ul.moln .varning {
   color: var(--gul-text);
 }
+ul.moln .flytt-vantar {
+  border-inline-start: 3px solid var(--gul-text);
+  margin: 8px 0;
+  padding-inline-start: 10px;
+  color: inherit;
+}
+ul.moln .flytt-vantar strong {
+  display: block;
+  color: var(--gul-text);
+}
 .provanslutning {
   border: 1px solid var(--tm-line);
   border-radius: 8px;
