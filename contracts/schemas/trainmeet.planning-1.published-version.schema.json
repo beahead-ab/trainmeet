@@ -3,6 +3,36 @@
   "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.planning-1.published-version.schema.json",
   "title": "trainmeet.planning-1.published-version",
   "$defs": {
+    "Leader": {
+      "additionalProperties": true,
+      "description": "Hubben som leder träffen när den här hubben följer den (SYNK-04, SYNK-14).",
+      "properties": {
+        "hub_name": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Hub Name",
+          "type": "string"
+        },
+        "heard": {
+          "format": "date-time",
+          "title": "Heard",
+          "type": "string"
+        },
+        "silent": {
+          "description": "Sekunder sedan ledaren senast hördes av.",
+          "minimum": 0,
+          "title": "Silent",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "hub_name",
+        "heard",
+        "silent"
+      ],
+      "title": "Leader",
+      "type": "object"
+    },
     "PublicationDetails": {
       "description": "Only with authority for the meet. Never a subject id, address or login token.",
       "properties": {
@@ -119,6 +149,18 @@
         }
       ],
       "default": null
+    },
+    "reported_by": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Leader"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "På begäran i Versioner, för behöriga. Senaste besked från Pi:n när en annan träff är vald i Drift (H83)."
     }
   },
   "required": [

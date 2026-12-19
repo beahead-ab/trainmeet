@@ -20,7 +20,7 @@ from threading import Lock
 from typing import Final
 
 from contracts.common import Weekday
-from contracts.drift import DriftEvent, ProposalStatus
+from contracts.drift import DriftEvent, Leader, ProposalStatus
 from contracts.meet import MeetPackage
 from contracts.reasons import Reason
 from core.sqlite import reading
@@ -28,7 +28,7 @@ from drift.copy import EventCopy
 from drift.engine import Refused, now_utc
 from drift.exits import ExitMemory
 from drift.station_tracks import TrackMemory
-from drift.store import MissingRun, PreviewStore
+from drift.store import MissingRun, PreviewStore, reported_version
 from hub.proposals import ProposalDelivery
 from planering.store import Planning, PlanningError
 from synk.follower import Leading
@@ -148,6 +148,20 @@ class Running:
         with self._lock:
             self._refresh_selection()
             return self.meet, self.version
+
+    def confirmed(self, meet: str, keys: dict[int, str]) -> tuple[int, Leader] | None:
+        """The latest Pi report for a meet outside Nu. Never guess from a filename or a
+        publication date. A version switch stays in the file of the starting version."""
+        if meet in (PROVBANAN, self.selected_version()[0]):
+            return None
+        latest: tuple[int, Leader] | None = None
+        for path, saved, initial in self.saved_files():
+            if saved != meet or initial not in keys:
+                continue
+            report = reported_version(path, initial, keys[initial])
+            if report and (not latest or report[1].heard > latest[1].heard):
+                latest = report
+        return latest
 
     def linked_stores(self, person: str) -> list[PreviewStore]:
         """Drift files with this person's profiles, also after changing meet or restarting."""

@@ -83,6 +83,10 @@ CREATE TABLE IF NOT EXISTS preview_event (
     seq INTEGER NOT NULL, body TEXT NOT NULL,
     PRIMARY KEY (run_id, seq)
 );
+-- Only candidates for a version switch. Free text can also match, so check the event
+-- kind on read. Avoid parsing every event at each heartbeat or every new write.
+CREATE INDEX IF NOT EXISTS preview_switch ON preview_event(run_id, seq)
+    WHERE instr(body,'version.switched')>0;
 CREATE TABLE IF NOT EXISTS pending_proposal (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     run_id TEXT NOT NULL, seq INTEGER NOT NULL,
@@ -350,6 +354,42 @@ def _check_switch(run_id: str, drift: Drift, check: events.SwitchCheck, *, queue
         raise Refused(Reason.STALE_REVISION)
     if check.waits_for != drift.switch_waits_for(check.version):
         raise Refused(Reason.STALE_REVISION)
+
+
+def reported_version(
+    path: Path, initial: int, package_key: str
+) -> tuple[int, events.Leader] | None:
+    """H83. Read the leader and the last completed switch in one snapshot. No replay,
+    ticking or selection. The Pi can ask for its first ack before it sends event one."""
+    with reading(path) as db:
+        if not db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='mirror_run'"
+        ).fetchone():
+            return None
+        row = db.execute(
+            "SELECT id FROM preview_run WHERE expires>? AND package=? ORDER BY rowid DESC LIMIT 1",
+            (now_utc().timestamp(), package_key),
+        ).fetchone()
+        if row is None:
+            return None
+        run = row[0]
+        _, leader, _ = _picture_time(db, run)
+        if (
+            leader is None
+            or not db.execute(
+                "SELECT 1 FROM preview_event WHERE run_id=? AND seq=1 "
+                "AND json_extract(body,'$.kind')='meet.started'",
+                (run,),
+            ).fetchone()
+        ):
+            return None
+        changed = db.execute(
+            "SELECT json_extract(body,'$.data.version') FROM preview_event "
+            "WHERE run_id=? AND instr(body,'version.switched')>0 "
+            "AND json_extract(body,'$.kind')='version.switched' ORDER BY seq DESC LIMIT 1",
+            (run,),
+        ).fetchone()
+        return (int(changed[0]) if changed else initial), leader
 
 
 def pending_proposals(path: Path) -> list[tuple[int, events.DriftEvent]]:

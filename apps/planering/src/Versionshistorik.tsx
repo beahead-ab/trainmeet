@@ -3,12 +3,35 @@ import { publicationOf } from "@trainmeet/hubben";
 import { planning, type Version } from "./api";
 
 type Details = NonNullable<Version["publication"]>;
+type Report = { meet_id: string; version: number; leader: NonNullable<Version["reported_by"]>; withdrawn: boolean };
+type History = {
+  source: Version[];
+  details: Map<Version, Details>;
+  report?: Report;
+};
+
+function confirmed(meet: string, rows: Version[], versions: Version[], onOutdated?: (list: Version[]) => void): Report | undefined {
+  const reported = rows.filter(row => row.reported_by != null);
+  const row = reported[0];
+  if (!row || reported.length !== 1) return;
+  const leader = row.reported_by;
+  if (row.meet !== meet || !leader || typeof leader.hub_name !== "string" || !leader.hub_name.trim()
+      || !Number.isSafeInteger(leader.silent) || leader.silent < 0 || !Number.isFinite(Date.parse(leader.heard))) return;
+  const known = versions.find(v => v.meet === meet && v.number === row.number);
+  if (!known || known.checksum !== row.checksum || (row.withdrawn && !known.withdrawn)) {
+    onOutdated?.(versions);
+    return;
+  }
+  return { meet_id: meet, version: row.number, leader, withdrawn: !!row.withdrawn };
+}
 
 // Recheck private data independently of the list the planner has reviewed.
 // A role may expire while this page is open. A refresh must not move the
 // Publicera button to another version, or change the draft behind the user.
-export function usePublications(meet: string, versions: Version[] | null, allowed: boolean) {
-  const [history, setHistory] = useState<Map<Version, Details> | null>(null);
+export function usePublications(
+  meet: string, versions: Version[] | null, allowed: boolean, askPi: boolean, onOutdated?: (list: Version[]) => void,
+) {
+  const [history, setHistory] = useState<History | null>(null);
   useEffect(() => {
     if (!allowed || !versions?.length) {
       setHistory(null);
@@ -23,7 +46,7 @@ export function usePublications(meet: string, versions: Version[] | null, allowe
         current.abort();
       }, 10_000);
       try {
-        const rows = await planning.versions(meet, current.signal);
+        const rows = await planning.versions(meet, current.signal, askPi);
         if (current.signal.aborted) return;
         const indexed = new Map(rows.map(v => [v.number, v]));
         const found = new Map<Version, Details>();
@@ -34,7 +57,8 @@ export function usePublications(meet: string, versions: Version[] | null, allowe
             found.set(version, info);
           }
         }
-        setHistory(found);
+        const report = askPi ? confirmed(meet, rows, versions, onOutdated) : undefined;
+        setHistory({ source: versions, details: found, report });
       } catch {
         if (request === current) setHistory(null);
       } finally {
@@ -51,8 +75,9 @@ export function usePublications(meet: string, versions: Version[] | null, allowe
       clearInterval(interval);
       window.removeEventListener("focus", refresh);
     };
-  }, [meet, versions, allowed]);
-  return allowed ? history : null;
+  }, [meet, versions, allowed, askPi, onOutdated]);
+  const current = allowed && history?.source === versions ? history : null;
+  return { history: current?.details, reported: askPi ? current?.report : undefined };
 }
 
 export function VersionDetails({ version, info }: { version: Version; info?: Details }) {
