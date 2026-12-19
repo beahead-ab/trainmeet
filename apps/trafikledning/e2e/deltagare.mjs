@@ -856,6 +856,17 @@ try {
     }
     if (width <= 390) {
       const publicMap = options => page.evaluate(([visitor, options]) => window.bildprov(visitor, options), [outside, options]);
+      // A time to the right of track 3 must not widen the target or leave
+      // part of Östby outside the phone when the user asks for 6131.
+      await publicMap({ language: "en", stabling: "14:35" });
+      await page.locator("#deltagare-tal button").press("Enter");
+      await page.getByRole("button", { name: /Östby.*6131/ }).press("Space");
+      assert.ok(await pan.locator('[data-station="o"] .ruta').evaluate(node => {
+        const area = node.closest(".bana-svep");
+        const view = area.getBoundingClientRect(), box = node.getBoundingClientRect();
+        return document.activeElement === area && box.left >= view.left && box.right <= view.right;
+      }), "Östby should fit in the viewport");
+      assert.match(await pan.locator("desc").textContent(), /Stabling 14:35/);
       const two = { language: "en", branch: true };
       await publicMap(two);
       const choose = page.getByRole("button", { name: /Choose train/ });

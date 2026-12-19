@@ -336,7 +336,10 @@ export function gridOf(order: string[], links: Link[]): Map<string, [number, num
 // --- Where the trains are ------------------------------------------------------------------------
 
 export type TrackState = "here" | "requested" | "cleared" | "coming" | "ends";
-export type OnTrack = { train: string; number: string; state: TrackState; toward: string | null; at: string | null };
+export type OnTrack = {
+  train: string; number: string; state: TrackState; toward: string | null;
+  at: string | null; stabling?: string | null;
+};
 export type OnSection = { train: string; number: string; state: "requested" | "cleared" | "occupied"; from: string; to: string; leg: Leg; progress: number };
 
 export type Traffic = {
@@ -480,7 +483,10 @@ export function trafficOf(pkg: Package, now: Now): Traffic {
       const arrived = minutesOf(at);
       if (arrived !== null && between(arrived, clock) >= 0 && between(arrived, clock) <= SHOWN_AFTER) {
         traffic.ends.push(last);
-        put(last.to_place, last.track, { train: last.train, number: last.train_number, state: "ends", toward: null, at });
+        put(last.to_place, last.track, {
+          train: last.train, number: last.train_number, state: "ends", toward: null, at,
+          stabling: last.terminus?.stabling_at,
+        });
       }
     } else if (ahead) {
       const leaves = minutesOf(ahead.departure);

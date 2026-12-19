@@ -609,7 +609,8 @@ function TrainCounts({ counts, traffic, pkg, t, language, canFind, enlarge }: {
     const box = Array.from(pan.querySelectorAll<SVGGElement>("[data-station]")).find(el => el.dataset.station === place);
     if (!box) return;
     pan.focus({ preventScroll: true });
-    box.scrollIntoView({ block: "center", inline: "center" });
+    // The timing label may extend far beyond the station itself.
+    (box.querySelector(".ruta") ?? box).scrollIntoView({ block: "center", inline: "center" });
   }, [open]);
   return (
     <>
