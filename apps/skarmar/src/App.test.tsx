@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { outputJoinFrom, type Package, type ScreenPicture } from "./api";
 import { clockText, outputName, RefreshGenerations, Screen } from "./App";
 import { Skarmlas } from "./Las";
@@ -288,6 +288,40 @@ describe("screen polling (SKARM-01, SKARM-02, SKARM-09, SKARM-15)", () => {
     const stopped = { ...last, clock: { ...last.clock, running: false }, stop_reason: "Lunch" };
     expect(show(stopped, true)).not.toMatch(/Lunch|Klockan står still/);
     expect(show(stopped)).toContain("Lunch");
+  });
+
+  it("releases a stalled map or image decode, giving each layer four intervals", async () => {
+    vi.useFakeTimers();
+    try {
+      const loads = new RefreshGenerations();
+      const current = loads.start();
+      const slowLayer = () => loads.read(() => new Promise<string>(resolve => setTimeout(() => resolve("dial"), 6500)));
+      const dial = slowLayer();
+      await vi.advanceTimersByTimeAsync(6500);
+      expect(await dial).toBe("dial");
+      const minute = slowLayer();
+      await vi.advanceTimersByTimeAsync(6500);
+      expect(await minute).toBe("dial");
+      const abort = vi.fn();
+      const stuck = loads.read(signal => {
+        signal.addEventListener("abort", abort);
+        return new Promise<string>(() => {});
+      });
+      await vi.advanceTimersByTimeAsync(7999);
+      expect(abort).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(abort).toHaveBeenCalledOnce();
+      expect(await stuck).toBeNull();
+      expect(current()).toBe(true);
+      const old = loads.read(() => new Promise<string>(() => {}));
+      loads.start();
+      expect(await old).toBeNull();
+      expect(current()).toBe(false);
+      expect(await loads.read(async () => "new map")).toBe("new map");
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("ignores delayed A after newer B and invalidates B on disconnect", async () => {

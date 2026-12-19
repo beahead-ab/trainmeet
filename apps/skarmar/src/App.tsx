@@ -34,7 +34,7 @@ export type ScreenProps = {
   /** No valid screen picture over either transport for four intervals. */
   offline?: boolean;
   onReconnect?: () => void;
-  onJoin?: (name: string, code: string) => void;
+  onJoin?: (name: string, code: string) => Promise<void> | void;
 };
 
 /** What a screen on the Pi's output is called in Klienter until someone renames it. */
@@ -43,14 +43,35 @@ export const outputName = (output: number) => `Pi:ns skärm ${output}`;
 /** A polling generation: as soon as a newer refresh starts, older answers may no longer change the screen. */
 export class RefreshGenerations {
   private latest = 0;
+  private active?: AbortController;
 
   start() {
-    const generation = ++this.latest;
+    this.cancel();
+    const generation = this.latest;
     return () => generation === this.latest;
   }
 
   cancel() {
     this.latest += 1;
+    this.active?.abort();
+  }
+
+  /** Layers are read in order. Give each one four intervals, even when
+   * the whole pack takes longer. Decoding can stall after fetch is done. */
+  async read<T>(load: (signal: AbortSignal) => Promise<T | null>): Promise<T | null> {
+    const request = new AbortController();
+    this.active = request;
+    const timeout = setTimeout(() => request.abort(), PICTURE_TIMEOUT);
+    const stopped = new Promise<null>(resolve => {
+      request.signal.onabort = () => resolve(null);
+    });
+    try {
+      return await Promise.race([stopped, load(request.signal)]);
+    } finally {
+      clearTimeout(timeout);
+      request.signal.onabort = null;
+      if (this.active === request) this.active = undefined;
+    }
   }
 }
 
@@ -97,23 +118,33 @@ export function Screen({ picture, pkg = null, face = null, theme = "morkt", fetc
 function JoinForm({ message, code, given, onJoin }: { message: string; code: string; given: string; onJoin?: ScreenProps["onJoin"] }) {
   const [name, setName] = useState(given);
   const [typed, setTyped] = useState(code);
-  const submit = (event: FormEvent) => {
+  const sending = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const submit = async (event: FormEvent) => {
     event.preventDefault();
-    onJoin?.(name.trim(), typed.trim());
+    if (!onJoin || sending.current) return;
+    sending.current = true;
+    setBusy(true);
+    try {
+      await onJoin(name.trim(), typed.trim());
+    } finally {
+      sending.current = false;
+      setBusy(false);
+    }
   };
   return (
     <section id="login" className="anslut">
       <Skylt className="skylt" />
       <h1>Anslut skärmen</h1>
       <p>Skriv träffens kod. Trafikledningen väljer sedan vad skärmen visar.</p>
-      <form id="login-form" onSubmit={submit}>
+      <form id="login-form" aria-busy={busy} onSubmit={submit}>
         <label>
-          Skärmens namn <input id="name" maxLength={40} required autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
+          Skärmens namn <input id="name" readOnly={busy} maxLength={40} required autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
         </label>
         <label>
-          Kod <input id="code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} required autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} />
+          Kod <input id="code" readOnly={busy} inputMode="numeric" pattern="[0-9]{6}" maxLength={6} required autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} />
         </label>
-        <button type="submit">Anslut</button>
+        <button type="submit" disabled={busy}>{busy ? "Ansluter …" : "Anslut"}</button>
       </form>
       <p id="message" role="alert">
         {message}
@@ -135,6 +166,7 @@ export function App() {
   const pkgKey = useRef<string | null>(null);
   const faceKey = useRef<string | null>(null);
   const refreshGenerations = useRef(new RefreshGenerations());
+  const sessions = useRef(new RefreshGenerations());
   const stopWatching = useRef<() => void>(() => {});
   const code = new URLSearchParams(window.location.hash.slice(1)).get("kod") ?? "";
   const output = outputOf(window.location.search);
@@ -171,12 +203,15 @@ export function App() {
   }, [output]);
 
   useEffect(() => {
-    if ((output !== 1 && output !== 2) || key || manual) return;
-    let stop = false;
+    const session = sessions.current;
+    if ((output !== 1 && output !== 2) || key || manual) return () => session.cancel();
+    const current = session.start();
     let timer = 0;
     const attempt = async () => {
-      const joined = await joinOutput(output);
-      if (stop) return;
+      if (!current()) return;
+      // The fixed output reuses its row on each attempt (SKARM-10).
+      const joined = await session.read(signal => joinOutput(output, signal)) ?? { retry: "Hubben svarar inte." };
+      if (!current()) return;
       if ("key" in joined) {
         saveKey(joined.key);
         setMessage("");
@@ -188,21 +223,23 @@ export function App() {
         setManual(true);
         return;
       }
-      setMessage(joined.retry);
+      setMessage(`${joined.retry} Försöker igen.`);
       timer = window.setTimeout(() => void attempt(), 2000);
     };
-    void attempt();
+    // Do not register an output from an effect already cleaned up.
+    void Promise.resolve().then(attempt);
     return () => {
-      stop = true;
+      session.cancel();
       window.clearTimeout(timer);
     };
   }, [output, key, manual]);
 
   const refreshAssets = useCallback(async (picture: ScreenPicture) => {
     if (!key) return;
-    const current = refreshGenerations.current.start();
+    const assets = refreshGenerations.current;
+    const current = assets.start();
     if (picture.view === "clock") {
-      const shown = await fetchClock(key);
+      const shown = await assets.read(signal => fetchClock(key, signal));
       if (!current()) return;
       const mark = shown?.style?.startsWith("custom:") ? shown.sha256 : null;
       if (mark !== faceKey.current) {
@@ -211,18 +248,19 @@ export function App() {
       }
       if (shown?.id && shown.motion && mark && mark !== faceKey.current) {
         // Do not display or remember an incomplete pack. A later poll retries it.
+        const id = shown.id;
         const names = shown.layers;
         if (!Array.isArray(names) || !["dial", "hour", "minute"].every((name) => names.includes(name))) return;
         if (shown.dark && !Array.isArray(shown.dark)) return;
         const layers: Record<string, string> = {};
         const dark: Record<string, string> = {};
         for (const name of names) {
-          const url = await fetchLayer(key, shown.id, name, mark);
+          const url = await assets.read(signal => fetchLayer(key, id, name, mark, signal));
           if (!current() || !url) return;
           layers[name] = url;
         }
         for (const name of shown.dark ?? []) {
-          const url = await fetchLayer(key, shown.id, `dark-${name}`, mark);
+          const url = await assets.read(signal => fetchLayer(key, id, `dark-${name}`, mark, signal));
           if (!current() || !url) return;
           dark[name] = url;
         }
@@ -244,7 +282,7 @@ export function App() {
       setPkg(null);
     }
     if (map && wanted && seen && map !== pkgKey.current) {
-      const read = await fetchPackage(key, wanted, seen.meet_id);
+      const read = await assets.read(signal => fetchPackage(key, wanted, seen.meet_id, signal));
       if (!current()) return;
       if (read) {
         pkgKey.current = map;
@@ -321,6 +359,8 @@ export function App() {
       window.clearTimeout(asking);
       connection?.abort();
       connection = null;
+      refreshGenerations.current.cancel();
+      loading = null;
     };
     // A stream still reports the network on which it was opened. Never
     // restore its Wi-Fi code, even if an old picture arrives after abort.
@@ -344,7 +384,6 @@ export function App() {
     stopWatching.current = () => {
       stopped = true;
       cancel();
-      refreshGenerations.current.cancel();
       window.clearInterval(ticking);
       network?.removeEventListener("change", refresh);
       window.removeEventListener("offline", offline);
@@ -357,9 +396,14 @@ export function App() {
   }, [key, refreshAssets, automatic]);
 
   const onJoin = async (name: string, typed: string) => {
-    const joined = await join({ name, code: typed });
-    if ("problem" in joined) {
-      setMessage(joined.problem);
+    // Joining by code creates a new row. Never send it again on a timer.
+    setMessage("");
+    const session = sessions.current;
+    const current = session.start();
+    const joined = await session.read(signal => join({ name, code: typed }, signal));
+    if (!current()) return;
+    if (!joined || "problem" in joined) {
+      setMessage(joined?.problem ?? "Svaret uteblev. Kontrollera Klienter innan du försöker igen.");
       return;
     }
     saveKey(joined.key);

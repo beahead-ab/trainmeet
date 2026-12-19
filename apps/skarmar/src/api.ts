@@ -99,9 +99,9 @@ export function outputJoinFrom(status: number, key: string | undefined, detail?:
 }
 
 /** The Pi's HDMI output joins the running meet. The key, a reason to try again, or the code form. */
-export async function joinOutput(output: ScreenOutput["output"]): Promise<OutputJoin> {
+export async function joinOutput(output: ScreenOutput["output"], signal: AbortSignal): Promise<OutputJoin> {
   const response = await fetch("/api/screen/output", {
-    method: "POST",
+    method: "POST", signal,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ output } satisfies ScreenOutput),
   }).catch(() => null);
@@ -111,30 +111,30 @@ export async function joinOutput(output: ScreenOutput["output"]): Promise<Output
 }
 
 /** Join with the meet's code: the key, or what the hub said went wrong. */
-export async function join(login: ScreenLogin): Promise<{ key: string } | { problem: string }> {
+export async function join(login: ScreenLogin, signal: AbortSignal): Promise<{ key: string } | { problem: string } | null> {
   const response = await fetch("/api/screen/session", {
-    method: "POST",
+    method: "POST", signal,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(login),
   }).catch(() => null);
-  if (!response) return { problem: "Hubben svarar inte." };
+  if (!response) return null;
   const answer = (await response.json().catch(() => ({}))) as Partial<ScreenSession> & { detail?: unknown };
-  if (!response.ok || !answer.session_key) return { problem: typeof answer.detail === "string" ? answer.detail : "Det gick inte." };
-  return { key: answer.session_key };
+  if (!response.ok) return { problem: typeof answer.detail === "string" ? answer.detail : "Det gick inte." };
+  return answer.session_key ? { key: answer.session_key } : null;
 }
 
 /** The analog clock's face: analog, or custom:<id> with the layers named. */
-export async function fetchClock(key: string): Promise<ClockFaceShow | null> {
-  const response = await fetch("/api/screen/clock", { headers: { Authorization: `Bearer ${key}` } }).catch(() => null);
+export async function fetchClock(key: string, signal: AbortSignal): Promise<ClockFaceShow | null> {
+  const response = await fetch("/api/screen/clock", { headers: { Authorization: `Bearer ${key}` }, signal }).catch(() => null);
   if (!response?.ok) return null;
   return (await response.json().catch(() => null)) as ClockFaceShow | null;
 }
 
 /** One layer of the face, as a data address. An object address is not drawn inside the
  * clock's own SVG. The key stays in the header. */
-export async function fetchLayer(key: string, id: string, layer: string, sha: string): Promise<string | null> {
+export async function fetchLayer(key: string, id: string, layer: string, sha: string, signal: AbortSignal): Promise<string | null> {
   const path = `/api/screen/clock/${encodeURIComponent(id)}/${encodeURIComponent(layer)}`;
-  const response = await fetch(path, { headers: { Authorization: `Bearer ${key}` } }).catch(() => null);
+  const response = await fetch(path, { headers: { Authorization: `Bearer ${key}` }, signal }).catch(() => null);
   if (!response?.ok) return null;
   const mark = response.headers.get("X-TrainMeet-Clock");
   if (mark !== null && mark !== sha) return null;
@@ -151,8 +151,8 @@ export async function fetchLayer(key: string, id: string, layer: string, sha: st
 }
 
 /** The package the views draw on, fetched once and again when the picture's key changes. */
-export async function fetchPackage(key: string, wanted: string, meet: string): Promise<Package | null> {
-  const response = await fetch("/api/screen/package", { headers: { Authorization: `Bearer ${key}` } }).catch(() => null);
+export async function fetchPackage(key: string, wanted: string, meet: string, signal: AbortSignal): Promise<Package | null> {
+  const response = await fetch("/api/screen/package", { headers: { Authorization: `Bearer ${key}` }, signal }).catch(() => null);
   if (!response?.ok) return null;
   const mark = response.headers.get("X-TrainMeet-Package");
   if (mark !== null && mark !== wanted) return null;
