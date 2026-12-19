@@ -18,7 +18,7 @@ const pad = (value: number) => String(value).padStart(2, "0");
 
 /** The browser can reach this hub even when the hub no longer hears the one
  * running the meet. Same threshold as LEADER_SILENCE in Drift (TRAFIK-08). */
-export function leaderSilent(now: Now | null | undefined): boolean {
+export function leaderSilent(now: Pick<Now, "leader"> | null | undefined): boolean {
   return (now?.leader?.silent ?? 0) >= 45;
 }
 

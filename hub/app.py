@@ -303,6 +303,21 @@ def create_app(
     def may_run(token: str | None, run: str | None) -> bool:
         return may.may_run(token, run, running.store.package.meet.id_meet)
 
+    def runs_meet(token: str | None, meet: str) -> bool:
+        """A one-time dispatcher code covers one run of one meet (#441)."""
+        store = running.store
+        if store.package.meet.id != meet:
+            return False
+        try:
+            run = store.current()
+        except MissingRun:
+            return False
+        allowed = may.may_run(token, run, store.package.meet.id_meet)
+        try:
+            return allowed and running.store is store and store.current() == run
+        except MissingRun:
+            return False
+
     # Biljetten för Pi:n (KONTO-11, KONTO-37, hub/pi_login.py): in the cloud, attempts from the
     # Pis that follow it; on a meet's Pi, the login through the cloud and again without internet.
     pi_finish = None
@@ -367,6 +382,7 @@ def create_app(
             me,
             login,
             published=follower.nudge,
+            runs_meet=runs_meet,
             rights=may,
             tokens=tokens,
             cad=cad_access.reach_from(login, with_id, cad_address, cad_http),

@@ -270,9 +270,9 @@ export function App() {
             onChange={(change) => void onChange(change)}
             onDrop={(id) => void onDrop(id)}
             onForce={(id) => void onForce(id)}
-            switching={now?.switch_revision && !now.leader && !now.locked && !settings.denied && now.meet_id !== "provbanan" && (
+            switching={admin && now && !settings.denied && now.meet_id !== "provbanan" && (
               <SwitchPanel
-                key={JSON.stringify([settings.scope, now.switch_revision, now.switch])}
+                key={JSON.stringify([settings.scope, now.switch_revision, now.switch, !!now.leader, now.locked])}
                 now={now}
                 pkg={pkg}
                 hub={hubState}

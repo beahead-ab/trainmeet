@@ -27,7 +27,7 @@ from fastapi.concurrency import run_in_threadpool
 
 from contracts import driver as drivers
 from contracts import planning
-from contracts.meet import AttachmentKind, MapPoint, Meet
+from contracts.meet import AttachmentKind, MapPoint, Meet, MeetPackage
 from contracts.station_outside import StationOutside
 from contracts.tokens import TOKENS_PER_PAGE, TokenOwner, TokenOwnerKind
 from core.clock_pack import ClockPack, ClockPackError, Layer, split_packs, style_id
@@ -48,7 +48,7 @@ from integrationer import (
     station_lists,
     track_picture,
 )
-from planering import export
+from planering import compare, export
 from planering.store import Planning, PlanningError
 from synk.home import Homes
 from synk.link import Links
@@ -83,6 +83,7 @@ def router(
     rights: Rights | None = None,
     tokens: IdTokens | None = None,
     cad: CadReach | None = None,
+    runs_meet: Callable[[str | None, str], bool] = lambda token, meet: False,
 ) -> APIRouter:
     """rights: who may plan which meet: the hub's PIN, or Administratör and Arrangör at the
     meet in TrainMeet ID (PLAN-19, #78). tokens: TrainMeets AI through the meter in ID, in a
@@ -1686,20 +1687,40 @@ def router(
             _fail(error)
 
     @routes.get("/meets/{meet}/versions")
-    def versions(meet: str, response: Response) -> list[dict[str, Any]]:
+    def versions(
+        meet: str,
+        response: Response,
+        session: SessionCookie = None,
+        authorization: Authorization = None,
+    ) -> list[dict[str, Any]]:
         response.headers["Cache-Control"] = "no-store"
         try:
             found = kept.versions(meet)
             if not found:
                 store.draft(meet)  # a meet Planering does not know is not there
-            return [version.model_dump(mode="json") for version in found]
+            token = session_of(session, authorization)
+            # Public traffic and the screen selector never get authors or messages.
+            publications = (
+                kept.publications(meet)
+                if token
+                and found
+                and (runs_meet(token, meet) or may.may_plan(token, id_meet_of(meet)))
+                else {}
+            )
+            return [
+                planning.PublishedVersion(
+                    **version.model_dump(exclude={"publication"}),
+                    publication=publications.get(str(version.number)),
+                ).model_dump(mode="json")
+                for version in found
+            ]
         except PlanningError as error:
             _fail(error)
 
     @routes.post("/meets/{meet}/versions", status_code=201)
     def publish(
         meet: str,
-        given: planning.ReviewedDraft,
+        given: planning.Publication,
         response: Response,
         still_here: Callable[[], None] = home_check,
         session: SessionCookie = None,
@@ -1716,11 +1737,27 @@ def router(
         try:
             package = store.freeze(meet, revision=given.revision)
             may.require_publisher(token, package.meet.id_meet)
-            version = kept.publish(meet, package.model_dump_json().encode(), review=reviewed)
+            if login.valid(token):
+                author = "Administratör"
+            elif person := login.person(token):
+                author = person.name or "TrainMeet ID"
+            else:
+                raise HTTPException(401, NOT_LOGGED_IN)
+            publication = planning.PublicationDetails(
+                author=author, hub_name=me()[1], change_note=given.change_note or None
+            )
+            version = kept.publish(
+                meet,
+                package.model_dump_json().encode(),
+                review=reviewed,
+                publication=publication,
+            )
         except (PlanningError, SyncError) as error:
             _fail(error)
         published(meet)  # a hub that follows the meet gets it at once (SYNK-10)
-        return version.model_dump(mode="json")
+        return planning.PublishedVersion(
+            **version.model_dump(), publication=publication
+        ).model_dump(mode="json")
 
     # Förslag från Drift (4.4, PLAN-03): Ta med or Avslå.
 
@@ -1844,6 +1881,23 @@ def router(
             return kept.package(meet, number).model_dump(mode="json")
         except SyncError as error:
             _fail(error)
+
+    @routes.get("/meets/{meet}/versions/{number}/comparison")
+    def comparison(meet: str, number: int, response: Response) -> dict[str, Any]:
+        """Read both snapshots. Never count the proposal queue or live traffic changes (#441)."""
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            draft = store.draft(meet)
+            if draft.package is None:
+                raise PlanningError("Lägg till underlag före jämförelsen.")
+            version, data = kept.stored(meet, number)
+            return compare.published(
+                version, MeetPackage.model_validate_json(data), draft
+            ).model_dump(mode="json")
+        except (PlanningError, SyncError) as error:
+            _fail(error)
+        except ValueError as error:
+            raise HTTPException(409, "Det går inte att läsa den publicerade versionen.") from error
 
     @routes.get("/meets/{meet}/versions/{number}/attachments/{attachment}")
     def version_attachment(meet: str, number: int, attachment: str) -> Response:

@@ -53,7 +53,7 @@ hub.now = () => respond("now", {
 api.automation = async () => null;
 api.versions = meet => {
   const versions = held.versions === true ? [1, 2, 3] : [1, 2];
-  return respond("versions", versions.map(n => ({ meet, number: n })));
+  return respond("versions", versions.map(n => ({ meet, number: n, publication: { author: "Kim", hub_name: "Molnet", change_note: `Planen för ${meet} · v${n}` } })));
 };
 api.switchPreview = (version, drop = []) => respond("preview", {
   version, revision, changes: [], waits_for: trains(), drop,

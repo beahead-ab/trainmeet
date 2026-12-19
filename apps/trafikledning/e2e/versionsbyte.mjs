@@ -12,6 +12,7 @@ try {
   for (const width of [390, 1440]) {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
     page.setDefaultTimeout(5000);
+    page.setDefaultNavigationTimeout(30000);
     const errors = [];
     let packageRevision;
     await page.route("**/api/drift/1/package", route => {
@@ -166,8 +167,12 @@ try {
     const field = page.locator("#take-over-name"), button = page.locator("#take-over-button");
     await contact(first, 44);
     await page.locator("#leader-title").filter({ hasText: "live" }).waitFor();
+    assert.equal(await page.locator(".versionsmeddelande").innerText(), "Planen för a · v1");
+    assert.equal(await page.locator("#switch-open").count(), 0);
     assert.equal(await field.count(), 0);
     await contact(first, 45);
+    await page.locator("#running-note").filter({ hasText: "Senast bekräftad v1" }).waitFor();
+    assert.equal(await page.locator("#switch-open").count(), 0);
     await field.fill("Träff a");
     await contact(first, 48);
     assert.ok(await button.isEnabled());
@@ -189,6 +194,23 @@ try {
     assert.ok(await notice.evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
     await contact("2026-12-16T08:04:00Z", 46);
     assert.equal(await field.inputValue(), "");
+    // A silent /versions must not leave the private note on screen forever.
+    // Keep the fixture's manual polling intervals. Advance its timeouts only.
+    await page.clock.install();
+    await load();
+    const message = page.locator(".versionsmeddelande");
+    await message.nth(1).waitFor();
+    assert.deepEqual(await message.allTextContents(), ["Planen för a · v1", "Planen för a · v2"]);
+    await hold("versions");
+    await page.evaluate(() => window.tick(15000));
+    await page.waitForFunction(() => window.pending("versions"));
+    await page.clock.fastForward(10000);
+    await message.first().waitFor({ state: "detached" });
+    await release("versions");
+    assert.equal(await message.count(), 0);
+    await page.evaluate(() => window.tick(15000));
+    await message.nth(1).waitFor();
+    assert.deepEqual(await message.allTextContents(), ["Planen för a · v1", "Planen för a · v2"]);
     assert.deepEqual(errors, []);
     console.log("Versionsbyte", width, "poll, sena svar, omstart, väntande byte, rättigheter och utloggning OK");
     await page.close();

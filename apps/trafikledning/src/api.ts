@@ -24,7 +24,7 @@ export type LastJump = Schemas["trainmeet.drift-1.now.LastJump"];
 export type PlacePhone = Schemas["trainmeet.drift-1.phone"];
 export type MakeChange = Schemas["trainmeet.drift-1.make-change"];
 export type Package = Schemas["trainmeet.meet-1"];
-export type PlanVersion = Schemas["trainmeet.planning-1.version"];
+export type PlanVersion = Schemas["trainmeet.planning-1.published-version"];
 export type SwitchCheck = Schemas["trainmeet.drift-1.switch-check"];
 export type SwitchVersion = Schemas["trainmeet.drift-1.switch"];
 export type SwitchPreview = Schemas["trainmeet.drift-1.switch-preview"];
@@ -71,7 +71,8 @@ export const api = {
     }
   }),
   // Versionsbyte (TRAFIK-03) and Lås upp (DRIFT-47).
-  versions: (meet: string) => call<PlanVersion[]>(`/api/planering/1/meets/${encodeURIComponent(meet)}/versions`),
+  versions: (meet: string, signal?: AbortSignal) =>
+    call<PlanVersion[]>(`/api/planering/1/meets/${encodeURIComponent(meet)}/versions`, undefined, {}, undefined, signal),
   switchPreview: (version: number, drop: string[] = []) => {
     const query = new URLSearchParams();
     for (const id of drop) query.append("drop", id);
