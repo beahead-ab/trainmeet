@@ -256,7 +256,7 @@ try {
     });
     await copy.click();
     participant = { ...inside, link: "https://annan.invalid/" };
-    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await page.clock.fastForward(31000);
     await link.filter({ hasText: "annan.invalid" }).waitFor();
     await page.evaluate(() => window.skrivet());
     assert.equal(await copy.innerText(), "Kopiera");
@@ -265,7 +265,7 @@ try {
     await sheet.getByText(/Länken är markerad/).waitFor();
     assert.equal(await page.evaluate(() => getSelection().toString()), participant.link);
     participant = inside;
-    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await page.clock.fastForward(31000);
     await link.filter({ hasText: local }).waitFor();
     await page.evaluate(() => { delete navigator.clipboard; });
     // Close and reopen before the browser delivers its asynchronous close event.
@@ -317,8 +317,54 @@ try {
     await checkin.waitFor();
     await share.click();
     await sheet.waitFor();
+    if (width === 390) {
+      // S8. No offline event is required when the phone moves to mobile data.
+      // During a delayed recheck neither codes nor the check-in may remain.
+      const hidden = async () => {
+        await publicOnly.waitFor();
+        assert.equal(await page.locator("dialog, .qr-par img, .forarikoner").count(), 0);
+        assert.doesNotMatch(await text(), /provkod-fiktiv/);
+        assert.ok(await pan.isVisible());
+      };
+      block = Promise.withResolvers();
+      const recheck = page.waitForRequest("**/api/deltagare");
+      await page.evaluate(() => navigator.connection.dispatchEvent(new Event("change")));
+      await recheck;
+      await hidden();
+      block.resolve();
+      block = null;
+      await checkin.waitFor();
+      assert.equal(await sheet.count(), 0);
+
+      await connect.click();
+      await sheet.waitFor();
+      block = Promise.withResolvers();
+      const delayed = page.waitForRequest("**/api/deltagare");
+      await page.clock.fastForward(6100);
+      await delayed;
+      // A late interval tick must not supersede the deadline for a hung response.
+      await page.clock.fastForward(6500);
+      await hidden();
+      block.resolve();
+      block = null;
+      await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+      await share.click();
+      await sheet.waitFor();
+      await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })));
+      await hidden();
+      participant = outside;
+      const restored = page.waitForResponse("**/api/deltagare");
+      await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+      await restored;
+      await hidden();
+      participant = { ...inside, logged_in: false };
+      await page.evaluate(() => window.dispatchEvent(new Event("online")));
+      await share.click();
+      await sheet.waitFor();
+    }
+    // With no network-change event the open sheet still gets a short recheck.
     participant = outside;
-    await page.clock.fastForward(31000);
+    await page.clock.fastForward(6100);
     await publicOnly.waitFor();
     assert.equal(await page.locator("dialog, .qr-par img, .forarikoner").count(), 0);
     participant = { ...inside, logged_in: false };
