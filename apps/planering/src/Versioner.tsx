@@ -13,9 +13,9 @@ import { usePublications, VersionDetails } from "./Versionshistorik";
 // F21) keeps the version but it can no longer be started or switched to; a meet that runs it
 // goes on, with a warning in Nu (H68).
 
-export type DecisionNotice = { area: "control" | "proposals" | "deviations"; message: string };
+export type DecisionNotice = { area: "control" | "proposals" | "deviations" | "publish"; message: string };
 
-function ReviewDecision({ message, revision }: { message: string; revision?: number }) {
+function ReviewDecision({ message, revision, publication }: { message: string; revision?: number; publication?: boolean }) {
   const panel = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     panel.current?.focus({ preventScroll: true });
@@ -25,6 +25,7 @@ function ReviewDecision({ message, revision }: { message: string; revision?: num
     <p ref={panel} id="review-decision" className="att-kolla" tabIndex={-1}>
       <b>{message}</b>{" "}
       {revision === undefined ? "Ladda om sidan för att kontrollera utkastet." : `Trafikkontrollen gäller nu revision ${revision}.`}
+      {publication && <>{" "}<a href="#versioner-rubrik">Granska versionslistan</a></>}
     </p>
   );
 }
@@ -153,7 +154,7 @@ export function VersionerPage({ admin, home, planner = admin, mayReclaim = false
   const planned = Boolean(draft?.package);
   const reviewed = draft?.revision !== undefined && check?.revision === draft.revision;
   const notice = (area: DecisionNotice["area"]) => !busy && decisionNotice?.area === area
-    ? <ReviewDecision message={decisionNotice.message} revision={reviewed ? check.revision : undefined} /> : null;
+    ? <ReviewDecision message={decisionNotice.message} revision={reviewed ? check.revision : undefined} publication={area === "publish"} /> : null;
   const known = current ?? previous;
   const base = !outdated && planned && reviewed && known
     ? versions?.find(v => v.number === known.version) : undefined;
@@ -313,6 +314,7 @@ export function VersionerPage({ admin, home, planner = admin, mayReclaim = false
               </ul>
             </div>
           )}
+          {notice("publish")}
           {admin && !mayPublish && (
             <p className="liten" id="publish-right">
               Du planerar träffen men publicerar den inte. Klubbens administratör ger rätten att publicera i TrainMeet ID.

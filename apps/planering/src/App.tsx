@@ -326,6 +326,7 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
 
   const onPublish = async (note: string) => {
     if (!meet || !draft || busy || !check || outdated || check.revision !== draft.revision) return;
+    setOk(false);
     setDecisionNotice(null);
     setBusy(true);
     let published: Version | null = null;
@@ -333,7 +334,13 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
       try {
         published = await planning.publish(meet, check.revision, note);
       } catch (error) {
-        throw await reviewConflict(error, meet, setDraft);
+        // The new version may already exist when its reply is lost. Refresh
+        // history below, but never infer authorship from the next number.
+        const reason = error instanceof Problem && (error.status === 0 || error.status >= 500)
+          ? new Problem("Publiceringen kunde inte bekräftas. Kontrollera vad som har publicerats innan du försöker igen.", error.status)
+          : await reviewConflict(error, meet, setDraft);
+        if (reason instanceof Problem) setDecisionNotice({ area: "publish", message: reason.message });
+        throw reason;
       }
     });
     if (published) tell(`Version ${(published as Version).number} är publicerad.`, true);

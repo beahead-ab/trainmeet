@@ -98,6 +98,8 @@ try {
   } });
   await send(b, "versions", 412, () => publish.click());
   await b.locator("#publish-text").filter({ hasText: "revision " + changed.revision }).waitFor();
+  await b.locator("#review-decision:focus").waitFor();
+  await b.keyboard.press("Enter");
   assert.deepEqual(await (await b.request.get(path + "/versions")).json(), []);
   const version = await send(b, "versions", 201, () => publish.click());
   assert.equal((await version.json()).number, 1);
@@ -326,6 +328,39 @@ try {
   assert.deepEqual(await (await a.request.get(path)).json(), later);
   assert.deepEqual(await (await a.request.get(path + "/versions/1")).json(), pkg);
   console.log("Förarna · ny text, borttagning, eget val, norsk text kvar lokalt och version 1 orörd");
+
+  // The server can have finished a publication even if the body of the 201
+  // never arrives. Never say which version we published from a broken reply.
+  await open("versioner");
+  await publish.waitFor();
+  let publications = 0;
+  await b.route("**" + path + "/versions", async route => {
+    if (route.request().method() !== "POST") return route.continue();
+    publications++;
+    const result = await route.fetch({ maxRedirects: 0 });
+    assert.equal(result.status(), 201);
+    assert.equal((await result.json()).number, 2);
+    await route.fulfill({ status: 201, contentType: "application/json", body: '{"number":' });
+  });
+  await publish.press("Enter");
+  const uncertain = b.locator("#review-decision:focus");
+  await uncertain.waitFor();
+  assert.match(await uncertain.innerText(), /Publiceringen kunde inte bekräftas/);
+  assert.doesNotMatch(await b.locator("#message").innerText(), /undefined|är publicerad/);
+  assert.ok(await uncertain.evaluate(el => {
+    const r = el.getBoundingClientRect();
+    return r.top >= document.querySelector(".hubbhuvud").getBoundingClientRect().bottom && r.bottom <= innerHeight;
+  }));
+  await b.keyboard.press("Enter");
+  assert.equal(publications, 1);
+  assert.match(await publish.innerText(), /version 3/);
+  await uncertain.getByRole("link", { name: "Granska versionslistan" }).press("Enter");
+  await b.locator("#versioner-rubrik:focus").waitFor();
+  const listed = await (await a.request.get(path + "/versions")).json();
+  assert.deepEqual(listed.map(item => item.number), [1, 2]);
+  assert.deepEqual(await (await a.request.get(path + "/versions/1")).json(), pkg);
+  assert.equal(publications, 1);
+  console.log("Versioner · avbruten kvittens, v2 finns en gång, v1 är orörd");
 } finally {
   await browser.close();
 }
