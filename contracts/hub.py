@@ -305,6 +305,12 @@ class MeetWifi(Contract):
     name: str = Field(default="", max_length=32, description="Nätverkets namn. Tomt: delas inte.")
     open: bool = Field(default=False, description="Öppet nät, utan lösenord.")
     has_password: bool = Field(default=False, description="Ett lösenord är inlagt.")
+    qr_revision: str | None = Field(
+        default_factory=lambda: None,
+        exclude_if=lambda value: value is None,
+        pattern=r"^[a-f0-9]{24}$",
+        description="Förhandsvisningens bildnummer, samma som för deltagarna.",
+    )
 
 
 class MeetWifiChange(Contract):

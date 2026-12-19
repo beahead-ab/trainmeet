@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { cloudLoginAddress, hub, type AiService, type AiServiceChange, type Automation, type ClockSource, type TellurianSettings, type AutomationSettings, type CloudLink, type DaySettings, type MeetWifi, type Now, type PlacePhone, type UpdateStatus, type Version, type WifiProfile, type WifiStatus } from "./api";
+import { cloudLoginAddress, hub, Problem, type AiService, type AiServiceChange, type Automation, type ClockSource, type TellurianSettings, type AutomationSettings, type CloudLink, type DaySettings, type MeetWifi, type Now, type PlacePhone, type UpdateStatus, type Version, type WifiProfile, type WifiStatus } from "./api";
 import { DISTURBANCES, LOST, WHERE, dayName } from "./drift";
 import { Built } from "./StartPage";
 import { Chip, Chips } from "./ui";
@@ -152,7 +152,7 @@ export function SettingsPage(props: SettingsProps) {
               <Telefon {...props} now={now} />
             </Fragment>
           )}
-          <TraffensWifi admin={owner} />
+          <TraffensWifi key={String(owner)} admin={owner} />
           <section id="hubben" className="kort" aria-labelledby="hubben-rubrik">
             <h2 id="hubben-rubrik">Namn och version</h2>
             <p className="liten">Gäller den här hubben och alla träffar på den.</p>
@@ -276,26 +276,52 @@ export function TraffensWifi({ admin, initial }: { admin: boolean; initial?: Mee
   const [open, setOpen] = useState(initial?.open ?? false);
   const [password, setPassword] = useState("");
   const [said, setSaid] = useState("");
-  const [drawn, setDrawn] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [missing, setMissing] = useState(false);
+  const reload = () => {
+    setState(null);
+    setSaid("");
+    setPassword("");
+    setMissing(false);
+    setAttempt(n => n + 1);
+  };
   useEffect(() => {
-    if (!admin || initial) return;
+    if (!admin || (initial && !attempt)) return;
+    let active = true;
     void hub.meetWifi().then((found) => {
+      if (!active) return;
       setState(found);
       setName(found.name);
       setOpen(found.open);
-    }, () => undefined);
-  }, [admin, initial]);
+    }, () => {
+      if (active) setSaid("Träffens Wi-Fi gick inte att hämta.");
+    });
+    return () => { active = false; };
+  }, [admin, initial, attempt]);
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (busy || !state) return;
+    setBusy(true);
     setSaid("");
     try {
-      const saved = await hub.saveMeetWifi({ name, open, password: password || null });
+      const saved = await hub.saveMeetWifi({ name, open, password: name.trim() && !open && password ? password : null });
       setState(saved);
+      setName(saved.name);
+      setOpen(saved.open);
       setPassword("");
-      setDrawn(Date.now());
-      setSaid(saved.name ? "Sparat. Deltagarna ser det på träffens nät." : "Träffens Wi-Fi delas inte.");
+      setMissing(false);
+      setSaid(saved.name ? "Sparat. Deltagarna ser nätet på plats eller efter inloggning." : "Träffens Wi-Fi delas inte.");
     } catch (error) {
-      setSaid(error instanceof Error ? error.message : "Det gick inte.");
+      if (error instanceof Problem && [0, 401, 403].includes(error.status)) {
+        setState(null);
+        setPassword("");
+        setSaid(error.status ? "Logga in igen för att ändra nätet." : "Svaret saknas. Läs in träffens Wi-Fi och kontrollera vad som sparades.");
+      } else {
+        setSaid(error instanceof Error ? error.message : "Det gick inte.");
+      }
+    } finally {
+      setBusy(false);
     }
   };
   return (
@@ -304,31 +330,46 @@ export function TraffensWifi({ admin, initial }: { admin: boolean; initial?: Mee
       <p className="liten">Det deltagarna ser på träffens nät eller inloggade, i Dela träffen och i Anslut din TMBox. Pi:ns eget nät ställs under Den här hubben.</p>
       {!admin ? (
         <p className="liten">Logga in med hubbens PIN-kod för att ändra träffens Wi-Fi.</p>
+      ) : !state ? (
+        <div className="installningsfot">
+          <span role="status">{said || "Hämtar träffens Wi-Fi …"}</span>
+          {said && <button type="button" onClick={reload}>Läs in igen</button>}
+        </div>
       ) : (
-        <form id="traffens-wifi-form" className="formular" onSubmit={(event) => void save(event)}>
-          {state?.name && (
-            <figure className="qr-forhand">
-              <img src={`/api/deltagare/wifi.svg?v=${drawn}`} alt={`QR-koden för ${state.name}`} width={140} height={140} />
-              <figcaption className="liten">1 · Wi-Fi</figcaption>
+        <form id="traffens-wifi-form" className="formular" onChange={() => setSaid("")} onSubmit={(event) => void save(event)}>
+          {state.name && (missing ? (
+            <div className="installningsfot">
+              <span role="status">Koden gick inte att hämta. Nätet kan ha ändrats.</span>
+              <button type="button" onClick={reload} disabled={busy}>Läs in sparat nät</button>
+            </div>
+          ) : (
+            <figure className="qr-forhand" aria-busy={busy}>
+              <span>
+                {!busy && (
+                  <img key={state.qr_revision} src={hub.wifiPicture(state.qr_revision)} alt={`QR-koden för ${state.name}`}
+                    width={176} height={176} onError={() => setMissing(true)} />
+                )}
+              </span>
+              <figcaption className="liten">Sparat nät · {state.name}</figcaption>
             </figure>
-          )}
+          ))}
           <label>
-            Nätverkets namn <input id="traffens-wifi-namn" maxLength={32} value={name} autoComplete="off" onChange={(event) => setName(event.target.value)} />
+            Nätverkets namn <input id="traffens-wifi-namn" disabled={busy} maxLength={32} value={name} autoComplete="off" onChange={(event) => setName(event.target.value)} />
           </label>
           <label className="kryss">
-            <input id="traffens-wifi-oppet" type="checkbox" checked={open} onChange={(event) => setOpen(event.target.checked)} /> Öppet nät, utan lösenord
+            <input id="traffens-wifi-oppet" disabled={busy} type="checkbox" checked={open} onChange={(event) => setOpen(event.target.checked)} /> Öppet nät, utan lösenord
           </label>
           {!open && (
             <label>
               Lösenord, 8–63 tecken
-              <input id="traffens-wifi-losen" type="password" minLength={8} maxLength={63} autoComplete="off" placeholder={state?.has_password ? "oförändrat" : ""} value={password} onChange={(event) => setPassword(event.target.value)} />
+              <input id="traffens-wifi-losen" disabled={busy} type="password" minLength={name.trim() ? 8 : undefined} maxLength={63} autoComplete="off" placeholder={state?.has_password ? "oförändrat" : ""} value={password} onChange={(event) => setPassword(event.target.value)} />
             </label>
           )}
           <div className="installningsfot">
             <span className="liten" role="status" id="traffens-wifi-said">
-              {said || "Utan namn delas träffens Wi-Fi inte."}
+              {busy ? "Sparar …" : said || "Utan namn delas träffens Wi-Fi inte."}
             </span>
-            <button type="submit" className="primar">
+            <button type="submit" className="primar" disabled={busy}>
               Spara
             </button>
           </div>

@@ -15,6 +15,14 @@ try {
     page.setDefaultTimeout(5000);
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
+    const qr = [];
+    await page.route("**/api/deltagare/wifi.svg*", route => {
+      const expected = (qr.length ? "b2" : "a1").repeat(12);
+      const query = new URL(route.request().url()).search;
+      qr.push(query);
+      if (query !== "?v=" + expected) return route.fulfill({ status: 409 });
+      return route.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="140" height="140"/>' });
+    });
     await page.goto(server.resolvedUrls.local[0] + "apps/trafikledning/e2e/installningar.html#automatik");
     const seconds = page.locator("#set-answer");
     const phone = page.locator("#phone-mly");
@@ -206,6 +214,39 @@ try {
     await release("phone");
     assert.deepEqual(await page.evaluate(() => window.sent.filter(row => row.length === 3 && row[0] === "Värnamo")), [["Värnamo", "mly", "305"]]);
     await clean("9", "302");
+
+    // The preview uses the same server revision as Dela träffen, including a password-only change.
+    const picture = page.locator("#traffens-wifi img");
+    const saveNetwork = page.locator("#traffens-wifi button[type=submit]");
+    const preview = async ref => {
+      assert.equal(await picture.getAttribute("src"), "/api/deltagare/wifi.svg?v=" + ref.repeat(12));
+      await picture.evaluate(el => el.decode());
+    };
+    await preview("a1");
+    await page.locator("#traffens-wifi").evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
+    const code = await picture.boundingBox();
+    const header = await page.locator(".hubbhuvud").boundingBox();
+    assert.ok(code.y >= header.y + header.height && code.y + code.height <= height);
+    await page.locator("#traffens-wifi-losen").fill("test-only:changed");
+    await hold("meet-wifi");
+    await saveNetwork.click();
+    assert.ok(await saveNetwork.isDisabled());
+    assert.equal(await picture.count(), 0);
+    await saveNetwork.evaluate(el => el.form.requestSubmit());
+    const lost = width === 390;
+    await release("meet-wifi", lost ? 0 : undefined);
+    if (lost) {
+      assert.equal(await page.locator("#traffens-wifi-losen").count(), 0);
+      assert.equal(await picture.count(), 0);
+      await page.locator("#traffens-wifi").getByRole("button", { name: "Läs in igen" }).click();
+    }
+    assert.equal(await page.evaluate(() => window.networkSaves), 1);
+    await preview("b2");
+    assert.equal(await page.locator("#traffens-wifi-losen").inputValue(), "");
+    assert.deepEqual(qr, ["?v=" + "a1".repeat(12), "?v=" + "b2".repeat(12)]);
+    await page.locator("#traffens-wifi-namn").fill("");
+    await saveNetwork.click();
+    await picture.waitFor({ state: "detached" });
 
     // Permission loss clears all three forms, even after an unrelated late answer.
     await hold("save");
