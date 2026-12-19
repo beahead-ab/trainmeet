@@ -21,6 +21,8 @@ try {
   for (const width of [390,320]) {
     const page=await browser.newPage({viewport:{width,height:844}});
     page.setDefaultTimeout(5000);
+    // Only the initial Vite bundle can take longer on a cold worker.
+    page.setDefaultNavigationTimeout(30000);
     const errors=[];
     page.on("pageerror", e=>errors.push(e.message));
     let driver="a", revision="one", name="Sjövik", number="1";

@@ -34,6 +34,13 @@ export async function testBanan(browser, origin) {
     await page.route("**/api/drift/1/package", r => r.fulfill({
       headers: { "X-TrainMeet-Revision": "v1", "X-TrainMeet-Traffic-Day": "sat" }, json: pkg,
     }));
+    const icon = { place: "c", initials: "KE", photo: null, fading: false };
+    let answer = { revision: "v1", icons: [icon] };
+    let calls = 0;
+    await page.route("**/api/drift/1/drivers/map", r => {
+      calls++;
+      return r.fulfill({ json: answer });
+    });
     await page.goto(origin + "apps/lokforaren/e2e/banbyte.html");
     const shot = async name => {
       if (process.env.PROV_BILDER) await page.screenshot({ path: join(process.env.PROV_BILDER, "bana-" + name + "-" + width + ".png") });
@@ -64,6 +71,7 @@ export async function testBanan(browser, origin) {
     await map.waitFor();
     await page.evaluate(() => document.fonts.ready.then(() => true));
     await shot("kort");
+    assert.equal(calls, 0); // No personal layer on the duty card.
     await page.getByRole("button", { name: "Banan", exact: true }).press("Enter");
     const back = page.locator(".lok-banan .lok-tillbaka");
     await back.waitFor();
@@ -109,6 +117,65 @@ export async function testBanan(browser, origin) {
     await map.getByText("Tåg 2231 står i Charlottendal").waitFor();
     assert.notEqual(await mark.getAttribute("transform"), onWay);
     assert.equal(await map.locator(".aktiv").count(), 0);
+    const icons = map.locator(".forarikoner");
+    await icons.getByText("KE", { exact: true }).waitFor();
+    assert.match(await map.locator(".lok-topologi-ram > svg").getAttribute("aria-label"), /Charlottendal · KE/);
+    await shot("incheckad");
+    const atStation = await mark.getAttribute("transform");
+    await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+    await icons.waitFor({ state: "detached" });
+    assert.equal(await mark.getAttribute("transform"), atStation);
+    answer = { revision: "other", icons: [icon] };
+    const other = page.waitForResponse("**/drivers/map");
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await other;
+    await page.evaluate(() => new Promise(go => requestAnimationFrame(() => requestAnimationFrame(go))));
+    assert.equal(await icons.count(), 0);
+    answer = { revision: "v1", icons: [icon, { ...icon, initials: "LT", fading: true }] };
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await icons.getByText("LT", { exact: true }).waitFor();
+    const clear = await icons.evaluate(g => {
+      const box = g.getBoundingClientRect();
+      return [...g.ownerSVGElement.querySelectorAll("[data-place] text, .lok-banmarke")].every(el => {
+        const b = el.getBoundingClientRect();
+        return b.right < box.left || b.left > box.right || b.bottom < box.top || b.top > box.bottom;
+      });
+    });
+    assert.ok(clear, "Förarna ska ha egen plats under stationsnamnet");
+    answer = { revision: null, icons: [] };
+    await page.evaluate(() => {
+      const channel = new BroadcastChannel("trainmeet.hub.login");
+      channel.postMessage(null);
+      channel.close();
+    });
+    await icons.waitFor({ state: "detached" });
+    // Even a response that has left the network layer before abort() must not
+    // restore a private icon after the session has ended.
+    if (width === 390) {
+      await page.evaluate(icon => {
+        const read = window.fetch;
+        window.fetch = (url, init) => {
+          if (!String(url).endsWith("/drivers/map")) return read(url, init);
+          window.fetch = read;
+          return new Promise(resolve => {
+            window.lateIcons = () => resolve(Response.json({ revision: "v1", icons: [icon] }));
+          });
+        };
+        window.dispatchEvent(new Event("focus"));
+      }, icon);
+      const denied = page.waitForResponse("**/drivers/map");
+      await page.evaluate(() => {
+        const channel = new BroadcastChannel("trainmeet.hub.login");
+        channel.postMessage(null);
+        channel.close();
+      });
+      await denied;
+      await page.evaluate(async () => {
+        window.lateIcons();
+        await new Promise(go => requestAnimationFrame(() => requestAnimationFrame(go)));
+      });
+      assert.equal(await icons.count(), 0);
+    }
     await shot("inne");
     const changes = [
       { planUnavailable: true },

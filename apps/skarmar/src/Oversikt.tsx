@@ -1,6 +1,6 @@
 import { useNarrow } from "./useNarrow";
 import { MoreTrains } from "./Bana";
-import { Banoversikt, BanaSvep, nextHappenings, numbers, sectionLabel, SWEDISH, trafficOf, type Leg, type Package as HubPackage } from "@trainmeet/hubben";
+import { Banoversikt, useDriverIcons, BanaSvep, nextHappenings, numbers, sectionLabel, SWEDISH, trafficOf, type Leg, type Package as HubPackage } from "@trainmeet/hubben";
 export { nextHappenings, numbers, type Happening } from "@trainmeet/hubben";
 import type { Package, ScreenPicture } from "./api";
 import { clockText, type ClockReading } from "./Klocka";
@@ -14,6 +14,7 @@ const DAYS: Record<string, string> = { mon: "Måndag", tue: "Tisdag", wed: "Onsd
 export function OversiktView({ picture, pkg, fetchedAt, now, notice }: ClockReading & { pkg: Package | null }) {
   const swipe = useNarrow();
   const seen = picture.now as Now | null | undefined;
+  const drivers = useDriverIcons(pkg && !notice ? seen?.switch_revision : null);
   if (!seen || !pkg) return <p className="laddar" role="status">{notice ?? "Hämtar träffen …"}</p>;
   const hub = pkg as unknown as HubPackage;
   const traffic = trafficOf(hub, seen);
@@ -53,8 +54,8 @@ export function OversiktView({ picture, pkg, fetchedAt, now, notice }: ClockRead
         </h2>
         <div className="oversikt-ritning">
           {swipe
-            ? <BanaSvep trimEmpty pkg={hub} now={seen} traffic={traffic} label="Banöversikt" />
-            : <Banoversikt pkg={hub} now={seen} traffic={traffic} aspect={4.2} />}
+            ? <BanaSvep drivers={drivers} trimEmpty pkg={hub} now={seen} traffic={traffic} label="Banöversikt" />
+            : <Banoversikt drivers={drivers} pkg={hub} now={seen} traffic={traffic} aspect={4.2} />}
         </div>
       </article>
       <div className="oversikt-botten">

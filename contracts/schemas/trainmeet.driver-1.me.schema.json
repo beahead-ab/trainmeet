@@ -948,6 +948,11 @@
     "driver": {
       "$ref": "#/$defs/Driver"
     },
+    "show_on_map": {
+      "description": "Mitt eget val i den här träffen. Av vid inträdet.",
+      "title": "Show On Map",
+      "type": "boolean"
+    },
     "service": {
       "anyOf": [
         {
