@@ -1372,7 +1372,8 @@ main.planering:has(.forarkolumner) { max-width: 1920px; padding-top: 16px; }
 #forarna-original input, #forarna-original select { box-sizing: border-box; width: 100%; min-width: 0; min-height: 44px; }
 #forarna-original .original-sidor { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 #forarna-original .rad { flex-wrap: wrap; }
-#original-review { margin: 12px 0; }
+#original-review, #pdf-review { margin: 12px 0; }
+#original-review:focus, #pdf-review:focus { outline: 2px solid var(--tm-focus); outline-offset: 2px; }
 #forarna-original .original-val { overflow-wrap: anywhere; }
 #forarna-instruktioner > h3 { margin: 22px 0 8px; color: #595954; font-size: 15px; }
 .instruktionsfil { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap;

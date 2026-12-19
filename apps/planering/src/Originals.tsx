@@ -1,7 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { PDFDocument } from "pdf-lib";
-import { Problem } from "@trainmeet/hubben";
-import { originalUrl, planning, reviewConflict } from "./api";
+import { originalUrl, planning, reviewWrite } from "./api";
 import type { ForarnaProps, Language } from "./Forarna";
 import { dutyPages } from "./dutyPages";
 
@@ -9,6 +8,7 @@ const words = {
   sv: {
     title: "Körpapper per tjänst",
     changed: "Utkastet har ändrats.",
+    uncertain: "Sparningen kunde inte bekräftas.",
     review: "Granska revision",
     chooseAgain: "Välj tjänsten igen och kontrollera vilka sidor som hör till den.",
     note: "Välj en PDF och de sidor som hör till en enda tjänst. Häftet stannar i webbläsaren. När du sparar skickas de valda sidorna till Hubben. I nästa version får den som tar tjänsten tillgång till dem.",
@@ -23,6 +23,7 @@ const words = {
   en: {
     title: "Original duty sheets",
     changed: "The draft has changed.",
+    uncertain: "We could not confirm the save.",
     review: "Review revision",
     chooseAgain: "Select the duty again and check which pages belong to it.",
     note: "Select a PDF and the pages for a single duty. The booklet stays in your browser. Saving sends the selected pages to the hub. In the next version, the driver who takes the duty can download them.",
@@ -36,7 +37,7 @@ const words = {
   },
 };
 
-type Props = Pick<ForarnaProps, "meet" | "onDraft" | "onFail" | "onTell"> & {
+type Props = Pick<ForarnaProps, "meet" | "onDraft" | "onFail" | "onTell" | "onUnavailable"> & {
   duties: { id: string; label: string; attached: boolean }[];
   revision: number;
   language: Language;
@@ -44,7 +45,7 @@ type Props = Pick<ForarnaProps, "meet" | "onDraft" | "onFail" | "onTell"> & {
   setSaving: (value: boolean) => void;
 };
 
-export function Originals({ meet, duties, revision, language, saving, setSaving, onDraft, onFail, onTell }: Props) {
+export function Originals({ meet, duties, revision, language, saving, setSaving, onDraft, onFail, onTell, onUnavailable }: Props) {
   const text = words[language];
   const [id, setId] = useState("");
   const [book, setBook] = useState<PDFDocument | null>(null);
@@ -55,7 +56,7 @@ export function Originals({ meet, duties, revision, language, saving, setSaving,
   const [error, setError] = useState("");
   const [reading, setReading] = useState(false);
   const preview = useRef<HTMLAnchorElement>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ revision: number; text: string } | null>(null);
   const review = useRef<HTMLParagraphElement>(null);
   const duty = duties.find(d => d.id === id);
   const count = book?.getPageCount() ?? 0;
@@ -70,10 +71,10 @@ export function Originals({ meet, duties, revision, language, saving, setSaving,
     return () => { generation.current++; };
   }, [revision]);
   useLayoutEffect(() => {
-    if (!notice || saving) return;
+    if (!notice) return;
     review.current?.focus({ preventScroll: true });
     review.current?.scrollIntoView({ block: "center" });
-  }, [notice, saving]);
+  }, [notice]);
   useLayoutEffect(() => {
     if (!ready || !preview.current) return;
     const url = URL.createObjectURL(ready);
@@ -123,29 +124,29 @@ export function Originals({ meet, duties, revision, language, saving, setSaving,
       onTell(remove ? text.removed : text.saved, true);
     } catch (reason) {
       if (mark !== generation.current) return;
-      if (!(reason instanceof Problem) || reason.status !== 412) {
-        onFail(reason);
-        return;
-      }
+      const result = await reviewWrite(reason, meet);
+      if (mark !== generation.current) return;
+      if (!result) return onFail(reason);
       // The local booklet is reusable. The chosen duty, page range and any
       // confirmation to remove or replace an original belong to the old draft.
       clear();
       setId("");
-      const failure = await reviewConflict(reason, meet, fresh => {
-        if (mark !== generation.current) return;
-        setNotice(`${text.changed} ${text.review} ${fresh.revision}. ${text.chooseAgain}`);
-        onDraft(fresh);
+      onTell("");
+      if (!result.fresh) return onUnavailable?.();
+      const next = result.fresh.revision ?? 0;
+      setNotice({
+        revision: next,
+        text: `${result.uncertain ? text.uncertain : text.changed} ${text.review} ${next}. ${text.chooseAgain}`,
       });
-      if (mark !== generation.current) return;
-      if (failure !== reason && failure instanceof Problem) setNotice(failure.message);
-      onFail(failure);
+      onDraft(result.fresh);
+      if (!result.uncertain) onFail(reason);
     } finally { setSaving(false); }
   };
   return (
     <section id="forarna-original" className="kort" aria-labelledby="original-title">
       <h2 id="original-title">{text.title}</h2>
       <p className="liten">{text.note}</p>
-      {notice && <p id="original-review" ref={review} tabIndex={-1} className="att-kolla">{notice}</p>}
+      {notice?.revision === revision && <p id="original-review" ref={review} tabIndex={-1} className="att-kolla" role="status">{notice.text}</p>}
       <label>{text.duty}
         <select value={id} disabled={busy} onChange={event => { clear(); setNotice(null); setId(event.target.value); }}>
           <option value="">{text.choose}</option>

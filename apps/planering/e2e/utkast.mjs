@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
+import { loseReceipt } from "./brutet.mjs";
 
 const baseURL = process.env.PROV_ADRESS;
 assert.match(baseURL ?? "", /^http:\/\/(?:127\.0\.0\.1|localhost):\d+$/);
@@ -76,6 +77,12 @@ try {
   await send(b, "answers", 200, () => choice(b, "2").click());
   await b.locator("#detail").waitFor({ state: "detached" });
 
+  const snapshot = async name => {
+    if (process.env.PROV_BILDER) {
+      await b.evaluate(() => document.fonts.ready);
+      await b.screenshot({ path: join(process.env.PROV_BILDER, name + ".png"), animations: "disabled" });
+    }
+  };
   // A stale upload cannot displace the other planner's PDF, and the same file can be chosen again.
   await open("forarna");
   const input = tab => tab.locator('#forarna-instruktioner input[type="file"]:enabled');
@@ -84,9 +91,29 @@ try {
   });
   await Promise.all([a, b].map(tab => input(tab).waitFor({ state: "attached" })));
   await send(a, "instructions.pdf", 200, () => choose(a, "Första"));
+  const pdfWrites = [];
+  b.on("request", request => {
+    if (request.method() === "POST" && new URL(request.url()).pathname === path + "/instructions.pdf") pdfWrites.push(request);
+  });
+  const reviewPdf = async (name, count, message) => {
+    const notice = b.locator("#pdf-review:focus");
+    await notice.filter({ hasText: message }).waitFor();
+    await b.locator("#instruktioner-pdf a").filter({ hasText: name + ".pdf" }).waitFor();
+    assert.ok(await notice.evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      return rect.top >= document.querySelector(".hubbhuvud").getBoundingClientRect().bottom
+        && rect.bottom <= innerHeight && document.documentElement.scrollWidth <= innerWidth;
+    }));
+    await b.keyboard.press("Enter");
+    assert.equal(pdfWrites.length, count);
+  };
   await send(b, "instructions.pdf", 412, () => choose(b, "Andra"));
-  await b.locator("#instruktioner-pdf a").filter({ hasText: "Första.pdf" }).waitFor();
+  await reviewPdf("Första", 1, "Ditt val sparades inte");
+  await snapshot("pdf-forsta");
+  await loseReceipt(b, path + "/instructions.pdf");
   await send(b, "instructions.pdf", 200, () => choose(b, "Andra"));
+  await reviewPdf("Andra", 2, "Sparningen kunde inte bekräftas");
+  await snapshot("pdf-andra");
 
   // No number is allocated for an old review. Only the next explicit click publishes the new draft.
   await open("versioner");
@@ -110,12 +137,6 @@ try {
   console.log("H81 · två planerare, tre konflikter, tre nya val, en publicerad version");
 
   // Applying an old preview must not merge it into someone else's draft.
-  const snapshot = async name => {
-    if (process.env.PROV_BILDER) {
-      await b.evaluate(() => document.fonts.ready);
-      await b.screenshot({ path: join(process.env.PROV_BILDER, name + ".png"), animations: "disabled" });
-    }
-  };
   await b.goto("/planering/" + meet + "/data?block=places&sok=Lekby");
   const file = {
     name: "asen.station.json", mimeType: "application/json",
@@ -383,6 +404,28 @@ try {
   assert.deepEqual(await (await a.request.get(path + "/versions/1")).json(), pkg);
   assert.equal(publications, 1);
   console.log("Versioner · avbruten kvittens, v2 finns en gång, v1 är orörd");
+
+  // A removal may have reached the Hub, even if the next read also fails.
+  await b.goto("/planering/" + meet + "/forarna");
+  const remove = b.getByRole("button", { name: "Ta bort PDF:en" });
+  await remove.waitFor();
+  await loseReceipt(b, path + "/changes", path);
+  await send(b, "changes", 200, () => remove.press("Enter"));
+  await b.locator("#unverified:focus").waitFor();
+  await b.keyboard.press("Enter");
+  assert.equal(await remove.count(), 0);
+  assert.equal(await input(b).count(), 0);
+  assert.equal(await save.count(), 0);
+  assert.match(await b.locator("#instruktioner-pdf").innerText(), /Tidigare fil · Andra.pdf/);
+  assert.equal(await b.locator("#instruktioner-pdf a").count(), 0);
+  const actual = await (await a.request.get(path)).json();
+  assert.ok(!actual.package.attachments?.some(item => item.kind === "instructions"));
+  assert.deepEqual(await (await a.request.get(path + "/versions/1")).json(), pkg);
+  await snapshot("pdf-gammal");
+  await b.reload();
+  await input(b).waitFor({ state: "attached" });
+  assert.equal(await b.locator("#instruktioner-pdf a").count(), 0);
+  console.log("PDF · Första avvisar gammalt val, Andra sparad en gång, borttagen ur utkastet efter två avbrott");
 } finally {
   await browser.close();
 }
