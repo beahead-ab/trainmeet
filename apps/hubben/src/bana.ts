@@ -6,6 +6,7 @@
 import type { components } from "../../../contracts/types";
 import type { Now } from "./api";
 import type { Package } from "./andringar";
+import { DAY, timeline } from "./graf";
 
 type Schemas = components["schemas"];
 type Place = Package["places"][number];
@@ -347,6 +348,40 @@ export const minutesOf = (text: string | null | undefined) => (text ? Number(tex
 /** Minutes from a to b on the clock, the short way round midnight. */
 export const between = (a: number, b: number) => ((b - a + 2160) % 1440) - 720;
 
+// At 00:01 a call at 00:05 may still be 24 hours away. Drift counts seconds
+// past midnight until Starta ny dag. Match both the visit and the timetable
+// time before using the package's day (including a stop across midnight).
+export function minutesInWindow({ time, seconds }: Now["clock"], pkg: Package | null | undefined, from: number, to: number) {
+  const clock = minutesOf(time) ?? 0;
+  const now = Math.floor(seconds / 60);
+  const within = (delta: number) => delta >= from && delta <= to ? delta : null;
+  const fallback = (_leg: Leg, minute: number) => within(between(clock, minute));
+  if (!pkg || !Number.isSafeInteger(now) || now % DAY !== clock) return fallback;
+  const halts = new Set(pkg.places.filter(place => place.kind === "halt").map(place => place.id));
+  const trips = new Map<string, { train: string; from: string; to: string; departure: number | null; arrival: number | null }>();
+  const pending = new Map(pkg.trains?.map(train => [train.id, train]));
+  return (leg: Leg, minute: number) => {
+    // Both windows are shorter than half a day. Stabling follows the actual arrival.
+    const near = fallback(leg, minute);
+    if (near === null || leg.state === "arrived") return near;
+    // Resolve each relevant train once. Most trains are outside the window.
+    const train = pending.get(leg.train);
+    if (train) {
+      pending.delete(leg.train);
+      const stops = timeline(train).calls.filter(stop => !halts.has(stop.call.place));
+      for (let i = 1; i < stops.length; i++) {
+        const a = stops[i - 1]!, b = stops[i]!;
+        trips.set(a.call.id, { train: train.id, from: a.call.place, to: b.call.place, departure: a.departure, arrival: b.arrival });
+      }
+    }
+    const trip = trips.get(leg.leg);
+    // A paper train or a more recent change in Drift may have no matching time.
+    if (!trip || trip.train !== leg.train || trip.from !== leg.from_place || trip.to !== leg.to_place) return near;
+    const at = leg.state === "on_the_way" ? trip.arrival : trip.departure;
+    return at !== null && at % DAY === minute ? within(at - now) : near;
+  };
+}
+
 /** A train shows at its start track this long before it leaves, and where it ends this long. */
 export const SHOWN_BEFORE = 15;
 export const SHOWN_AFTER = 10;
@@ -388,6 +423,7 @@ export function trafficOf(pkg: Package, now: Now): Traffic {
   const calls = new Map((pkg.trains ?? []).flatMap((train) => train.calls.map((call) => [call.id, call] as const)));
   const places = new Map(pkg.places.map((place) => [place.id, place]));
   const clock = minutesOf(now.clock.time) ?? 0;
+  const starting = minutesInWindow(now.clock, pkg, 0, SHOWN_BEFORE);
   const traffic: Traffic = { tracks: new Map(), yards: new Map(), sections: new Map(), online: [], cleared: [], requested: [], ends: [] };
   const put = (place: string, track: string | null | undefined, entry: OnTrack) => {
     if (places.get(place)?.kind === "shadow_yard") {
@@ -443,7 +479,7 @@ export function trafficOf(pkg: Package, now: Now): Traffic {
       }
     } else if (ahead) {
       const leaves = minutesOf(ahead.departure);
-      if (leaves !== null && between(clock, leaves) >= 0 && between(clock, leaves) <= SHOWN_BEFORE) {
+      if (leaves !== null && starting(ahead, leaves) !== null) {
         put(ahead.from_place, start(ahead), { train: ahead.train, number: ahead.train_number, state: "here", toward: ahead.to_place, at: ahead.departure ?? null });
       }
     }
