@@ -71,6 +71,7 @@ export type BoxPageProps = {
   entry: string | null;
   message: string;
   loginError: string;
+  joining?: boolean;
   code: string;
   onLogIn?: (name: string, code: string, display: { rows: 2 | 4; cols: 16 | 20 }) => void;
   onPress?: (key: Key) => void;
@@ -96,10 +97,20 @@ export function BoxPage(props: BoxPageProps) {
   );
 }
 
-function LoginCard({ provbanan, loginError, code, onLogIn }: BoxPageProps) {
+function LoginCard({ provbanan, loginError, joining, code, onLogIn }: BoxPageProps) {
   const [name, setName] = useState(() => `Box ${Math.floor(Math.random() * 90 + 10)}`);
   const [typed, setTyped] = useState(code);
   const [display, setDisplay] = useState("2x16");
+  const error = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    const el = error.current;
+    if (!loginError || !el) return;
+    // A failed request can finish below the keyboard. Leave focus alone if the
+    // visitor has already moved to the header while waiting for the answer.
+    if (document.activeElement !== document.body && !el.closest("#login")?.contains(document.activeElement)) return;
+    el.focus({ preventScroll: true });
+    el.scrollIntoView({ block: "nearest" });
+  }, [loginError]);
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const [rows, cols] = display.split("x").map(Number);
@@ -111,23 +122,23 @@ function LoginCard({ provbanan, loginError, code, onLogIn }: BoxPageProps) {
       <p className="ingress">
         Anslut boxen till {provbanan ? "en provkörning med koden som står på Provbanan under Boxar" : "träffen med koden som trafikledningen visar under Anslut"}. Varje flik blir en egen box.
       </p>
-      <form id="login-form" className="falt" onSubmit={submit}>
+      <form id="login-form" className="falt" onSubmit={submit} aria-busy={joining}>
         <label>
-          Boxens namn <input id="name" maxLength={40} required autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
+          Boxens namn <input id="name" disabled={joining} maxLength={40} required autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
         </label>
         <label>
-          Kod <input id="code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} required autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} />
+          Kod <input id="code" disabled={joining} inputMode="numeric" pattern="[0-9]{6}" maxLength={6} required autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} />
         </label>
         <label>
           Display{" "}
-          <select id="display" value={display} onChange={(e) => setDisplay(e.target.value)}>
+          <select id="display" disabled={joining} value={display} onChange={(e) => setDisplay(e.target.value)}>
             <option value="2x16">16 × 2, som de flesta boxar</option>
             <option value="4x20">20 × 4</option>
           </select>
         </label>
-        <button type="submit">Anslut</button>
+        <button type="submit" disabled={joining}>{joining ? "Ansluter …" : "Anslut"}</button>
       </form>
-      <p id="login-error" className="fel" role="alert">
+      <p ref={error} tabIndex={-1} id="login-error" className="fel" role="alert">
         {loginError}
       </p>
     </section>
@@ -251,6 +262,8 @@ export function App() {
   const [message, setMessage] = useState("");
   const [unconfirmed, setUnconfirmed] = useState("");
   const [loginError, setLoginError] = useState("");
+  const [joining, setJoining] = useState(false);
+  const connecting = useRef(false);
   const shownAt = useRef(0);
   const updatedAt = useRef(0);
   const [stale, setStale] = useState(false);
@@ -506,6 +519,10 @@ export function App() {
   }, [onPress]);
 
   const onLogIn = async (name: string, typed: string, display: { rows: 2 | 4; cols: 16 | 20 }) => {
+    // Each POST registers a separate box, even if only one reply reaches the tab.
+    if (connecting.current) return;
+    connecting.current = true;
+    setJoining(true);
     const attempt = sessionFrames.current.begin();
     activeSession.current = null;
     try {
@@ -514,12 +531,26 @@ export function App() {
       // no sound
     }
     setLoginError("");
-    const answer = await logIn({ name, code: typed, display });
-    if (!attempt.current()) return;
-    if (!answer.session) return setLoginError(answer.problem);
-    const box = { ...answer.session, name };
-    writeSession(box);
-    setSession(box);
+    const request = new AbortController();
+    const timer = window.setTimeout(() => request.abort(), SILENCE_MS);
+    try {
+      const answer = await logIn({ name, code: typed, display }, request.signal);
+      if (!attempt.current()) return;
+      if (!answer.session) {
+        const where = provbanan ? "Boxar på Provbanan" : "Väntar i Klienter";
+        setLoginError(answer.unconfirmed
+          ? answer.problem + " Kontrollera först om boxen syns under " + where + "."
+          : answer.problem);
+        return;
+      }
+      const box = { ...answer.session, name };
+      writeSession(box);
+      setSession(box);
+    } finally {
+      window.clearTimeout(timer);
+      connecting.current = false;
+      setJoining(false);
+    }
   };
 
   return (
@@ -535,6 +566,7 @@ export function App() {
       unconfirmed={unconfirmed}
       onDismiss={() => setUnconfirmed("")}
       loginError={loginError}
+      joining={joining}
       code={code}
       onLogIn={onLogIn}
       onPress={onPress}

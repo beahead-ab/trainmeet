@@ -142,6 +142,17 @@ body {
 .falt button {
   cursor: pointer;
 }
+.falt button:disabled {
+  cursor: wait;
+}
+#login-error {
+  scroll-margin-block: 12px;
+}
+#login-error:focus {
+  outline: 2px solid currentColor;
+  outline-offset: 4px;
+  border-radius: 2px;
+}
 .fel {
   color: #b42318;
   min-height: 1.5em;
