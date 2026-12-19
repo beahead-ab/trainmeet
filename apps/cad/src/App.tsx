@@ -38,6 +38,7 @@ import { ExportPage } from "./Export";
 import { samePhoto, withMeasurement, type MeasureChoice } from "./fotomatt";
 import { PhotoPage, SketchPage, UploadPage } from "./Foto";
 import type { Point } from "./geometry";
+import { landscapeApi, type Landscape } from "./landskapapi";
 import { LasMatt } from "./LasMatt";
 import { LibraryPage } from "./Library";
 import { MobileApp } from "./Mobil";
@@ -101,6 +102,7 @@ export type ShellProps = {
   /** Ritningen: the change set, CAD's drawing of it, and Lås mått's proposal. */
   editor?: Editor | null;
   drawing?: DrawingView | null;
+  landscape?: Landscape | null;
   proposal?: LockProposal | null;
   busy?: boolean;
   stale?: boolean;
@@ -365,6 +367,7 @@ function Page(props: ShellProps) {
       <Ritningen
         module={props.module}
         view={props.drawing ?? null}
+        landscape={props.landscape ?? null}
         changes={props.editor?.ops.length ?? 0}
         undone={props.editor?.undone.length ?? 0}
         busy={props.busy}
@@ -520,6 +523,7 @@ function LibraryApp() {
   const [error, setError] = useState<string | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [drawing, setDrawing] = useState<DrawingView | null>(null);
+  const [drawingLandscape, setDrawingLandscape] = useState<Landscape | null>(null);
   const [proposal, setProposal] = useState<LockProposal | null>(null);
   const [busy, setBusy] = useState(false);
   const [stale, setStale] = useState(false);
@@ -694,6 +698,21 @@ function LibraryApp() {
     }
   }, [drawingModule, editor, moduleReads]);
 
+  useEffect(() => {
+    if (!drawingModule) {
+      setDrawingLandscape(null);
+      return;
+    }
+    let current = true;
+    landscapeApi.landscape(drawingModule.id, drawingModule.latest).then(
+      (found) => current && setDrawingLandscape(found),
+      () => current && setDrawingLandscape(null),
+    );
+    return () => {
+      current = false;
+    };
+  }, [drawingModule?.id, drawingModule?.latest]);
+
   const apply = useCallback(
     (next: Editor) => {
       if (!drawingModule) return;
@@ -855,6 +874,7 @@ function LibraryApp() {
     },
     editor,
     drawing,
+    landscape: drawingLandscape,
     proposal,
     busy,
     stale,
