@@ -372,6 +372,52 @@ try {
   assert.deepEqual(await (await a.request.get(path + "/versions/1")).json(), pkg);
   console.log("Förarna · ny text, borttagning, eget val, norsk text kvar lokalt och version 1 orörd");
 
+  // A receipt can be lost even though the exact translation is in the draft.
+  const textWrites = [];
+  b.on("request", r => {
+    if (r.method() === "POST" && new URL(r.url()).pathname === path + "/changes") textWrites.push(r);
+  });
+  await language.selectOption("nb");
+  await loseReceipt(b, path + "/changes");
+  const norwegian = await (await send(b, "changes", 200, () => save.press("Enter"))).json();
+  assert.equal(norwegian.package.about.nb.instructions, "Før avgang");
+  await b.locator("#text-review:focus").filter({ hasText: "Samma text finns i utkastet" }).waitFor();
+  await b.keyboard.press("Enter");
+  assert.ok(await save.isDisabled());
+  assert.equal(await b.locator("#osparat-sprak").count(), 0);
+  assert.equal(textWrites.length, 1);
+  assert.match(await b.locator("#text-review").innerText(), /Norska/);
+  assert.ok(await field.evaluate(el => {
+    const rect = el.getBoundingClientRect();
+    return rect.top > document.querySelector(".hubbhuvud").getBoundingClientRect().bottom &&
+      rect.top + 40 < innerHeight && document.documentElement.scrollWidth <= innerWidth;
+  }));
+  await snapshot("sprak-brutet");
+
+  // A competing save can also land between the interrupted POST and our GET.
+  await language.selectOption("de");
+  await field.fill(theirs);
+  const competing = "Abfahrt erst nach Freigabe.";
+  await b.route("**" + path, async route => {
+    assert.equal(route.request().method(), "GET");
+    await otherText(norwegian.revision + 1, competing);
+    await route.continue();
+  }, { times: 1 });
+  await loseReceipt(b, path + "/changes");
+  await send(b, "changes", 200, () => save.click());
+  await b.locator("#jamfor-instruktioner:focus").filter({ hasText: competing }).waitFor();
+  assert.match(await reviewText.innerText(), /Sparningen kunde inte bekräftas/);
+  assert.equal(await field.inputValue(), theirs);
+  assert.ok(await save.isDisabled());
+  await b.keyboard.press("Enter");
+  assert.equal(textWrites.length, 2);
+  await snapshot("sprak-nyare");
+  await reviewText.getByRole("button").first().click();
+  assert.equal(await field.inputValue(), competing);
+  assert.ok(await save.isDisabled());
+  assert.equal((await (await a.request.get(path)).json()).package.about.de.instructions, competing);
+  console.log("Förarna · norska texten återfunnen, nyare tysk text skyddad efter förlorat svar");
+
   // The server can have finished a publication even if the body of the 201
   // never arrives. Never say which version we published from a broken reply.
   await open("versioner");

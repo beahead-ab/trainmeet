@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { InstructionText } from "@trainmeet/hubben";
-import { planning, reviewConflict, reviewWrite, type Draft, type InstructionLanguage, type PaperReadingPayer, type PaperReadingSettings } from "./api";
+import { planning, reviewWrite, type Draft, type InstructionLanguage, type PaperReadingPayer, type PaperReadingSettings } from "./api";
 import type { Duty, Package } from "./data";
 import { Originals } from "./Originals";
 
@@ -58,6 +58,11 @@ export const TEXT = {
     clear: "Använd det tomma fältet",
     text: "Instruktionerna som text",
     save: "Spara texten",
+    textLost: "Sparningen kunde inte bekräftas.",
+    textRejected: "Utkastet har ändrats. Ditt val sparades inte.",
+    textHere: "Samma text finns i utkastet.",
+    textEmpty: "Det finns ingen text på det här språket i utkastet.",
+    textLocal: "Din text skiljer sig från utkastet. Kontrollera den innan du sparar igen.",
     saved: "Instruktionerna är sparade i utkastet. De följer med nästa version.",
     pdf: "Instruktionerna som PDF",
     noPdf: "Ingen PDF är inlagd.",
@@ -122,6 +127,11 @@ export const TEXT = {
     clear: "Use the empty field",
     text: "The instructions as text",
     save: "Save the text",
+    textLost: "We could not confirm the save.",
+    textRejected: "The draft has changed. Your choice was not saved.",
+    textHere: "The same text is in the draft.",
+    textEmpty: "The draft has no text for this language.",
+    textLocal: "Your text differs from the draft. Check it before you save again.",
     saved: "The instructions are saved in the draft. They go with the next version.",
     pdf: "The instructions as PDF",
     noPdf: "No PDF is added.",
@@ -247,6 +257,9 @@ export function ForarnaPage({ admin, onPending, onUnavailable, stale, meet, draf
   const field = useRef<HTMLTextAreaElement>(null);
   const comparison = useRef<HTMLElement>(null);
   const focusReview = useRef<InstructionLanguage | null>(null);
+  const [textReview, setTextReview] = useState<{ draft: Draft; lang: InstructionLanguage; uncertain: boolean } | null>(null);
+  const textNotice = useRef<HTMLParagraphElement>(null);
+  const reviewingText = textReview && textReview.draft === draft && textReview.lang === lang;
   const [pdfReview, setPdfReview] = useState<{ draft: Draft; uncertain: boolean } | null>(null);
   const pdfNotice = useRef<HTMLParagraphElement>(null);
   useLayoutEffect(() => {
@@ -278,8 +291,9 @@ export function ForarnaPage({ admin, onPending, onUnavailable, stale, meet, draf
   useLayoutEffect(() => {
     if (saving) return;
     if (focusReview.current === lang && document.activeElement !== field.current) {
-      comparison.current?.focus({ preventScroll: true });
-      comparison.current?.scrollIntoView({ block: "end" });
+      const target = comparison.current ?? textNotice.current;
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView({ block: comparison.current ? "end" : "center" });
     }
     focusReview.current = null;
   }, [saving, lang, conflict]);
@@ -294,6 +308,7 @@ export function ForarnaPage({ admin, onPending, onUnavailable, stale, meet, draf
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
   const edit = (value: string, base = edits[lang]?.base ?? kept) => {
+    if (reviewingText) setTextReview(null);
     const next = { ...edits, [lang]: { value, base } };
     if (value === kept && !saving) delete next[lang];
     setEdits(next);
@@ -309,6 +324,7 @@ export function ForarnaPage({ admin, onPending, onUnavailable, stale, meet, draf
     event.preventDefault();
     if (!admin || !draft || saving || conflict || written === kept) return;
     setSaving(true);
+    setTextReview(null);
     try {
       const next = await planning.change(meet, { revision: draft.revision ?? 0, changes: [{ instructions: "text", language: lang, text: written.trim() || null, pdf: null }] });
       onDraft(next);
@@ -323,10 +339,14 @@ export function ForarnaPage({ admin, onPending, onUnavailable, stale, meet, draf
       });
       onTell(text.saved, true);
     } catch (error) {
-      onFail(await reviewConflict(error, meet, fresh => {
-        focusReview.current = lang;
-        onDraft(fresh);
-      }));
+      const result = await reviewWrite(error, meet);
+      if (!result) return onFail(error);
+      onTell("");
+      if (!result.fresh) return onUnavailable?.();
+      focusReview.current = lang;
+      setTextReview({ draft: result.fresh, lang, uncertain: result.uncertain });
+      onDraft(result.fresh);
+      if (!result.uncertain) onFail(error);
     } finally {
       setSaving(false);
     }
@@ -430,12 +450,19 @@ export function ForarnaPage({ admin, onPending, onUnavailable, stale, meet, draf
                   {review.length > 0 && <span className="granska-sprak">{text.review} · {review.map(key => text.languages[key]).join(", ")}</span>}
                   {!written.trim() && saved.some(key => key !== lang) && <span id="annat-sprak">{text.fallback}</span>}
                 </div>
+                {reviewingText && admin && !conflict && (
+                  <p id="text-review" ref={textNotice} className="att-kolla" role="status" tabIndex={-1}>
+                    <b>{text.languages[lang]}</b>{" · "}{textReview.uncertain ? text.textLost : text.textRejected}{" "}
+                    {written !== kept ? text.textLocal : kept ? text.textHere : text.textEmpty}
+                  </p>
+                )}
                 <label className="block">
                   {conflict ? `${text.mine} · ${text.languages[lang]}` : text.text}
                   <textarea ref={field} id="instruktioner-text" lang={lang} rows={conflict ? 3 : 12} placeholder={text.noText} maxLength={20000} value={written} readOnly={!admin} onChange={(event) => edit(event.target.value)} />
                 </label>
                 {conflict && admin && (
                   <section ref={comparison} id="jamfor-instruktioner" className="block" tabIndex={-1} aria-labelledby="jamfor-rubrik">
+                    {reviewingText && textReview.uncertain && <p role="status">{text.textLost}</p>}
                     <h3 id="jamfor-rubrik">{text.changed} · {text.languages[lang]}</h3>
                     {kept ? <div className="sparad-text" lang={lang} tabIndex={0}>{kept}</div> : <p>{text.removed}</p>}
                     <p>{text.compare}</p>
