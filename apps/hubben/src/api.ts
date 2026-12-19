@@ -128,7 +128,7 @@ export const hub = {
   saveTellurian: (change: TellurianChange, run?: string | null) => call<TellurianSettings>("/api/hub/tellurian", change, runHeaders(run)),
   tellurianLog: (run?: string | null) => call<TellurianLogEntry[]>("/api/hub/tellurian/log", undefined, runHeaders(run)),
   // Deltagarna (S8): what the participant page may show the one who looks.
-  participant: () => call<Participant>("/api/deltagare"),
+  participant: (signal?: AbortSignal) => call<Participant>("/api/deltagare", undefined, {}, undefined, signal),
   // Only the opaque revision from the Hub, never a name or password.
   wifiPicture: (revision?: string | null) => "/api/deltagare/wifi.svg" + (revision ? "?v=" + encodeURIComponent(revision) : ""),
   // Egen AI under Den här hubben (H58): the key goes in and is never shown again.
