@@ -166,7 +166,8 @@ CREATE TABLE IF NOT EXISTS driver (
     person TEXT,
     photo BLOB,
     photo_type TEXT,
-    photo_version INTEGER NOT NULL DEFAULT 0
+    photo_version INTEGER NOT NULL DEFAULT 0,
+    show_on_map INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS driver_join (
     run_id TEXT PRIMARY KEY REFERENCES preview_run(id) ON DELETE CASCADE,
@@ -289,6 +290,7 @@ class DriverRecord:
     photo_type: str | None
     photo_version: int
     joined: datetime
+    show_on_map: bool
 
 
 def _waits(client: dict[str, Any]) -> bool:
@@ -438,6 +440,7 @@ class PreviewStore:
         # Ready before any thread uses the file (core/sqlite.py).
         prepare(path, _SCHEMA)
         add_columns(path, "drift_refusal", [("model_second", "INTEGER")])
+        add_columns(path, "driver", [("show_on_map", "INTEGER NOT NULL DEFAULT 0")])
 
     @contextmanager
     def _transaction(
@@ -2862,7 +2865,8 @@ class PreviewStore:
             return self._driver(db, run_id, driver_id), key
 
     _DRIVER_COLUMNS: Final = (
-        "driver_id, run_id, name, level, state, person, photo_type, photo_version, created"
+        "driver_id, run_id, name, level, state, person, photo_type, photo_version, "
+        "created, show_on_map"
     )
 
     @staticmethod
@@ -2877,6 +2881,7 @@ class PreviewStore:
             photo_type=row[6],
             photo_version=int(row[7]),
             joined=datetime.fromtimestamp(row[8], UTC),
+            show_on_map=row[9] == 1,
         )
 
     def _driver(self, db: sqlite3.Connection, run_id: str, driver_id: str) -> DriverRecord:
@@ -2926,6 +2931,7 @@ class PreviewStore:
         level: DriverLevel | None = None,
         state: str | None = None,
         clear_state: bool = False,
+        show_on_map: bool | None = None,
         person: str | None = None,
         check: Callable[[Drift], None] | None = None,
     ) -> DriverRecord:
@@ -2938,12 +2944,14 @@ class PreviewStore:
             if check is not None:
                 check(self._load(db, run_id, now_utc(), restart=False))
             db.execute(
-                "UPDATE driver SET name=?, level=?, state=?, person=? WHERE driver_id=?",
+                "UPDATE driver SET name=?, level=?, state=?, person=?, show_on_map=? "
+                "WHERE driver_id=?",
                 (
                     " ".join(name.split()) if name else found.name,
                     (level or found.level).value,
                     None if clear_state else (state or found.state),
                     person or found.person,
+                    found.show_on_map if show_on_map is None else show_on_map,
                     driver_id,
                 ),
             )

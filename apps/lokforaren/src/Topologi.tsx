@@ -1,4 +1,4 @@
-import { gridOf, linksOf, type Package } from "@trainmeet/hubben";
+import { Checkins, driverSummary, gridOf, linksOf, useDriverIcons, type Package } from "@trainmeet/hubben";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, refKey, type DriverMe, type Korplan, type ServiceOffer, type TrainPosition } from "./api";
 import { stationReport } from "./korplan";
@@ -126,7 +126,9 @@ function dutyGrid(order: string[], links: ReturnType<typeof linksOf>, way: Stop[
 }
 
 /** Where each place stands, and which links and places the service's way takes. */
-export function topologyOf(pkg: Package, offer: ServiceOffer, widths?: Map<string, number>, available = 0): Topology | null {
+export function topologyOf(pkg: Package, offer: ServiceOffer, widths?: Map<string, number>, available = 0, withIcons = false): Topology | null {
+  // Keep faces below the station name, clear of a train above it and of the next row.
+  const step = STEP_Y + (withIcons ? 24 : 0);
   const links = linksOf(pkg);
   const used = pkg.places.filter((place) => place.kind !== "halt" && links.some((link) => link.a === place.id || link.b === place.id));
   if (used.length < 2) return null;
@@ -140,7 +142,7 @@ export function topologyOf(pkg: Package, offer: ServiceOffer, widths?: Map<strin
   const rows = [...grid.values()].map(([, row]) => row);
   const half = new Map<number, number>();
   for (const [id, [column]] of grid) {
-    half.set(column, Math.max(half.get(column) ?? 18, Math.ceil((widths?.get(id) ?? 0) / 2) + 5));
+    half.set(column, Math.max(half.get(column) ?? (withIcons ? 26 : 18), Math.ceil((widths?.get(id) ?? 0) / 2) + 5));
   }
   // Fit the whole line when the labels fit. Never shrink the text itself.
   const x = new Map<number, number>();
@@ -161,10 +163,10 @@ export function topologyOf(pkg: Package, offer: ServiceOffer, widths?: Map<strin
     if (!at) return [];
     const [column, row] = at;
     // Let a side line slope outwards without moving the label into the next column.
-    const slack = (half.get(column) ?? 0) + gap / 2 - (widths?.get(place.id) ?? 0) / 2 - 5;
+    const slack = (half.get(column) ?? 0) + gap / 2 - Math.max(withIcons ? 22 : 0, (widths?.get(place.id) ?? 0) / 2) - 5;
     const shift = linear && row ? Math.max(0, Math.min(18, slack)) * (column ? 1 : -1) : 0;
     return [{ id: place.id, name: place.name, x: (x.get(column) ?? MARGIN) + shift,
-      y: MARGIN + (row - top) * STEP_Y, onWay: onWay.has(place.id),
+      y: MARGIN + (row - top) * step, onWay: onWay.has(place.id),
       stops: stops.has(place.id), yard: place.kind === "shadow_yard" }];
   });
   const ids = new Map(places.map((place) => [place.id, place]));
@@ -173,7 +175,7 @@ export function topologyOf(pkg: Package, offer: ServiceOffer, widths?: Map<strin
     way: way.flatMap(stop => ids.get(stop.place) ?? []),
     links: links.filter((link) => ids.has(link.a) && ids.has(link.b)).map((link) => ({ a: link.a, b: link.b, onWay: wayLinks.has(pair(link.a, link.b)) })),
     width: available && widths ? Math.round(end) : Math.max(end, centre + MARGIN),
-    height: MARGIN * 2 + (Math.max(...rows) - top) * STEP_Y,
+    height: MARGIN * 2 + (Math.max(...rows) - top) * step + (withIcons ? 16 : 0),
   };
 }
 
@@ -224,12 +226,14 @@ export function usePackage(driver?: string, revision?: string): Package | null {
 }
 
 /** Topologi: the card in Hela tjänsten. Wide lines scroll sideways in the card (SKARM-22). */
-export function Topologi({ pkg, offer, text, position, standalone }: {
+export function Topologi({ pkg, offer, text, position, standalone, mapRevision }: {
+  mapRevision?: string | null;
   pkg: Package | null; offer: ServiceOffer; text: Text; position?: TrainPosition | null; standalone?: boolean;
 }) {
   const [widths, setWidths] = useState<Map<string, number>>();
   const [available, setAvailable] = useState(0);
-  const drawn = pkg ? topologyOf(pkg, offer, widths, available) : null;
+  const drivers = useDriverIcons(standalone && pkg ? mapRevision : null);
+  const drawn = pkg ? topologyOf(pkg, offer, widths, available, !!standalone) : null;
   const mark = position && drawn ? marker(drawn, position, text) : null;
   const frame = useRef<HTMLDivElement>(null);
   const first = mark?.x ?? drawn?.way[0]?.x ?? 0;
@@ -260,6 +264,7 @@ export function Topologi({ pkg, offer, text, position, standalone }: {
   }, [first, drawn?.width, available, pkg, offer.service.kind, offer.service.id]);
   if (!drawn) return standalone && pkg ? <p role="status">{text.noLayout}</p> : null;
   const at = new Map(drawn.places.map((place) => [place.id, place]));
+  const checkins = driverSummary(drivers, drawn.places, text.checkedInDrivers);
   return (
     <section className="lok-kort lok-topologi" aria-labelledby="lok-topologi-rubrik" id="topologi">
       <h2 id="lok-topologi-rubrik" className="lok-overrubrik">
@@ -271,7 +276,7 @@ export function Topologi({ pkg, offer, text, position, standalone }: {
           event.preventDefault();
           event.currentTarget.scrollLeft = event.key === "Home" ? 0 : event.currentTarget.scrollWidth;
         }}>
-        <svg viewBox={`0 0 ${drawn.width} ${drawn.height}`} width={drawn.width} height={drawn.height} style={{ minHeight: drawn.height }} role="img" aria-label={text.topologyLabel(drawn.way.map((place) => place.name))}>
+        <svg viewBox={`0 0 ${drawn.width} ${drawn.height}`} width={drawn.width} height={drawn.height} style={{ minHeight: drawn.height }} role="img" aria-label={[text.topologyLabel(drawn.way.map((place) => place.name)), checkins].filter(Boolean).join(". ")}>
           {drawn.links.map((link) => {
             const a = at.get(link.a) as TopologyPlace;
             const b = at.get(link.b) as TopologyPlace;
@@ -289,6 +294,10 @@ export function Topologi({ pkg, offer, text, position, standalone }: {
               </text>
             </g>
           ))}
+          {drivers.size > 0 && drawn.places.map(place => (
+            <Checkins key={place.id} x={place.x} y={place.y + 39} icons={drivers.get(place.id)}
+              title={text.checkedInDrivers} limit={2} />
+          ))}
           {mark && (
             <g className="lok-banmarke" key={position?.train} transform={`translate(${mark.x} ${mark.y})`} aria-hidden="true">
               <rect x="-11" y="-11" width="22" height="22" rx="6" />
@@ -300,6 +309,7 @@ export function Topologi({ pkg, offer, text, position, standalone }: {
       <p className="lok-topologi-forklaring">
         <span><i className="streck" aria-hidden="true" />{text.yourService}</span>
         <span><i className="prick" aria-hidden="true" />{text.stop}</span>
+        {checkins && <span><i className="forartecken" aria-hidden="true" />{text.checkedInDrivers}</span>}
       </p>
       {mark && <p className="lok-bantag" role="status">
         {Icon.tag}<span><b>{mark.label}</b> · {text.byStations}</span>

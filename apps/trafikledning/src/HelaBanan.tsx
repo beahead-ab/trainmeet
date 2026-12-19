@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Banoversikt, DeladeSpar, clockText, ENGLISH, lineStrip, numbers, SWEDISH, type Now, type Package, type Traffic } from "@trainmeet/hubben";
+import { Banoversikt, DeladeSpar, clockText, ENGLISH, lineStrip, numbers, SWEDISH, type DriverIcons, type Now, type Package, type Traffic } from "@trainmeet/hubben";
 import { closeUp, panBy } from "./narbild";
 
 type Props = {
@@ -8,6 +8,7 @@ type Props = {
   traffic: Traffic;
   elapsedMs: number;
   stale: boolean;
+  drivers?: DriverIcons;
   language?: "sv" | "en";
   label: string;
 };
@@ -31,7 +32,7 @@ function Open(props: Props) {
   );
 }
 
-function MapDialog({ now, pkg, traffic, elapsedMs, stale, language = "sv", close }: Props & { close: () => void }) {
+function MapDialog({ now, pkg, drivers, traffic, elapsedMs, stale, language = "sv", close }: Props & { close: () => void }) {
   const en = language === "en";
   const title = en ? "Track layout" : "Banöversikt";
   const lost = stale || now.external_clock?.available === false;
@@ -129,7 +130,7 @@ function MapDialog({ now, pkg, traffic, elapsedMs, stale, language = "sv", close
       </div>
       <div className="stor-karta" role="region" aria-label={title} ref={area} tabIndex={0}>
         <div style={zoom ? { minWidth: enlarged(strip.width), minHeight: enlarged(strip.height) } : undefined}>
-          <Banoversikt pkg={pkg} now={now} traffic={traffic} strip={strip} language={language} sectionPrefix={prefix} />
+          <Banoversikt drivers={drivers} pkg={pkg} now={now} traffic={traffic} strip={strip} language={language} sectionPrefix={prefix} />
         </div>
       </div>
       <DeladeSpar pkg={pkg} traffic={traffic} language={language} />

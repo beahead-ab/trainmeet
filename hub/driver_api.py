@@ -162,17 +162,14 @@ def router(
         except MissingRun as error:
             raise HTTPException(404, NO_MEET) from error
 
-    def logged_in(session: str | None, authorization: str | None) -> bool:
-        token = session_of(session, authorization)
-        try:
-            run = running.store.current()
-        except MissingRun:
-            run = None
-        return login.role(token, run) is not None
-
-    def names_shown(request: Request, session: str | None, authorization: str | None) -> bool:
-        """LOK-37, S8: on the meet's network, or logged in."""
-        return on_meet_network(request) or logged_in(session, authorization)
+    def names_shown(
+        request: Request, session: str | None, authorization: str | None, run_id: str
+    ) -> bool:
+        """LOK-37, S8: check the role against the same run as the records we return."""
+        return (
+            on_meet_network(request)
+            or login.role(session_of(session, authorization), run_id) is not None
+        )
 
     def same_site(request: Request) -> None:
         if not _same_site(request):
@@ -185,20 +182,22 @@ def router(
         except UnknownDriver as error:
             raise HTTPException(401, NOT_IN) from error
 
-    def view(record: DriverRecord, shown: bool) -> contract.Driver:
-        photo = (
+    def photo_url(record: DriverRecord) -> str | None:
+        return (
             # Use a new URL so previously cached five-minute responses are not reused.
             f"/api/drift/1/drivers/photos/{record.id}?v=2-{record.photo_version}"
-            if record.photo_type and shown
+            if record.photo_type
             else None
         )
+
+    def view(record: DriverRecord, shown: bool) -> contract.Driver:
         return contract.Driver(
             id=record.id,
             name=record.name if shown else None,
             initials=initials(record.name) if shown else None,
             level=record.level,
             state=contract.DriverState(record.state) if record.state else None,
-            photo=photo,
+            photo=photo_url(record) if shown else None,
             linked=record.person is not None,
             joined=record.joined,
         )
@@ -277,6 +276,7 @@ def router(
         names: dict[str, str | None] = {record.id: record.name}
         return contract.DriverMe(
             driver=view(record, True),
+            show_on_map=record.show_on_map,
             service=drivers.offer(
                 drift, service, level=record.level, names={record.id: record.name}
             )
@@ -429,6 +429,7 @@ def router(
                     level=given.level,
                     state=given.state.value if given.state else None,
                     clear_state=given.clear_state,
+                    show_on_map=given.show_on_map,
                     person=person,
                     check=(lambda d: check_assignment(request, record, d))
                     if "X-TrainMeet-Assignment" in request.headers
@@ -522,7 +523,7 @@ def router(
                 own = found.driver_by_key(header or cookie or "").id
             except UnknownDriver:
                 own = None
-        if own != driver_id and not names_shown(request, session, authorization):
+        if own != driver_id and not names_shown(request, session, authorization, run_id):
             raise HTTPException(404, "Fotot visas på träffens nät eller inloggad.")
         kept = found.driver_photo(run_id, driver_id)
         if kept is None:
@@ -552,7 +553,7 @@ def router(
         response.headers["Cache-Control"] = "no-store"
         found, record = me(cookie, header)
         drift = state(found, record.run_id)
-        shown = names_shown(request, session, authorization)
+        shown = names_shown(request, session, authorization, record.run_id)
         names = {r.id: r.name for r in found.drivers(record.run_id)} if shown else {}
         response.headers["X-TrainMeet-Revision"] = switch_revision(record.run_id, drift)
         return drivers.service_list(drift, level=record.level, query=q, names=names).model_dump(
@@ -926,6 +927,38 @@ def router(
         drift = state(found, current(found))
         return [p.model_dump(mode="json") for p in drivers.positions(drift, now_utc())]
 
+    @routes.get("/map")
+    def locations(
+        request: Request,
+        response: Response,
+        session: SessionCookie = None,
+        authorization: Authorization = None,
+    ) -> contract.DriverMap:
+        """LF14 and S8. A driver's phone key alone never opens the map to people."""
+        response.headers["Cache-Control"] = "private, no-store"
+        found = store()
+        run_id = current(found)
+        if not names_shown(request, session, authorization, run_id):
+            return contract.DriverMap()
+        sharing = [r for r in found.drivers(run_id) if r.show_on_map and not r.state]
+        if not sharing:
+            return contract.DriverMap()
+        drift = state(found, run_id)
+        now = now_utc()
+        icons = []
+        for record in sharing:
+            check = drivers.checked_in(drift, drift.drivers.checkins.get(record.id), now)
+            if check is not None:
+                icons.append(
+                    contract.DriverIcon(
+                        place=check.place,
+                        initials=initials(record.name),
+                        photo=photo_url(record),
+                        fading=check.fading,
+                    )
+                )
+        return contract.DriverMap(revision=switch_revision(run_id, drift), icons=icons)
+
     @routes.get("/list")
     def listed(
         request: Request,
@@ -935,7 +968,7 @@ def router(
         session: SessionCookie = None,
         authorization: Authorization = None,
     ) -> Any:
-        """Förare, and the drivers on the maps (LOK-27): names and photos only under the rule."""
+        """Förare (LOK-27): names and photos only under the rule."""
         response.headers["Cache-Control"] = "no-store"
         found = store()
         run_id = current(found)
@@ -950,7 +983,7 @@ def router(
                 own = found.driver_by_key(header or cookie or "").id
             except UnknownDriver:
                 own = None
-        shown = names_shown(request, session, authorization)
+        shown = names_shown(request, session, authorization, run_id)
         now = now_utc()
         rows: list[dict[str, Any]] = []
         for record in found.drivers(run_id):

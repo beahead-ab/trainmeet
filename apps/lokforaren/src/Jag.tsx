@@ -158,6 +158,31 @@ export function JagTab({ lok, state }: { lok: Lok; state: LokState }) {
           </section>
         </div>
         <div>
+          {(state.mapFeedback === "unknown" || (typeof me.show_on_map === "boolean" && me.assignment)) && (
+            <>
+              <h2 className="lok-avsnitt">{text.onTrack}</h2>
+              <section className="lok-kort">
+                {state.mapFeedback === "unknown" ? (
+                  <>
+                    <strong>{text.showOnMap}</strong>
+                    <p className="lok-varning" role="alert">{text.mapUncertain}</p>
+                    <button type="button" className="lok-knapp mjuk" disabled={state.busy}
+                      onClick={() => void lok.readMapChoice()}>{text.readMapChoice}</button>
+                  </>
+                ) : (
+                  <label className="lok-vaxel">
+                    <span>{text.showOnMap}</span>
+                    <input type="checkbox" role="switch" aria-describedby="lok-kartval"
+                      checked={me.show_on_map} disabled={state.busy}
+                      onChange={event => void lok.profile({ show_on_map: event.target.checked })} />
+                  </label>
+                )}
+                {state.mapFeedback === "reread" && <p role="status" className="lok-upplysning">{text.mapRead}</p>}
+                <p id="lok-kartval" className="lok-not">{text.mapNote}</p>
+              </section>
+            </>
+          )}
+
           <h2 className="lok-avsnitt">{text.reminders}</h2>
           <section className="lok-kort">
             <label className="lok-vaxel">

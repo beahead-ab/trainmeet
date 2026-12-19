@@ -37,6 +37,11 @@ try {
         if (block) await block.promise;
         return answer ? route.fulfill({ json: answer }) : route.fulfill({ status: 503, json: { detail: "Offline" } });
       }
+      if (path === "/api/drift/1/drivers/map") {
+        if (!participant?.full) return route.fulfill({ status: 403, json: { detail: "No access" } });
+        const icons = [{ place: "nby", initials: "IA", fading: false, photo: null }];
+        return route.fulfill({ json: { revision: "revision-1", icons } });
+      }
       if (path === "/api/drift/1/package") {
         const meet = current;
         const names = meet === "grimslov" ? ["Östby", "Fy Syd", "Torp", "Mellby"] : [firstPlace, "Smalspårsjärnvägens Västra", "Furö", "Mellanå", "Sjövik"];
@@ -66,6 +71,9 @@ try {
     await page.locator(".deltagare-bana").waitFor();
     await connect.waitFor();
     await page.evaluate(() => document.fonts.ready.then(() => true));
+    const checkin = page.locator('.bana-svep [data-station="nby"] .forarikoner');
+    await checkin.waitFor();
+    assert.equal(await checkin.locator("text").textContent(), "IA");
     await shot("deltagare");
     const shortcut = page.locator("#snabb-anslut");
     const events = page.locator("#visa-handelser");
@@ -289,6 +297,10 @@ try {
     const started = page.waitForRequest("**/api/deltagare");
     await page.evaluate(() => window.visa("grimslov", false));
     await started;
+    // A public map must not keep even the spoken check-in while the
+    // participant request is still in flight (LF28, S8).
+    assert.equal(await checkin.count(), 0);
+    assert.doesNotMatch(await pan.locator(".banoversikt").getAttribute("aria-label"), /Incheckade förare|Östby · IA/);
     await shot("utloggad");
     assert.ok(!(await text()).includes("provkod-fiktiv"), "Förra nätets uppgifter visas efter utloggning.");
     block.resolve();
@@ -302,12 +314,13 @@ try {
     // reopening it after the next successful poll on the meet network.
     participant = { ...inside, logged_in: false };
     await page.clock.fastForward(31000);
+    await checkin.waitFor();
     await share.click();
     await sheet.waitFor();
     participant = outside;
     await page.clock.fastForward(31000);
     await publicOnly.waitFor();
-    assert.equal(await page.locator("dialog, .qr-par img").count(), 0);
+    assert.equal(await page.locator("dialog, .qr-par img, .forarikoner").count(), 0);
     participant = { ...inside, logged_in: false };
     await page.clock.fastForward(31000);
     await connect.click();

@@ -10,7 +10,28 @@ export async function testJag(browser, origin) {
     const errors = [];
     page.setDefaultTimeout(12000);
     page.on("pageerror", error => errors.push(error.name));
-    page.on("request", request => { if (request.method() !== "GET") errors.push(request.method()); });
+    const changes = [];
+    let confirmed = null;
+    let offline = false;
+    page.on("request", request => {
+      if (request.method() === "GET") return;
+      if (request.method() !== "POST" || !request.url().endsWith("/drivers/me")) errors.push(request.method());
+    });
+    await page.route("**/api/drift/1/drivers/me", async route => {
+      const req = route.request();
+      const me = await page.evaluate(() => window.lok.state.me);
+      if (req.method() === "GET") return offline
+        ? route.fulfill({ status: 200, body: '{"driver":' })
+        : route.fulfill({ json: confirmed ?? me });
+      changes.push([req.headers()["x-trainmeet-assignment"], req.postDataJSON()]);
+      if (changes.length === 1) return route.fulfill({ status: 503, json: { detail: "Avbrott" } });
+      if (changes.length === 4) {
+        confirmed = { ...me, ...req.postDataJSON() };
+        offline = true;
+        return route.fulfill({ status: 200, headers: { "X-TrainMeet-Assignment": "kim-20" }, body: '{"driver":' });
+      }
+      await route.fulfill({ json: { ...me, ...req.postDataJSON() }, headers: { "X-TrainMeet-Assignment": "kim-20" } });
+    });
     await page.goto(origin + "apps/lokforaren/e2e/banbyte.html");
     const shot = async label => {
       if (process.env.PROV_BILDER) await page.screenshot({ path: join(process.env.PROV_BILDER, `kim-${label}-${width}.png`) });
@@ -19,6 +40,8 @@ export async function testJag(browser, origin) {
       const { lok } = window;
       const me = window.answer("kim", "20");
       me.driver.name = "Kim";
+      me.assignment = "kim-20";
+      me.show_on_map = false;
       me.driver.initials = "K";
       me.service.trains = ["2231"];
       me.service.start = { time: "05:00", place: "s", place_name: "Särö" };
@@ -45,19 +68,48 @@ export async function testJag(browser, origin) {
       const rect = selector => document.querySelector(selector).getBoundingClientRect();
       return {
         end: rect(".lok-min-sida .lok-kort:has(.lok-knappar)").bottom,
-        reminder: rect(".lok-vaxel").bottom,
+        reminder: rect(".lok-vaxel:not(:has([aria-describedby=lok-kartval]))").bottom,
+        map: rect("#lok-kartval").bottom,
         account: rect(".lok-jag").left,
         display: rect(".lok-installningar").left,
         menu: document.querySelector(".tm-bottenmeny")?.getBoundingClientRect().top ?? innerHeight,
       };
     });
     if (width === 320 || width === 390) assert.ok(layout.end < layout.menu, JSON.stringify(layout));
-    if (width === 390) assert.ok(layout.reminder < layout.menu);
+    if (width === 390) assert.ok(layout.map < layout.reminder && layout.reminder < layout.menu, JSON.stringify(layout));
     if (width >= 900) assert.ok(layout.display > layout.account);
     const file = profile.locator('input[type="file"]');
     await file.focus();
     assert.equal(await file.evaluate(el => getComputedStyle(el.parentElement).outlineStyle), "solid");
     await shot("fokus");
+
+    const show = page.getByRole("switch", { name: "Visa mig på kartorna" });
+    assert.equal(await show.isChecked(), false);
+    await show.press("Space");
+    await page.getByText("Nu visas kartvalet som Hubben senast bekräftade.").waitFor();
+    assert.equal(await show.isChecked(), false);
+    await show.press("Space");
+    await page.waitForFunction(() => window.lok.state.me.show_on_map);
+    assert.equal(await show.isChecked(), true);
+    await shot("kartval");
+    await show.press("Space");
+    await page.waitForFunction(() => !window.lok.state.me.show_on_map);
+    assert.deepEqual(changes, [true, true, false].map(show_on_map => ["kim-20", { show_on_map }]));
+
+    // A broken success and an unreadable GET must not report a false "off".
+    await show.press("Space");
+    const check = page.getByRole("button", { name: "Hämta kartvalet" });
+    await check.waitFor();
+    assert.equal(await show.count(), 0);
+    await page.getByRole("alert").filter({ hasText: "Din ikon kan synas" }).waitFor();
+    await shot("okant-kartval");
+    offline = false;
+    await check.press("Enter");
+    await show.waitFor();
+    assert.equal(await show.isChecked(), true);
+    assert.equal(changes.length, 4);
+    assert.deepEqual(changes[3], ["kim-20", { show_on_map: true }]);
+    await page.getByText("Nu visas kartvalet som Hubben senast bekräftade.").waitFor();
 
     // When another driver arrives on this same screen, discard the edit.
     await rename.press("Enter");
@@ -67,10 +119,13 @@ export async function testJag(browser, origin) {
       const { lok } = window;
       const me = window.answer("jon", "21");
       me.driver.name = "Jon";
+      me.assignment = "jon-21";
+      me.show_on_map = false;
       me.driver.initials = "J";
       lok.set({ me });
     });
     await profile.getByText("Jon", { exact: true }).waitFor();
+    assert.equal(await page.getByText("Nu visas kartvalet som Hubben senast bekräftade.").count(), 0);
     assert.equal(await field.count(), 0);
     await rename.press("Enter");
     assert.equal(await field.inputValue(), "Jon");
@@ -84,24 +139,28 @@ export async function testJag(browser, origin) {
         window.lok.setLanguage(language);
       }, language);
       await page.locator(".lok-installning select").first().waitFor();
-      for (const scale of [1, 2]) {
-        const outside = await page.evaluate(scale => {
-          const elements = [...document.querySelectorAll("main, main *")].filter(el => !el.closest("svg") && !el.classList.contains("lok-dold"));
-          if (scale > 1) {
-            const sizes = elements.slice(1).map(el => [el, parseFloat(getComputedStyle(el).fontSize)]);
-            for (const [el, size] of sizes) el.style.fontSize = size * scale + "px";
-          }
-          const wrong = elements.filter(el => el.clientWidth && el.scrollWidth > el.clientWidth + 1).map(el => el.className);
-          const avatar = document.querySelector(".lok-jag span.lok-ikon");
-          const text = document.createRange();
-          text.selectNodeContents(avatar);
-          const glyphs = text.getBoundingClientRect();
-          const circle = avatar.getBoundingClientRect();
-          if (glyphs.top < circle.top || glyphs.bottom > circle.bottom) wrong.push("initials outside circle");
-          if (scale > 1) for (const el of elements) el.style.removeProperty("font-size");
-          return wrong;
-        }, scale);
-        assert.deepEqual(outside, [], [width, language, scale, ...outside].join(" "));
+      for (const feedback of [null, "unknown", "reread"]) {
+        await page.evaluate(mapFeedback => window.lok.set({ mapFeedback }), feedback);
+        await page.locator(feedback === "unknown" ? ".lok-varning" : "[aria-describedby=lok-kartval]").first().waitFor();
+        for (const scale of [1, 2]) {
+          const outside = await page.evaluate(scale => {
+            const elements = [...document.querySelectorAll("main, main *")].filter(el => !el.closest("svg") && !el.classList.contains("lok-dold"));
+            if (scale > 1) {
+              const sizes = elements.slice(1).map(el => [el, parseFloat(getComputedStyle(el).fontSize)]);
+              for (const [el, size] of sizes) el.style.fontSize = size * scale + "px";
+            }
+            const wrong = elements.filter(el => el.clientWidth && el.scrollWidth > el.clientWidth + 1).map(el => el.className);
+            const avatar = document.querySelector(".lok-jag span.lok-ikon");
+            const text = document.createRange();
+            text.selectNodeContents(avatar);
+            const glyphs = text.getBoundingClientRect();
+            const circle = avatar.getBoundingClientRect();
+            if (glyphs.top < circle.top || glyphs.bottom > circle.bottom) wrong.push("initials outside circle");
+            if (scale > 1) for (const el of elements) el.style.removeProperty("font-size");
+            return wrong;
+          }, scale);
+          assert.deepEqual(outside, [], [width, language, feedback, scale, ...outside].join(" "));
+        }
       }
     }
     console.log(width, "Kims tjänst i Jag, namnbyte, fokus och fem språk vid normal och dubbel text OK");
