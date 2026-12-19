@@ -203,7 +203,15 @@ def create_app(
     def me() -> tuple[str, str]:
         return links.hub_id(), login.state().name
 
-    running.home_here = lambda meet: homes.home(meet, *me()).here
+    # Resolve the identity outside Planering's writer. links.hub_id()
+    # starts its own write transaction, even for an existing identity.
+    identity = me()
+
+    def receives_proposals(meet: str) -> bool:
+        owner = homes.home(meet, *identity)
+        return owner.here and not homes.returning(owner)
+
+    running.home_here = receives_proposals
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:

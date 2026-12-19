@@ -1,3 +1,3 @@
 # TrainMeet tkl hos Centrera
 
-Gjord ur `main` vid 3bf27c238ac8 av jobbet Centreras publiceringsgrenar. Ändra aldrig här: nästa ändring på `main` skriver över grenen. Railpacks konfiguration är `deploy/centrera/tkl/railpack.json` i `main`, här som `railpack.json`. Se `deploy/centrera/README.md`.
+Gjord ur `main` vid fef8e249e8f1 av jobbet Centreras publiceringsgrenar. Ändra aldrig här: nästa ändring på `main` skriver över grenen. Railpacks konfiguration är `deploy/centrera/tkl/railpack.json` i `main`, här som `railpack.json`. Se `deploy/centrera/README.md`.

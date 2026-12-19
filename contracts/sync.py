@@ -107,7 +107,11 @@ class CloudLink(Contract):
     versions: int = Field(default=0, ge=0, description="Versioner Pi:n har av träffen.")
     problem: Text | None = Field(default=None, description="Varför Pi:n inte når molnet just nu.")
     home_here: bool = Field(
-        default=False, description="Träffens hem är Pi:n: här planeras och publiceras (H35)."
+        default=False, description="Pi:n är senast bekräftade hem för träffen (H35)."
+    )
+    home_pending: bool = Field(
+        default=False,
+        description="Flytten väntar på besked. Lämna tillbaka om home_here, annars Ta hem.",
     )
 
 
