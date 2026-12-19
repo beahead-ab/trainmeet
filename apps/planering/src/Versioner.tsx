@@ -677,7 +677,7 @@ function Rimlighet({ notice, admin, meet, deviations, busy, onLetStand, onTakeBa
       <span className="pill observation">{deviation.title}</span>
       <span>
         {deviation.message}
-        <span className="liten">{` · ${days(deviation.days)}`}</span>
+        <strong className="rimlig-dag">{` · ${deviation.days.length === 1 ? DAY_FULL[deviation.days[0]!] : days(deviation.days)}`}</strong>
       </span>
       <span className="rad svar">
         <a href={grid(deviation)}>Visa i rutnätet</a>
@@ -691,7 +691,7 @@ function Rimlighet({ notice, admin, meet, deviations, busy, onLetStand, onTakeBa
         Rimlighet <span className="liten">{deviations ? `· ${open.length} att granska` : ""}</span>
       </h2>
       {notice}
-      <p className="liten">Varje tåg jämförs med de andra tågen mellan samma driftplatser och på samma driftplats. Det är råd, inte regler: det stoppar aldrig publiceringen och följer inte med versionen. Rätta i rutnätet eller låt stå.</p>
+      <p className="liten">Vi jämför gångtider och uppehåll med andra tåg på samma sträcka eller plats, dag för dag. Lika utfall visas ihop.{admin && deviations?.length ? " Låt stå gäller dagarna på raden." : ""} Råden hindrar aldrig publicering och följer inte med versionen.</p>
       <ul id="deviations" className="fynd">
         {deviations === null ? (
           <li className="tom">Rimlighetskontroll saknas för den här revisionen.</li>
@@ -710,7 +710,7 @@ function Rimlighet({ notice, admin, meet, deviations, busy, onLetStand, onTakeBa
       </ul>
       {left.length > 0 && (
         <details id="let-stand">
-          <summary>{`${left.length} lämnade som de är`}</summary>
+          <summary>{left.length === 1 ? "1 lämnad som den är" : `${left.length} lämnade som de är`}</summary>
           <ul className="fynd">
             {left.map((deviation) =>
               item(
