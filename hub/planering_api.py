@@ -207,8 +207,6 @@ def router(
             if new.id_meet is None:
                 raise HTTPException(422, "Välj träffen i TrainMeet ID som träffen hör till.")
             may.require_planner(token, new.id_meet)
-            if any(s.meet.id_meet == new.id_meet for s in store.meets()):
-                raise HTTPException(409, "Den träffen i TrainMeet ID finns redan i hubben.")
         try:
             return store.create(new).model_dump(mode="json")
         except PlanningError as error:

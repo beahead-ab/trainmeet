@@ -22,6 +22,29 @@ describe("Planering only acts on answers for the meet it asked for", () => {
     },
   );
 
+  it.each(['[{"meet":', "null", "{}", "[null]", '[{"meet":{}}]', '[{"id":"m","name":"x"}]'])(
+    "never substitutes an empty list when rereading after create: %s", async body => {
+      answer(body);
+      await expect(planning.meets()).rejects.toMatchObject({ status: 502 });
+      await expect(planning.idMeets()).rejects.toMatchObject({ status: 502 });
+    },
+  );
+
+  it("accepts the empty list, linked and unlinked choices, but not a damaged version", async () => {
+    answer("[]");
+    expect(await planning.meets()).toEqual([]);
+    expect(await planning.idMeets()).toEqual([]);
+    const choices = ["plan", null].map((hub_meet, i) => ({
+      id: String(i), name: "Höstträff", club_name: "Klubben", starts_on: "2027-11-13", ends_on: "2027-11-15", hub_meet,
+    }));
+    answer(JSON.stringify(choices));
+    expect(await planning.idMeets()).toEqual(choices);
+    answer(JSON.stringify([{ meet: draft.meet, versions: [version] }]));
+    expect(await planning.meets()).toHaveLength(1);
+    answer(JSON.stringify([{ meet: draft.meet, versions: [null] }]));
+    await expect(planning.meets()).rejects.toMatchObject({ status: 502 });
+  });
+
   it("keeps a new empty draft and a published version readable", async () => {
     answer(JSON.stringify({ ...draft, revision: 0, package: null }));
     expect((await planning.draft("m")).revision).toBe(0);

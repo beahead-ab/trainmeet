@@ -167,6 +167,14 @@ if (list && location.search.includes("empty")) {
   planning.idMeets = async () => summaries.slice(1, 3).map(({meet}) => ({
     ...meet, hub_meet: meet.id, club_name: "Exempelklubben", starts_on: meet.first_date, ends_on: meet.last_date,
   }));
+  if (location.search.includes("compete")) {
+    planning.meets = async () => window.saved ? summaries : summaries.slice(0, 2);
+    planning.idMeets = async () => ["Grannklubben", "Exempelklubben"].map((club_name, index) => ({
+      id: "00000000-0000-4000-b000-00000000000" + index, name: "Höstträff Mellby",
+      club_name, starts_on: "2026-12-06", ends_on: "2026-12-07",
+      hub_meet: window.saved && index ? "mellby" : null,
+    }));
+  }
   hub.start = async d => { window.sent.push(d); };
   const initial = hub.now;
   hub.now = async () => window.other ? {

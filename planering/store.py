@@ -426,6 +426,16 @@ class Planning:
         if new.first_date and new.last_date and new.last_date < new.first_date:
             raise PlanningError("Sista dagen kommer före första dagen.")
         with self._transaction() as db:
+            # ID10. Check after BEGIN IMMEDIATE so two planners cannot both
+            # link the same meet, even through separate database connections.
+            if (
+                new.id_meet is not None
+                and db.execute(
+                    "SELECT 1 FROM meet WHERE json_extract(summary, '$.meet.id_meet') = ?",
+                    (str(new.id_meet),),
+                ).fetchone()
+            ):
+                raise PlanningError("Den träffen i TrainMeet ID finns redan i hubben.")
             if db.execute("SELECT count(*) FROM meet").fetchone()[0] >= MAX_MEETS:
                 raise PlanningError(f"Hubben har redan {MAX_MEETS} träffar.")
             base = slug(new.name)

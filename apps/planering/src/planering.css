@@ -385,7 +385,7 @@ main.planering :is(#add-source, #fjarromraden button) {
 }
 .kalla.station { color: #6532a7; background: #f3effa; border-color: transparent; }
 #data #source-review { margin: 12px; }
-#source-review:focus, #unverified:focus { outline: 3px solid var(--tm-focus); outline-offset: 2px; }
+#source-review:focus, #unverified:focus, #create-review:focus { outline: 3px solid var(--tm-focus); outline-offset: 2px; }
 .chiprad { display: flex; gap: 12px; align-items: center; padding: 16px 20px;
   border-bottom: 1px solid var(--tm-line); }
 .chiprad .chips { display: flex; gap: 8px; flex-wrap: wrap; flex: 1; }

@@ -1,6 +1,6 @@
 import { Problem, Sidhuvud, useHub } from "@trainmeet/hubben";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { planning, reviewConflict, type Check, type Deviation, type Draft, type DoubleTrackQuestion, type Home, type IdMeetChoice, type MeetSummary, type NewMeet, type Proposal, type StationProposal, type Version } from "./api";
+import { planning, reviewConflict, type Check, type Deviation, type Draft, type DoubleTrackQuestion, type Home, type IdMeetChoice, type MeetSummary, type Proposal, type StationProposal, type Version } from "./api";
 import { BanaPage } from "./Bana";
 import { DataPage } from "./Data.tsx";
 import { ForarnaPage } from "./Forarna";
@@ -143,6 +143,8 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
   // A list obtained before the latest login change must not grant permissions.
   const scope = JSON.stringify([hubState.info?.logged_in, owner, hubState.info?.person]);
   const [ok, setOk] = useState(false);
+  const [listRequest, setListRequest] = useState(0);
+  const [listFailed, setListFailed] = useState(false);
   const [list, setList] = useState<{ scope: string; rows: MeetSummary[] } | null>(null);
   const [choices, setChoices] = useState<{ scope: string; rows: IdMeetChoice[] } | null>(null);
   const meets = list?.scope === scope ? list.rows : null;
@@ -255,7 +257,12 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
     let active = true;
     setList(null);
     setChoices(null);
-    const failed = (error: unknown) => { if (active) fail(error); };
+    setListFailed(false);
+    const failed = (error: unknown) => {
+      if (!active) return;
+      setListFailed(true);
+      fail(error);
+    };
     void planning.meets().then(rows => {
       if (active) setList({ scope, rows });
     }, failed);
@@ -265,7 +272,7 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
       }, failed);
     }
     return () => { active = false; };
-  }, [scope, person, meet, fail]);
+  }, [scope, person, meet, fail, listRequest]);
 
   useEffect(() => {
     if (meet === null) return;
@@ -325,13 +332,13 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
     [tell, setPath],
   );
 
-  const onCreate = async (fresh: NewMeet) => {
-    try {
-      const created = await planning.create(fresh);
-      window.location.assign(`/planering/${encodeURIComponent(created.meet.id)}`);
-    } catch (error) {
-      fail(error);
-    }
+  const reloadList = () => {
+    // Invalidate both answers. A meet in ID may now be linked to a plan.
+    tell("");
+    setList(null);
+    setChoices(null);
+    setListFailed(false);
+    setListRequest(n => n + 1);
   };
 
   const onPublish = async (note: string) => {
@@ -486,7 +493,7 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
         )}
         {route.page === "traffar" && asked.koppla === "pi" && <ValjTraff withId={hubState.info?.id_login ?? false} />}
         {route.page === "traffar" && <TraffarPage key={scope} admin={owner} person={person} idMeets={idMeets}
-          meets={meets} now={freshNow} navigate={navigate} onCreate={(fresh) => void onCreate(fresh)} />}
+          meets={meets} now={freshNow} navigate={navigate} failed={listFailed} reload={reloadList} onFail={fail} />}
         {route.page === "data" && (
           <DataPage
             onPending={onPending}

@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { loseReceipt } from "./brutet.mjs";
+import { newMeet } from "./nytraff.mjs";
 
 const baseURL = process.env.PROV_ADRESS;
 assert.match(baseURL ?? "", /^http:\/\/(?:127\.0\.0\.1|localhost):\d+$/);
@@ -450,6 +451,8 @@ try {
   assert.deepEqual(await (await a.request.get(path + "/versions/1")).json(), pkg);
   assert.equal(publications, 1);
   console.log("Versioner · avbruten kvittens, v2 finns en gång, v1 är orörd");
+
+  await newMeet(await page(320), api);
 
   // A removal may have reached the Hub, even if the next read also fails.
   await b.goto("/planering/" + meet + "/forarna");
