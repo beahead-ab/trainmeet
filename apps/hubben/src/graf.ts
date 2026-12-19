@@ -60,14 +60,21 @@ export function runTimes(pkg: Package): (a: string, b: string) => number {
 
 export type Line = { id: string; name: string; places: string[]; distances: number[] | null; color: string | null };
 
-type GraphPage = { id: string; name: string; number?: string | null; places: string[]; distances?: number[] | null; color?: string | null };
-
-/** The graph's lines: the plan's sheets, or else one line along the sections. */
+/** The plan's sheets, its explicit graph order, or a line inferred from the sections. */
 export function lines(pkg: Package): Line[] {
-  const pages = ((pkg.display as { graph_pages?: GraphPage[] } | undefined)?.graph_pages ?? []) as GraphPage[];
+  const pages = pkg.display?.graph_pages ?? [];
   if (pages.length) {
     return pages.map((page) => ({ id: page.id, name: page.number ? `${page.number} · ${page.name}` : page.name, places: page.places, distances: page.distances ?? null, color: page.color ?? null }));
   }
+  const names = new Map(pkg.places.map((place) => [place.id, place.name]));
+  const single = (places: string[]): Line[] => [{
+    id: "linjen", name: `${names.get(places[0]!)}–${names.get(places.at(-1)!)}`, places, distances: null, color: null,
+  }];
+  // An incomplete order can still indicate sides for a box. It must not drop
+  // stations from the only sheet shown in Graf, the printout and Tågdiagram.
+  const order = pkg.display?.graph_order;
+  if (order && order.length >= 2 && order.length === names.size &&
+    new Set(order).size === names.size && order.every(place => names.has(place))) return single([...order]);
   // Without the plan's lines: the longest way through the sections' parts.
   const next = new Map<string, Set<string>>();
   const link = (a: string, b: string) => next.set(a, new Set([...(next.get(a) ?? []), b]));
@@ -95,10 +102,9 @@ export function lines(pkg: Package): Line[] {
     if (candidate.length > way.length) way = candidate;
   }
   if (way.length < 2) way = pkg.places.map((place) => place.id);
-  const order = pkg.places.map((place) => place.id);
-  if (way.length && order.indexOf(way[0] as string) > order.indexOf(way[way.length - 1] as string)) way.reverse();
-  const names = new Map(pkg.places.map((place) => [place.id, place.name]));
-  return [{ id: "linjen", name: `${names.get(way[0] as string)}–${names.get(way[way.length - 1] as string)}`, places: way, distances: null, color: null }];
+  const original = [...names.keys()];
+  if (way.length && original.indexOf(way[0]!) > original.indexOf(way.at(-1)!)) way.reverse();
+  return single(way);
 }
 
 /** The weekdays the meet's game week covers, in order. */
