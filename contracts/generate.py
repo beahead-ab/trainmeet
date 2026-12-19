@@ -1412,6 +1412,9 @@ def openapi() -> str:
         "required": True,
         "content": {"application/pdf": {"schema": {"type": "string", "format": "binary"}}},
     }
+    paths[m + "/{meet}/versions"]["get"]["parameters"] += [
+        {"name": "report", "in": "query", "required": False, "schema": {"type": "boolean"}}
+    ]
     published = paths[m + "/{meet}/versions"]["post"]["responses"]
     published["201"] = published.pop("200")
     for action in (

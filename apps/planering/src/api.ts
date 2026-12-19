@@ -72,7 +72,7 @@ export const planning = {
   draft: (id: string) => call<Draft>(meet(id)),
   check: (id: string) => call<Check>(`${meet(id)}/check`),
   picture: (id: string) => call<TrackPicture>(`${meet(id)}/picture`),
-  versions: (id: string, signal?: AbortSignal) => call<Version[]>(`${meet(id)}/versions`, undefined, {}, undefined, signal),
+  versions: (id: string, signal?: AbortSignal, report = false) => call<Version[]>(`${meet(id)}/versions${report ? "?report=true" : ""}`, undefined, {}, undefined, signal),
   comparison: (id: string, version: number, signal: AbortSignal) => call<VersionComparison>(`${meet(id)}/versions/${version}/comparison`, undefined, {}, undefined, signal),
   publish: (id: string, revision: number, note?: string) => call<Version>(`${meet(id)}/versions`, { revision, change_note: note?.trim() || undefined }),
   doubleTrack: (id: string, section: string, answer: DoubleTrackAnswer) => call<Draft>(`${meet(id)}/double-track/${encodeURIComponent(section)}`, answer),
