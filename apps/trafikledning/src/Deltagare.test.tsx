@@ -230,6 +230,14 @@ describe("Deltagarna: access changes without stale answers (#488, DELT-05)", () 
     expect(seen).toEqual([onSite, null]);
   });
 
+  it.each([null, {}, { full: "false" }, { full: 1 }])("hides private details if access is unclear: %j", async answer => {
+    const reads = new ParticipantReads();
+    const seen: (Participant | null)[] = [];
+    await reads.read(async () => answer as unknown as Participant, value => seen.push(value), () => seen.push(null));
+    expect(seen).toEqual([null]);
+    expect(reads.busy).toBe(false);
+  });
+
   it("uses the newest participant answer after login", async () => {
     const reads = new ParticipantReads();
     let firstResolve: ((value: Participant) => void) | undefined;
