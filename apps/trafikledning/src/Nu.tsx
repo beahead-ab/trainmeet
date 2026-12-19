@@ -49,7 +49,7 @@ export function NuPage(props: NuProps) {
   // While another hub leads the meet this one only shows it (SYNK-14): no controls to refuse,
   // only Ta över when the leader has gone silent.
   return now ? <Meet key={JSON.stringify([now.meet_id, now.run_key, props.admin, !!now.leader])}
-    {...props} switching={props.admin ? props.switching : null}
+    {...props} pkg={props.admin ? props.pkg : null} switching={props.admin ? props.switching : null}
     admin={props.admin && !now.leader} leaderAdmin={props.owner ?? props.admin} now={now} /> : <NoMeet {...props} />;
 }
 
@@ -331,7 +331,9 @@ function Meet(props: NuProps & { now: Now; leaderAdmin?: boolean }) {
   const { admin, now, onClock } = props;
   const stale = !!props.stale || leaderSilent(now);
   const canSetClock = admin && !now.locked && !stale;
-  const pkg = admin && props.pkg?.meet.id === now.meet_id ? props.pkg : null;
+  // Watching the Pi's map (LF29) does not give the follower the Pi's controls.
+  const mapPackage = props.pkg?.meet.id === now.meet_id ? props.pkg : null;
+  const pkg = admin ? mapPackage : null;
   const [picked, setPicked] = useState<View>("sections");
   const sections = pkg?.sections?.length ?? 0;
   const view = picked === "sections" && !sections ? "trains" : picked;
@@ -377,7 +379,7 @@ function Meet(props: NuProps & { now: Now; leaderAdmin?: boolean }) {
         <button type="button" onClick={() => goToPanel("nu-trafik")}>Till trafiken</button>
         <button type="button" onClick={() => goToPanel("nu-sida")}>Version och drift</button>
       </div>}
-      {pkg && <Banan pkg={pkg} now={now} elapsedMs={props.elapsedMs ?? 0} stale={stale} />}
+      {mapPackage && <Banan pkg={mapPackage} now={now} elapsedMs={props.elapsedMs ?? 0} stale={stale} />}
       <div className="nu-spalter">
         <div id="nu-trafik" role="region" aria-label="Trafiken" tabIndex={-1}>
           {admin ? <Andringar key={JSON.stringify([now.version, now.locked])} now={now} pkg={pkg} filters={filters} showList={view === "changes"}
