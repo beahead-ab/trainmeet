@@ -67,6 +67,19 @@
       "description": "Ta bort Paus eller Inväntar start.",
       "title": "Clear State",
       "type": "boolean"
+    },
+    "show_on_map": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Visa min incheckning på träffens kartor. Lämna tomt för att behålla valet.",
+      "title": "Show On Map"
     }
   },
   "type": "object"

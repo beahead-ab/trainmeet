@@ -948,6 +948,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/drift/1/drivers/map": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["driverMap"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/drift/1/drivers/wait": {
         parameters: {
             query?: never;
@@ -17482,6 +17498,11 @@ export interface components {
          */
         "trainmeet.driver-1.me": {
             driver: components["schemas"]["trainmeet.driver-1.me.Driver"];
+            /**
+             * Show On Map
+             * @description Mitt eget val i den här träffen. Av vid inträdet.
+             */
+            show_on_map?: boolean;
             /** @default null */
             service: components["schemas"]["trainmeet.driver-1.me.ServiceOffer"] | null;
             /**
@@ -18027,6 +18048,12 @@ export interface components {
              * @default false
              */
             clear_state: boolean;
+            /**
+             * Show On Map
+             * @description Visa min incheckning på träffens kartor. Lämna tomt för att behålla valet.
+             * @default null
+             */
+            show_on_map: boolean | null;
         } & {
             [key: string]: unknown;
         };
@@ -18811,7 +18838,7 @@ export interface components {
         };
         /**
          * DriverPresence
-         * @description En förare som de andra ser den, på kartorna och i Förare (LOK-27).
+         * @description En förare som de andra ser den i Förare (LOK-27).
          */
         "trainmeet.driver-1.presence": {
             driver: components["schemas"]["trainmeet.driver-1.presence.Driver"];
@@ -18929,6 +18956,41 @@ export interface components {
          * @enum {string}
          */
         "trainmeet.driver-1.presence.DriverState": "pause" | "waiting_start";
+        /**
+         * DriverMap
+         * @description Bara valda ikoner på träffens nät eller efter inloggning. Aldrig i publika Nu.
+         */
+        "trainmeet.driver-1.map": {
+            /**
+             * Revision
+             * @description Samma kartunderlag som i Drift.
+             * @default null
+             */
+            revision: string | null;
+            /** Icons */
+            icons?: components["schemas"]["trainmeet.driver-1.map.DriverIcon"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * DriverIcon
+         * @description En incheckning vid en driftplats, aldrig tågets läge (LF14, LOK-37).
+         */
+        "trainmeet.driver-1.map.DriverIcon": {
+            /** Place */
+            place: string;
+            /** Initials */
+            initials: string;
+            /**
+             * Photo
+             * @default null
+             */
+            photo: string | null;
+            /** Fading */
+            fading: boolean;
+        } & {
+            [key: string]: unknown;
+        };
         /**
          * DriverWait
          * @description Svaret på väntan: det har hänt något efter after, eller tiden gick ut.
@@ -37319,6 +37381,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["trainmeet.driver-1.presence"][];
+                };
+            };
+        };
+    };
+    driverMap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.driver-1.map"];
                 };
             };
         };

@@ -7,7 +7,7 @@ import { Strackor } from "./Strackor";
 import { Andringar } from "./Andringar";
 import { Följer, Rattelser, Spärrad, Tillbakadragen } from "./Versionsbyte";
 import type { DriftChange } from "./changes";
-import { BanaSvep, DeladeSpar, leaderSilent, numbers, reminderMinutes, sectionLabel, SWEDISH, trafficOf, type MeetChoice } from "@trainmeet/hubben";
+import { BanaSvep, useDriverIcons, DeladeSpar, leaderSilent, numbers, reminderMinutes, sectionLabel, SWEDISH, trafficOf, type MeetChoice } from "@trainmeet/hubben";
 import { CASES, DISTURBANCES, DRIVER_MESSAGES, LOST, ORDINARY, STATES, WEEKDAYS, byStation, dayDue, dayName, dayNote, dayTitle, modeText, partText, placeCode, placeName, stationOf } from "./drift";
 import { alarmText } from "./Forare";
 import { Chip, Chips } from "./ui";
@@ -274,15 +274,16 @@ export function FastClock({ now }: { now: Now }) {
 /** SKARM-21: the same live track fields as Deltagarna and the room screens. */
 function Banan({ pkg, now, elapsedMs, stale }: { pkg: Package; now: Now; elapsedMs: number; stale: boolean }) {
   const traffic = trafficOf(pkg, now);
+  const drivers = useDriverIcons(stale ? null : now.switch_revision);
   const summary = numbers(traffic, SWEDISH).map(([count, label]) => `${count} ${label}`).join(" · ");
   return (
     <section className="kort nu-bana" aria-labelledby="nu-bana-title">
       <div className="banrubrik">
         <h2 id="nu-bana-title">Banan just nu</h2>
         <span className="liten">{summary}</span>
-        <HelaBanan label="Öppna som skärm" now={now} pkg={pkg} traffic={traffic} elapsedMs={elapsedMs} stale={stale} />
+        <HelaBanan drivers={drivers} label="Öppna som skärm" now={now} pkg={pkg} traffic={traffic} elapsedMs={elapsedMs} stale={stale} />
       </div>
-      <BanaSvep sectionPrefix="nu-section-" pkg={pkg} now={now} traffic={traffic} />
+      <BanaSvep drivers={drivers} sectionPrefix="nu-section-" pkg={pkg} now={now} traffic={traffic} />
       <DeladeSpar pkg={pkg} traffic={traffic} />
     </section>
   );
