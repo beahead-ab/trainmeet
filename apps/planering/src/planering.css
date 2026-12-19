@@ -110,6 +110,16 @@ h2 {
 .klockor .forhands .ljust { background: #f4f5f7; color: #16181c; }
 .klockor .forhands .morkt { background: #0b0d10; color: #f4f5f7; }
 .klockor .forhands svg { display: block; width: 100%; margin-bottom: 8px; }
+.sparad-urtavla { text-align: center; scroll-margin-bottom: 12px; }
+.sparad-urtavla .forhands { margin-bottom: 6px; }
+@media (min-width: 970px) {
+  #egna-klockor li:has(.sparad-urtavla) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 42%;
+    gap: 20px;
+  }
+  .sparad-urtavla .forhands { margin-top: 0; }
+}
 .stampel { margin: 4px 0 0; color: var(--tm-mute); font-size: 14px; }
 .kort {
   background: var(--tm-panel);
