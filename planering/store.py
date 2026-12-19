@@ -88,7 +88,7 @@ from contracts.planning import (
 from contracts.reasons import TEXT_SV
 from contracts.station_outside import StationOutside
 from core import changes as driftchanges
-from core.clock_pack import MAX_FACES, ClockPack, style_id
+from core.clock_pack import MAX_FACES, ClockPack, ClockPackError, read_pack, style_id
 from core.clock_pack import MEDIA as CLOCK_MEDIA
 from core.sqlite import connect, prepare, reading
 from core.station_tracks import station_track
@@ -1241,6 +1241,37 @@ class Planning:
                 "DELETE FROM clock_right WHERE meet_id=? AND face_id=?", (meet_id, given.face)
             )
             return self._change(db, draft, tuple(changes))
+
+    def preview_clock(self, meet_id: str, face: str, revision: int) -> ClockPack:
+        """Only the approved file in this draft, never a file by its id or digest alone."""
+        with self._reading() as db:
+            draft = self._draft(db, meet_id)
+            _reviewed(draft, revision)
+            attachments = draft.package.attachments if draft.package else []
+            saved = next(
+                (a for a in attachments if a.kind == AttachmentKind.CLOCK_FACE and a.id == face),
+                None,
+            )
+            if (
+                not saved
+                or not db.execute(
+                    "SELECT 1 FROM clock_right WHERE meet_id=? AND face_id=?", (meet_id, face)
+                ).fetchone()
+            ):
+                raise UnknownClockFace("Urtavlan finns inte.")
+            row = db.execute(
+                "SELECT body FROM attachment_file WHERE sha256=? AND media_type=?",
+                (saved.sha256, CLOCK_MEDIA),
+            ).fetchone()
+        if row is None:
+            raise PlanningError("Klockfilen saknas.")
+        try:
+            pack = read_pack(bytes(row[0]))
+        except ClockPackError as error:
+            raise PlanningError("Klockfilen gick inte att läsa.") from error
+        if pack.id != face or pack.sha256 != saved.sha256:
+            raise PlanningError("Klockfilen stämmer inte med utkastet.")
+        return pack
 
     def clock_stamps(self, meet_id: str) -> ClockStamps:
         with self._reading() as db:
