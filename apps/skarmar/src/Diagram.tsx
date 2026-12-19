@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNarrow } from "./useNarrow";
 import { nameRows, PlaceName } from "./Platsnamn";
 import { DAY, lines, lineSections, runTimes, runsBetween, type Line, type Package as HubPackage } from "@trainmeet/hubben";
@@ -38,16 +38,31 @@ export function rowsOf(pkg: HubPackage, line: Line): Map<string, number> {
 /** The main line: the plan's graph line where most trains run between its places. */
 export function mainLine(pkg: HubPackage): Line | undefined {
   const all = lines(pkg);
+  if (all.length < 2) return all[0];
   const score = (line: Line) => {
     const on = new Set(line.places);
+    const { through } = lineSections(pkg, line);
     let runs = 0;
     for (const train of pkg.trains ?? []) {
-      const calls = train.calls.filter((call) => on.has(call.place));
-      runs += Math.max(0, calls.length - 1);
+      let from: string | undefined;
+      const via: string[] = [];
+      for (const { place, arrival, departure } of train.calls) {
+        if (!on.has(place)) {
+          if (from) via.push(place);
+          continue;
+        }
+        // As in runsBetween, bridge omitted halts, never a detour along another branch.
+        if (from && via.length && !through(from, via, place)) from = undefined;
+        via.length = 0;
+        if (!arrival && !departure) continue;
+        if (from && from !== place) runs++;
+        from = place;
+      }
     }
     return runs;
   };
-  return [...all].sort((a, b) => score(b) - score(a) || b.places.length - a.places.length)[0];
+  return all.map(line => ({ line, runs: score(line) }))
+    .sort((a, b) => b.runs - a.runs || b.line.places.length - a.line.places.length)[0]?.line;
 }
 
 type XY = readonly [x: number, y: number];
@@ -138,14 +153,14 @@ function TimeAxis({ children, places, stale }: { children: (left: number, right:
 export function DiagramView({ picture, pkg, fetchedAt, now, notice }: ClockReading & { pkg: Package | null }) {
   const narrow = useNarrow();
   const seen = picture.now as Now | null | undefined;
-  if (!seen || !pkg) return <p className="laddar" role="status">{notice ?? "Hämtar tidtabellen …"}</p>;
-  const hub = pkg as unknown as HubPackage;
-  const line = mainLine(hub);
+  const hub = pkg as unknown as HubPackage | null;
+  const line = useMemo(() => hub && mainLine(hub), [hub]);
+  if (!seen || !hub) return <p className="laddar" role="status">{notice ?? "Hämtar tidtabellen …"}</p>;
   if (!line) return <p className="laddar">Träffen har ingen linje att rita.</p>;
   const clock = gameSeconds(picture, fetchedAt, now) / 60;
   const start = clock - BEFORE;
   const rows = rowsOf(hub, line);
-  const names = new Map(pkg.places.map((place) => [place.id, place.name]));
+  const names = new Map(hub.places.map((place) => [place.id, place.name]));
   const x = (minute: number) => LEFT + ((minute - start) / WINDOW) * (W - LEFT - RIGHT);
   const y = (row: number) => TOP + row * (H - TOP - BOTTOM);
   const visible = lineSections(hub, line);
@@ -155,7 +170,7 @@ export function DiagramView({ picture, pkg, fetchedAt, now, notice }: ClockReadi
     bottom: y(rows.get(to)!),
   })).filter(band => band.bottom > band.top);
   const legs = new Map(seen.legs.map((leg) => [leg.leg, leg]));
-  const halts = new Set(pkg.places.filter((place) => place.kind === "halt").map((place) => place.id));
+  const halts = new Set(hub.places.filter((place) => place.kind === "halt").map((place) => place.id));
   // A train that has turned off may still have a blue trace on this page.
   // Only its currently occupied section tells us which count it belongs in.
   const occupied = seen.legs.filter(leg => leg.state === "on_the_way");
