@@ -1,6 +1,8 @@
-import { hub } from "@trainmeet/hubben";
+import { ClockLayers, handAngles, handRotation, hub, type HandMotion } from "@trainmeet/hubben";
 import { useLayoutEffect, useRef } from "react";
 import type { ScreenPicture } from "./api";
+
+export { handAngles, type HandMotion } from "@trainmeet/hubben";
 
 // Klockskärmen (SKARM-23, H74, H75): analog, digital, or the meet's own face custom:<id>.
 // The meet clock runs on at its speed between the hub's answers. When it stands still, that is
@@ -34,14 +36,6 @@ export function clockText(picture: ScreenPicture, fetchedAt: number, now: number
   return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 }
 
-export type HandMotion = {
-  hour?: string;
-  minute?: string;
-  minute_bounce?: boolean;
-  second?: string;
-  sweep_seconds?: number;
-};
-
 /** A clock pack's layers, as addresses the screen has already fetched. */
 export type ClockFace = {
   id: string;
@@ -50,19 +44,6 @@ export type ClockFace = {
   layers: Record<string, string>;
   dark: Record<string, string>;
 };
-
-/** Where a clock pack's hands point, in degrees from twelve (clock.json motion). */
-export function handAngles(seconds: number, motion: HandMotion = {}, bounce = 0): { hour: number; minute: number; second: number } {
-  const day = ((seconds % 86400) + 86400) % 86400;
-  const hour = Math.floor(day / 3600) % 12;
-  const minute = Math.floor((day % 3600) / 60);
-  const second = day % 60;
-  const hourAngle = motion.hour === "minute" ? (hour + minute / 60) * 30 : (hour + minute / 60 + second / 3600) * 30;
-  const minuteAngle = motion.minute === "jump" ? minute * 6 + bounce : (minute + second / 60) * 6;
-  const sweep = Math.min(second / (motion.sweep_seconds ?? 60), 1) * 360;
-  const secondAngle = motion.second === "sweep" ? sweep : motion.second === "tick" ? Math.floor(second) * 6 : second * 6;
-  return { hour: hourAngle, minute: minuteAngle, second: secondAngle };
-}
 
 /** Where the built-in hands point, in degrees from twelve. */
 export function hands(seconds: number): { hour: number; minute: number; second: number } {
@@ -106,23 +87,18 @@ function Face({ seconds, lastKnown }: { seconds: number; lastKnown?: string }) {
   );
 }
 
-function layerOf(face: ClockFace, name: string, theme: "morkt" | "ljust"): string {
-  return (theme === "morkt" && face.dark[name]) || face.layers[name] || "";
-}
-
 /** A station clock's little recoil takes real time, even at twelve times normal speed. */
 export function minuteBounce(ms: number): number {
   const elapsed = ms / 1000;
   return ms > 0 && ms < 800 ? 1.8 * Math.exp(-6 * elapsed) * Math.sin(16 * Math.PI * elapsed) : 0;
 }
 
-const rotate = (angle: number) => `rotate(${angle} 100 100)`;
 export type ClockReading = { picture: ScreenPicture; fetchedAt: number; now: number; notice?: string };
 
 /** The meet's own face: layers stacked, hands turned about the centre. About 90 % of the short side. */
 function OwnFace({ face, picture, fetchedAt, now, theme }: ClockReading & { face: ClockFace; theme: "morkt" | "ljust" }) {
   const seconds = clockSeconds(picture, fetchedAt, now);
-  const { hour, minute, second } = handAngles(seconds, face.motion);
+  const reading = handAngles(seconds, face.motion);
   const dial = useRef<SVGSVGElement>(null);
   const previous = useRef<{ minute: number; jumped: number | null } | null>(null);
 
@@ -144,7 +120,7 @@ function OwnFace({ face, picture, fetchedAt, now, theme }: ClockReading & { face
       previous.current = picture.clock.running ? { minute, jumped } : null;
       const angles = handAngles(time, face.motion, jumped === null ? 0 : minuteBounce(at - jumped));
       for (const { name, node } of hands) {
-        const turn = rotate(angles[name]);
+        const turn = handRotation(angles[name]);
         if (node && node.getAttribute("transform") !== turn) node.setAttribute("transform", turn);
       }
       if (picture.clock.running && !media.matches) frame = requestAnimationFrame(draw);
@@ -162,19 +138,9 @@ function OwnFace({ face, picture, fetchedAt, now, theme }: ClockReading & { face
     };
   }, [face, picture, fetchedAt, now]);
 
-  const image = (name: string, angle?: number) => {
-    const href = layerOf(face, name, theme);
-    if (!href) return null;
-    const turn = angle === undefined ? undefined : rotate(angle);
-    return <image key={name} href={href} x="0" y="0" width="200" height="200" data-hand={turn ? name : undefined} transform={turn} />;
-  };
   return (
     <svg ref={dial} className="urtavla urtavla-egen" viewBox="0 0 200 200" role="img" aria-label={face.name} data-face={face.id} data-tema={theme}>
-      {image("dial")}
-      {image("hour", hour)}
-      {image("minute", minute)}
-      {image("second", second)}
-      {image("top")}
+      <ClockLayers layers={face.layers} dark={face.dark} theme={theme} angles={reading} />
     </svg>
   );
 }

@@ -64,6 +64,15 @@ try {
   const reviewFile = async (data, text) => {
     await page.locator("#klockfil").setInputFiles({ name, mimeType: "application/zip", buffer: data });
     await preview.filter({ hasText: text }).locator("#godkann-rubrik:focus").waitFor();
+    // Lekby has no dark artwork. Both samples need the regular dial and all three hands.
+    const samples = preview.getByRole("img", { name: new RegExp(text) });
+    assert.equal(await samples.count(), 2);
+    const layers = await samples.evaluateAll(clocks => clocks.map(clock =>
+      [...clock.querySelectorAll("image")].map(image => image.getAttribute("href"))));
+    assert.equal(layers[0].length, 4);
+    assert.ok(layers[0].every(src => src?.startsWith("data:image/")));
+    assert.ok(layers[0].every((src, index) => src === layers[1][index]));
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     assert.ok(await add.isDisabled());
     assert.equal(await checkbox.isChecked(), false);
     assert.equal(await rights.isChecked(), false);
