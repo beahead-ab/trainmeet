@@ -24,6 +24,9 @@ try {
     await page.evaluate(() => window.showRequests(2));
     await button(42).click();
     assert.equal(await page.evaluate(() => document.activeElement.id), "nu-section-s-asn-mla");
+    const key = page.locator(".nu-bana .bantecken");
+    assert.deepEqual(await key.locator(".teckning").allTextContents(), ["klart", "belagt", "begärt", "på väg hit", "slutar här"]);
+    assert.ok(await key.evaluate(el => el.scrollWidth <= el.clientWidth));
     const pan = page.locator(".nu-bana .bana-svep");
     if (width === 1920) {
       const open = page.getByRole("button", { name: "Öppna som skärm" });

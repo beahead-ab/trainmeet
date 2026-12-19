@@ -30,6 +30,24 @@ export function DeladeSpar({ pkg, traffic, language }: Pick<BanoversiktProps, "p
   return rows.length ? <dl className="delade-spar">{rows}</dl> : null;
 }
 
+// H47. The room screen and a follower only know the observed traffic. In Nu
+// the leading hub can also explain the current automatic stabling delay.
+export function Bantecken({ minutes }: { minutes?: number | null }) {
+  return (
+    <footer className="bana-fot bantecken" aria-label="Tecken på banan">
+      <span>
+        Utan detektering följer tågnumret knapparna. Det flyttas från startspåret till sträckan vid avgång och till målspåret vid ankomst.
+        {minutes != null && ` Automatisk undanställning efter ${minutes} ${minutes === 1 ? "spelminut" : "spelminuter"}.`}
+      </span>
+      <span className="teckning klar">klart</span>
+      <span className="teckning belagt">belagt</span>
+      <span className="teckning begard">begärt</span>
+      <span className="teckning kommer">på väg hit</span>
+      <span className="teckning slutar">slutar här</span>
+    </footer>
+  );
+}
+
 // H49. The line scrolls at its natural size. The buttons use the same coordinates
 // as the track fields, in Nu, Deltagarna and the narrow overview.
 export function BanaSvep({ trimEmpty, ...props }: Omit<BanoversiktProps, "strip" | "aspect"> & { trimEmpty?: boolean }) {

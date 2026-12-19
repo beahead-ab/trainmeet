@@ -8,7 +8,7 @@ export { useHub, type Hub } from "./useHub";
 export { callsOf, changeText, placeName, placesOf, sectionName, trainsOf, type DriftChange, type Package } from "./andringar";
 export { ShareCode } from "./ShareCode";
 export { Checkins, driverSummary, useDriverIcons, type DriverIcons } from "./DriverIcons";
-export { BanaSvep, DeladeSpar } from "./BanaSvep";
+export { BanaSvep, Bantecken, DeladeSpar } from "./BanaSvep";
 export { Banoversikt, lineStrip, type BanoversiktProps } from "./Banoversikt";
 export { between, drawing, gridOf, linksOf, minutesOf, plural, reminderMinutes, sectionLabel, summary, trafficOf, type Leg, type Link, type Traffic } from "./bana";
 export { callDays, clock, DAY, KIND, lines, lineSections, marksOf, minutes, onLine, runTimes, runs, runsBetween, times, trafficDays, WEEK, type Line, type Mark, type Point } from "./graf";

@@ -635,6 +635,21 @@ describe("Nu: en del av en station som egen driftplats (TRAFIK-35, PLAN-34)", ()
     trains: [],
   } as unknown as Automation;
 
+  it("explains the track markings and the local automatic stabling delay in Nu (H41, H47)", () => {
+    const show = (minutes: number, enabled = true, stabling = true, stale = false) => renderToStaticMarkup(
+      <NuPage admin now={now} pkg={provbanan as unknown as Package} stale={stale}
+        clients={[]} choices={meetChoices([])} asked={null}
+        automation={{ ...automation, settings: { ...automation.settings, enabled, stabling, stabling_minutes: minutes } }} />
+    );
+    const html = show(7);
+    for (const label of ["klart", "belagt", "begärt", "på väg hit", "slutar här"]) expect(html).toContain(`>${label}</span>`);
+    expect(html).toContain("Automatisk undanställning efter 7 spelminuter.");
+    expect(show(1)).toContain("efter 1 spelminut.");
+    expect(show(5, false)).not.toContain("Automatisk undanställning efter");
+    expect(show(5, true, false)).not.toContain("Automatisk undanställning efter");
+    expect(show(5, true, true, true)).not.toContain("Automatisk undanställning efter");
+  });
+
   it("shows the part as its own row, right after its station and marked with it", () => {
     const html = renderToStaticMarkup(<NuPage admin now={lekby} clients={[]} choices={meetChoices([])} asked={null} automation={automation} />);
     const rows = html.slice(html.indexOf('id="auto-places"'));

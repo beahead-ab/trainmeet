@@ -1,6 +1,7 @@
 /* Banöversikten (SKARM-21): dark like the control room. Green is cleared, red occupied, yellow
    dashed requested, blue dashed on the way here, dotted ends here (the screen's legend). */
-.banoversikt {
+.banoversikt,
+.bantecken {
   --bana-bg: #0b0d10;
   --bana-ruta: #14181d;
   --bana-kant: #2c333c;
@@ -11,6 +12,29 @@
   --bana-rod: #ff5b4f;
   --bana-gul: #f5c518;
   --bana-bla: #5aa9ff;
+}
+.bantecken .teckning {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+  white-space: nowrap;
+}
+.bantecken .teckning::before {
+  content: "";
+  width: 1.9em;
+  border-top: 4px solid;
+}
+.bantecken .klar::before { border-color: var(--bana-gron); }
+.bantecken .belagt::before { border-color: var(--bana-rod); }
+.bantecken .begard::before { border-top: 4px dashed var(--bana-gul); }
+.bantecken .kommer::before,
+.bantecken .slutar::before {
+  height: max(10px, 0.85em);
+  border: 2px dashed var(--bana-bla);
+  border-radius: 4px;
+}
+.bantecken .slutar::before { border: 2px dotted var(--bana-mute); }
+.banoversikt {
   width: 100%;
   height: 100%;
   font-family: Inter, system-ui, sans-serif;

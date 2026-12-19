@@ -91,6 +91,12 @@ try {
     assert.match(await page.locator(".banoversikt desc").textContent(), /Tåg 8042 från Östby mot Mellby, mellan Östby och Torp/);
     if (view === "tracks") {
       const board = page.locator("#tracks-view");
+      const key = board.locator(".bantecken");
+      for (const [name, style] of [["kommer", "dashed"], ["slutar", "dotted"]]) {
+        const sample = key.locator("." + name);
+        assert.equal(await sample.evaluate(el => getComputedStyle(el, "::before").borderBottomStyle), style);
+        assert.ok(await sample.evaluate(el => parseFloat(getComputedStyle(el, "::before").height) >= 10));
+      }
       const line = board.getByRole("region", { name: "Banöversikt", exact: true });
       const left = board.locator(".bana-vanster button").first();
       const right = board.locator(".bana-hoger button").first();
@@ -364,7 +370,7 @@ try {
       const field = label.parentElement.querySelector("rect.falt").getBoundingClientRect();
       const box = label.getBoundingClientRect();
       return box.left >= field.left && box.right <= field.right && box.height >= minimum;
-    }), folded && width === 1920 ? 13 : 9);
+    }), minimum);
     assert.ok(fits, `Whole number and direction at ${width} × ${height}`);
   }
   assert.deepEqual(errors, []);
