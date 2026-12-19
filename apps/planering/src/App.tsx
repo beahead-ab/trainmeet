@@ -130,10 +130,23 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
     report(error);
     if (error instanceof Problem && (error.status === 409 || error.status === 412)) refresh();
   }, [refresh, report]);
+  // An ID grant may disappear while the same person stays signed in.
+  // Invalidate it on a refused action. A failed list read must never loop.
+  const recheckRights = useCallback((error: unknown) => {
+    if (!(error instanceof Problem) || error.status !== 403) return;
+    setList(null);
+    setChoices(null);
+    setListRequest(n => n + 1);
+  }, []);
+  const actionFailed = useCallback((error: unknown) => {
+    recheckRights(error);
+    fail(error);
+  }, [fail, recheckRights]);
   const act = (action: () => Promise<void>) => hubState.act(async () => {
     try {
       await action();
     } catch (error) {
+      recheckRights(error);
       if (error instanceof Problem && (error.status === 409 || error.status === 412)) refresh();
       throw error;
     }
@@ -152,9 +165,9 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
   // Publicera and Dra tillbaka have rights of their own (PLAN-19, PLAN-24): the Arrangör
   // publishes only with Får publicera at the meet, and only Administratör withdraws.
   const mine = !loggedIn || meet === null ? undefined : meets?.find((summary) => summary.meet.id === meet);
-  const planner = owner || (mine?.may_plan ?? false);
-  const mayPublish = owner || (mine?.may_publish ?? false);
-  const mayWithdraw = owner || (mine?.may_withdraw ?? false);
+  const planner = owner || mine?.may_plan === true;
+  const mayPublish = owner || mine?.may_publish === true;
+  const mayWithdraw = owner || mine?.may_withdraw === true;
   const [draft, setDraft] = useState<Draft | null>(null);
   // A failed reread applies to the shared draft. Changing tabs must
   // not make the same old copy writable. A successful GET replaces it.
@@ -467,6 +480,12 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
     <>
       <Sidhuvud {...hubState.header({ current: route.page === "traffar" ? "/planering" : `/planering/${encodeURIComponent(route.meet)}/${route.page}`, viewed: meet, navigate })} />
       <main id="innehall" className="planering">
+        {meet && person && !owner && listFailed && (
+          <section className="att-kolla" aria-label="Behörighet för träffen">
+            <p role="status">Det gick inte att kontrollera din behörighet för träffen. Du kan läsa under tiden.</p>
+            <button type="button" onClick={reloadList}>Kontrollera behörigheten igen</button>
+          </section>
+        )}
         {stale && route.page !== "bana" && (
           <p id="unverified" ref={warning} tabIndex={-1} className="kort varning" role="status">
             Det gick inte att hämta utkastet efter ditt senaste försök. Du kan läsa den gamla kopian.
@@ -493,7 +512,7 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
         )}
         {route.page === "traffar" && asked.koppla === "pi" && <ValjTraff withId={hubState.info?.id_login ?? false} />}
         {route.page === "traffar" && <TraffarPage key={scope} admin={owner} person={person} idMeets={idMeets}
-          meets={meets} now={freshNow} navigate={navigate} failed={listFailed} reload={reloadList} onFail={fail} />}
+          meets={meets} now={freshNow} navigate={navigate} failed={listFailed} reload={reloadList} onFail={actionFailed} />}
         {route.page === "data" && (
           <DataPage
             onPending={onPending}
@@ -512,7 +531,7 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
               void readVersions(route.meet);
             }}
             onTell={tell}
-            onFail={fail}
+            onFail={actionFailed}
           />
         )}
         {route.page === "bana" && message}
@@ -529,7 +548,7 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
               void readVersions(route.meet);
             }}
             onTell={tell}
-            onFail={fail}
+            onFail={actionFailed}
           />
         )}
         {route.page === "graf" && (
@@ -546,7 +565,7 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
               void readVersions(route.meet);
             }}
             onTell={tell}
-            onFail={fail}
+            onFail={actionFailed}
           />
         )}
         {route.page === "forarna" && (
@@ -562,7 +581,7 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
               void readVersions(route.meet);
             }}
             onTell={tell}
-            onFail={fail}
+            onFail={actionFailed}
           />
         )}
         {route.page === "versioner" && (
@@ -572,7 +591,7 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
             home={home}
             planner={planner}
             mayReclaim={owner}
-            onSyncError={fail}
+            onSyncError={actionFailed}
             mayPublish={admin && mayPublish}
             mayWithdraw={admin && mayWithdraw}
             meet={route.meet}

@@ -247,6 +247,39 @@ def test_a_reader_sees_the_plan_but_no_buttons(person: TestClient, pretend: Pret
         )
 
 
+def test_losing_the_planner_role_stops_both_sections_and_publication(
+    person: TestClient, owner: TestClient, pretend: PretendIdApi
+) -> None:
+    """H84. The user still reads Värnamo with the same ID session."""
+    pretend.roles = {str(AUTUMN): ["organizer", "publisher"]}
+    meet = make_meet(person).json()["meet"]["id"]
+    path = f"{API}/meets/{meet}"
+    preview = upload(person, meet=meet).json()
+    source = preview["source"]["id"]
+    draft = person.post(f"{path}/sources/{source}/apply", json=preview["review"]).json()
+    before = owner.get(path).json()
+    given = {
+        "revision": draft["revision"],
+        "places": ["p1", "p5", "p8"],
+        "tracks": ["double", "single"],
+    }
+    pretend.roles = {str(AUTUMN): ["reader"]}
+    assert person.post(path + "/sections", json=given).status_code == 403
+    publish = {"revision": draft["revision"], "change_note": "Ny sträcka"}
+    assert person.post(path + "/versions", json=publish).status_code == 403
+    assert person.get(path).status_code == 200
+    assert owner.get(path).json() == before
+    assert owner.get(path + "/versions").json() == []
+    summary = planning.MeetSummary.model_validate(person.get(f"{API}/meets").json()[0])
+    assert not any((summary.may_plan, summary.may_publish, summary.may_withdraw))
+
+    # Same route, deliberately saved by another, authorized planner.
+    saved = owner.post(path + "/sections", json=given)
+    assert saved.status_code == 200
+    assert len(saved.json()["added_sections"]) == 2
+    assert saved.json()["revision"] == draft["revision"] + 1
+
+
 def test_an_organizer_who_loses_the_role_during_a_pdf_upload(
     person: TestClient, pretend: PretendIdApi
 ) -> None:

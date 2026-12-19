@@ -453,6 +453,28 @@ try {
     await readOnly();
     await page.evaluate(() => window.releaseOld());
     await readOnly();
+    // Same ID session after a 403. Hide the old grant even while a new
+    // list is unavailable. Retry only that read, never the rejected write.
+    await page.addInitScript(() => { window.removeRole = true; });
+    await page.goto(server.resolvedUrls.local[0] + "apps/planering/e2e/rights.html");
+    await save.waitFor();
+    await page.locator("tr").filter({hasText:"Mly"}).first().click();
+    await phone.fill("224");
+    await phone.press("Enter");
+    await save.click();
+    await page.waitForFunction(() => typeof window.denyList === "function");
+    await readOnly();
+    await page.evaluate(() => window.denyList());
+    const retryGrant = page.getByRole("button", {name:"Kontrollera behörigheten igen"});
+    await retryGrant.waitFor();
+    await page.evaluate(() => window.releaseOld());
+    await readOnly();
+    assert.equal(await page.evaluate(() => window.listReads), 1);
+    await retryGrant.press("Enter");
+    await page.waitForFunction(() => window.listReads === 2);
+    await readOnly();
+    assert.equal(await retryGrant.count(), 0);
+    assert.equal(await page.evaluate(() => window.changes), 1);
     await page.close();
   }
   {
