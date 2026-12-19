@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { InstructionText } from "@trainmeet/hubben";
-import { planning, reviewConflict, type Draft, type InstructionLanguage, type PaperReadingPayer, type PaperReadingSettings } from "./api";
+import { planning, reviewConflict, reviewWrite, type Draft, type InstructionLanguage, type PaperReadingPayer, type PaperReadingSettings } from "./api";
 import type { Duty, Package } from "./data";
 import { Originals } from "./Originals";
 
@@ -66,8 +66,12 @@ export const TEXT = {
     remove: "Ta bort PDF:en",
     show: "Visa",
     readOnly: "Bara arrangören ändrar instruktionerna.",
+    oldCopy: "Du ser den gamla kopian. Spara undan egen text innan du laddar om.",
+    previous: "Tidigare fil",
     pdfSaved: "PDF:en är inlagd i utkastet.",
     pdfRemoved: "PDF:en är borttagen ur utkastet.",
+    pdfRejected: "Utkastet har ändrats. Ditt val sparades inte. Granska PDF:en i det nya utkastet.",
+    pdfUncertain: "Sparningen kunde inte bekräftas. Kontrollera om rätt PDF finns i utkastet innan du väljer igen.",
     size: (kilobytes: number) => `${kilobytes} kB`,
     paper: "När en förare fotar ett köruppdrag",
     paperNote: "Saknas tjänsten i planen kan Lokföraren läsa tidtabellen från förarens foton.",
@@ -126,8 +130,12 @@ export const TEXT = {
     remove: "Remove the PDF",
     show: "Show",
     readOnly: "Only the organiser changes the instructions.",
+    oldCopy: "You are viewing the old copy. Keep a copy of your own text before reloading.",
+    previous: "Previous file",
     pdfSaved: "The PDF is added to the draft.",
     pdfRemoved: "The PDF is removed from the draft.",
+    pdfRejected: "The draft has changed. Your choice was not saved. Review the PDF in the new draft.",
+    pdfUncertain: "We could not confirm the save. Check whether the right PDF is in the draft before choosing again.",
     size: (kilobytes: number) => `${kilobytes} kB`,
     paper: "When a driver photographs a duty",
     paperNote: "If the plan lacks a duty, Lokföraren can read the timetable from the driver’s photos.",
@@ -171,6 +179,8 @@ export function byLevel(pkg: Package): [string, Duty[]][] {
 
 export type ForarnaProps = {
   onPending?: (pending: boolean) => void;
+  onUnavailable?: () => void;
+  stale?: boolean;
   admin: boolean;
   meet: string;
   draft: Draft | null;
@@ -226,7 +236,7 @@ function PayerChoice({ meet, admin, onFail, onTell, paperReading, text }: Pick<F
   return <PaperReading reading={{ ...reading, may_change: admin && reading.may_change }} busy={choosing} text={text} onChoose={(payer) => void choose(payer)} />;
 }
 
-export function ForarnaPage({ admin, onPending, meet, draft, language = "sv", onDraft, onTell, onFail, paperReading = null }: ForarnaProps) {
+export function ForarnaPage({ admin, onPending, onUnavailable, stale, meet, draft, language = "sv", onDraft, onTell, onFail, paperReading = null }: ForarnaProps) {
   const text: Text = TEXT[language];
   const pkg = draft?.package ?? null;
   const [lang, setLang] = useState<InstructionLanguage>("sv");
@@ -237,6 +247,13 @@ export function ForarnaPage({ admin, onPending, meet, draft, language = "sv", on
   const field = useRef<HTMLTextAreaElement>(null);
   const comparison = useRef<HTMLElement>(null);
   const focusReview = useRef<InstructionLanguage | null>(null);
+  const [pdfReview, setPdfReview] = useState<{ draft: Draft; uncertain: boolean } | null>(null);
+  const pdfNotice = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    if (!pdfReview || document.activeElement === field.current) return;
+    pdfNotice.current?.focus({ preventScroll: true });
+    pdfNotice.current?.scrollIntoView({ block: "center" });
+  }, [pdfReview]);
   const written = edits[lang]?.value ?? kept;
   const saved = languages.filter(key => pkg?.about?.[key]?.instructions?.trim());
   const pending = languages.filter(key => edits[key] !== undefined &&
@@ -314,26 +331,25 @@ export function ForarnaPage({ admin, onPending, meet, draft, language = "sv", on
       setSaving(false);
     }
   };
-  const upload = async (file: File | undefined) => {
-    if (!admin || !draft || !file || saving) return;
+  const savePdf = async (file: File | null) => {
+    if (!admin || !draft || saving || (!file && !pdf)) return;
     setSaving(true);
+    setPdfReview(null);
     try {
-      onDraft(await planning.instructionsPdf(meet, draft.revision ?? 0, file));
-      onTell(text.pdfSaved, true);
+      const revision = draft.revision ?? 0;
+      const next = file
+        ? await planning.instructionsPdf(meet, revision, file)
+        : await planning.change(meet, { revision, changes: [{ instructions: "pdf", language: "sv", text: null, pdf: null }] });
+      onDraft(next);
+      onTell(file ? text.pdfSaved : text.pdfRemoved, true);
     } catch (error) {
-      onFail(await reviewConflict(error, meet, onDraft));
-    } finally {
-      setSaving(false);
-    }
-  };
-  const remove = async () => {
-    if (!admin || !draft || saving) return;
-    setSaving(true);
-    try {
-      onDraft(await planning.change(meet, { revision: draft.revision ?? 0, changes: [{ instructions: "pdf", language: "sv", text: null, pdf: null }] }));
-      onTell(text.pdfRemoved, true);
-    } catch (error) {
-      onFail(await reviewConflict(error, meet, onDraft));
+      const result = await reviewWrite(error, meet);
+      if (!result) return onFail(error);
+      onTell("");
+      if (!result.fresh) return onUnavailable?.();
+      onDraft(result.fresh);
+      setPdfReview({ draft: result.fresh, uncertain: result.uncertain });
+      if (!result.uncertain) onFail(error);
     } finally {
       setSaving(false);
     }
@@ -359,14 +375,21 @@ export function ForarnaPage({ admin, onPending, meet, draft, language = "sv", on
           <div className="forarkolumner">
             <section id="forarna-instruktioner" className="kort" tabIndex={-1} aria-labelledby="instruktioner-rubrik">
               <h2 id="instruktioner-rubrik">{text.instructions}</h2>
-              <p className="liten">{admin ? text.instructionsNote : text.readOnly}</p>
+              <p className="liten">{stale ? text.oldCopy : admin ? text.instructionsNote : text.readOnly}</p>
               <h3>{text.pdf}</h3>
+              {pdfReview && pdfReview.draft === draft && (
+                <p id="pdf-review" ref={pdfNotice} tabIndex={-1} className="att-kolla" role="status">
+                  {pdfReview.uncertain ? text.pdfUncertain : text.pdfRejected}
+                </p>
+              )}
               <div className="instruktionsfil">
                 {pdf ? (
                   <p id="instruktioner-pdf">
-                    <a href={`/api/planering/1/meets/${encodeURIComponent(meet)}/attachments/${encodeURIComponent(pdf.id)}`} target="_blank" rel="noreferrer">
-                      {`${text.show} ${pdf.filename}`}
-                    </a>{" "}
+                    {stale ? `${text.previous} · ${pdf.filename}` : (
+                      <a href={`/api/planering/1/meets/${encodeURIComponent(meet)}/attachments/${encodeURIComponent(pdf.id)}`} target="_blank" rel="noreferrer">
+                        {`${text.show} ${pdf.filename}`}
+                      </a>
+                    )}{" "}
                     <span className="liten filstorlek">{text.size(Math.max(1, Math.round(pdf.size / 1024)))}</span>
                   </p>
                 ) : (
@@ -379,11 +402,11 @@ export function ForarnaPage({ admin, onPending, meet, draft, language = "sv", on
                       <input type="file" disabled={saving} accept="application/pdf,.pdf" className="osynlig" onChange={(event) => {
                         const file = event.target.files?.[0];
                         event.target.value = "";
-                        void upload(file);
+                        if (file) void savePdf(file);
                       }} />
                     </label>
                     {pdf && (
-                      <button type="button" className="fara" disabled={saving} onClick={() => void remove()}>
+                      <button type="button" className="fara" disabled={saving} onClick={() => void savePdf(null)}>
                         {text.remove}
                       </button>
                     )}
@@ -473,7 +496,7 @@ export function ForarnaPage({ admin, onPending, meet, draft, language = "sv", on
               {admin && draft && !!pkg.duties?.length && (
                 <Originals key={meet} meet={meet} revision={draft.revision ?? 0} language={language}
                   duties={pkg.duties.map(d => ({id:d.id, label:d.name + " · " + dutyFront(d, pkg), attached:!!d.original_sha256}))}
-                  saving={saving} setSaving={setSaving} onDraft={onDraft} onFail={onFail} onTell={onTell} />
+                  saving={saving} setSaving={setSaving} onUnavailable={onUnavailable} onDraft={onDraft} onFail={onFail} onTell={onTell} />
               )}
             </div>
           </div>

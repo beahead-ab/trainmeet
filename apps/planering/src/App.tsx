@@ -544,7 +544,9 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
         )}
         {route.page === "forarna" && (
           <ForarnaPage
+            stale={stale}
             onPending={onPending}
+            onUnavailable={() => setUnverified(draft)}
             admin={admin}
             meet={route.meet}
             draft={draft}
