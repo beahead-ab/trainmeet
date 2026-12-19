@@ -1,28 +1,34 @@
-"""Kontrollera publik drift mot en granskad revision utan åtkomst till klustret."""
+"""Kontrollera publik drift mot en granskad revision utan serveråtkomst."""
 
 import json
 import re
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
-from http.client import HTTPException, HTTPSConnection
+from http.client import HTTPException, HTTPResponse
+from urllib.request import HTTPErrorProcessor, Request, build_opener
 
 APPS = ("hub", "catalog", "cad", "id", "pi", "tkl")
 TAG = "/t/prov?kontroll=1&del=2"
 LIMIT = 16_384
 
 
+class FirstResponse(HTTPErrorProcessor):
+    """Läs även 302 och felsvar direkt. Följ aldrig ompekningar."""
+
+    def https_response(self, request: Request, response: HTTPResponse) -> HTTPResponse:
+        return response
+
+
 def get(host: str, path: str) -> tuple[int, str, bytes]:
-    client = HTTPSConnection(host, timeout=6)
-    try:
-        client.request("GET", path, headers={"Cache-Control": "no-cache"})
-        response = client.getresponse()
+    # Använd standardbibliotekets HTTPS_PROXY och NO_PROXY även i en molnmiljö.
+    # Varje parallell kontroll har en egen öppnare och normal TLS-verifiering.
+    request = Request(f"https://{host}{path}", headers={"Cache-Control": "no-cache"})
+    with build_opener(FirstResponse()).open(request, timeout=10) as response:
         data = response.read(LIMIT + 1)
         if len(data) > LIMIT:
             raise ValueError("För stort svar")
         return response.status, response.getheader("Location") or "", data
-    finally:
-        client.close()
 
 
 def field(data: bytes, key: str) -> object:
