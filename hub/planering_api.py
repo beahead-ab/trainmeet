@@ -30,7 +30,7 @@ from contracts import planning
 from contracts.meet import AttachmentKind, MapPoint, Meet
 from contracts.station_outside import StationOutside
 from contracts.tokens import TOKENS_PER_PAGE, TokenOwner, TokenOwnerKind
-from core.clock_pack import ClockPackError, split_packs, style_id
+from core.clock_pack import ClockPack, ClockPackError, Layer, split_packs, style_id
 from hub.cad_access import NO_CAD, CadReach
 from hub.hubben import Authorization, SessionCookie, service_of, session_of
 from hub.id_roles import PLANS, publishes, roles_of, withdraws
@@ -1212,6 +1212,40 @@ def router(
         digest.update(data)
         return digest.hexdigest()
 
+    def preview_face(pack: ClockPack, previous: str | None = None) -> planning.ClockPackSeen:
+        def url(layer: Layer) -> str:
+            encoded = base64.b64encode(layer.data).decode()
+            return f"data:{layer.content_type};base64,{encoded}"
+
+        return planning.ClockPackSeen(
+            id=pack.id,
+            name=pack.name,
+            version=pack.version,
+            warnings=list(pack.warnings),
+            replaces=previous is not None,
+            unchanged=previous == pack.sha256,
+            layers={name: url(layer) for name, layer in pack.layers.items()},
+            dark={name: url(layer) for name, layer in pack.dark.items()},
+        )
+
+    @routes.get("/meets/{meet}/clock-faces/{face}/preview")
+    def saved_clock_face(
+        meet: str,
+        face: str,
+        response: Response,
+        revision: Annotated[int, Query(ge=0)],
+        session: SessionCookie = None,
+        authorization: Authorization = None,
+    ) -> dict[str, Any]:
+        """Visa en redan godkänd urtavla utan att behöva ladda upp originalfilen igen."""
+        response.headers["Cache-Control"] = "no-store"
+        planner(meet, session, authorization)
+        try:
+            pack = store.preview_clock(meet, face, revision)
+        except PlanningError as error:
+            _fail(error)
+        return preview_face(pack).model_dump(mode="json")
+
     @routes.post("/meets/{meet}/clock-faces/check")
     async def check_clock_faces(
         meet: str,
@@ -1243,23 +1277,7 @@ def router(
             a.id: a.sha256 for a in package.attachments if a.kind == AttachmentKind.CLOCK_FACE
         }
 
-        def url(layer: Any) -> str:
-            encoded = base64.b64encode(layer.data).decode()
-            return f"data:{layer.content_type};base64,{encoded}"
-
-        packs = [
-            planning.ClockPackSeen(
-                id=pack.id,
-                name=pack.name,
-                version=pack.version,
-                warnings=list(pack.warnings),
-                replaces=pack.id in current,
-                unchanged=current.get(pack.id) == pack.sha256,
-                layers={name: url(layer) for name, layer in pack.layers.items()},
-                dark={name: url(layer) for name, layer in pack.dark.items()},
-            )
-            for _body, pack in found
-        ]
+        packs = [preview_face(pack, current.get(pack.id)) for _body, pack in found]
         fingerprint = await run_in_threadpool(clock_fingerprint, meet, draft.revision, name, data)
         return planning.ClockCheck(
             revision=draft.revision, fingerprint=fingerprint, packs=packs
