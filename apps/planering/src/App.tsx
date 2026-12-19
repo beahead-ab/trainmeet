@@ -538,6 +538,7 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
             lastKnown={hubState.nowStatus === "stale" ? hubState.now : null}
             dispatcher={hubState.admin && !!current}
             outdated={outdated}
+            onOutdated={setObsolete}
             onReview={() => void review()}
             draft={draft}
             check={check}

@@ -4772,6 +4772,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "report",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ]
       },
@@ -56432,6 +56440,18 @@
               }
             ],
             "default": null
+          },
+          "reported_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.planning-1.published-version.Leader"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "På begäran i Versioner, för behöriga. Senaste besked från Pi:n när en annan träff är vald i Drift (H83)."
           }
         },
         "required": [
@@ -56441,6 +56461,36 @@
           "checksum"
         ],
         "title": "PublishedVersion",
+        "type": "object"
+      },
+      "trainmeet.planning-1.published-version.Leader": {
+        "additionalProperties": true,
+        "description": "Hubben som leder träffen när den här hubben följer den (SYNK-04, SYNK-14).",
+        "properties": {
+          "hub_name": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Hub Name",
+            "type": "string"
+          },
+          "heard": {
+            "format": "date-time",
+            "title": "Heard",
+            "type": "string"
+          },
+          "silent": {
+            "description": "Sekunder sedan ledaren senast hördes av.",
+            "minimum": 0,
+            "title": "Silent",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "hub_name",
+          "heard",
+          "silent"
+        ],
+        "title": "Leader",
         "type": "object"
       },
       "trainmeet.planning-1.published-version.PublicationDetails": {
