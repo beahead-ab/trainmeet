@@ -102,7 +102,10 @@ def router(
         if found is None:
             return hub.MeetWifi().model_dump(mode="json")
         return hub.MeetWifi(
-            name=found.name, open=found.open, has_password=bool(found.password)
+            name=found.name,
+            open=found.open,
+            has_password=bool(found.password),
+            qr_revision=found.qr_revision,
         ).model_dump(mode="json")
 
     @routes.get("/api/hub/meet-wifi")
