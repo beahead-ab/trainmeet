@@ -32,6 +32,7 @@ export type NuProps = {
   onNewDay?: (request: NewDay) => void;
   /** The package Drift goes by, for Ny driftändring (TRAFIK-02). */
   pkg?: Package | null;
+  lineFailed?: boolean;
   onChange?: (change: DriftChange) => void;
   onDrop?: (id: string) => void;
   onForce?: (id: string) => void;
@@ -49,7 +50,8 @@ export function NuPage(props: NuProps) {
   // While another hub leads the meet this one only shows it (SYNK-14): no controls to refuse,
   // only Ta över when the leader has gone silent.
   return now ? <Meet key={JSON.stringify([now.meet_id, now.run_key, props.admin, !!now.leader])}
-    {...props} pkg={props.admin ? props.pkg : null} switching={props.admin ? props.switching : null}
+    {...props} pkg={props.admin ? props.pkg : null} lineFailed={props.admin && props.lineFailed}
+    switching={props.admin ? props.switching : null}
     admin={props.admin && !now.leader} leaderAdmin={props.owner ?? props.admin} now={now} /> : <NoMeet {...props} />;
 }
 
@@ -379,6 +381,7 @@ function Meet(props: NuProps & { now: Now; leaderAdmin?: boolean }) {
         <button type="button" onClick={() => goToPanel("nu-trafik")}>Till trafiken</button>
         <button type="button" onClick={() => goToPanel("nu-sida")}>Version och drift</button>
       </div>}
+      {props.lineFailed && !mapPackage && <p className="kort" role="status">Det gick inte att hämta banan. Sidan försöker igen.</p>}
       {mapPackage && <Banan pkg={mapPackage} now={now} elapsedMs={props.elapsedMs ?? 0} stale={stale} />}
       <div className="nu-spalter">
         <div id="nu-trafik" role="region" aria-label="Trafiken" tabIndex={-1}>
