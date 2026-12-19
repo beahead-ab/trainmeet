@@ -22269,6 +22269,11 @@ export interface components {
              * @default false
              */
             has_password: boolean;
+            /**
+             * Qr Revision
+             * @description Förhandsvisningens bildnummer, samma som för deltagarna.
+             */
+            qr_revision?: string | null;
         } & {
             [key: string]: unknown;
         };
