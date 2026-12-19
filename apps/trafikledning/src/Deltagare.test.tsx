@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Now, Package, Participant } from "@trainmeet/hubben";
 import provbanan from "../../../contracts/examples/provbanan.meet.json";
 import { Connect, DeltagarePage, languageOf, ParticipantReads, Share, TEXT } from "./Deltagare";
@@ -187,6 +187,31 @@ describe("Swedish and English first (DELT-14)", () => {
 
 
 describe("Deltagarna: access changes without stale answers (#488, DELT-05)", () => {
+  it("drops the old network while a reply is stuck, even if it eventually arrives (S8)", async () => {
+    vi.useFakeTimers();
+    try {
+      const reads = new ParticipantReads();
+      const seen: (Participant | null)[] = [];
+      const write = (value: Participant) => seen.push(value);
+      const hide = () => seen.push(null);
+      let finish!: (value: Participant) => void;
+      let signal!: AbortSignal;
+      const slow = reads.read(s => {
+        signal = s;
+        return new Promise(resolve => { finish = resolve; });
+      }, write, hide);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(signal.aborted).toBe(true);
+      expect(seen).toEqual([null]);
+      await reads.read(async () => outside, write, hide);
+      finish(onSite);
+      await slow;
+      expect(seen).toEqual([null, outside]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("discards errors from an old request but clears the sheet on a current error", async () => {
     const reads = new ParticipantReads();
     const seen: (Participant | null)[] = [];
