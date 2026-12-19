@@ -254,6 +254,32 @@ describe("Banöversikten (SKARM-21, H47)", () => {
     expect(nextHappenings(now([first], "05:55"), new Map(), 4, ENGLISH, pkg)).toMatchObject([{ minute: 360 }]);
   });
 
+  it("only sets 102 on its start track in the fifteen minutes of its own day", () => {
+    const route = structuredClone(pkg);
+    const train = route.trains!.find(t => t.id === "t102")!;
+    const [sjv, mla] = train.calls;
+    train.calls = [
+      { ...sjv!, departure: "00:35", day_offset: 1 },
+      { ...mla!, arrival: "00:43", departure: null, day_offset: 1 },
+    ];
+    const first = leg("t102", "sjv", "mla", "planned", "00:35", "00:43");
+    const start = (day: number, minute: number, journey = first) => {
+      const seen = now([journey], "00:" + minute);
+      seen.clock.seconds = day * 86400 + minute * 60;
+      return trafficOf(route, seen).tracks.get("sjv")?.get("2");
+    };
+    expect(start(0, 20)).toBeUndefined();
+    expect(start(0, 35)).toBeUndefined();
+    expect(start(1, 19)).toBeUndefined();
+    expect(start(1, 20)).toMatchObject([{ number: "102", state: "here" }]);
+    expect(start(1, 35)).toMatchObject([{ number: "102", state: "here" }]);
+    expect(start(1, 36)).toBeUndefined();
+    expect(start(2, 20)).toBeUndefined();
+    // A real request and a changed departure in Drift still have precedence.
+    expect(start(0, 20, { ...first, state: "requested" })).toMatchObject([{ state: "requested" }]);
+    expect(start(0, 20, { ...first, departure: "00:30" })).toMatchObject([{ state: "here" }]);
+  });
+
   it("distinguishes a passed stabling time from the current minute after a jump", () => {
     const end: Leg = {
       ...leg("t125", "mla", "sjv", "arrived", "07:43", "07:52"),
