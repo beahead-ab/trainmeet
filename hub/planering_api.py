@@ -27,6 +27,7 @@ from fastapi.concurrency import run_in_threadpool
 
 from contracts import driver as drivers
 from contracts import planning
+from contracts.drift import Leader
 from contracts.meet import AttachmentKind, MapPoint, Meet, MeetPackage
 from contracts.station_outside import StationOutside
 from contracts.sync import Home
@@ -85,6 +86,7 @@ def router(
     tokens: IdTokens | None = None,
     cad: CadReach | None = None,
     runs_meet: Callable[[str | None, str], bool] = lambda token, meet: False,
+    confirmed: Callable[[str, dict[int, str]], tuple[int, Leader] | None] = lambda meet, keys: None,
 ) -> APIRouter:
     """rights: who may plan which meet: the hub's PIN, or Administratör and Arrangör at the
     meet in TrainMeet ID (PLAN-19, #78). tokens: TrainMeets AI through the meter in ID, in a
@@ -1702,6 +1704,7 @@ def router(
     def versions(
         meet: str,
         response: Response,
+        report: bool = False,
         session: SessionCookie = None,
         authorization: Authorization = None,
     ) -> list[dict[str, Any]]:
@@ -1712,17 +1715,22 @@ def router(
                 store.draft(meet)  # a meet Planering does not know is not there
             token = session_of(session, authorization)
             # Public traffic and the screen selector never get authors or messages.
-            publications = (
-                kept.publications(meet)
-                if token
+            allowed = (
+                token
                 and found
                 and (runs_meet(token, meet) or may.may_plan(token, id_meet_of(meet)))
-                else {}
+            )
+            publications = kept.publications(meet) if allowed else {}
+            active = (
+                confirmed(meet, {v.number: v.checksum for v in found})
+                if report and allowed
+                else None
             )
             return [
                 planning.PublishedVersion(
                     **version.model_dump(exclude={"publication"}),
                     publication=publications.get(str(version.number)),
+                    reported_by=active[1] if active and active[0] == version.number else None,
                 ).model_dump(mode="json")
                 for version in found
             ]

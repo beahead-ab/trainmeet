@@ -1333,6 +1333,7 @@ main.planering .versionshem a {
 .jamfor-rubrik { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 0 0 8px; }
 .versionsnummer h3 { margin: 0 0 2px; font-size: 18px; }
 .jamfor-rubrik span { font-size: 16px; }
+.jamfor-traff { align-items: baseline; overflow-wrap: anywhere; }
 .jamfor-rubrik.tyst { background: #fff6db; color: #663b00; padding: 7px 12px; border-radius: 6px; }
 .jamforelse dl div { padding-block: 5px; }
 .jamforelse dt span { margin-left: .5em; font-size: .94em; color: #555650; }

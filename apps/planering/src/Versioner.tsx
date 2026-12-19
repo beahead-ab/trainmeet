@@ -44,6 +44,7 @@ export type VersionerProps = {
   dispatcher?: boolean;
   lastKnown?: VersionerProps["now"];
   outdated?: boolean;
+  onOutdated?: (list: Version[]) => void;
   onReview?: () => void;
   draft: Draft | null;
   check: Check | null;
@@ -131,7 +132,7 @@ function VersionStatus({ version, last, known, silent, outdated }: {
   );
 }
 
-export function VersionerPage({ admin, home, planner = admin, mayReclaim = false, onSyncError, mayPublish = admin, mayWithdraw = admin, meet, now, lastKnown, dispatcher = false, outdated = false, onReview, draft, check, versions, busy = false, onPublish, proposals = null, stations = [], changedOffer, decisionNotice, onStation, onTake, onReject, onWithdraw, onDoubleTrack, onLetStand, onTakeBack }: VersionerProps) {
+export function VersionerPage({ admin, home, planner = admin, mayReclaim = false, onSyncError, mayPublish = admin, mayWithdraw = admin, meet, now, lastKnown, dispatcher = false, outdated = false, onOutdated, onReview, draft, check, versions, busy = false, onPublish, proposals = null, stations = [], changedOffer, decisionNotice, onStation, onTake, onReject, onWithdraw, onDoubleTrack, onLetStand, onTakeBack }: VersionerProps) {
   const [asking, setAsking] = useState<number | null>(null);
   const note = useRef<HTMLTextAreaElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -142,20 +143,22 @@ export function VersionerPage({ admin, home, planner = admin, mayReclaim = false
   }, [asking, outdated]);
   // The latest publication is not necessarily in Drift. A follower only
   // knows the last version reported by its leader.
-  const current = now?.meet_id === meet ? now : null;
+  const local = now?.meet_id === meet ? now : null;
+  const previous = lastKnown?.meet_id === meet ? lastKnown : null;
+  const privileged = planner || dispatcher;
+  const { history, reported } = usePublications(meet, versions, privileged, planner && !local && !previous, onOutdated);
+  const current = local ?? reported;
   const listed = versions?.find(v => v.number === current?.version);
   const next = versions === null || outdated ? null : (versions.at(-1)?.number ?? 0) + 1;
   const planned = Boolean(draft?.package);
   const reviewed = draft?.revision !== undefined && check?.revision === draft.revision;
   const notice = (area: DecisionNotice["area"]) => !busy && decisionNotice?.area === area
     ? <ReviewDecision message={decisionNotice.message} revision={reviewed ? check.revision : undefined} /> : null;
-  const known = current ?? (lastKnown?.meet_id === meet ? lastKnown : null);
+  const known = current ?? previous;
   const base = !outdated && planned && reviewed && known
     ? versions?.find(v => v.number === known.version) : undefined;
   const comparison = useComparison(meet, base, draft?.revision);
   const silent = !current || leaderSilent(current);
-  const privileged = planner || dispatcher;
-  const history = usePublications(meet, versions, privileged);
   const result = reviewed ? check : null;
   const findings = result?.findings ?? [];
   const targets = useMemo(() => {
@@ -261,6 +264,10 @@ export function VersionerPage({ admin, home, planner = admin, mayReclaim = false
         </section>
         <section className="kort nasta" aria-labelledby="nasta-rubrik">
           <h2 tabIndex={-1} id="nasta-rubrik">Nästa version</h2>
+          {draft && reported && !outdated && <div className="jamfor-rubrik jamfor-traff">
+            <strong>{draft.meet.name}</strong>
+            {!silent && <span className="liten">{reported.leader.hub_name}</span>}
+          </div>}
           {outdated ? <p>Kontrollera versionslistan först.</p> : next === null ? (
             <p className="liten">Hämtar versionerna …</p>
           ) : (
