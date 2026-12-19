@@ -1,5 +1,5 @@
 import { BanaSvep, useDriverIcons, DeladeSpar, clockText, ENGLISH, hub, leaderSilent, LOGIN_FRAGMENT, nextHappenings, numbers, SWEDISH, trafficOf, type Leg, type Now, type Package, type Participant, type Weekday, type Words } from "@trainmeet/hubben";
-import { useEffect, useId, useImperativeHandle, useLayoutEffect, useReducer, useRef, useState, type FormEvent, type ReactNode, type Ref } from "react";
+import { useEffect, useEffectEvent, useId, useImperativeHandle, useLayoutEffect, useReducer, useRef, useState, type FormEvent, type ReactNode, type Ref } from "react";
 import { usePackage } from "./usePackage";
 import { IdLogIn } from "./StartPage";
 import { HelaBanan } from "./HelaBanan";
@@ -194,22 +194,36 @@ export type DeltagareProps = {
 /** Only the newest access read may change the page. A response started before login must not
  * put the participant back in the anonymous state (#488). */
 export class ParticipantReads {
-  private latest = 0;
+  private pending?: AbortController;
 
-  async read(read: () => Promise<Participant>, write: (participant: Participant) => void, unavailable: () => void = () => {}): Promise<void> {
-    const request = ++this.latest;
+  get busy() { return !!this.pending; }
+
+  async read(read: (signal: AbortSignal) => Promise<Participant>, write: (participant: Participant) => void, unavailable: () => void = () => {}): Promise<void> {
+    this.cancel();
+    const request = new AbortController();
+    this.pending = request;
+    // A stalled recheck must not keep an old password or QR code visible.
+    const timeout = setTimeout(() => {
+      if (this.pending !== request) return;
+      this.cancel();
+      unavailable();
+    }, 5000);
     let found: Participant;
     try {
-      found = await read();
+      found = await read(request.signal);
     } catch {
-      if (request === this.latest) unavailable();
+      if (!request.signal.aborted) unavailable();
       return;
+    } finally {
+      clearTimeout(timeout);
+      if (this.pending === request) this.pending = undefined;
     }
-    if (request === this.latest) write(found);
+    if (!request.signal.aborted) write(found);
   }
 
   cancel(): void {
-    this.latest += 1;
+    this.pending?.abort();
+    this.pending = undefined;
   }
 }
 
@@ -249,6 +263,7 @@ function ParticipantView({
   const stale = nowStatus !== "ready" || quiet;
   const [participant, setParticipant] = useState<Participant | null>(initial?.participant ?? null);
   const [sheet, setSheet] = useState<"share" | "connect" | null>(null);
+  const showingCodes = useEffectEvent(() => sheet !== null);
   // Both ways in use the same form. A repeated request focuses the current
   // input without resetting the choice of one-time code or submitting it.
   const [loginRequest, openLogin] = useReducer((n: number) => n + 1, 0, () =>
@@ -270,6 +285,7 @@ function ParticipantView({
   useEffect(() => {
     if (initial || checkingLogin) return;
     const reads = new ParticipantReads();
+    let lastRead = 0;
     const hide = () => {
       reads.cancel();
       setParticipant(null);
@@ -278,20 +294,39 @@ function ParticipantView({
     const read = () => {
       // A local Pi can still answer on the meet network without internet.
       if (document.hidden) return hide();
-      void reads.read(() => hub.participant(), (found) => {
+      lastRead = performance.now();
+      void reads.read(hub.participant, (found) => {
         setParticipant(found);
         if (!found.full) setSheet(null);
       }, hide);
     };
     read();
-    const timer = window.setInterval(read, 30000);
+    // Some mobile browsers give no signal at all when switching to mobile data.
+    // Recheck the open sheet more often, even on a Wi-Fi with no internet.
+    const timer = window.setInterval(() => {
+      if (!reads.busy && (showingCodes() || performance.now() - lastRead >= 30000)) read();
+    }, 6000);
+    // A phone can change network without ever reporting "offline". Invalidate
+    // the old answer first, including a page restored from the back/forward cache.
+    const recheck = () => {
+      hide();
+      read();
+    };
+    const restore = (event: PageTransitionEvent) => { if (event.persisted) recheck(); };
+    const network = (navigator as Navigator & { connection?: EventTarget }).connection;
+    network?.addEventListener("change", recheck);
+    window.addEventListener("pagehide", hide);
+    window.addEventListener("pageshow", restore);
     window.addEventListener("offline", hide);
-    window.addEventListener("online", read);
+    window.addEventListener("online", recheck);
     document.addEventListener("visibilitychange", read);
     return () => {
       window.clearInterval(timer);
+      network?.removeEventListener("change", recheck);
+      window.removeEventListener("pagehide", hide);
+      window.removeEventListener("pageshow", restore);
       window.removeEventListener("offline", hide);
-      window.removeEventListener("online", read);
+      window.removeEventListener("online", recheck);
       document.removeEventListener("visibilitychange", read);
       reads.cancel();
     };
