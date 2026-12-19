@@ -40,7 +40,7 @@ export function useDriverIcons(revision?: string | null): DriverIcons {
       setLayer(null);
     }
     function read() {
-      if (document.hidden || !navigator.onLine) return hide();
+      if (document.hidden) return hide();
       const current = new AbortController();
       request = current;
       timer = window.setTimeout(() => {
@@ -62,10 +62,16 @@ export function useDriverIcons(revision?: string | null): DriverIcons {
       hide();
       read();
     }
+    // Offline can mean no internet while the Pi still answers on the
+    // meet Wi-Fi. Only a fresh authorised map can bring the markers back.
+    function offline() {
+      hide();
+      if (!document.hidden) timer = window.setTimeout(read, 5000);
+    }
     const unlisten = hub.onLoginChange(refresh);
     const network = (navigator as Navigator & { connection?: EventTarget }).connection;
     network?.addEventListener("change", refresh);
-    window.addEventListener("offline", hide);
+    window.addEventListener("offline", offline);
     window.addEventListener("pagehide", hide);
     window.addEventListener("online", refresh);
     window.addEventListener("pageshow", refresh);
@@ -76,7 +82,7 @@ export function useDriverIcons(revision?: string | null): DriverIcons {
       stop();
       unlisten();
       network?.removeEventListener("change", refresh);
-      window.removeEventListener("offline", hide);
+      window.removeEventListener("offline", offline);
       window.removeEventListener("pagehide", hide);
       window.removeEventListener("online", refresh);
       window.removeEventListener("pageshow", refresh);
@@ -96,14 +102,29 @@ export function driverSummary(icons: DriverIcons | undefined, places: readonly {
   return groups.length ? title + ". " + groups.join(". ") : "";
 }
 
-// A failed SVG image would otherwise sit over the initials indefinitely.
-// Each authorised map response supplies fresh icons. Only that can retry a
-// failed photo. A normal clock tick leaves the icon object unchanged.
+const localPhoto = /^\/api\/drift\/1\/drivers\/(?:photos\/forare-[0-9a-f]+\?v=2-\d+|map\/photo\/[0-9a-f]{64})$/;
+
+// The parent keys the photo by URL. An ordinary clock tick permits no new
+// request. After a lost image only a fresh map can authorise a retry.
 function Photo({ icon, clip }: { icon: Icon; clip: string }) {
   const [failed, setFailed] = useState<Icon | null>(null);
-  if (failed === icon || !icon.photo || !/^\/api\/drift\/1\/drivers\/(?:photos\/forare-[0-9a-f]+\?v=2-\d+|map\/photo\/[0-9a-f]{64})$/.test(icon.photo)) return null;
-  return <image href={icon.photo} x={-10} y={-10} width={20} height={20}
-    clipPath={`url(#${clip})`} preserveAspectRatio="xMidYMid slice" onError={() => setFailed(icon)} />;
+  const [loaded, setLoaded] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const path = icon.photo && localPhoto.test(icon.photo) ? icon.photo : null;
+  useEffect(() => {
+    if (!path || loaded || failed === icon) return;
+    const timeout = window.setTimeout(() => {
+      // A replacement with the same URL can share a stalled request.
+      setFailed(icon);
+      setRetry(n => n + 1);
+    }, 4000);
+    return () => window.clearTimeout(timeout);
+  }, [path, loaded, failed, icon]);
+  if (failed === icon || !path) return null;
+  const url = retry ? path + (path.includes("?") ? "&" : "?") + "retry=" + retry : path;
+  return <image key={url} href={url} x={-10} y={-10} width={20} height={20}
+    clipPath={`url(#${clip})`} preserveAspectRatio="xMidYMid slice"
+    onLoad={() => setLoaded(true)} onError={() => setFailed(icon)} />;
 }
 
 // SVG so the markers follow their station on wide screens, when panning and on zoom.
