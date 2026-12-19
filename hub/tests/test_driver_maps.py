@@ -151,6 +151,116 @@ def test_either_hub_can_stop_a_photo_while_it_is_being_read(
         assert outside.get(MAP).json()["icons"] == []
 
 
+def test_station_requests_pass_the_photos_left_in_the_queue() -> None:
+    relay = Relay()
+    link = MapLink("pi", MEET, datetime.now(UTC))
+
+    async def scenario() -> None:
+        await relay.take("pi", 0, reader=link)
+        maps = [
+            sync.RelayCall(
+                id=f"photo-{n}",
+                kind=sync.RelayKind.DRIVER_MAP,
+                map_read=sync.MapRead(meet=MEET, revision="a" * 64, photo="b" * 64),
+            )
+            for n in range(40)
+        ]
+        station = sync.RelayCall(id="station", kind=sync.RelayKind.SNAPSHOT, place="p1")
+        waiting = [
+            asyncio.create_task(relay.ask("pi", call, timeout=2, link=link)) for call in maps
+        ]
+        await asyncio.sleep(0)
+        first = await relay.take("pi", 0, reader=link)
+        assert 0 < len(first) <= 32
+        snap = asyncio.create_task(relay.ask("pi", station, timeout=2))
+        await asyncio.sleep(0)
+        assert await relay.take("pi", 0, reader=link) == [station]
+        assert relay.answer("pi", sync.RelayAnswer(id=station.id, status=200))
+        assert (await snap).status == 200
+        for call in first:
+            assert relay.answer("pi", sync.RelayAnswer(id=call.id, status=404), sender=link)
+        rest = await relay.take("pi", 0, reader=link)
+        assert first + rest == maps
+        for call in rest:
+            assert relay.answer("pi", sync.RelayAnswer(id=call.id, status=404), sender=link)
+        assert all(answer.status == 404 for answer in await asyncio.gather(*waiting))
+
+    asyncio.run(scenario())
+
+
+def test_slow_map_photos_leave_room_for_stations_on_the_pi(
+    cloud: TestClient,  # noqa: F811
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Forty photo calls can arrive before thirty stations and a control request. Keep
+    the workers busy by hand, including calls the cloud has already stopped waiting for."""
+    pi = started(pi_for(cloud, tmp_path), cloud)
+    service = follower(pi)
+    [reach] = service.links.reaches()
+    pending: dict[str, Any] = {}
+    sent: dict[str, int] = {}
+    batch: list[sync.RelayCall] = []
+
+    class Slow:
+        def __init__(self, *, target: Any, args: tuple[Any, sync.RelayCall], daemon: bool) -> None:
+            self.call = args[1]
+            self.execute = lambda: target(*args)
+
+        def start(self) -> None:
+            pending[self.call.id] = self.execute
+
+    def wire(
+        method: str, url: str, headers: Any, body: bytes | None, timeout: float
+    ) -> tuple[int, bytes]:
+        if method == "GET":
+            return 200, sync.RelayCalls(calls=batch).model_dump_json().encode()
+        assert body
+        answer = sync.RelayAnswer.model_validate_json(body)
+        sent[answer.id] = answer.status
+        return 200, b""
+
+    def photos(wave: int) -> list[sync.RelayCall]:
+        return [
+            sync.RelayCall(
+                id=f"photo-{wave}-{n}",
+                kind=sync.RelayKind.DRIVER_MAP,
+                map_read=sync.MapRead(meet=MEET, revision="a" * 64, photo="b" * 64),
+            )
+            for n in range(40)
+        ]
+
+    monkeypatch.setattr("synk.follower.Thread", Slow)
+    monkeypatch.setattr(service, "call", wire)
+    monkeypatch.setattr(service, "station", lambda call: sync.RelayAnswer(id=call.id, status=200))
+    monkeypatch.setattr(
+        service, "driver_map", lambda call: sync.RelayAnswer(id=call.id, status=404)
+    )
+    batch = photos(1)
+    assert service.relay(reach, 0) == 40
+    assert "photo-1-0" in pending
+    batch = [
+        sync.RelayCall(id=f"station-{n}", kind=sync.RelayKind.REVISION, place=f"p{n}", wait=1)
+        for n in range(30)
+    ]
+    assert service.relay(reach, 0) == 30
+    assert {call.id for call in batch} <= pending.keys()
+    batch = photos(2)
+    assert service.relay(reach, 0) == 40
+    batch = [sync.RelayCall(id="station-now", kind=sync.RelayKind.SNAPSHOT, place="p1")]
+    assert service.relay(reach, 0) == 1
+    assert len(pending) <= 64
+    pending.pop("station-now")()
+    assert sent["station-now"] == 200
+    for finish in pending.values():
+        finish()
+    pending.clear()
+    batch = photos(3)[:1]
+    service.relay(reach, 0)
+    pending.pop("photo-3-0")()
+    assert sent["photo-3-0"] == 404
+
+
 @pytest.mark.parametrize("upgrade", [True, False])
 def test_an_outstanding_fetch_cannot_overrule_the_reconnected_pi(upgrade: bool) -> None:
     relay = Relay()

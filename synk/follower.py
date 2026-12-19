@@ -61,6 +61,7 @@ from synk.link import (
     Unanswered,
     WrongCode,
 )
+from synk.relay import MAP_IN_FLIGHT
 from synk.store import SyncError, Versions
 
 WAIT: Final = 25.0  # seconds the cloud holds a long-poll
@@ -190,6 +191,7 @@ class Follower:
         self.station = station
         self.driver_map = driver_map
         self._serving = BoundedSemaphore(RELAYED)
+        self._maps = BoundedSemaphore(MAP_IN_FLIGHT)
         self._marks: dict[str, str] = {}
         self._acks: dict[str, int] = {}
         self._pulled: dict[str, int] = {}
@@ -592,12 +594,30 @@ class Follower:
             raise Unreachable()
         calls = RelayCalls.model_validate_json(data).calls
         for call in calls:
-            if self._serving.acquire(blocking=False):
-                Thread(target=self._serve, args=(reach, call), daemon=True).start()
-            else:
+            # A slow request on the Pi can outlive the cloud's short map timeout. Also
+            # protect stations during mixed upgrades. Never block this reader sending
+            # busy replies for optional photos. Unserved map calls expire in the cloud.
+            picture = call.kind == RelayKind.DRIVER_MAP
+            if picture and not self._maps.acquire(blocking=False):
+                continue
+            if not self._serving.acquire(blocking=False):
+                if picture:
+                    self._maps.release()
+                    continue
                 busy = RelayAnswer(id=call.id, status=429, detail="Hubben har för mycket att göra.")
                 self._answer(reach, busy)
+                continue
+            try:
+                Thread(target=self._serve, args=(reach, call), daemon=True).start()
+            except RuntimeError:
+                self._release(call)
+                raise
         return len(calls)
+
+    def _release(self, call: RelayCall) -> None:
+        self._serving.release()
+        if call.kind == RelayKind.DRIVER_MAP:
+            self._maps.release()
 
     def _serve(self, reach: Reach, call: RelayCall) -> None:
         try:
@@ -613,7 +633,7 @@ class Follower:
         except Exception:
             LOGGER.exception("Ett anrop genom reläet kunde inte besvaras")
         finally:
-            self._serving.release()
+            self._release(call)
 
     def _map_answer(self, reach: Reach, call: RelayCall) -> RelayAnswer:
         hidden = RelayAnswer(id=call.id, status=404)

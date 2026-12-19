@@ -32,7 +32,8 @@ STEP: Final = 0.05  # seconds between looks
 # The run arrives once a second, separately from the long-poll. Never keep a layer of
 # people around to bridge a break in that contact (LF29).
 MAP_CONTACT: Final = 10.0
-MAP_QUEUE: Final = 40  # leave room for station calls
+MAP_QUEUE: Final = 40  # including those still waiting in the cloud
+MAP_IN_FLIGHT: Final = 32  # at most half the Pi's 64 workers, even in a burst of photos
 
 
 @dataclass(frozen=True)
@@ -170,12 +171,15 @@ class Relay:
                 # the same Pi must not fetch a map request either.
                 calls: list[RelayCall] = []
                 remaining: list[RelayCall] = []
+                available = MAP_IN_FLIGHT - len(hub.taken.intersection(hub.map_calls))
                 for call in hub.waiting:
                     link = hub.map_calls.get(call.id)
-                    if len(calls) < TAKE and (link is None or link == reader):
-                        calls.append(call)
-                    else:
+                    if len(calls) >= TAKE or (link and (link != reader or available <= 0)):
                         remaining.append(call)
+                        continue
+                    calls.append(call)
+                    if link:
+                        available -= 1
                 hub.waiting = remaining
                 hub.taken.update(call.id for call in calls)
             if calls or time.monotonic() >= deadline:
