@@ -83,6 +83,20 @@ describe("the screen's moving timetable", () => {
     }
   });
 
+  it.each([["asn", "mla"], ["mla", "asn"]])("keeps 101 on the sheet %s–%s without a row for Lövhult", (from, to) => {
+    const display = { graph_pages: [{ id: "p", name: "Banan", places: [from, to] }] };
+    const pkg = { ...plan, display, trains: plan.trains.slice(0, 2) } as unknown as Package;
+    const legs = [{ train: "t101", leg: "t101-asn", section: "s-asn-mla", state: "on_the_way" }];
+    const picture = { view: "graph", clock: { seconds: 22320, running: false }, now: { traffic_day: "mon", legs } } as unknown as ScreenPicture;
+    const html = renderToStaticMarkup(<DiagramView picture={picture} pkg={pkg} fetchedAt={0} now={0} />);
+    expect(html).toContain('class="tag kort"');
+    expect(html.match(/class="tag planerat"/g)).toHaveLength(2);
+    expect(html).toContain('class="tagnr kort">101<');
+    expect(html).toContain('class="tagnr">102<');
+    expect(html).toContain("1 tåg på linjen · 1 planerat inom tre timmar");
+    expect(html).not.toContain("Lövhult");
+  });
+
   it("shades both halves of a double track through a halt, also in reverse", () => {
     const render = (places: string[], sections = plan.sections) => {
       const display = { graph_pages: [{ id: "p", name: "Banan", places, distances: places.map((_, i) => i) }] };
