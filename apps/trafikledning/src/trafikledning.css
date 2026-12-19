@@ -1430,6 +1430,20 @@ ul.chips {
   padding: 0;
   margin: 0 0 10px;
 }
+#traffens-wifi { container-type: inline-size; }
+#traffens-wifi :is(label.kryss, button, input:not([type=checkbox])) { min-height: 44px; }
+#traffens-wifi .installningsfot span { flex: 1 1 150px; }
+.qr-forhand { margin: 0; text-align: center; overflow-wrap: anywhere; }
+.qr-forhand span { display: block; margin: 0 auto 6px; width: min(176px, 100%); aspect-ratio: 1; }
+.qr-forhand img { display: block; width: 100%; height: auto; background: white; border-radius: 8px; }
+@container (min-width: 550px) {
+  #traffens-wifi-form:has(.qr-forhand) {
+    max-width: 600px;
+    grid-template-columns: minmax(0, 320px) minmax(190px, 1fr);
+    column-gap: 32px;
+  }
+  .qr-forhand { grid-area: 1 / 2 / span 4; align-self: center; }
+}
 .formular label.kryss {
   display: flex;
   align-items: center;

@@ -93,6 +93,20 @@ function changedLogin() {
   channel?.close();
 }
 
+async function meetNetwork(change?: Partial<MeetWifiChange>): Promise<MeetWifi> {
+  const request = new AbortController();
+  const timeout = window.setTimeout(() => request.abort(), 15000);
+  try {
+    const saved = await call<MeetWifi>("/api/hub/meet-wifi", change, {}, undefined, request.signal);
+    if (typeof saved?.name !== "string" || typeof saved.open !== "boolean" || typeof saved.has_password !== "boolean") {
+      throw new Problem("Svaret om träffens Wi-Fi saknas.", 0);
+    }
+    return saved;
+  } finally {
+    window.clearTimeout(timeout);
+  }
+}
+
 export const hub = {
   onLoginChange: (changed: () => void) => {
     const channel = sessionChannel();
@@ -120,8 +134,8 @@ export const hub = {
   saveWifi: (change: Partial<WifiProfileChange> & Pick<WifiProfileChange, "ssid" | "security">) => call<WifiStatus>("/api/hub/wifi/save", change, NETWORK),
   wifiAction: (action: WifiVerb, given: Partial<WifiAction>) => call<WifiStatus>(`/api/hub/wifi/${action}`, given, NETWORK),
   // Träffens Wi-Fi (H45): what participants and screens show; the password never comes back.
-  meetWifi: () => call<MeetWifi>("/api/hub/meet-wifi"),
-  saveMeetWifi: (change: Partial<MeetWifiChange>) => call<MeetWifi>("/api/hub/meet-wifi", change),
+  meetWifi: () => meetNetwork(),
+  saveMeetWifi: (change: Partial<MeetWifiChange>) => meetNetwork(change),
   clockSource: (run?: string | null) => call<ClockSource>("/api/hub/clock-source", undefined, runHeaders(run)),
   saveClockSource: (change: ClockSourceChange, run?: string | null) => call<ClockSource>("/api/hub/clock-source", change, runHeaders(run)),
   tellurian: (run?: string | null) => call<TellurianSettings>("/api/hub/tellurian", undefined, runHeaders(run)),

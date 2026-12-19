@@ -95,13 +95,19 @@ def test_open_sheet_gets_a_new_wifi_code_even_when_only_the_password_changes(
         return f"/api/deltagare/wifi.svg?v={key}"
 
     first = revision(local)
+    settings = admin.get("/api/hub/meet-wifi")
+    assert settings.json()["qr_revision"] == first
+    assert settings.headers["cache-control"] == "no-store"
     before = local.get(image(first))
     assert before.content == local.get("/api/deltagare/wifi.svg").content
     assert before.headers["cache-control"] == "no-store"
     assert len(first) == 24 and revision(local) == first
     change = {"name": 'Träff; "ÅÄÖ"', "password": "test-only:new"}
-    admin.post("/api/hub/meet-wifi", json=change).raise_for_status()
+    saved = admin.post("/api/hub/meet-wifi", json=change).raise_for_status()
     second = revision(local)
+    assert saved.json()["qr_revision"] == second
+    assert saved.headers["cache-control"] == "no-store"
+    assert change["password"] not in saved.text
     assert first != second
     assert local.get(image(first)).status_code == 409
     after = local.get(image(second))
@@ -148,6 +154,7 @@ def test_the_meet_wifi_is_set_under_the_gear_and_never_sent_back(app: object) ->
     assert TestClient(app, client=ON_THE_MEET).get("/api/hub/meet-wifi").status_code == 401  # type: ignore[arg-type]
     assert admin.post("/api/hub/login", json={"pin": PIN}).status_code == 200
     seen = admin.get("/api/hub/meet-wifi").json()
+    assert seen.pop("qr_revision") == admin.get("/api/deltagare").json()["wifi"]["qr_revision"]
     assert seen == {"name": 'Träff; "ÅÄÖ"', "open": False, "has_password": True}
     assert "test-only" not in admin.get("/api/hub/meet-wifi").text
     # A new name keeps the password; a short one is refused; another site may not change it.
@@ -160,9 +167,11 @@ def test_the_meet_wifi_is_set_under_the_gear_and_never_sent_back(app: object) ->
     assert elsewhere.status_code == 403
     # An open network has no password; no name means träffens Wi-Fi is not shared.
     opened = admin.post("/api/hub/meet-wifi", json={"name": "Öppet", "open": True}).json()
+    assert admin.get(f"/api/deltagare/wifi.svg?v={opened.pop('qr_revision')}").status_code == 200
     assert opened == {"name": "Öppet", "open": True, "has_password": False}
     assert visitor(app, ON_THE_MEET).get("/api/deltagare").json()["wifi"]["password"] is None
-    assert admin.post("/api/hub/meet-wifi", json={"name": ""}).json()["name"] == ""
+    removed = admin.post("/api/hub/meet-wifi", json={"name": ""}).json()
+    assert removed["name"] == "" and "qr_revision" not in removed
     assert visitor(app, ON_THE_MEET).get("/api/deltagare").json()["wifi"] is None
     assert visitor(app, ON_THE_MEET).get("/api/deltagare/wifi.svg").status_code == 404
     # An open network that gets a password back needs one typed again.
