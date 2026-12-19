@@ -34,10 +34,33 @@ window.moveHome = next => {
 };
 window.releaseHome = () => release();
 planning.followers = async () => [{ hub_id: "pi", hub_name: "Pi Grimslöv", software: "0.1.0", heard: "2027-03-12T14:32:00Z" }];
-planning.versions = async () => ["02-14T20:31", "02-20T18:05", "03-02T21:40", "03-12T09:14"].map((at, i) => ({
-  number: i + 1, published: "2027-" + at + ":00Z", checksum: "a" + i + "9f".repeat(31),
-  withdrawn: i === 0 ? "2027-02-16T10:00:00Z" : null,
-}));
+const publications = [
+  null, // before the hub kept this history
+  { author: "Eva Lund", hub_name: "Molnet" },
+  { author: "Administratör", hub_name: "Pi Grimslöv" },
+  { author: "Linnea Berg", hub_name: "Molnet", change_note: "Nytt möte för 4103 i Grimslöv." },
+];
+planning.versions = async () => {
+  const { hidden, slow } = window.historyTest ?? {};
+  if (slow) await new Promise(resolve => { window.releaseHistory = resolve; });
+  return ["02-14T20:31", "02-20T18:05", "03-02T21:40", "03-12T09:14"].map((at, i) => ({
+    meet: "grimslov", number: i + 1, published: "2027-" + at + ":00Z", checksum: "a" + i + "9f".repeat(31),
+    withdrawn: i === 0 ? "2027-02-16T10:00:00Z" : null,
+    publication: hidden ? null : publications[i],
+  }));
+};
+// The pending 9801 and 43 are not part of the draft (#441).
+planning.comparison = async (meet, number) => {
+  const args = window.comparison ?? {};
+  if (args.hold) await new Promise(resolve => { window.releaseComparison = resolve; });
+  if (args.fail) throw new Error("Kan inte läsa versionen");
+  return {
+    meet, revision: args.revision ?? 4, number, checksum: (await planning.versions())[number - 1].checksum,
+    times: number === 3 ? 5 : 3, tracks: 0,
+    added_trains: [], removed_trains: [], other_trains: [],
+    sections: {}, places: {}, phones: ["Mellby"], other: [],
+  };
+};
 planning.check = async () => ({
   revision: 4,
   blocking: [],

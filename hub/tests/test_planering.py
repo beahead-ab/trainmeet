@@ -670,6 +670,74 @@ def test_only_the_draft_and_file_in_the_preview_can_be_applied(
     assert planned.get(path).json() == applied
 
 
+def test_a_version_note_is_for_this_planner_and_the_running_meets_dispatchers(
+    planned: TestClient,
+) -> None:
+    """#441. Neither a participant nor an old session gets the message for traffic control."""
+    from hub.tests.test_engangskod import give, let_in
+
+    path = f"{API}/meets/{MEET}/versions"
+    old = revision(planned)
+    message = "Möt tåg 41 i Västby. <b>Flytta mötet</b>"
+    assert planned.post(path, json={"revision": old, "change_note": "a" * 501}).status_code == 422
+    assert save(planned, {"place": "p2", "phone": "241"}).status_code == 200
+    assert planned.post(path, json={"revision": old, "change_note": message}).status_code == 412
+    assert planned.get(path).json() == []
+    result = planned.post(path, json={"revision": revision(planned), "change_note": f" {message} "})
+    receipt = {"author": "Administratör", "hub_name": "Hubben", "change_note": message}
+    assert result.status_code == 201 and result.json()["publication"] == receipt
+    # Changing the message alone cannot make or amend a version.
+    assert (
+        planned.post(path, json={"revision": revision(planned), "change_note": "ny"}).status_code
+        == 409
+    )
+    assert planned.get(path).json()[0]["publication"] == receipt
+    guest = TestClient(planned.app)
+    for url in (API + "/meets", path, path + "/1", path + "/1/comparison"):
+        answer = guest.get(url)
+        assert answer.status_code == 200 and "change_note" not in answer.text
+        assert message not in answer.text and "Administratör" not in answer.text
+    assert guest.get(path + "/2/comparison").status_code == 404
+    assert start_meet(planned, meet=MEET).status_code == 201
+    assert message not in guest.get(DRIFT + "/now").text
+    assert message not in guest.get(DRIFT + "/package").text
+    dispatcher = let_in(planned.app, give(planned).code)
+    assert dispatcher.get(path).json()[0]["publication"] == receipt
+    assert dispatcher.get(path).headers["cache-control"] == "no-store"
+    person = planned.get(DRIFT + "/let-in").json()[0]["person"]
+    assert planned.post(DRIFT + f"/let-in/{person}/remove").status_code == 204
+    assert "publication" not in dispatcher.get(path).text
+    assert save(planned, {"place": "p2", "phone": "242"}).status_code == 200
+    assert (
+        planned.post(path, json={"revision": revision(planned), "change_note": "  "}).status_code
+        == 201
+    )
+    assert planned.post(path + "/1/withdraw").status_code == 200
+    first, second = planned.get(path).json()
+    assert first["publication"] == receipt
+    assert second["publication"] == {"author": "Administratör", "hub_name": "Hubben"}
+
+
+def test_comparing_with_the_running_version_after_a_new_publication(planned: TestClient) -> None:
+    take_time_correction(planned)
+    path = f"{API}/meets/{MEET}/versions"
+    first = planned.get(path).json()[0]
+    assert publish_draft(planned).status_code == 201
+    assert save(planned, {"place": "p2", "phone": "241"}).status_code == 200
+    result = planned.get(path + "/1/comparison")
+    assert result.headers["cache-control"] == "no-store"
+    changes = planning.VersionComparison.model_validate(result.json())
+    assert changes.number == 1 and changes.checksum == first["checksum"]
+    assert changes.meet == MEET and changes.revision == revision(planned)
+    assert changes.times > 0 and changes.tracks == 0
+    assert not (changes.added_trains or changes.removed_trains or changes.other_trains)
+    assert len(changes.phones) == 1 and changes.places.changed == 0
+    assert changes.other == []
+    assert planned.get(path + "/2/comparison").json()["times"] == 0
+    assert planned.post(path + "/1/withdraw").status_code == 200
+    assert planned.get(path + "/1/comparison").json() == result.json()
+
+
 def test_the_check_and_publishing(planned: TestClient) -> None:
     check = planning.Check.model_validate(planned.get(f"{API}/meets/{MEET}/check").json())
     codes = {f.code for f in check.findings}
@@ -1348,6 +1416,8 @@ def test_a_driftändring_becomes_a_proposal_and_drift_sees_the_answer(planned: T
         assert made.status_code == 200, made.text
     proposals = planned.get(f"{API}/meets/{MEET}/proposals").json()
     assert [p["status"] for p in proposals] == ["waiting"] * 3
+    comparison = f"{API}/meets/{MEET}/versions/1/comparison"
+    assert planned.get(comparison).json()["other_trains"] == []
     by_train = {p["change"]["train"]: p["id"] for p in proposals}
     assert (
         TestClient(planned.app)
@@ -1373,6 +1443,9 @@ def test_a_driftändring_becomes_a_proposal_and_drift_sees_the_answer(planned: T
         == 200
     )
     assert planned.post(DRIFT + f"/changes/{by_train[third]}/drop").status_code == 200
+    assert planned.get(comparison).json()["other_trains"] == [
+        next(t.number for t in draft.package.trains if t.id == first)
+    ]
     answers = {
         c.change_id: c.proposal
         for c in drift.Now.model_validate(planned.get(DRIFT + "/now").json()).changes

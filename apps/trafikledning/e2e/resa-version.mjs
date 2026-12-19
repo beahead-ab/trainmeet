@@ -94,6 +94,12 @@ export async function versionChange({ nu, planning, get, path, api, trip, pkg, s
   assert.match(await planning.locator("#proposals").innerText(), /Extratåg 90123, kopia av 4103/);
   // Waiting proposals alone must not create another version.
   stage("Ta med förslag i version 2");
+  const comparison = planning.locator(".jamforelse");
+  await comparison.locator("dl").waitFor();
+  assert.deepEqual(await comparison.locator("dd").allTextContents(), Array(6).fill("0"));
+  const message = "Tåg 4103 inväntar besked i Rotebro. Extratåget ligger kvar i Drift.";
+  const note = planning.getByLabel("Vad har ändrats?");
+  await note.fill("Enbart en text skapar ingen ny version.");
   const same = await publish();
   assert.equal(same.status(), 409);
   assert.match((await same.json()).detail, /detsamma som version 1/);
@@ -111,10 +117,24 @@ export async function versionChange({ nu, planning, get, path, api, trip, pkg, s
   ]);
   assert.ok(taken.ok());
   await count.filter({ hasText: "2 väntar" }).waitFor();
+  await comparison.getByText("4103", { exact: true }).waitFor();
+  assert.doesNotMatch(await comparison.innerText(), /90123|7123/);
+  assert.equal(await note.inputValue(), "", "A message never crosses draft revisions");
+  await note.fill(message);
   await snap(planning, "utkast");
-  assert.ok((await publish()).ok());
+  const published = await publish();
+  const receipt = (await published.json()).publication;
+  assert.equal(receipt.change_note, message);
+  assert.equal(receipt.author, "Administratör");
+  assert.ok(published.ok());
   const next = planning.locator("#versions tr").filter({ hasText: "Version 2" });
   await next.waitFor();
+  assert.equal(await note.inputValue(), "", "New publication starts empty");
+  await next.locator(".utgivare").filter({ hasText: "Administratör" }).waitFor();
+  assert.deepEqual(await next.locator(".utgivare").allTextContents(), ["AvAdministratör", "Var" + receipt.hub_name]);
+  await next.locator("summary").click();
+  assert.equal(await next.locator(".versionshistorik p").innerText(), message);
+  await next.locator("summary").click();
   const second = await get(path + "/versions/2");
   assert.equal(second.trains.find((t) => t.id === trip.id).note, text);
   assert.deepEqual(second.trains.find((t) => t.id === other.id), other);
@@ -122,6 +142,7 @@ export async function versionChange({ nu, planning, get, path, api, trip, pkg, s
 
   await nu.bringToFront();
   stage("Byt till version 2");
+  assert.equal(await nu.locator("#switch .versionsmeddelande").innerText(), message);
   await nu.locator("#switch-open").click();
   const switching = nu.locator("#switch-changes");
   const included = switching.locator("li").filter({ hasText: text });
@@ -142,6 +163,10 @@ export async function versionChange({ nu, planning, get, path, api, trip, pkg, s
   await send("#switch-go", "/switch");
   await nu.getByText("v2 körs", { exact: true }).first().waitFor();
   assert.equal((await now()).version, 2);
+  await nu.locator("#running-note").waitFor();
+  assert.equal(await nu.locator("#nu-sida .versionsmeddelande").innerText(), message);
+  await nu.locator("#running-note").evaluate(el => el.scrollIntoView({ block: "center" }));
+  await snap(nu, "versionsnotis");
   assert.deepEqual(await changes(), [
     ["cancel", other.id, "dropped"],
     ["extra", "90123", "applied"],
@@ -160,6 +185,9 @@ export async function versionChange({ nu, planning, get, path, api, trip, pkg, s
   await planning.bringToFront();
   await planning.reload();
   await next.waitFor();
+  await planning.locator(".versionsnummer h3").filter({ hasText: "v2 som körs" }).waitFor();
+  await comparison.locator("dl").waitFor();
+  assert.deepEqual(await comparison.locator("dd").allTextContents(), Array(6).fill("0"));
   stage("Dra tillbaka version 2");
   await next.getByRole("button", { name: /Dra tillbaka/ }).click();
   await planning.locator("#withdraw-confirm").click();

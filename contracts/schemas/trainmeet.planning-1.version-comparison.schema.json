@@ -1,0 +1,141 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.planning-1.version-comparison.schema.json",
+  "title": "trainmeet.planning-1.version-comparison",
+  "$defs": {
+    "Difference": {
+      "additionalProperties": true,
+      "description": "What one kind of thing does in the draft if a source is laid in.",
+      "properties": {
+        "added": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Added",
+          "type": "integer"
+        },
+        "removed": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Removed",
+          "type": "integer"
+        },
+        "changed": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Changed",
+          "type": "integer"
+        }
+      },
+      "title": "Difference",
+      "type": "object"
+    }
+  },
+  "additionalProperties": true,
+  "description": "Utkastets faktiska innehåll jämfört med ett fryst paket, utan väntande förslag.",
+  "properties": {
+    "revision": {
+      "description": "Utkastets granskade revision.",
+      "minimum": 0,
+      "title": "Revision",
+      "type": "integer"
+    },
+    "meet": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+      "title": "Meet",
+      "type": "string"
+    },
+    "number": {
+      "minimum": 1,
+      "title": "Number",
+      "type": "integer"
+    },
+    "checksum": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Checksum",
+      "type": "string"
+    },
+    "times": {
+      "description": "Tågbesök med ändrad tid eller dygn, en gång per besök.",
+      "minimum": 0,
+      "title": "Times",
+      "type": "integer"
+    },
+    "tracks": {
+      "description": "Tågbesök med ändrat spår.",
+      "minimum": 0,
+      "title": "Tracks",
+      "type": "integer"
+    },
+    "added_trains": {
+      "items": {
+        "maxLength": 500,
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Added Trains",
+      "type": "array"
+    },
+    "removed_trains": {
+      "items": {
+        "maxLength": 500,
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Removed Trains",
+      "type": "array"
+    },
+    "other_trains": {
+      "description": "Andra ändringar på befintliga tåg.",
+      "items": {
+        "maxLength": 500,
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Other Trains",
+      "type": "array"
+    },
+    "places": {
+      "$ref": "#/$defs/Difference",
+      "description": "Telefonnummer räknas separat."
+    },
+    "sections": {
+      "$ref": "#/$defs/Difference"
+    },
+    "phones": {
+      "description": "Befintliga driftplatser med ändrat telefonnummer.",
+      "items": {
+        "maxLength": 500,
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Phones",
+      "type": "array"
+    },
+    "other": {
+      "description": "Övriga ändrade delar av paketet.",
+      "items": {
+        "maxLength": 500,
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Other",
+      "type": "array"
+    }
+  },
+  "required": [
+    "revision",
+    "meet",
+    "number",
+    "checksum",
+    "times",
+    "tracks",
+    "added_trains",
+    "removed_trains",
+    "other_trains",
+    "places",
+    "sections",
+    "phones",
+    "other"
+  ],
+  "type": "object"
+}

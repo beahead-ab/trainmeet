@@ -49,7 +49,8 @@ export function NuPage(props: NuProps) {
   // While another hub leads the meet this one only shows it (SYNK-14): no controls to refuse,
   // only Ta över when the leader has gone silent.
   return now ? <Meet key={JSON.stringify([now.meet_id, now.run_key, props.admin, !!now.leader])}
-    {...props} admin={props.admin && !now.leader} leaderAdmin={props.owner ?? props.admin} now={now} /> : <NoMeet {...props} />;
+    {...props} switching={props.admin ? props.switching : null}
+    admin={props.admin && !now.leader} leaderAdmin={props.owner ?? props.admin} now={now} /> : <NoMeet {...props} />;
 }
 
 /** Lokföraren in Nu (LOK-35, LOK-23): a train that stands without a driver on the line, at
@@ -406,7 +407,7 @@ function Meet(props: NuProps & { now: Now; leaderAdmin?: boolean }) {
           {(view === "trains" || view === "online") && <Tagtabell now={now} onLine={view === "online"} />}
         </div>
         <aside id="nu-sida" aria-label="Om driften" tabIndex={-1}>
-          {admin && !now.locked && props.switching}
+          {props.switching}
           {admin && <Installningar now={now} automation={props.automation} pkg={pkg} />}
           <section className="kort">
             <h2>Vem leder</h2>

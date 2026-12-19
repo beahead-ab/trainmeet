@@ -19,7 +19,7 @@ from pydantic import Field, model_validator
 from contracts import station
 from contracts.common import Contract, Id, Text
 from contracts.drift import DriftEvent, ProposalStatus
-from contracts.planning import Draft, Proposal, StationProposal, Version
+from contracts.planning import Draft, Proposal, PublicationDetails, StationProposal, Version
 from contracts.station_outside import StationOutside
 
 PROTOCOL: Final = "trainmeet.sync/1"
@@ -77,6 +77,9 @@ class VersionList(Contract):
     meet: Id
     meet_name: Text
     versions: list[Version]
+    # A legacy receiver must never store the publisher's name in its public list.
+    # Even {} tells a Pi that this cloud can receive missing details after an upgrade.
+    publications: dict[str, PublicationDetails] = Field(default_factory=dict)
     mark: Text = Field(description="Listans kännetecken: ändras när en version publiceras.")
     home: Home | None = Field(default=None, description="Träffens hem, som molnet ser det.")
 
@@ -236,6 +239,9 @@ class SentVersion(Contract):
 
     generation: int = Field(ge=1)
     version: Version
+    publication: PublicationDetails | None = Field(
+        default=None, exclude_if=lambda info: info is None
+    )
     package: str = Field(description="Paketet som det publicerades, som JSON-text.")
     originals: list[SourceFile] = Field(default_factory=list, exclude_if=lambda files: not files)
 

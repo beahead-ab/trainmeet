@@ -2,12 +2,48 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { DriftEvent, Now, PlanVersion } from "./api";
 import { describe as text, shown } from "./drift";
-import { Följer, newer, Rattelser, Spärrad, Tillbakadragen, Versionsbyte } from "./Versionsbyte";
+import { Följer, newer, Rattelser, Spärrad, Tillbakadragen, VersionNote, Versionsbyte } from "./Versionsbyte";
 
 const now = { meet_id: "varnamo", switch_revision: "run-a", version: 1, changes: [{ change_id: "c1", change: { kind: "cancel", train: "t43" }, status: "applied", train_number: "43", made: "06:00", waiting_for: [] }, { change_id: "c2", change: { kind: "number", train: "t44", number: "144" }, status: "applied", train_number: "44", made: "06:01", waiting_for: [] }] } as unknown as Now;
 const versions = [1, 2].map((number) => ({ meet: "varnamo", number, published: "2026-11-16T09:00:00Z", checksum: "a".repeat(64) })) as PlanVersion[];
 
 describe("Versionsbyte (TRAFIK-03, DRIFT-29, H4, H38, H66)", () => {
+  it("keeps the message with the chosen target and treats it as text (#441)", () => {
+    const list = [
+      { ...versions[1]!, publication: { author: "Kim", hub_name: "Molnet", change_note: "Ändrad tid <b>söndag</b>" } },
+      { ...versions[1]!, number: 3, publication: { author: "Sara", hub_name: "Pi:n", change_note: "Använd spår 3" } },
+    ];
+    const page = (current: Now) => renderToStaticMarkup(<Versionsbyte now={current} pkg={null} versions={list} preview={null} />);
+    expect(page(now)).toContain("Använd spår 3");
+    expect(page(now)).not.toContain("söndag");
+    const waiting = page({ ...now, switch: { version: 2, waits_for: ["43"] } } as Now);
+    expect(waiting).toContain("Ändrad tid &lt;b&gt;söndag&lt;/b&gt;");
+    expect(waiting).not.toContain("Använd spår 3");
+    expect(waiting).toContain("Kim · Molnet");
+    expect(waiting).not.toContain("Sara");
+  });
+
+  it.each([
+    { author: { name: "Kim" }, hub_name: "Molnet", change_note: "Spår 3" },
+    { author: "", hub_name: "Molnet", change_note: "Spår 3" },
+    { author: "Kim", hub_name: null, change_note: "Spår 3" },
+    { author: "Kim", hub_name: "Molnet", change_note: { text: "Spår 3" } },
+  ])("hides an incomplete publication without breaking Nu", publication => {
+    const version = { ...versions[0], publication } as unknown as PlanVersion;
+    expect(renderToStaticMarkup(<VersionNote version={version} />)).toBe("");
+  });
+
+  it.each([
+    { leader: { hub_name: "Pi i hallen", silent: 0 } },
+    { leader: { hub_name: "Pi i hallen", silent: 300 } },
+    { locked: "version" },
+  ])("offers neither a new switch nor actions on a pending one in a read-only run", state => {
+    for (const waiting of [null, { version: 2, waits_for: ["8042"] }]) {
+      const seen = { ...now, ...state, switch: waiting } as Now;
+      expect(renderToStaticMarkup(<Versionsbyte now={seen} pkg={null} versions={versions} preview={null} />)).toBe("");
+    }
+  });
+
   it("offers the newest version after the one that runs", () => {
     expect(newer(versions, 1).map((v) => v.number)).toEqual([2]);
     expect(newer([...versions, { ...versions[1]!, number: 3, withdrawn: "2026-11-16T10:00:00Z" }], 1).map((v) => v.number)).toEqual([2]);
