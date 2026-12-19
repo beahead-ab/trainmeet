@@ -100,6 +100,8 @@ export const planning = {
     return fileCall<Draft>(`${meet(id)}/clock-faces?name=${encodeURIComponent(file.name)}&revision=${review.revision}&fingerprint=${encodeURIComponent(review.fingerprint)}&rights=true&${query}`, file, "Klockpaketet gick inte att lägga in.");
   },
   clockFaces: (id: string) => call<ClockStamps>(`${meet(id)}/clock-faces`),
+  previewClock: (id: string, face: string, revision: number, signal: AbortSignal) =>
+    call<ClockPackSeen>(`${meet(id)}/clock-faces/${encodeURIComponent(face)}/preview?revision=${revision}`, undefined, {}, undefined, signal),
   removeClock: (id: string, face: string, revision: number) => call<Draft>(`${meet(id)}/clock-faces/remove`, { face, revision }),
   clockStyle: (id: string, style: string, revision: number) => call<Draft>(`${meet(id)}/clock-style`, { style, revision }),
   /** Förarna (PLAN-40): the general instructions as PDF, its bytes in the body. */
