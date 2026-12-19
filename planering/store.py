@@ -354,10 +354,13 @@ class Planning:
         files: list[tuple[str, bytes]],
         proposals: list[Proposal],
         stations: list[StationProposal],
+        *,
+        claim: Callable[[sqlite3.Connection], None],
     ) -> Draft:
-        """The meet as the hub it comes from had it: it takes the place of what was here."""
+        """Install the incoming draft and its ownership in one transaction."""
         meet_id = draft.meet.id
         with self._transaction() as db:
+            claim(db)
             # Updated in place: in a file from step 4 the versions still point at the meet.
             for table in (
                 "source_file",
@@ -884,7 +887,14 @@ class Planning:
     # --- Förslag från Drift (4.4, PLAN-03) ------------------------------------------------------
 
     def propose_station(
-        self, meet_id: str, version: int, place: str, made: datetime, given: StationProposed
+        self,
+        meet_id: str,
+        version: int,
+        place: str,
+        made: datetime,
+        given: StationProposed,
+        *,
+        guard: Callable[[], None] | None = None,
     ) -> None:
         """H28. A redelivery, also after a later answer, never reopens the question."""
         outside = given.outside.for_plan()
@@ -902,6 +912,8 @@ class Planning:
             outside=outside,
         )
         with self._transaction() as db:
+            if guard is not None:
+                guard()
             if db.execute("SELECT 1 FROM meet WHERE id=?", (meet_id,)).fetchone():
                 db.execute(
                     "INSERT OR IGNORE INTO station_proposal VALUES (?, ?, ?, ?)",
@@ -1008,10 +1020,13 @@ class Planning:
         *,
         copied_number: str | None = None,
         names: ChangeNames | None = None,
+        guard: Callable[[], None] | None = None,
     ) -> None:
         """A driftändring becomes a proposal for the next version. A meet Planering does not
         have, such as Provbanan, has none; the same change twice is one proposal."""
         with self._transaction() as db:
+            if guard is not None:
+                guard()
             if db.execute("SELECT 1 FROM meet WHERE id=?", (meet_id,)).fetchone() is None:
                 return
             now = datetime.now(UTC)
@@ -1049,10 +1064,14 @@ class Planning:
         except UnknownMeet:
             return {}
 
-    def withdraw(self, meet_id: str, change_id: str) -> None:
+    def withdraw(
+        self, meet_id: str, change_id: str, *, guard: Callable[[], None] | None = None
+    ) -> None:
         """Släppt in Drift before Planering answered: no longer a proposal. One taken stays in
         the draft; the planner decides about it there."""
         with self._transaction() as db:
+            if guard is not None:
+                guard()
             proposal = self._find(db, meet_id, change_id)
             if proposal is not None and proposal.status == ProposalStatus.WAITING:
                 self._answer(db, proposal, ProposalStatus.WITHDRAWN)
