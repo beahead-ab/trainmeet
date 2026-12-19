@@ -151,7 +151,8 @@ export type BanoversiktProps = {
   sectionPrefix?: string;
   /** Width over height until the actual space on the screen is measured. */
   aspect?: number;
-  strip?: ReturnType<typeof lineStrip>;
+  /** A precomputed strip is normally shown at full size. */
+  strip?: ReturnType<typeof lineStrip> & { scale?: number };
   language?: "sv" | "en";
 };
 
@@ -176,7 +177,7 @@ export function Banoversikt({ pkg, now, drivers, traffic = trafficOf(pkg, now), 
   );
   // Keep the direction and the whole number inside the same field even for a five-digit
   // train or a second train on the same track. A scrolling strip already has full-size text.
-  const small = fit && room && Math.min(room.width / width, room.height / height) < 0.8;
+  const small = strip ? (strip.scale ?? 1) < 0.8 : room && Math.min(room.width / width, room.height / height) < 0.8;
   function trainNumber(label: string, x: number, y: number, available: number) {
     const limit = available - 8;
     const fitText = label.length * (small ? 13 : 11) > limit;

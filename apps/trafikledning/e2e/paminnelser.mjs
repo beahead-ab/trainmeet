@@ -64,6 +64,39 @@ try {
     assert.equal(await page.evaluate(() => document.activeElement.id), "nu-case-case-0");
     await page.evaluate(() => window.showRequests(0));
     await button(41).waitFor({ state: "detached" });
+    if (width === 1920) {
+      // A traffic controller should see the ends, branches and traffic before zooming in.
+      await page.setViewportSize({ width: 1440, height: 920 });
+      await page.evaluate(() => window.showLongLine(true));
+      await page.locator("#leader-title").waitFor();
+      const whole = page.locator(".nu-bana");
+      const enlarge = whole.getByRole("button", { name: "Förstora spåren" });
+      await enlarge.waitFor();
+      const stations = whole.locator(".driftplats");
+      await stations.nth(15).waitFor();
+      const allVisible = () => stations.evaluateAll(nodes => nodes.length === 16 && nodes.every(n => {
+        const b = n.getBoundingClientRect();
+        return b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight && b.top >= 0;
+      }));
+      await page.evaluate(() => window.scrollTo(0, 0));
+      assert.ok(await allVisible(), "Both ends of the line fit on a laptop");
+      assert.equal(await whole.locator(".strecka .tagnummer").count(), 8);
+      assert.equal(await page.locator("#clock-toggle").count(), 0);
+      await enlarge.press("Enter");
+      assert.ok(await pan.evaluate(el => el.scrollWidth > el.clientWidth));
+      await button(41).click();
+      assert.equal(await page.evaluate(() => document.activeElement.id), "nu-section-s11");
+      assert.ok(await pan.evaluate(el => el.scrollLeft > 0));
+      await whole.getByRole("button", { name: "Visa hela banan" }).press("Enter");
+      await page.evaluate(() => window.showLongLine());
+      await page.locator("#leader-title").waitFor({ state: "detached" });
+      await enlarge.waitFor();
+      await button(41).click();
+      assert.equal(await page.evaluate(() => document.activeElement.id), "nu-section-s11");
+      await page.setViewportSize({ width: 390, height: 844 });
+      await enlarge.waitFor({ state: "detached" });
+      assert.ok(await pan.evaluate(el => el.scrollWidth > el.clientWidth));
+    }
     assert.deepEqual(writes, []);
     await page.close();
   }
