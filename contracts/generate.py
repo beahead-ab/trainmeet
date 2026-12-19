@@ -232,6 +232,7 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     "trainmeet.driver-1.clock": driver.DriverClock,
     "trainmeet.driver-1.train-position": driver.TrainPosition,
     "trainmeet.driver-1.presence": driver.DriverPresence,
+    "trainmeet.driver-1.map": driver.DriverMap,
     "trainmeet.driver-1.wait": driver.DriverWait,
     "trainmeet.driver-1.instructions": driver.Instructions,
     "trainmeet.driver-1.overview": driver.DriverOverview,
@@ -1007,6 +1008,7 @@ def openapi() -> str:
     route("get", dr + "/clock", "driverClock", f + "clock")
     route("get", dr + "/trains", "driverTrains", f + "train-position", many=True)
     route("get", dr + "/list", "driverList", f + "presence", many=True)
+    route("get", dr + "/map", "driverMap", f + "map")
     route("get", dr + "/wait", "driverWait", f + "wait")
     paths[dr + "/wait"]["get"]["parameters"] = [
         {"name": "after", "in": "query", "required": True, "schema": {"type": "integer"}},

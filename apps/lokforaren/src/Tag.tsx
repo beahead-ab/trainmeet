@@ -460,7 +460,8 @@ export function TjanstKort({ lok, state, now, initialPackage }: { lok: Lok; stat
   const mode = lok.clock.mode();
   const position = pkg && !state.planUnavailable && (mode === "running" || mode === "stopped") &&
     lok.clock.gameDay() === me?.clock.game_day ? mapPosition(pkg, offer, me, state.korplan) : null;
-  const line = <Topologi pkg={pkg} offer={offer} text={text} position={position} standalone={map} />;
+  const line = <Topologi pkg={pkg} offer={offer} text={text} position={position} standalone={map}
+    mapRevision={map && !state.planUnavailable && (mode === "running" || mode === "stopped") ? me?.planRevision : null} />;
   if (map) {
     return (
       <main ref={main} className="lok-sida lok-banan" id="innehall">

@@ -88,6 +88,7 @@ export type LokState = {
   /** The confirmation being shown, if any, so it can follow a change of language. */
   sent: DriverMessage | null;
   busy: boolean;
+  mapFeedback: "unknown" | "reread" | null;
   /** The paper's number beside the plan's, per service (LOK-19). */
   papers: Record<string, string>;
   /** Hand-outs the driver has seen. */
@@ -174,7 +175,7 @@ export class Lok {
       problem: null,
       notice: null,
       sent: null,
-      busy: false,
+      busy: false, mapFeedback: null,
       papers: memory.get("papper", {}),
       seen: memory.get("sedda", []),
       framme: memory.get("framme", []),
@@ -213,6 +214,9 @@ export class Lok {
     const changedPlan = change.me && previous && (change.me.planRevision !== previous.planRevision ||
       change.me.clock.game_day !== previous.clock.game_day);
     const changedAssignment = change.me && previous && !this.sameAssignment(previous, change.me);
+    if (change.me && previous && change.me.driver.id !== previous.driver.id) {
+      change = { ...change, mapFeedback: null };
+    }
     if (changedPlan || changedAssignment || change.me === null || (change.route && change.route !== "forare")) {
       this.presenceRequest?.abort();
       this.presenceRequest = null;
@@ -302,7 +306,7 @@ export class Lok {
     this.reminders = null;
     this.marks.clear();
     this.set({
-      phase, sessionLost, route: "tag", sheet: null, me: null, korplan: null, showKorplan: false,
+      phase, sessionLost, mapFeedback: null, route: "tag", sheet: null, me: null, korplan: null, showKorplan: false,
       services: null, serviceFilters: {}, presence: null, selected: null, instructions: null, instructionsUnavailable: false, query: "", paper: null,
       papers: {}, seen: [], framme: [], pages: [], price: null, comparison: null, reading: false, busy: false,
       notice: null, sent: null, problem: null,
@@ -440,7 +444,9 @@ export class Lok {
     this.hearClock(me.clock);
     const first = this.state.phase !== "app";
     const decided = first ? null : paperDecided(this.state.me?.paper, me.paper);
-    this.set({ me, phase: "app" });
+    const mapFeedback = this.state.mapFeedback === "unknown" && me.assignment && typeof me.show_on_map === "boolean"
+      ? "reread" : this.state.mapFeedback;
+    this.set({ me, phase: "app", mapFeedback });
     if (decided) this.set({ sent: null, notice: decided.status === "approved" ? this.text.noticeApproved(decided.train_number ?? "") : this.text.noticeRejected(decided.reason) });
     if (first) {
       this.navigate(this.initial ?? (me.service ? "korplan" : "tag"), true);
@@ -527,8 +533,10 @@ export class Lok {
     if (this.linkTried || !me || me.driver.linked || !this.state.hub?.person) return;
     this.linkTried = true;
     const session = this.session;
+    const reading = this.refreshAsked;
     try {
       const linked = await api.profile({});
+      if (reading !== this.refreshAsked) return;
       if (session === this.session && linked.driver.id === me.driver.id && !this.superseded(linked)) this.set({ me: linked });
     } catch {
       /* the link waits for the next time */
@@ -889,14 +897,48 @@ export class Lok {
     });
   }
 
+  async readMapChoice(): Promise<void> {
+    if (this.state.mapFeedback === "unknown" && !this.state.busy) await this.act(() => this.refresh());
+  }
+
   async profile(change: Profile): Promise<boolean> {
-    const assignment = change.state || change.clear_state ? this.state.me?.assignment : undefined;
-    return this.act(() => api.profile(change, assignment), async (me) => {
-      if (this.superseded(me)) await this.refresh();
-      else this.set({ me });
+    const assignment = change.state || change.clear_state || change.show_on_map != null
+      ? this.state.me?.assignment : undefined;
+    const sharing = change.show_on_map != null;
+    if (sharing && (!assignment || this.state.busy || this.state.mapFeedback === "unknown")) return false;
+    const driver = this.state.me?.driver.id;
+    const session = this.session;
+    let unconfirmed = false;
+    const done = await this.act(async () => {
+      try {
+        const me = await api.profile(change, assignment);
+        if (sharing && (me.driver.id !== driver || me.assignment !== assignment ||
+            me.show_on_map !== change.show_on_map)) throw new Problem("", 502);
+        return me;
+      } catch (error) {
+        // A lost answer can mean the choice was saved. Read back, never replay.
+        if (sharing && session === this.session && error instanceof Problem &&
+            (!error.status || error.status === 408 || error.status >= 500)) {
+          unconfirmed = true;
+          this.set({ mapFeedback: "unknown" });
+          await this.refresh();
+          return null;
+        }
+        throw error;
+      }
+    }, async (me) => {
+      if (!me) return;
+      // The driver's event counter does not change on a profile edit. Invalidate
+      // earlier reads as well as the usual superseded traffic revisions.
+      if (sharing) this.refreshAsked++;
+      if (this.superseded(me) || (sharing && me.assignment !== this.state.me?.assignment)) {
+        if (sharing) this.set({ mapFeedback: "unknown" });
+        await this.refresh();
+      } else this.set(sharing ? { me, mapFeedback: null } : { me });
       if (this.state.route === "forare" && (change.state || change.clear_state)) await this.loadPresence();
       if (change.name || change.level) await this.keepCard();
     });
+    return done && !unconfirmed;
   }
 
   /** One revision at a time, never retry a stale write with another account's settings.
