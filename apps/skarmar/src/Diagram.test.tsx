@@ -1,7 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import type { Package as HubPackage } from "@trainmeet/hubben";
 import type { Package, ScreenPicture } from "./api";
-import { DiagramView } from "./Diagram";
+import { DiagramView, mainLine } from "./Diagram";
 import { nameRows } from "./Platsnamn";
 import plan from "../../../contracts/examples/provbanan.meet.json";
 
@@ -20,6 +21,39 @@ function diagram(seconds: number, days: string[], state: string, from = "06:00",
 }
 
 describe("the screen's moving timetable", () => {
+  it("counts traffic via an omitted halt but not trains that took another branch", () => {
+    // Both trains visit Norrby and Sjövik, but neither takes the direct link.
+    const shortcut = { id: "direct", name: "Genvägen", places: ["nby", "sjv"] };
+    const route = { id: "via", name: "Via Lövhult", places: ["asn", "mla"] };
+    const sections = [...plan.sections, {
+      id: "gen", place_a: "nby", place_b: "sjv", parts: [{ from_place: "nby", to_place: "sjv" }],
+    }];
+    const picture = { view: "graph", clock: { seconds: 22320, running: false }, now: { traffic_day: "mon", legs: [] } } as unknown as ScreenPicture;
+    for (const graph_pages of [[shortcut, route], [route, shortcut]]) {
+      const pkg = { ...plan, trains: plan.trains.slice(0, 2), sections, display: { graph_pages } } as unknown as Package;
+      const html = renderToStaticMarkup(<DiagramView picture={picture} pkg={pkg} fetchedAt={0} now={0} />);
+      expect(html).toContain("Tågdiagram · Via Lövhult");
+      expect(html).toContain("Dubbelspår Åsen–Mellanå");
+      expect(html.match(/class="tag planerat"/g)).toHaveLength(2);
+    }
+  });
+
+  it("does not let an untimed call break a tie between two sheets", () => {
+    const graph_pages = [
+      { id: "n", name: "Norrby", places: ["nby", "asn"] },
+      { id: "s", name: "Sjövik", places: ["mla", "sjv"] },
+    ];
+    const manual = { id: "tmp", number: "55", days: ["mon"], manual: true, calls: [
+      { id: "n", place: "nby" }, { id: "a", place: "asn", arrival: "06:18" },
+    ] };
+    const trains = [manual, plan.trains[0]];
+    const pkg = { ...plan, trains, display: { graph_pages } } as unknown as HubPackage;
+    // Each line has one timed run. Keep the first sheet for a tie.
+    expect(mainLine(pkg)?.id).toBe("n");
+    graph_pages.reverse();
+    expect(mainLine(pkg)?.id).toBe("s");
+  });
+
   it("separates crowded station names while their train paths keep the distances in the plan", () => {
     const places = ["nby", "asn", "lvh", "mla", "sjv"];
     const display = { graph_pages: [{ id: "trangt", name: "Linjen", places, distances: [0, 8, 8.5, 9, 37.5] }] };
