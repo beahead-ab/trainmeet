@@ -1,4 +1,4 @@
-import { BanaSvep, DeladeSpar, clockText, ENGLISH, hub, leaderSilent, LOGIN_FRAGMENT, nextHappenings, numbers, SWEDISH, trafficOf, type Leg, type Now, type Package, type Participant, type Weekday, type Words } from "@trainmeet/hubben";
+import { BanaSvep, useDriverIcons, DeladeSpar, clockText, ENGLISH, hub, leaderSilent, LOGIN_FRAGMENT, nextHappenings, numbers, SWEDISH, trafficOf, type Leg, type Now, type Package, type Participant, type Weekday, type Words } from "@trainmeet/hubben";
 import { useEffect, useId, useImperativeHandle, useLayoutEffect, useReducer, useRef, useState, type FormEvent, type ReactNode, type Ref } from "react";
 import { usePackage } from "./usePackage";
 import { IdLogIn } from "./StartPage";
@@ -367,7 +367,7 @@ function ParticipantView({
         )}
       </section>
 
-      {now && pkg && <TrafficLine now={now} pkg={pkg} t={t} language={language} elapsedMs={elapsedMs} stale={stale} />}
+      {now && pkg && <TrafficLine showDrivers={full && !checkingLogin} now={now} pkg={pkg} t={t} language={language} elapsedMs={elapsedMs} stale={stale} />}
       {now && !pkg && failed && <p role="status">{t.noMap}</p>}
       {now && <Happenings now={now} pkg={pkg} t={t} stale={stale}>
         {pkg && <Tidtabell key={JSON.stringify([now.run_key, now.game_day, now.traffic_day, now.version, now.switch_revision])}
@@ -408,12 +408,14 @@ function ParticipantView({
   );
 }
 
-export function TrafficLine({ now, pkg, t, language, elapsedMs, stale }: {
+export function TrafficLine({ now, pkg, t, language, elapsedMs, stale, showDrivers }: {
+  showDrivers?: boolean;
   now: Now; pkg: Package; t: Text; language: Language; elapsedMs: number; stale: boolean;
 }) {
   const traffic = trafficOf(pkg, now);
   const prefix = useId();
   const counts = numbers(traffic, t.words).slice(0, 3);
+  const drivers = useDriverIcons(showDrivers && !stale ? now.switch_revision : null);
   const canFind = !stale && counts[1]![0] > 0;
   const label = stale ? t.lastView(now.clock.time) : t.onTheLine;
   return (
@@ -422,14 +424,14 @@ export function TrafficLine({ now, pkg, t, language, elapsedMs, stale }: {
         <h2 id="deltagare-bana">
           {label} <span className="liten bana-tips">{t.swipe}</span>
         </h2>
-        <HelaBanan label={language === "en" ? "Whole layout" : "Hela banan"} language={language}
+        <HelaBanan drivers={drivers} label={language === "en" ? "Whole layout" : "Hela banan"} language={language}
           now={now} pkg={pkg} traffic={traffic} elapsedMs={elapsedMs} stale={stale} />
         {!stale && traffic.online.length > 0 && (
           <FindTrain key={JSON.stringify([now.run_key, now.version, now.switch_revision, now.game_day, traffic.online.map(l => l.leg)])}
             prefix={prefix} trains={traffic.online} pkg={pkg} t={t} />
         )}
       </div>
-      <BanaSvep pkg={pkg} now={now} traffic={traffic} label={label} language={language} sectionPrefix={prefix} trimEmpty />
+      <BanaSvep drivers={drivers} pkg={pkg} now={now} traffic={traffic} label={label} language={language} sectionPrefix={prefix} trimEmpty />
       <DeladeSpar pkg={pkg} traffic={traffic} language={language} />
       <TrainCounts key={JSON.stringify([now.meet_id, now.run_key, now.version, now.switch_revision, now.game_day, canFind])}
         counts={counts} pkg={pkg} traffic={traffic} canFind={canFind} t={t} language={language} />

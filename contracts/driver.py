@@ -25,7 +25,8 @@ sets, or in the header X-Driver-Key; never in the address or the body after the 
     POST /api/drift/1/drivers/messages      DriverMessageSend -> DriverMessage
     GET  /api/drift/1/drivers/clock         DriverClock                   Drift's, never the phone's
     GET  /api/drift/1/drivers/trains        list[TrainPosition]           where the trains are
-    GET  /api/drift/1/drivers/list          list[DriverPresence]          Förare, and the maps
+    GET  /api/drift/1/drivers/list          list[DriverPresence]          Förare
+    GET  /api/drift/1/drivers/map           DriverMap                     icons at check-in places
     GET  /api/drift/1/drivers/photos/{driver}   the photo, under the same rule as the names
     GET  /api/drift/1/drivers/wait?after=   DriverWait                    long-poll, Drift's events
     GET  /api/drift/1/drivers/instructions  Instructions                  LOK-34
@@ -76,7 +77,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Final, Literal
 
-from pydantic import Field
+from pydantic import Field, StrictBool
 
 from contracts.common import Contract, Id, Language, Text, TimeOfDay, Weekday
 from contracts.drift import (
@@ -222,6 +223,10 @@ class DriverProfile(Contract):
     level: DriverLevel | None = None
     state: DriverState | None = None
     clear_state: bool = Field(default=False, description="Ta bort Paus eller Inväntar start.")
+    show_on_map: StrictBool | None = Field(
+        default=None,
+        description="Visa min incheckning på träffens kartor. Lämna tomt för att behålla valet.",
+    )
 
 
 # --- The services ----------------------------------------------------------------------------
@@ -656,6 +661,9 @@ class DriverMe(Contract):
     """Föraren själv: tjänsten, klockan, incheckningen och vad trafikspelet visar."""
 
     driver: Driver
+    show_on_map: bool = Field(
+        default_factory=bool, description="Mitt eget val i den här träffen. Av vid inträdet."
+    )
     service: ServiceOffer | None = None
     claimed_by: ClaimedBy | None = Field(
         default=None,
@@ -681,8 +689,24 @@ class DriverWait(Contract):
     changed: bool
 
 
+class DriverIcon(Contract):
+    """En incheckning vid en driftplats, aldrig tågets läge (LF14, LOK-37)."""
+
+    place: Id
+    initials: Text
+    photo: str | None = None
+    fading: bool
+
+
+class DriverMap(Contract):
+    """Bara valda ikoner på träffens nät eller efter inloggning. Aldrig i publika Nu."""
+
+    revision: Id | None = Field(default=None, description="Samma kartunderlag som i Drift.")
+    icons: list[DriverIcon] = Field(default_factory=list)
+
+
 class DriverPresence(Contract):
-    """En förare som de andra ser den, på kartorna och i Förare (LOK-27)."""
+    """En förare som de andra ser den i Förare (LOK-27)."""
 
     driver: Driver
     service_number: Text | None = None
@@ -738,7 +762,9 @@ __all__ += [
     "CheckedIn",
     "Driver",
     "DriverClock",
+    "DriverIcon",
     "DriverJoin",
+    "DriverMap",
     "DriverMe",
     "DriverMessage",
     "DriverMessageSend",

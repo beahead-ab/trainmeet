@@ -117,12 +117,35 @@ async function versioned<T extends object>(path: string, send?: Send): Promise<T
 
 const json = (body: unknown, assignment?: string) => ({ body, assignment });
 
+// A response may stop after the headers. An empty result is not the driver's
+// profile and cannot confirm whether a station icon is visible (LF28).
+async function driverProfile(send?: Send): Promise<DriverMe> {
+  const request = new AbortController();
+  const timeout = setTimeout(() => request.abort(), 15_000);
+  try {
+    const me = await versioned<DriverMe>(`${DRIVERS}/me`, { ...send, signal: request.signal });
+    if (typeof me.driver?.id !== "string" || !me.driver.id.trim() ||
+        !Number.isSafeInteger(me.revision) || me.revision < 0 ||
+        !Number.isFinite(me.clock?.seconds) || !me.settings ||
+        (me.service && !me.service.service) ||
+        (me.show_on_map !== undefined && typeof me.show_on_map !== "boolean")) {
+      throw new Problem("", 502);
+    }
+    return me;
+  } catch (error) {
+    if (request.signal.aborted) throw new Problem("", 0);
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 export const api = {
   join: (join: Join) => call<Session>(`${DRIVERS}/join`, json(join)),
   myCard: () => call<MyCard>(`${DRIVERS}/id-profile`),
   keepCard: (change: Schemas["trainmeet.driver-1.keep-profile"]) => call<MyCard>(`${DRIVERS}/id-profile`, json(change)),
-  me: () => versioned<DriverMe>(`${DRIVERS}/me`),
-  profile: (profile: Profile, assignment?: string) => versioned<DriverMe>(`${DRIVERS}/me`, json(profile, assignment)),
+  me: () => driverProfile(),
+  profile: (profile: Profile, assignment?: string) => driverProfile(json(profile, assignment)),
   photo: (picture: Blob) => versioned<DriverMe>(`${DRIVERS}/me/photo`, { raw: picture }),
   removePhoto: () => versioned<DriverMe>(`${DRIVERS}/me/photo/remove`, json({})),
   services: (query = "", signal?: AbortSignal) => versioned<ServiceList>(`${DRIVERS}/services${query.trim() ? `?${new URLSearchParams({ q: query.trim() })}` : ""}`, { signal }),
