@@ -96,6 +96,16 @@ export function driverSummary(icons: DriverIcons | undefined, places: readonly {
   return groups.length ? title + ". " + groups.join(". ") : "";
 }
 
+// A failed SVG image would otherwise sit over the initials indefinitely.
+// Each authorised map response supplies fresh icons. Only that can retry a
+// failed photo. A normal clock tick leaves the icon object unchanged.
+function Photo({ icon, clip }: { icon: Icon; clip: string }) {
+  const [failed, setFailed] = useState<Icon | null>(null);
+  if (failed === icon || !icon.photo || !/^\/api\/drift\/1\/drivers\/(?:photos\/forare-[0-9a-f]+\?v=2-\d+|map\/photo\/[0-9a-f]{64})$/.test(icon.photo)) return null;
+  return <image href={icon.photo} x={-10} y={-10} width={20} height={20}
+    clipPath={`url(#${clip})`} preserveAspectRatio="xMidYMid slice" onError={() => setFailed(icon)} />;
+}
+
 // SVG so the markers follow their station on wide screens, when panning and on zoom.
 // Never use a photo URL from another service. A failed image leaves the initials visible.
 export function Checkins({ icons, x, y, title, limit = 4 }: {
@@ -115,9 +125,7 @@ export function Checkins({ icons, x, y, title, limit = 4 }: {
           <text textAnchor="middle" y={3.2} style={{ fill: "white", stroke: "none", fontSize: more > 9 && !icon ? 8 : 9, fontWeight: 700 }}>
             {icon ? icon.initials : "+" + more}
           </text>
-          {icon?.photo && /^\/api\/drift\/1\/drivers\/photos\/forare-[0-9a-f]+\?v=2-\d+$/.test(icon.photo) &&
-            <image href={icon.photo} x={-10} y={-10} width={20} height={20}
-              clipPath={`url(#${clip})`} preserveAspectRatio="xMidYMid slice" />}
+          {icon?.photo && <Photo key={icon.photo} icon={icon} clip={clip} />}
         </g>
       ))}
     </g>

@@ -41,6 +41,7 @@ from contracts.sync import (
     RelayAnswer,
     RelayCall,
     RelayCalls,
+    RelayKind,
     RunAck,
     RunEvents,
     RunFeed,
@@ -60,6 +61,7 @@ from synk.link import (
     Unanswered,
     WrongCode,
 )
+from synk.relay import MAP_IN_FLIGHT
 from synk.store import SyncError, Versions
 
 WAIT: Final = 25.0  # seconds the cloud holds a long-poll
@@ -176,6 +178,7 @@ class Follower:
         homes: Homes | None = None,
         station: Station | None = None,
         files: Files | None = None,
+        driver_map: Station | None = None,
     ) -> None:
         self.links = links
         self.files = files
@@ -186,7 +189,9 @@ class Follower:
         self.runs = runs
         self.homes = homes
         self.station = station
+        self.driver_map = driver_map
         self._serving = BoundedSemaphore(RELAYED)
+        self._maps = BoundedSemaphore(MAP_IN_FLIGHT)
         self._marks: dict[str, str] = {}
         self._acks: dict[str, int] = {}
         self._pulled: dict[str, int] = {}
@@ -577,9 +582,10 @@ class Follower:
         """Fetch the calls the cloud keeps for this hub, with long-poll, and answer each in a
         thread of its own: a revision may wait for a change. How many came."""
         meet = quote(reach.meet, safe="")
+        maps = "&driver_maps=true" if self.driver_map is not None else ""
         status, data = self.call(
             "GET",
-            f"{reach.address}/api/sync/1/meets/{meet}/relay?wait={wait:g}",
+            f"{reach.address}/api/sync/1/meets/{meet}/relay?wait={wait:g}{maps}",
             self._headers(reach.key),
             None,
             wait + 15.0,
@@ -588,16 +594,36 @@ class Follower:
             raise Unreachable()
         calls = RelayCalls.model_validate_json(data).calls
         for call in calls:
-            if self._serving.acquire(blocking=False):
-                Thread(target=self._serve, args=(reach, call), daemon=True).start()
-            else:
+            # A slow request on the Pi can outlive the cloud's short map timeout. Also
+            # protect stations during mixed upgrades. Never block this reader sending
+            # busy replies for optional photos. Unserved map calls expire in the cloud.
+            picture = call.kind == RelayKind.DRIVER_MAP
+            if picture and not self._maps.acquire(blocking=False):
+                continue
+            if not self._serving.acquire(blocking=False):
+                if picture:
+                    self._maps.release()
+                    continue
                 busy = RelayAnswer(id=call.id, status=429, detail="Hubben har för mycket att göra.")
                 self._answer(reach, busy)
+                continue
+            try:
+                Thread(target=self._serve, args=(reach, call), daemon=True).start()
+            except RuntimeError:
+                self._release(call)
+                raise
         return len(calls)
+
+    def _release(self, call: RelayCall) -> None:
+        self._serving.release()
+        if call.kind == RelayKind.DRIVER_MAP:
+            self._maps.release()
 
     def _serve(self, reach: Reach, call: RelayCall) -> None:
         try:
-            if self.station is None:
+            if call.kind == RelayKind.DRIVER_MAP:
+                answer = self._map_answer(reach, call)
+            elif self.station is None:
                 answer = RelayAnswer(id=call.id, status=404, detail="Hubben tar inte emot anrop.")
             else:
                 answer = self.station(call)
@@ -607,7 +633,19 @@ class Follower:
         except Exception:
             LOGGER.exception("Ett anrop genom reläet kunde inte besvaras")
         finally:
-            self._serving.release()
+            self._release(call)
+
+    def _map_answer(self, reach: Reach, call: RelayCall) -> RelayAnswer:
+        hidden = RelayAnswer(id=call.id, status=404)
+        if (
+            self.driver_map is None
+            or call.map_read is None
+            or call.map_read.meet != reach.meet
+            or reach not in self.links.reaches()
+        ):
+            return hidden
+        answer = self.driver_map(call)
+        return answer if reach in self.links.reaches() else hidden
 
     def _answer(self, reach: Reach, answer: RelayAnswer) -> None:
         self.call(
@@ -638,7 +676,7 @@ class Follower:
                     )
                     threads[reach.meet] = thread
                     thread.start()
-                # One relay per cloud, whichever meet's key it fetches with.
+                # One relay per cloud. Map requests require the active meet's key.
                 if reach.address not in relaying or not relaying[reach.address].is_alive():
                     thread = Thread(
                         target=self._relay_loop,
@@ -653,10 +691,15 @@ class Follower:
     def _relay_loop(self, address: str, stop: Event, wait: float) -> None:
         tries = 0
         while not stop.is_set():
-            reach = next((r for r in self.links.reaches() if r.address == address), None)
-            if reach is None:
+            reaches = [r for r in self.links.reaches() if r.address == address]
+            if not reaches:
                 return  # Koppla bort
             try:
+                reach = reaches[0]
+                if len(reaches) > 1 and self.runs is not None and self.driver_map is not None:
+                    led = self.runs.leading()
+                    if led is not None:
+                        reach = next((r for r in reaches if r.meet == led.meet), reach)
                 self.relay(reach, wait)
                 tries = 0
             except Unreachable:

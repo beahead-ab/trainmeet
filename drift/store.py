@@ -26,7 +26,7 @@ from core.sqlite import add_columns, connect, prepare, reading
 from core.station_exits import couple
 from drift.automatik import Automatik
 from drift.copy import EventCopy
-from drift.drivers import messages_here, release
+from drift.drivers import checked_in, messages_here, release
 from drift.engine import (
     OFFER_SECONDS,
     Caller,
@@ -291,6 +291,14 @@ class DriverRecord:
     photo_version: int
     joined: datetime
     show_on_map: bool
+
+
+@dataclass(frozen=True)
+class MapCheckin:
+    record: DriverRecord
+    place: str
+    fading: bool
+    seq: int
 
 
 def _waits(client: dict[str, Any]) -> bool:
@@ -2921,6 +2929,30 @@ class PreviewStore:
                 (run_id,),
             ).fetchall()
         return [self._driver_of(row) for row in rows]
+
+    def map_checkins(self, run_id: str) -> tuple[str | None, list[MapCheckin]]:
+        """LF29. Borrow the same replay as Nu. The choice, pause, photo version and
+        clock are read afresh in this transaction, never kept in the picture cache."""
+        with self._transaction() as db:
+            rows = db.execute(
+                f"SELECT {self._DRIVER_COLUMNS} FROM driver WHERE run_id=? "
+                "AND show_on_map=1 AND state IS NULL ORDER BY created, driver_id",
+                (run_id,),
+            ).fetchall()
+            if not rows:
+                return None, []
+            now = now_utc()
+            with self._picture_state(db, run_id, now) as drift:
+                shown = []
+                for row in rows:
+                    record = self._driver_of(row)
+                    check = drift.drivers.checkins.get(record.id)
+                    if check is None:
+                        continue
+                    active = checked_in(drift, check, now)
+                    if active is not None:
+                        shown.append(MapCheckin(record, active.place, active.fading, check.seq))
+                return switch_revision(run_id, drift), shown
 
     def change_driver(
         self,
