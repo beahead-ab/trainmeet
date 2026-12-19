@@ -111,6 +111,14 @@ try {
   await page.locator("#klockans-stil").filter({ hasText: "Klockans stil i utkastet" }).waitFor();
   const face = page.locator("#klocka-lekby");
   await face.filter({ hasText: "Torget" }).waitFor();
+  const look = (name) => button("Visa urtavla · " + name).press("Enter");
+  const sample = face.getByRole("img", { name: /Torget/ });
+  await look("Torget");
+  await sample.last().waitFor();
+  assert.equal(await sample.count(), 2);
+  await button("Dölj urtavla · Torget").press("Enter");
+  assert.equal(await sample.count(), 0);
+  assert.equal(sent.length, 0);
   await reviewFile(platform, "Perrongen");
   // A file change with the same id must clear both confirmations.
   await reviewFile(square, "Torget");
@@ -122,9 +130,21 @@ try {
   assert.deepEqual(await get(faces), right);
   assert.deepEqual(await get(plan), updated);
   await screenshot("ny");
+  // A preview of an older revision cannot show another face with the same id.
+  const replacement = await change(square);
+  await look("Perrongen");
+  await page.locator("#klockbesked:focus").filter({ hasText: "revision " + replacement.revision }).waitFor();
+  await face.filter({ hasText: "Torget" }).waitFor();
+  assert.equal(await face.getByRole("img").count(), 0);
+  await look("Torget");
+  await sample.last().waitFor();
+  assert.deepEqual(await get(plan), replacement);
+  const restored = await change(platform);
+  await page.reload();
+  await face.filter({ hasText: "Perrongen" }).waitFor();
   await page.setViewportSize({ width: 320, height: 640 });
   const again = await change(square);
-  await act(remove, faces + "/remove", 412, updated.revision);
+  await act(remove, faces + "/remove", 412, restored.revision);
   await face.filter({ hasText: "Torget" }).waitFor();
   assert.deepEqual(await get(plan), again);
   await screenshot("kvar");

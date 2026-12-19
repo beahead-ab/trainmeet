@@ -10,7 +10,7 @@ import logging
 import sqlite3
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from pathlib import Path
 from threading import Barrier
 from typing import Any
@@ -91,6 +91,66 @@ def send(
 def inspect_file(hub: TestClient, data: bytes) -> planning.ClockCheck:
     response = hub.post(FACES + "/check", params={"name": "mitt-ur.tmclock"}, content=data)
     return planning.ClockCheck.model_validate(response.raise_for_status().json())
+
+
+def test_only_a_planner_can_inspect_a_saved_face_without_changing_anything(
+    planned: TestClient,
+) -> None:
+    dark = SQUARE.format('<circle cx="100" cy="100" r="96" fill="#15181e"/>')
+    first = pack({"dark.svg": dark}, id="ur-a", name="Torget", dark={"dial": "dark.svg"})
+    seen = inspect_file(planned, first).packs[0]
+    assert send(planned, first).is_success
+    saved = draft(planned)
+    url = f"{FACES}/ur-a/preview"
+    params = {"revision": saved.revision}
+    assert planned.get(url).status_code == 422
+    result = planned.get(url, params=params)
+    assert result.status_code == 200
+    assert result.headers["cache-control"] == "no-store"
+    face = planning.ClockPackSeen.model_validate(result.json())
+    assert face.layers == seen.layers and face.dark == seen.dark and face.name == "Torget"
+    assert not any(name in result.json() for name in ("by", "at", "filename"))
+    assert draft(planned) == saved
+
+    looker = TestClient(planned.app)
+    assert looker.get(url, params=params).status_code == 401
+
+
+def test_the_preview_never_uses_a_mismatched_file_or_a_face_without_rights(
+    planned: TestClient,
+    tmp_path: Path,
+) -> None:
+    assert send(planned, pack(id="ur-c", name="Torget")).is_success
+    current = draft(planned)
+    assert current.package is not None
+    key = next(item.sha256 for item in current.package.attachments if item.id == "ur-c")
+    url = f"{FACES}/ur-c/preview"
+    params = {"revision": current.revision}
+    with closing(sqlite3.connect(tmp_path / "planering.sqlite3")) as db:
+        for other in (pack(id="ur-c", name="Ett annat ur"), b""):
+            db.execute("UPDATE attachment_file SET body=? WHERE sha256=?", (other, key))
+            db.commit()
+            response = planned.get(url, params=params)
+            assert response.status_code == 409 and "layers" not in response.json()
+        db.execute("DELETE FROM clock_right WHERE face_id=?", ("ur-c",))
+        db.commit()
+        assert planned.get(url, params=params).status_code == 404
+
+
+def test_a_saved_face_must_match_the_draft_and_not_just_the_file_on_disk(
+    planned: TestClient,
+) -> None:
+    url = f"{FACES}/ur-b/preview"
+    assert send(planned, pack(id="ur-b", name="Torget")).is_success
+    before = revision(planned)
+    assert send(planned, pack(id="ur-b", name="Perrongen", version="2")).is_success
+    assert planned.get(url, params={"revision": before}).status_code == 412
+    current = revision(planned)
+    assert planned.get(url, params={"revision": current}).json()["name"] == "Perrongen"
+    remove = planned.post(FACES + "/remove", json={"face": "ur-b", "revision": current})
+    assert remove.is_success
+    assert planned.get(url, params={"revision": current}).status_code == 412
+    assert planned.get(url, params={"revision": revision(planned)}).status_code == 404
 
 
 def test_a_pack_is_checked_before_it_is_saved(planned: TestClient) -> None:

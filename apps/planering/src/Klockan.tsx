@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { ClockLayers, handAngles, Problem } from "@trainmeet/hubben";
 import { planning, reviewConflict, type ClockCheck, type ClockPackSeen, type ClockStamp, type Draft } from "./api";
 
@@ -29,6 +29,10 @@ const TEXT = {
     sample: "Exempel kl. 10.10",
     ljust: "Ljust",
     morkt: "Mörkt",
+    showFace: "Visa urtavla",
+    hideFace: "Dölj urtavla",
+    readingFace: "Hämtar urtavlan …",
+    unavailable: "Det gick inte att visa urtavlan. Stäng och öppna den igen.",
     rights: "Jag intygar att jag har rätt att använda tavlan.",
     rightsNote: "Varje klocka godkänns för sig. Intyget loggas med vem och när.",
     save: "Lägg in de godkända",
@@ -72,6 +76,10 @@ const TEXT = {
     sample: "Sample at 10:10",
     ljust: "Light",
     morkt: "Dark",
+    showFace: "Show clock face",
+    hideFace: "Hide clock face",
+    readingFace: "Loading the clock face …",
+    unavailable: "Cannot show this clock face. Close it and open it again.",
     rights: "I confirm that I have the right to use the face.",
     rightsNote: "Each clock is approved on its own. The confirmation is logged, with who and when.",
     save: "Add the approved ones",
@@ -156,6 +164,71 @@ export function Godkann({
 // At a whole minute every supported motion has the same hand positions.
 const sample = handAngles(10 * 3600 + 10 * 60);
 
+function Samples({ pack, text }: { pack: ClockPackSeen; text: Text }) {
+  return (
+    <div className="forhands">
+      {(["ljust", "morkt"] as const).map(theme => (
+        <figure key={theme} className={theme}>
+          <svg viewBox="0 0 200 200" role="img" aria-label={`${pack.name} · ${text[theme]} · ${text.sample}`}>
+            <ClockLayers layers={pack.layers ?? {}} dark={pack.dark} theme={theme} angles={sample} />
+          </svg>
+          <figcaption>{text[theme]}</figcaption>
+        </figure>
+      ))}
+    </div>
+  );
+}
+
+/** Fetch only the face the planner asked to see. Closing it or changing draft
+ * cancels the read, including any delayed refresh after a revision conflict. */
+function SavedFace({ meet, face, revision, text, onReview }: {
+  meet: string;
+  face: string;
+  revision: number;
+  text: Text;
+  onReview: (fresh: Draft) => void;
+}) {
+  const [pack, setPack] = useState<ClockPackSeen | null>(null);
+  const [error, setError] = useState(false);
+  const samplePanel = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const panel = samplePanel.current;
+    if (!panel || !pack) return;
+    // A late picture must never pull the planner back from another control.
+    const button = panel.closest("li")?.querySelector('button[aria-expanded="true"]');
+    if (button === document.activeElement) panel.scrollIntoView({ block: "nearest" });
+  }, [pack]);
+  const review = useEffectEvent(onReview);
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function read() {
+      try {
+        const result = await planning.previewClock(meet, face, revision, signal);
+        if (signal.aborted) return;
+        if (result.id === face && result.layers?.dial) setPack(result);
+        else setError(true);
+      } catch (problem) {
+        if (signal.aborted) return;
+        await reviewConflict(problem, meet, fresh => { if (!signal.aborted) review(fresh); });
+        if (!signal.aborted) setError(true);
+      }
+    }
+    void read();
+    return () => controller.abort();
+  }, [meet, face, revision]);
+  return (
+    <div className="sparad-urtavla" ref={samplePanel}>
+      {pack ? (
+        <>
+          <Samples pack={pack} text={text} />
+          <p className="liten">{text.sample} · {text.checked} {revision}.</p>
+        </>
+      ) : <p role="status">{error ? text.unavailable : text.readingFace}</p>}
+    </div>
+  );
+}
+
 function FaceRow({ pack, text, picked, onToggle }: { pack: ClockPackSeen; text: Text; picked: boolean; onToggle: () => void }) {
   const warnings = pack.warnings ?? [];
   return (
@@ -163,18 +236,7 @@ function FaceRow({ pack, text, picked, onToggle }: { pack: ClockPackSeen; text: 
       <label className="valj">
         <input type="checkbox" checked={picked} onChange={onToggle} /> <b>{pack.name}</b> <span className="liten">{pack.id} · {pack.version}</span>
       </label>
-      {pack.layers?.dial && (
-        <div className="forhands">
-          {(["ljust", "morkt"] as const).map(theme => (
-            <figure key={theme} className={theme}>
-              <svg viewBox="0 0 200 200" role="img" aria-label={`${pack.name} · ${text[theme]} · ${text.sample}`}>
-                <ClockLayers layers={pack.layers ?? {}} dark={pack.dark} theme={theme} angles={sample} />
-              </svg>
-              <figcaption>{text[theme]}</figcaption>
-            </figure>
-          ))}
-        </div>
-      )}
+      {pack.layers?.dial && <Samples pack={pack} text={text} />}
       {pack.replaces && <p className="liten">{pack.unchanged ? text.unchanged : text.replaces}</p>}
       {warnings.length > 0 ? (
         <ul className="punkter">
@@ -215,6 +277,7 @@ export function KlockanPage({
     preview ? { file: null, review: preview } : null,
   );
   const [busy, setBusy] = useState(false);
+  const [inspecting, setInspecting] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const panel = useRef<HTMLParagraphElement>(null);
   const revision = draft?.revision;
@@ -223,6 +286,7 @@ export function KlockanPage({
   );
   const current = known?.at === revision ? known : null;
   const verified = !!current && !current.problem;
+  useLayoutEffect(() => { setInspecting(null); }, [meet, revision, admin]);
   useLayoutEffect(() => {
     if (busy) return;
     if (notice) {
@@ -268,6 +332,7 @@ export function KlockanPage({
   // Never reuse an earlier confirmation, even when both files have the same ids.
   const act = async (perform: (revision: number) => Promise<void>) => {
     if (!admin || busy || !verified || !draft || draft.meet.id !== meet) return;
+    setInspecting(null);
     setBusy(true);
     setNotice(null);
     try {
@@ -343,26 +408,44 @@ export function KlockanPage({
                 {faces.map((face) => {
                   const stamp = stampOf(face.id);
                   const shown = style === `custom:${face.id}`;
+                  const open = inspecting === face.id && !locked;
                   return (
                     <li key={face.id} id={`klocka-${face.id}`}>
-                      <b>{stamp?.name ?? face.filename}</b> <span className="liten">{`custom:${face.id}`}</span>
-                      {shown && <p className="liten">{text.using}</p>}
-                      {stamp && (
-                        <p className="stampel">
-                          {text.stamp} {stamp.by === "pin" ? text.byPin : text.byId} · {when(stamp)}
-                        </p>
-                      )}
-                      {admin && (
-                        <div className="rad">
-                          {!shown && (
-                            <button type="button" disabled={locked} onClick={() => void choose(`custom:${face.id}`)}>
-                              {text.use}
+                      <div>
+                        <b>{stamp?.name ?? face.filename}</b> <span className="liten">{`custom:${face.id}`}</span>
+                        {shown && <p className="liten">{text.using}</p>}
+                        {stamp && (
+                          <p className="stampel">
+                            {text.stamp} {stamp.by === "pin" ? text.byPin : text.byId} · {when(stamp)}
+                          </p>
+                        )}
+                        {admin && (
+                          <div className="rad">
+                            {stamp && (
+                              <button type="button" aria-expanded={open} disabled={locked}
+                                aria-label={`${open ? text.hideFace : text.showFace} · ${stamp.name}`}
+                                onClick={() => setInspecting(open ? null : face.id)}>
+                                {open ? text.hideFace : text.showFace}
+                              </button>
+                            )}
+                            {!shown && (
+                              <button type="button" disabled={locked} onClick={() => void choose(`custom:${face.id}`)}>
+                                {text.use}
+                              </button>
+                            )}
+                            <button type="button" disabled={locked} className="fara" onClick={() => void remove(face.id)}>
+                              {text.remove}
                             </button>
-                          )}
-                          <button type="button" disabled={locked} className="fara" onClick={() => void remove(face.id)}>
-                            {text.remove}
-                          </button>
-                        </div>
+                          </div>
+                        )}
+                      </div>
+                      {admin && open && stamp && revision !== undefined && (
+                        <SavedFace key={revision} meet={meet} face={face.id} revision={revision} text={text}
+                          onReview={fresh => {
+                            setInspecting(null);
+                            onDraft(fresh);
+                            setNotice(`${text.changed} ${text.current} ${fresh.revision}.`);
+                          }} />
                       )}
                     </li>
                   );
