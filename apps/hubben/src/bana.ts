@@ -136,6 +136,7 @@ export function drawing(pkg: Package, bands = 1): Drawing {
     // An elbow or a long cross-link needs the full row between its ends.
     let compact = bands > 1 || verticalEnds;
     const doubleFolds = new Set<number>();
+    const haltFolds = new Set<number>();
     for (const { a, b, section } of links) {
       const count = section?.parts?.length ?? 0;
       const [ca, ra] = grid.get(a)!;
@@ -147,7 +148,9 @@ export function drawing(pkg: Package, bands = 1): Drawing {
         below.set(`${ca},${Math.min(ra, rb)}`, !section && !ids.has(b) ? 18 : GAP_Y);
       }
       if (bandOf(ca) !== bandOf(cb)) {
-        if (section?.tracks === "double") doubleFolds.add(Math.min(bandOf(ca), bandOf(cb)));
+        const fold = Math.min(bandOf(ca), bandOf(cb));
+        if (section?.tracks === "double") doubleFolds.add(fold);
+        if (count > 1) haltFolds.add(fold);
         continue;
       }
       if (count < 2) continue;
@@ -184,7 +187,9 @@ export function drawing(pkg: Package, bands = 1): Drawing {
         // track (104 units) and the name of a halt below it.
         const extra = doubleFolds.has(band) ? ROW_H : 0;
         gaps[band] = bottom + GAP_Y - 40 + extra / 2;
-        start = bottom + GAP_Y + extra;
+        // A halt on the bend and the check-ins above the next row must
+        // fit together. A driver coming or going must not move any track.
+        start = bottom + GAP_Y + extra + (haltFolds.has(band) ? ROW_H : 0);
         bottom = start;
         band = b;
       }

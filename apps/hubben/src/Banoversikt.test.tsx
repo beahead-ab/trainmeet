@@ -52,6 +52,44 @@ describe("check-ins (LF14, S8)", () => {
     }
   });
 
+  it("shows a check-in at a halt between the fields without giving it a station or moving a train (LF28)", () => {
+    const drivers = iconsOf({ revision: "run", icons: [
+      { ...icon, place: "lvh", initials: "ÅK", photo: image },
+      { ...icon, place: "lvh", initials: "EL" },
+      { ...icon, place: "lvh", initials: "AL" },
+    ] }, "run");
+    for (const fold of [true, false]) {
+      const plain = meeting("06:15", { fold, prefix: "map-" });
+      const html = meeting("06:15", { fold, prefix: "map-", drivers });
+      expect(html).toContain("Lövhult · ÅK, EL, AL");
+      expect(html).toContain(image);
+      expect(html).toContain(">ÅK</text>");
+      expect(html).toContain(">+2</text>");
+      expect(html.match(/class="forarikoner"/g)).toHaveLength(1);
+      expect(html).not.toContain('data-station="lvh"');
+      expect(fields(html)).toEqual(fields(plain));
+      expect(description(html)).toBe(description(plain));
+    }
+  });
+
+  it("leaves room at a double track down the left edge without moving the chosen stations", () => {
+    const plan = { ...pkg, display: { reference_layout: {
+      nby: { x: 380, y: 0 }, asn: { x: 0, y: 0 }, mla: { x: 0, y: 420 }, sjv: { x: 380, y: 420 },
+    } } } as Package;
+    const { drawn, margin } = lineStrip(plan);
+    expect(drawn.boxes.get("mla")).toMatchObject({ x: 0 });
+    const drivers = iconsOf({ revision: "run", icons: [
+      { ...icon, place: "lvh" }, { ...icon, place: "lvh", initials: "ÅK" },
+    ] }, "run");
+    const html = meeting("06:15", { plan, drivers, prefix: "map-" });
+    const halt = html.split('class="hallplats"')[1]!;
+    const start = Number(halt.match(/transform="translate\(([^ ]+)/)?.[1]);
+    // The pair is 44 units wide, before the stroke. A phone clips at x=0.
+    expect(start - 22).toBeGreaterThan(0);
+    expect(start + 22).toBeLessThan(margin + drawn.boxes.get("asn")!.w / 2);
+    expect(fields(html)).toEqual(fields(meeting("06:15", { plan, prefix: "map-" })));
+  });
+
   it("allows only a same-hub photo reference for a shared check-in from the Pi (LF29)", () => {
     const photo = "/api/drift/1/drivers/map/photo/" + "a1".repeat(32);
     const render = (src: string) => meeting("06:12", { drivers: iconsOf({

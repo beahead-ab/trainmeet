@@ -39,7 +39,10 @@ try {
       }
       if (path === "/api/drift/1/drivers/map") {
         if (!participant?.full) return route.fulfill({ status: 403, json: { detail: "No access" } });
-        const icons = [{ place: "nby", initials: "IA", fading: false, photo: null }];
+        const icons = [
+          { place: "nby", initials: "IA", fading: false, photo: null },
+          ...["BP", "EK", "LS"].map(initials => ({ place: "lvh", initials, fading: false, photo: null })),
+        ];
         return route.fulfill({ json: { revision: "revision-1", icons } });
       }
       if (path === "/api/drift/1/package") {
@@ -84,6 +87,15 @@ try {
     const checkin = page.locator('.bana-svep [data-station="nby"] .forarikoner');
     await checkin.waitFor();
     assert.equal(await checkin.locator("text").textContent(), "IA");
+    const halt = page.locator(".bana-svep .hallplats .forarikoner");
+    assert.deepEqual(await halt.locator("text").allTextContents(), ["BP", "+2"]);
+    assert.ok(await halt.evaluate(group => {
+      const area = group.getBoundingClientRect();
+      return [...group.ownerSVGElement.querySelectorAll(".falt, .hallplats > text, .plats-namn")].every(el => {
+        const r = el.getBoundingClientRect();
+        return r.right <= area.left || r.left >= area.right || r.bottom <= area.top || r.top >= area.bottom;
+      });
+    }), "Ikonerna vid Furö ska lämna namn och tågfält fria");
     await shot("deltagare");
     const shortcut = page.locator("#snabb-anslut");
     const events = page.locator("#visa-handelser");
@@ -285,7 +297,31 @@ try {
       assert.equal(await advance(path), 200);
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       assert.deepEqual(reads, ["map", "photo", "map", "photo", "map"]);
+      // A stalled image must not consume every future attempt. Authorise a
+      // new photo through the next map, never from a cached list.
+      const other = photo.replace(/(ab)+$/, "cd".repeat(32));
+      let pictures = 0;
+      const image = "**" + other + "*";
       await page.unroute(repl);
+      await page.unroute(path);
+      await page.route(path, route => route.fulfill({ json: { revision: "revision-1",
+        icons: [{ place: "nby", initials: "IA", fading: false, photo: other }] } }));
+      await page.route(image, route => {
+        if (++pictures === 1) return;
+        return route.fulfill({ path: "apps/trafikledning/public/favicon.svg" });
+      });
+      const first = page.waitForRequest(image);
+      await advance(path);
+      await first;
+      await page.clock.fastForward(4100);
+      await checkin.locator("image").waitFor({ state: "detached" });
+      assert.equal(await checkin.locator("text").textContent(), "IA");
+      assert.equal(pictures, 1);
+      assert.equal(await advance(image), 200);
+      assert.equal(pictures, 2);
+      await advance(path);
+      assert.equal(pictures, 2);
+      await page.unroute(image);
       await page.unroute(path);
     }
     await page.evaluate(() => window.events(8, "sv"));
@@ -553,6 +589,7 @@ try {
     // A public map must not keep even the spoken check-in while the
     // participant request is still in flight (LF28, S8).
     assert.equal(await checkin.count(), 0);
+    assert.equal(await halt.count(), 0);
     assert.doesNotMatch(await pan.locator(".banoversikt").getAttribute("aria-label"), /Incheckade förare|Östby · IA/);
     await shot("utloggad");
     assert.ok(!(await text()).includes("provkod-fiktiv"), "Förra nätets uppgifter visas efter utloggning.");
@@ -633,11 +670,21 @@ try {
     await page.evaluate(() => window.dispatchEvent(new Event("online")));
     await share.click();
     await sheet.waitFor();
-    await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "onLine", { value: false, configurable: true });
+      window.dispatchEvent(new Event("offline"));
+    });
     await publicOnly.waitFor();
     await checkAccessFocus();
     assert.equal(await sheet.count(), 0);
-    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    assert.equal(await checkin.count(), 0);
+    // No online event. Only new answers from the local Pi may restore a marker.
+    const rejoined = page.waitForResponse("**/api/drift/1/drivers/map");
+    await page.clock.fastForward(6100);
+    assert.equal((await rejoined).status(), 200);
+    await checkin.waitFor();
+    assert.equal(await sheet.count(), 0);
+    await page.evaluate(() => { delete navigator.onLine; });
     await share.click();
     await sheet.waitFor();
 
