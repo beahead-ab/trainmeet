@@ -47,10 +47,23 @@ hub.now = async () => ({
 hub.clients = async () => Array.from({ length: 3 }, () => ({ status: "waiting" }));
 hub.meets = async () => [];
 const cloud = { cloud_name: "Molnet", address: "https://hub.example.org", versions: 2, heard: "2026-12-16T08:00:00Z" };
-hub.cloud = async () => [
+let rows = [
   { ...cloud, meet: "varnamo", meet_name: "Värnamo Moduldagar", home_here: true },
   { ...cloud, meet: "grimslov", meet_name: "Grimslöv med moduljärnvägsföreningarna i södra Sverige", home_here: false },
 ];
+hub.cloud = () => answer("cloud", rows);
+hub.handBack = async meet => {
+  rows = rows.map(row => row.meet === meet ? { ...row, home_here: false } : row);
+  return rows;
+};
+hub.takeHome = async meet => {
+  rows = rows.map(row => row.meet === meet ? { ...row, home_pending: true } : row);
+  throw new Problem("Molnhubben svarar inte.", 409);
+};
+window.cloudUpdate = (home_here, home_pending) => {
+  rows = rows.map(row => row.meet === "varnamo" ? { ...row, home_here, home_pending } : row);
+  window.tick(5000);
+};
 hub.ai = hub.wifi = async () => null;
 hub.update = async () => ({ available: false, reason: "Prov" });
 hub.clockSource = async () => ({ source: "drift", clock_name: "", url: "", user: "", poll_interval: 2 });
