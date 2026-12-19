@@ -1,6 +1,6 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Checkins, driverSummary, type DriverIcons } from "./DriverIcons";
-import { describeLine, fieldAt, orderedTrack, trackNote, yardLabel } from "./bantext";
+import { describeLine, fieldAt, orderedTrack, trackNote, trackTiming, yardLabel } from "./bantext";
 import type { Now } from "./api";
 import type { Package } from "./andringar";
 import { BOX_W, drawing, FIELD_H, FIELD_W, fitDrawing, FOLD_EDGE, GAP_X, HEAD_H, KIND_ENGLISH, KIND_TEXT, plural, reminderMinutes, ROW_H, sectionLabel, sectionNote, trafficOf, type Box, type OnSection, type OnTrack, type Traffic } from "./bana";
@@ -142,6 +142,29 @@ export function lineStrip(pkg: Package, aspect?: number, phoneWidth = 0) {
   return { drawn, margin, top: MARGIN + CALLOUT, width: drawn.width + margin + base, height: drawn.height + 2 * MARGIN + CALLOUT };
 }
 
+// The text beside the field in Nu and Banöversikt is optional. Actual fonts,
+// switches of language, two-way track, branches and hand-placed stations all
+// affect the free space. Measure first, then reveal only labels that fit.
+// A hidden label is still available in the track title and the map description.
+function fitTimings(map: SVGSVGElement) {
+  const labels = Array.from(map.querySelectorAll<SVGTextElement>(".spartid"));
+  if (!labels.length) return;
+  const edge = map.getBoundingClientRect();
+  const busy = Array.from(map.querySelectorAll(
+    ".ruta, .spar, .strecka .falt, .strecka-namn, .strecka-not, .hallplats, .pratbubbla, .forarikoner",
+  ), node => node.getBoundingClientRect());
+  const fits = labels.map(label => {
+    const r = label.getBoundingClientRect();
+    if (r.height < 10 || r.right > edge.right || r.bottom > edge.bottom) return false;
+    if (busy.some(b => r.right + 3 > b.left && b.right + 3 > r.left && r.bottom + 3 > b.top && b.bottom + 3 > r.top)) {
+      return false;
+    }
+    busy.push(r);
+    return true;
+  });
+  labels.forEach((label, i) => label.toggleAttribute("data-plats", fits[i]));
+}
+
 export type BanoversiktProps = {
   pkg: Package;
   now: Now;
@@ -178,6 +201,24 @@ export function Banoversikt({ pkg, now, drivers, traffic = trafficOf(pkg, now), 
   // Keep the direction and the whole number inside the same field even for a five-digit
   // train or a second train on the same track. A scrolling strip already has full-size text.
   const small = strip ? (strip.scale ?? 1) < 0.8 : room && Math.min(room.width / width, room.height / height) < 0.8;
+  useLayoutEffect(() => {
+    if (svg.current && !small) fitTimings(svg.current);
+  }, [drawn, traffic, drivers, small, language]);
+  // One observer for the life of the map, independent of the clock ticks.
+  useEffect(() => {
+    const map = svg.current;
+    if (!map) return;
+    const measure = () => fitTimings(map);
+    const observer = new ResizeObserver(measure);
+    observer.observe(map);
+    const pan = map.closest(".bana-svep");
+    if (pan) observer.observe(pan);
+    document.fonts.addEventListener("loadingdone", measure);
+    return () => {
+      observer.disconnect();
+      document.fonts.removeEventListener("loadingdone", measure);
+    };
+  }, []);
   function trainNumber(label: string, x: number, y: number, available: number) {
     const limit = available - 8;
     const fitText = label.length * (small ? 13 : 11) > limit;
@@ -396,15 +437,20 @@ export function Banoversikt({ pkg, now, drivers, traffic = trafficOf(pkg, now), 
               const ty = y + HEAD_H + i * ROW_H;
               const list = orderedTrack(tracks?.get(track) ?? []);
               const entry = list[0];
+              const timing = entry && list.length === 1 ? trackTiming(entry, en) : null;
               return (
                 <g key={track}>
-                  {list.length > 1 && <title>{list.map(item => item.number + " " + trackNote(item, name, en)).join(" · ")}</title>}
+                  {(list.length > 1 || timing) && <title>{list.map(item => item.number + " " + trackNote(item, name, en)).join(" · ")}</title>}
                   <text x={x + 12} y={ty + 17} className="spar-namn">
                     {track}
                   </text>
                   <rect x={x + 40} y={ty + 2} width={box.w - 52} height={FIELD_H} rx={3} className={`falt ${entry ? TRACK_CLASS[entry.state] : ""}`} />
                   {entry && trainNumber(numberField(entry, list, box),
                     x + 40 + (box.w - 52) / 2, ty + 13, box.w - 52)}
+                  {entry && timing && !small && (
+                    <text className={`spartid ${TRACK_CLASS[entry.state]}`} x={x + box.w + 8} y={ty + 18}
+                      aria-hidden="true">{timing}</text>
+                  )}
                 </g>
               );
             })}

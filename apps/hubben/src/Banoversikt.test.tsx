@@ -236,6 +236,34 @@ describe("Banöversikt utan färger och pilar (DELT-13, SKARM-21)", () => {
     expect(description(meeting("06:24", { first: "arrived", second: "arrived" }))).not.toContain("väntas in");
   });
 
+  it("uses the expected arrival and only a stabling time supplied by Drift (H41)", () => {
+    const view = (stabling_at: string | null, set_aside = false, language: "sv" | "en" = "sv") => {
+      const now = {
+        clock: { time: "00:02" }, clearances: [],
+        legs: [
+          { ...crossing[0], section: "s-asn-mla", state: "arrived", track: "1", arrival: "23:52",
+            terminus: { arrived_at: "23:58", set_aside, stabling_at } },
+          { ...crossing[1], section: "s-asn-mla", state: "on_the_way", track: "1", departure: "23:56", arrival: "00:05" },
+        ],
+      } as unknown as Now;
+      return renderToStaticMarkup(<Banoversikt now={now} pkg={pkg} language={language} />);
+    };
+    const seen = view("00:02");
+    expect(seen).toContain(">på väg hit · 00:05</text>");
+    expect(seen).toContain(">slutar här · ställs undan 00:02</text>");
+    expect(description(seen)).toContain("Tåg 102 väntas in. Planerad ankomst 00:05.");
+    expect(description(seen)).toContain("Tåg 101 har kommit fram. Ställs undan 00:02.");
+    expect(view("00:04")).toContain("ställs undan 00:04");
+    expect(view(null)).toContain(">slutar här</text>");
+    expect(view(null)).not.toContain("ställs undan");
+    expect(view(null, true)).not.toMatch(/slutar här|101 har kommit fram/);
+    const english = view("00:04", false, "en");
+    expect(english).toContain(">inbound · 00:05</text>");
+    expect(english).toContain(">terminates here · stabling 00:04</text>");
+    expect(description(english)).toContain("Scheduled arrival 00:05.");
+    expect(english).not.toMatch(/slutar här|ställs undan|väg hit/);
+  });
+
   it("announces real waiting time only for the unanswered direction, also in English", () => {
     const now = {
       clock: { time: "06:15" },

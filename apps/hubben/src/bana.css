@@ -103,6 +103,18 @@
   stroke: var(--bana-mute);
   stroke-dasharray: 2 3;
 }
+.banoversikt .spartid {
+  font-size: 13px;
+  fill: var(--bana-mute);
+  visibility: hidden;
+  pointer-events: none;
+}
+.banoversikt .spartid[data-plats] { visibility: visible; }
+@media (max-width: 760px) {
+  /* H49. Keep the whole station in the phone's swipe window. */
+  .bana-svep .banoversikt .spartid { display: none; }
+}
+.banoversikt .spartid.kommer { fill: var(--bana-bla); }
 .banoversikt .tagnummer {
   fill: var(--bana-text);
   font-family: Inter, "Segoe UI Symbol", "Apple Symbols", "DejaVu Sans", system-ui, sans-serif;
