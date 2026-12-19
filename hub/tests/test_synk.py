@@ -467,6 +467,70 @@ def count(client: TestClient) -> int:
     return len(store.events_after(store.current(), 0))
 
 
+def test_versions_follow_the_confirmed_meet_without_switching_cloud_drift(
+    cloud: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """H83. A planner follows the Pi even while another meet is open in the cloud."""
+    from datetime import UTC, datetime, timedelta
+
+    from hub.tests.test_home_move import publish
+    from hub.tests.test_version_switch import decision
+
+    versions = f"{API}/meets/{MEET}/versions"
+    report = versions + "?report=true"
+    visitor = TestClient(cloud.app, client=("192.0.2.1", 1024))
+    assert start_meet(cloud).status_code == 201
+    original = cloud.get(DRIFT + "/now").json()
+    assert original["meet_id"] != MEET
+    assert publish(cloud, "212") == 2
+    assert publish(cloud, "313") == 3
+    pi = started(pi_for(cloud, tmp_path), cloud)
+    instant = datetime.now(UTC)
+    monkeypatch.setattr("drift.store.now_utc", lambda: instant)
+    assert "reported_by" not in cloud.get(report).text
+    assert follower(pi).push() == 1
+    assert "reported_by" not in visitor.get(report).text
+    assert "reported_by" not in cloud.get(versions).text
+    response = cloud.get(report)
+    assert response.headers["cache-control"] == "no-store"
+    first, second, last = response.json()
+    assert first["reported_by"]["hub_name"] == "Pi:n hemma"
+    assert first["reported_by"]["silent"] == 0
+    assert "reported_by" not in second and "reported_by" not in last
+
+    # Version 2 runs in the file that began with v1. The latest publication is v3.
+    assert pi.post(DRIFT + "/switch", json=decision(pi)).is_success
+    assert pi.get(DRIFT + "/now").json()["version"] == 2
+    ack = follower(pi).push()
+    assert ack is not None and ack > 1
+    instant += timedelta(seconds=48)
+    first, second, last = cloud.get(report).json()
+    assert "reported_by" not in first and "reported_by" not in last
+    assert second["reported_by"]["silent"] == 48
+    assert second["reported_by"]["heard"] == response.json()[0]["reported_by"]["heard"]
+    assert last["number"] == 3
+    ack = follower(pi).push()
+    assert ack is not None and ack > 1
+    assert cloud.get(report).json()[1]["reported_by"]["silent"] == 0
+    now = cloud.get(DRIFT + "/now").json()
+    assert (now["meet_id"], now["run_key"]) == (original["meet_id"], original["run_key"])
+    # The next run can start in a different file. Follow its first confirmed event.
+    instant += timedelta(seconds=1)
+    assert start_meet(pi, meet=MEET, version=3).status_code == 201
+    assert follower(pi).push() == 1
+    assert [v["number"] for v in cloud.get(report).json() if "reported_by" in v] == [3]
+    assert start_meet(cloud, meet=MEET, version=3).status_code == 201
+    assert "reported_by" not in cloud.get(report).text
+    assert cloud.get(DRIFT + "/now").json()["version"] == 3
+
+
+def test_a_first_ack_alone_cannot_confirm_a_running_version(cloud: TestClient) -> None:
+    running = cloud.app.state.running  # type: ignore[attr-defined]
+    assert running.mirror(MEET, 1).receive("first", "Pi", []) == (0, [])
+    response = cloud.get(f"{API}/meets/{MEET}/versions?report=true")
+    assert response.status_code == 200 and "reported_by" not in response.text
+
+
 def test_the_cloud_follows_the_pis_run_live(
     cloud: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
