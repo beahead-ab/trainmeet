@@ -1,9 +1,9 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useNarrow } from "./useNarrow";
 import { nameRows, PlaceName } from "./Platsnamn";
-import { DAY, WEEK, lines, lineSections, runTimes, runs, type Line, type Package as HubPackage } from "@trainmeet/hubben";
+import { DAY, lines, lineSections, runTimes, runsBetween, type Line, type Package as HubPackage } from "@trainmeet/hubben";
 import type { Package, ScreenPicture } from "./api";
-import { clockSeconds, type ClockReading } from "./Klocka";
+import { gameSeconds, type ClockReading } from "./Klocka";
 
 // Skärm · Tågdiagram (SKARM-18): three hours of the main line (the plan's graph line with the
 // most traffic), from half an hour before now.
@@ -142,7 +142,7 @@ export function DiagramView({ picture, pkg, fetchedAt, now, notice }: ClockReadi
   const hub = pkg as unknown as HubPackage;
   const line = mainLine(hub);
   if (!line) return <p className="laddar">Träffen har ingen linje att rita.</p>;
-  const clock = clockSeconds(picture, fetchedAt, now) / 60;
+  const clock = gameSeconds(picture, fetchedAt, now) / 60;
   const start = clock - BEFORE;
   const rows = rowsOf(hub, line);
   const names = new Map(pkg.places.map((place) => [place.id, place.name]));
@@ -164,37 +164,27 @@ export function DiagramView({ picture, pkg, fetchedAt, now, notice }: ClockReadi
   const count = here.size === online.size ? `${online.size} tåg på linjen`
     : `${here.size} tåg på visad linje · ${online.size - here.size} på övriga sträckor`;
   const planned = new Set<string>();
-  const day = WEEK.indexOf(seen.traffic_day);
-  const offsets = [0];
-  if (start < 0) offsets.push(-1);
-  if (start + WINDOW >= DAY) offsets.push(1);
   const linePath = (points: XY[]) => points.map(([px, py]) => `${px.toFixed(1)},${py.toFixed(1)}`).join(" ");
   const drawn = (hub.trains ?? []).flatMap((train) =>
-    offsets.flatMap((offset) =>
-      runs(train, rows, WEEK[(day + offset + 7) % 7]!).flatMap((points, k) => {
-        const first = points[0]![0] + offset * DAY;
-        const last = points[points.length - 1]![0] + offset * DAY;
-        // runs() already includes trains crossing midnight. Include them just once.
-        if ((offset < 0 && last >= 0) || (offset > 0 && first < DAY)) return [];
-        if (last < start || first > start + WINDOW) return [];
-        const positions = points.map(([minute, row]) => [x(minute + offset * DAY), y(row)] as const);
-        const driven: string[] = [];
-        let moving = false;
-        for (let i = 0; offset === 0 && first >= 0 && i < points.length - 1; i++) {
-          const [minute, , call] = points[i]!;
-          if (minute > clock) break;
-          if (call.id === points[i + 1]![2].id) continue; // a station stop
-          if (!halts.has(call.place)) {
-            const leg = legs.get(call.id);
-            moving = leg?.train === train.id && (leg.state === "on_the_way" || leg.state === "arrived");
-          }
-          if (moving) driven.push(linePath([positions[i]!, positions[i + 1]!]));
+    runsBetween(train, rows, seen.traffic_day, start, start + WINDOW).map(({ points, offset }, k) => {
+      const last = points[points.length - 1]![0];
+      const positions = points.map(([minute, row]) => [x(minute), y(row)] as const);
+      const driven: string[] = [];
+      let moving = false;
+      for (let i = 0; offset === 0 && i < points.length - 1; i++) {
+        const [minute, , call] = points[i]!;
+        if (minute > clock) break;
+        if (call.id === points[i + 1]![2].id) continue; // a station stop
+        if (!halts.has(call.place)) {
+          const leg = legs.get(call.id);
+          moving = leg?.train === train.id && (leg.state === "on_the_way" || leg.state === "arrived");
         }
-        if (!driven.length && last > clock) planned.add(train.id);
-        return [{ key: `${train.id}-${k}-${offset}`, number: train.number, path: linePath(positions),
-          driven, positions }];
-      }),
-    ),
+        if (moving) driven.push(linePath([positions[i]!, positions[i + 1]!]));
+      }
+      if (!driven.length && last > clock) planned.add(train.id);
+      return { key: `${train.id}-${k}-${offset}`, number: train.number, path: linePath(positions),
+        driven, positions };
+    }),
   );
   const ticks = Array.from({ length: WINDOW / 30 + 1 }, (_, i) => Math.ceil(start / 30) * 30 + i * 30).filter((minute) => minute <= start + WINDOW);
   const captions = nameRows(line.places.map(place => ({
