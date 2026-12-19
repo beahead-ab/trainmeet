@@ -544,6 +544,36 @@ try {
       await findTrain.click();
       assert.ok(await onScreen("8042"));
     }
+    // The count and the map describe the same trains. The fourth track in
+    // Mellby is reserved for 8042, which is still on the line.
+    const picture = options => page.evaluate(([visitor, options]) => window.bildprov(visitor, options), [outside, options]);
+    await picture({});
+    const atStations = counts.getByRole("button");
+    const stationList = page.locator("#deltagare-inne");
+    await atStations.press("Enter");
+    await stationList.waitFor();
+    assert.equal(await atStations.getAttribute("aria-expanded"), "true");
+    assert.doesNotMatch(await stationList.innerText(), /8042/);
+    const branchStation = stationList.getByRole("button", { name: /Sjöhagen.*7120.*spår 1/ });
+    await branchStation.press("Space");
+    await stationList.waitFor({ state: "hidden" });
+    await visibleHeight();
+    assert.ok(await pan.locator('[data-station="j"] .ruta').evaluate(box => {
+      const strip = box.closest(".bana-svep");
+      const b = strip.getBoundingClientRect(), r = box.getBoundingClientRect();
+      return document.activeElement === strip && r.left >= b.left - 1 && r.right <= b.right + 1 && r.top >= b.top - 1 && r.bottom <= b.bottom + 1;
+    }), "Hitta 7120 på grenen med tangentbord");
+    await picture({ language: "en", arrived: true, time: "14:40" });
+    await counts.getByRole("button", { name: /trains at stations/ }).click();
+    await stationList.getByRole("button", { name: /Mellby.*8042.*track 4/ }).waitFor();
+    assert.ok(await fits());
+    await picture({ run_key: "next" });
+    await stationList.waitFor({ state: "hidden" });
+    await atStations.click();
+    await stationList.waitFor();
+    await picture({ nowStatus: "stale" });
+    await atStations.waitFor({ state: "detached" });
+    assert.equal(await stationList.count(), 0);
     // The last scheduled train has passed. Participants can still find a
     // departure outside the three-hour window or a halt between two boxes.
     await page.setViewportSize({ width, height: 844 });

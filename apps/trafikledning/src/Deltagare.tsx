@@ -43,6 +43,9 @@ export const TEXT = {
     swipe: "svep i sidled",
     chooseTrain: "Välj tåg",
     showTrain: "Visa tåg",
+    stationTrains: "Tåg inne på driftplatserna",
+    track: "spår",
+    yardCount: (n: number) => `${n} tåg`,
     missingTrain: "Tågnumret syns inte på banan just nu.",
     noMap: "Det gick inte att hämta banan. Sidan försöker igen.",
     happenings: "Nästa händelser",
@@ -110,6 +113,9 @@ export const TEXT = {
     swipe: "swipe sideways",
     chooseTrain: "Choose train",
     showTrain: "Show train",
+    stationTrains: "Trains at stations",
+    track: "track",
+    yardCount: (n: number) => n === 1 ? "1 train" : `${n} trains`,
     missingTrain: "The train number is not visible on the layout right now.",
     noMap: "Could not load the track layout. This page will try again.",
     happenings: "Next events",
@@ -407,7 +413,8 @@ export function TrafficLine({ now, pkg, t, language, elapsedMs, stale }: {
 }) {
   const traffic = trafficOf(pkg, now);
   const prefix = useId();
-  const shortLabels = language === "sv" ? ["på linjen", "inne"] : [];
+  const counts = numbers(traffic, t.words).slice(0, 3);
+  const canFind = !stale && counts[1]![0] > 0;
   const label = stale ? t.lastView(now.clock.time) : t.onTheLine;
   return (
     <section className="kort deltagare-bana" aria-labelledby="deltagare-bana">
@@ -424,18 +431,66 @@ export function TrafficLine({ now, pkg, t, language, elapsedMs, stale }: {
       </div>
       <BanaSvep pkg={pkg} now={now} traffic={traffic} label={label} language={language} sectionPrefix={prefix} trimEmpty />
       <DeladeSpar pkg={pkg} traffic={traffic} language={language} />
-      <ul className="chips" id="deltagare-tal">
-        {numbers(traffic, t.words)
-          .slice(0, 3)
-          .map(([count, label], index) => (
-            <li key={label} className="chip" data-active={count > 0}>
-              <b>{count}</b> {shortLabels[index] ? (
-                <><span className="tal-hela">{label}</span><span className="tal-kort" title={label}>{shortLabels[index]}</span></>
-              ) : label}
-            </li>
-          ))}
-      </ul>
+      <TrainCounts key={JSON.stringify([now.meet_id, now.run_key, now.version, now.switch_revision, now.game_day, canFind])}
+        counts={counts} pkg={pkg} traffic={traffic} canFind={canFind} t={t} language={language} />
     </section>
+  );
+}
+
+// Use exactly the trains counted as inside. An approaching train is still
+// on the line, and a shadow yard only shows its total (H47, H49, S8).
+function TrainCounts({ counts, traffic, pkg, t, language, canFind }: {
+  counts: [number, string][]; traffic: ReturnType<typeof trafficOf>; pkg: Package; t: Text; language: Language; canFind: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const shortLabels = language === "sv" ? ["på linjen", "inne"] : [];
+  const list = useRef<HTMLUListElement>(null);
+  const jump = (place: string) => {
+    const pan = list.current?.closest(".deltagare-bana")?.querySelector<HTMLElement>(".bana-svep");
+    if (!pan) return;
+    const box = Array.from(pan.querySelectorAll<SVGGElement>("[data-station]")).find(el => el.dataset.station === place);
+    if (!box) return;
+    pan.focus({ preventScroll: true });
+    setOpen(false);
+    box.scrollIntoView({ block: "center", inline: "center" });
+  };
+  return (
+    <>
+      <ul className="chips" id="deltagare-tal">
+        {counts.map(([count, label], index) => {
+          const text = <><b>{count}</b> {shortLabels[index] ? (
+            <><span className="tal-hela">{label}</span><span className="tal-kort" title={label}>{shortLabels[index]}</span></>
+          ) : label}</>;
+          return (
+            <li key={index} className="chip" data-active={count > 0}>
+              {index === 1 && canFind ? (
+                <button type="button" aria-expanded={open} aria-controls="deltagare-inne"
+                  aria-label={`${count} ${label}`} onClick={() => setOpen(!open)}>{text}</button>
+              ) : text}
+            </li>
+          );
+        })}
+      </ul>
+      {canFind && <ul ref={list} hidden={!open} id="deltagare-inne" aria-label={t.stationTrains}>
+        {open && pkg.places.map(place => {
+          const yard = traffic.yards.get(place.id);
+          const tracks = Array.from(traffic.tracks.get(place.id) ?? []).flatMap(([track, entries]) => {
+            const inside = entries.filter(entry => entry.state !== "coming");
+            if (!inside.length) return [];
+            return [<span key={track}>{inside.map(entry => entry.number).join(", ")}{track && ` · ${t.track} ${track}`}</span>];
+          });
+          if (!yard && !tracks.length) return null;
+          return (
+            <li key={place.id}>
+              <button type="button" className="tm-knapp" onClick={() => jump(place.id)}>
+                <b>{place.name}</b>
+                <span>{yard ? t.yardCount(yard) : tracks}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>}
+    </>
   );
 }
 
