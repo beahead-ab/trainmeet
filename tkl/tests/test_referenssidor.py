@@ -1,6 +1,8 @@
-"""The reference pages' routes as the engine derives them (RS14, TKL126).
+"""The reference pages' routes as the engine derives them, and their drawing as the model holds
+it (RS14, TKL126).
 
-The export is what the spec lays into the reference pages (tools/vagar.py in trainmeet-spec).
+The export is what the spec lays into the reference pages (tools/vagar.py and tools/ritning.py
+in trainmeet-spec).
 Here it is checked against the engine itself; where the spec is checked out beside the repo, its
 files are checked against the model files too, so that a changed model shows that the pages
 must be built again.
@@ -9,7 +11,9 @@ must be built again.
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -26,6 +30,53 @@ def text(station: str) -> str:
 
 def test_every_model_file_is_a_station() -> None:
     assert len(STATIONS) == 4
+
+
+@pytest.mark.parametrize("station", STATIONS)
+def test_the_export_draws_the_model(station: str) -> None:
+    """Every piece and node of the model, and what the page draws, as the model holds them."""
+    model = StationModel.model_validate_json(text(station))
+    data = referenssidor.export(text(station))
+    assert data["pieces"] == {p.id: [list(q) for q in p.geometry or []] for p in model.pieces}
+    assert data["piece_nodes"] == {p.id: [p.start, p.end] for p in model.pieces}
+    assert {k: v[0] for k, v in data["nodes"].items()} == {n.id: n.type.value for n in model.nodes}
+    centres = {t.node for t in model.turntables}
+    for p in model.pieces:
+        if not p.geometry or p.geometry[0] == p.geometry[-1]:
+            continue  # a piece without a length does not say where the node is
+        for node, end in ((p.start, p.geometry[0]), (p.end, p.geometry[-1])):
+            if node not in centres:
+                # Where the pieces meet the node; one CAD switch is a few millimetres apart.
+                assert math.dist(data["nodes"][node][1], end) < 3, (station, p.id, node)
+    for table in model.turntables:
+        centre = data["nodes"][table.node][1]
+        for track in table.tracks:
+            p = next(p for p in model.pieces if p.id == track.piece)
+            rim = p.geometry[0] if p.start == table.node else p.geometry[-1]
+            assert math.dist(centre, rim) == pytest.approx((table.diameter or 0) / 2, rel=0.03)
+    for key in referenssidor.DRAWN:
+        items = getattr(model, key)
+        assert len(data[key]) == len(items)
+        for out, item in zip(data[key], items, strict=True):
+            assert type(item).model_validate(out).model_dump(exclude_defaults=True).items() <= (
+                item.model_dump(exclude_defaults=True).items()
+            )
+
+
+def _keys(value: Any) -> set[str]:
+    if isinstance(value, dict):
+        return set(value).union(*(_keys(v) for v in value.values()))
+    if isinstance(value, list):
+        return set().union(*(_keys(v) for v in value))
+    return set()
+
+
+@pytest.mark.parametrize("station", STATIONS)
+def test_the_hardware_on_the_bus_stays_in_the_model(station: str) -> None:
+    """The spec is open to all (W11): addresses and detection are not part of the drawing."""
+    data = referenssidor.export(text(station))
+    drawn = _keys([data[k] for k in referenssidor.DRAWN])
+    assert not drawn & {"address", "feedback", "detection"}
 
 
 @pytest.mark.parametrize("station", STATIONS)
