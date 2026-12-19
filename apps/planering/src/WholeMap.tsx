@@ -56,6 +56,13 @@ function MapDialog({ map, Drawing, name, count, fallback, show, close }: WholePr
   const area = useRef<HTMLDivElement>(null);
   const [choice, setChoice] = useState(map.choice);
   const [zoom, setZoom] = useState(false);
+  const [highlight, setHighlight] = useState("");
+  const spots = Object.keys(map.only?.picture?.points ?? {}).map(id => {
+    const matches = map.only?.kind === "picture" ? map.pkg.places.filter(p => p.code === id) : [];
+    const title = matches.length === 1 && matches[0]?.name !== id ? matches[0]?.name : undefined;
+    return { id, label: map.only?.labels?.get(id) ?? id, title };
+  });
+  const marked = spots.find(p => p.id === highlight);
   const groups = mapItems(map);
   const [kind, setKind] = useState(choice?.kind ?? (groups.section.length ? "section" : "place"));
   const selected = choice && groups[choice.kind].find(item => item.id === choice.id);
@@ -75,7 +82,7 @@ function MapDialog({ map, Drawing, name, count, fallback, show, close }: WholePr
     // just the first one, and leave subsequent manual scrolling alone.
     const centre = () => {
       const frame = host.getBoundingClientRect();
-      const boxes = Array.from(host.querySelectorAll(".plats.vald, .lank.vald .traff"), el => el.getBoundingClientRect());
+      const boxes = Array.from(host.querySelectorAll(".plats.vald, .lank.vald .traff, .kartmal"), el => el.getBoundingClientRect());
       if (!boxes.length) {
         host.scrollLeft = (host.scrollWidth - host.clientWidth) / 2;
         host.scrollTop = (host.scrollHeight - host.clientHeight) / 2;
@@ -90,13 +97,13 @@ function MapDialog({ map, Drawing, name, count, fallback, show, close }: WholePr
     resize.observe(host);
     centre();
     return () => resize.disconnect();
-  }, [zoom, choice]);
+  }, [zoom, choice, highlight]);
   const dismiss = () => {
     dialog.current?.close();
     close();
   };
   return (
-    <dialog ref={dialog} className="stor-kartbild" data-zoom={zoom} aria-label="Hela banan" onCancel={event => { event.preventDefault(); dismiss(); }}>
+    <dialog ref={dialog} className="stor-kartbild" data-only={!!map.only} data-zoom={zoom} aria-label="Hela banan" onCancel={event => { event.preventDefault(); dismiss(); }}>
       <div className="karttitel">
         <div>
           <h2>{name}</h2>
@@ -106,32 +113,51 @@ function MapDialog({ map, Drawing, name, count, fallback, show, close }: WholePr
         <button type="button" onClick={dismiss}>Stäng</button>
       </div>
       <div className="karta-yta" ref={area} tabIndex={0} role="region" aria-label="Banan">
-        <Drawing {...map} choice={choice} large={zoom ? "zoom" : "fit"} onSelect={choose} />
+        <Drawing {...map} choice={choice} highlight={highlight} large={zoom ? "zoom" : "fit"} onSelect={choose} />
       </div>
-      {!zoom && (
+      {!zoom && map.only && spots.length > 0 && (
+        <div className="kartlista bildlista">
+          <h3>Förstora vid en plats</h3>
+          <ul>
+            {spots.map(p => <li key={p.id}>
+              <button type="button" aria-pressed={p.id === highlight} onClick={() => {
+                setHighlight(p.id);
+                setZoom(true);
+                area.current?.focus();
+              }}>
+                <strong>{p.label}</strong>{p.title && <span>{p.title}</span>}
+              </button>
+            </li>)}
+          </ul>
+        </div>
+      )}
+      {!zoom && !map.only && (
         <MapList groups={groups} kind={kind} choice={choice} choose={choose}
           switchTo={next => { setKind(next); setChoice(null); }} />
       )}
       <div className="kartval">
         <button type="button" onClick={() => setZoom(!zoom)}>{zoom ? "Visa hela banan" : "Förstora"}</button>
-        <select aria-label="Välj en sträcka eller driftplats" value={selected && choice ? choice.kind + ":" + choice.id : ""}
-          onChange={event => {
-            const value = event.target.value;
-            if (!value) setChoice(null);
-            else choose(value.startsWith("section:") ? "section" : "place", value.slice(value.indexOf(":") + 1));
-          }}>
-          <option value="">Välj sträcka eller driftplats</option>
-          {kinds.map(k => groups[k].length > 0 && (
-            <optgroup key={k} label={titles[k]}>
-              {groups[k].map(item => <option key={item.id} value={k + ":" + item.id}>{item.name}</option>)}
-            </optgroup>
-          ))}
-        </select>
-        <button type="button" className="primar" disabled={!selected} onClick={() => {
-          if (!choice || !selected) return;
-          dismiss();
-          show(choice.kind, choice.id);
-        }}>Visa uppgifter</button>
+        {zoom && marked && <span className="valt-mal">{marked.label} {marked.title}</span>}
+        {!map.only && <>
+          <select aria-label="Välj en sträcka eller driftplats" value={selected && choice ? choice.kind + ":" + choice.id : ""}
+            onChange={event => {
+              const value = event.target.value;
+              if (!value) setChoice(null);
+              else choose(value.startsWith("section:") ? "section" : "place", value.slice(value.indexOf(":") + 1));
+            }}>
+            <option value="">Välj sträcka eller driftplats</option>
+            {kinds.map(k => groups[k].length > 0 && (
+              <optgroup key={k} label={titles[k]}>
+                {groups[k].map(item => <option key={item.id} value={k + ":" + item.id}>{item.name}</option>)}
+              </optgroup>
+            ))}
+          </select>
+          <button type="button" className="primar" disabled={!selected} onClick={() => {
+            if (!choice || !selected) return;
+            dismiss();
+            show(choice.kind, choice.id);
+          }}>Visa uppgifter</button>
+        </>}
       </div>
     </dialog>
   );

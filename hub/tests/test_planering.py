@@ -1134,7 +1134,10 @@ def test_a_photo_of_the_track_is_written_down_as_the_picture(hub: TestClient) ->
     picture = planning.TrackPicture.model_validate(hub.get(f"{API}/meets/{MEET}/picture").json())
     assert picture.photo == MapPoint(x=800.0, y=430.8), "260 × 140 pixels, 800 units wide"
     assert len(picture.points) == 31
-    shown = hub.get(f"{API}/meets/{MEET}/picture/photo")
+    url = f"{API}/meets/{MEET}/picture/photo"
+    assert hub.get(url, params={"source": "another"}).status_code == 412
+    assert hub.get(url, params={"source": picture.source}).content == photo
+    shown = hub.get(url)
     assert shown.status_code == 200 and shown.content == photo
     assert shown.headers["content-type"] == "image/png"
 

@@ -861,6 +861,16 @@ class Draft(Contract):
     lengths: list[SectionLength] = Field(
         default_factory=list, description="Sträckornas längder ur anläggningen (CAD-11)."
     )
+    source_layout: dict[Id, MapPoint] | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="Planens ursprungliga lägen när CAD anger kartan i paketet (PLAN-02).",
+    )
+    cad_places: dict[Id, Id] = Field(
+        default_factory=dict,
+        exclude_if=lambda value: not value,
+        description="Driftplatsens id till motsvarande plats i CAD, även efter granskning.",
+    )
 
 
 class DoubleTrackQuestion(Contract):

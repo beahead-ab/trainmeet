@@ -1628,7 +1628,7 @@ def router(
             return None
 
     @routes.get("/meets/{meet}/picture/photo")
-    def picture_photo(meet: str) -> Response:
+    def picture_photo(meet: str, source: str | None = None) -> Response:
         """The photographed track picture itself, the background in Bana (IMPORT-17)."""
         try:
             current = store.draft(meet)
@@ -1637,6 +1637,8 @@ def router(
         drawn = next(
             (s for s in current.sources if s.kind == planning.SourceKind.TRACK_PICTURE), None
         )
+        if source is not None and (not drawn or drawn.id != source):
+            raise HTTPException(412, "Banbilden har ändrats. Hämta det nya underlaget.")
         photo = _photo_of(meet, drawn) if drawn else None
         if photo is None:
             raise HTTPException(404, "Träffen har ingen fotograferad banbild.")

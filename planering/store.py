@@ -1810,6 +1810,11 @@ def _replay(draft: Draft, answers: Mapping[str, str]) -> Draft:
     # CAD:s anläggning (CAD-11): laid on anew each time, before the planner's changes, so that
     # the planner's own choice of single or double track counts over the answer, and a length
     # can be confirmed.
+    # CAD may have replaced the package's reference coordinates. Start from
+    # the imported ones on every replay. Older drafts did not retain them.
+    source_layout = draft.source_layout
+    if source_layout is None:
+        source_layout = {} if assembly.MAP in facts else package.display.reference_layout
     facts = {ref: fact for ref, fact in facts.items() if not assembly.is_cad_fact(ref)}
     laid: assembly.Laid | None = None
     if draft.assembly is not None:
@@ -1970,7 +1975,7 @@ def _replay(draft: Draft, answers: Mapping[str, str]) -> Draft:
                 ref=f"train_type:{rule.code}", certainty=Certainty.CONFIRMED, origins=origins
             )
         rules.append(rule)
-    display = package.display
+    display = package.display.model_copy(update={"reference_layout": source_layout})
     attachments = [a for a in attachments if a.id != assembly.ATTACHMENT]
     if laid is not None:
         if laid.layout is not None:
@@ -2000,6 +2005,10 @@ def _replay(draft: Draft, answers: Mapping[str, str]) -> Draft:
             "questions": questions,
             "rulebook": draft.rulebook.model_copy(update={"train_types": rules}),
             "lengths": laid.lengths if laid is not None else [],
+            "source_layout": source_layout
+            if laid is not None and laid.layout is not None
+            else None,
+            "cad_places": laid.matched if laid is not None else {},
         }
     )
 

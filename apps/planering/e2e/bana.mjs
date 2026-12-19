@@ -11,6 +11,7 @@ try {
   for (const width of [1920, 390, 320]) {
     const page = await browser.newPage({ viewport: { width, height: width <= 390 ? 844 : 1281 } });
     page.setDefaultTimeout(4500);
+    page.setDefaultNavigationTimeout(30000);
     page.on("pageerror", console.error);
     const open = async (mode = "") => {
       await page.goto(server.resolvedUrls.local[0] + "apps/planering/e2e/bana.html?mode=" + mode);
@@ -29,6 +30,12 @@ try {
     };
     await page.evaluate(()=>window.scrollTo(0,0));
     await shot("bana");
+    const modeBar = page.getByRole("group", { name:"Kartläge" });
+    const sections = modeBar.getByRole("button", { name:"Sträckor", exact:true });
+    const behind = modeBar.getByRole("button", { name:"Banbild bakom" });
+    const only = modeBar.getByRole("button", { name:"Bara banbilden" });
+    assert.equal(await sections.getAttribute("aria-pressed"), "true");
+    assert.ok(await behind.isDisabled() && await only.isDisabled());
     if (width === 1920) {
       const map = await page.locator("svg.karta").boundingBox();
       const choice = await page.locator("#choice").boundingBox();
@@ -131,6 +138,10 @@ try {
       await open(mode);
       if (mode === "incomplete") assert.match(await page.locator("#map-fallback").innerText(), /Sjöhagen/);
       if (mode === "cad") assert.match(await page.locator("#cad-legend").innerText(), /Provhallen/);
+      if (mode === "other") {
+        assert.ok(await only.isDisabled());
+        assert.match(await page.locator(".kartfel").innerText(), /bytts ut/);
+      }
       const shown = mode === "picture";
       assert.equal(await page.locator("#picture-legend").count(), shown ? 1 : 0);
       await whole.click();
@@ -139,7 +150,64 @@ try {
       assert.equal(await dialog.locator(".plats").count(), 8);
       if (mode === "incomplete") assert.match(await dialog.innerText(), /Placeringen av Sjöhagen/);
       await page.keyboard.press("Escape");
+      if (mode === "incomplete") {
+        assert.ok(await behind.isDisabled());
+        await only.press("Enter");
+        assert.equal(await page.locator("#map .ren-banbild text").count(), 7);
+      }
       assert.equal(await page.evaluate(() => window.sent.length), 0);
+    }
+    for (const mode of ["two", "readerTwo"]) {
+      await open(mode);
+      const source = page.getByRole("combobox", {name:"Underlag"});
+      const show = async name => {
+        await modeBar.evaluate(el => el.scrollIntoView({block:"center"}));
+        if (width === 1920) await page.evaluate(() => window.scrollTo(0,0));
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+        assert.ok(await modeBar.evaluate(el => el.scrollWidth <= el.clientWidth));
+        if (mode === "two") await shot("lage-" + name);
+      };
+      const position = () => page.locator("#map .plats").filter({hasText:"Sjöhagen"}).locator("rect").getAttribute("y");
+      assert.equal(await source.inputValue(), "cad");
+      const cadY = Number(await position());
+      assert.ok(Number.isFinite(cadY));
+      assert.equal(await behind.getAttribute("aria-pressed"), "true");
+      await show("cad");
+      await only.press("Enter");
+      assert.equal(await page.locator("#map .ren-banbild circle").count(), 8);
+      assert.equal(await page.locator("#map .lank, #map .plats, #choice select").count(), 0);
+      await show("bara-cad");
+      await source.selectOption("picture");
+      assert.equal(await only.getAttribute("aria-pressed"), "true");
+      assert.match(await page.locator("#choice h2").innerText(), /Banan.pdf/);
+      await show("bara-bild");
+      await whole.press("Enter");
+      await dialog.locator(".ren-banbild").waitFor();
+      assert.equal(await dialog.locator("select, .plats, .lank").count(), 0);
+      if (width === 1920) {
+        await dialog.getByRole("button", {name:"Förstora"}).press("Enter");
+      } else {
+        await dialog.getByRole("button", {name:/^FyS/}).press("Enter");
+        await dialog.locator(".kartmal").waitFor();
+        assert.match(await dialog.locator(".valt-mal").innerText(), /Fy Syd/);
+        assert.ok(await dialog.locator(".kartmal").evaluate(el => {
+          const box = el.getBoundingClientRect(), frame = el.closest(".karta-yta").getBoundingClientRect();
+          return box.x >= frame.x && box.right <= frame.right && box.y >= frame.y && box.bottom <= frame.bottom;
+        }));
+      }
+      assert.equal(await dialog.getAttribute("data-zoom"), "true");
+      await page.keyboard.press("Escape");
+      await behind.press("Enter");
+      assert.ok(Number(await position()) > cadY + 100, "Do not use CAD positions for the imported picture");
+      assert.equal(await page.locator("#map .lank.double.vald").count(), 2);
+      await show("bakom");
+      await sections.press("Enter");
+      assert.equal(await page.locator("#picture, #map .banbild").count(), 0);
+      await show("strackor");
+      await source.selectOption("cad");
+      assert.equal(Number(await position()), cadY);
+      if (mode === "readerTwo") assert.equal(await page.locator("#choice button, #choice select").count(), 0);
+      assert.equal(await page.evaluate(() => window.sent.length), 0, "No edits from map modes");
     }
     await page.close();
   }

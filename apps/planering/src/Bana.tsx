@@ -3,6 +3,7 @@ import { Problem } from "@trainmeet/hubben";
 import { planning, type Changes, type Draft, type TrackPicture } from "./api";
 import { CERTAINTY, Facts, KINDS, MODES, TRACKS, areaPlaces, mappedExit, modelLength, partOf, plural, prototypeLength, remoteFrom, sourceKind, type Package, type Place, type Section } from "./data";
 import { WholeMap } from "./WholeMap";
+import { LayerControls, layers, SourceDrawing, type Layer, type Mode, type View } from "./Kartlager";
 import { crossings, layout, links, sectionLabel, STEP_X, STEP_Y } from "./karta";
 
 // Bana (S6): the map with the places and the clearance sections, with their parts under. Choose
@@ -28,21 +29,30 @@ export type BanaProps = {
 
 export function BanaPage({ admin, meet, draft, initialChoice = null, onDraft, onTell, onFail }: BanaProps) {
   const [choice, setChoice] = useState<Choice>(initialChoice);
+  const [view, setView] = useState<View | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
   const details = useRef<HTMLElement>(null);
   const [background, setBackground] = useState<{ meet: string; picture: TrackPicture } | null>(null);
   const drawn = draft?.sources?.find((source) => source.kind === "track_picture")?.id;
-  const picture = background && background.meet === meet && background.picture.source === drawn ? background.picture : null;
+  const request = JSON.stringify([meet, drawn]);
+  const picture = failed !== request && background?.meet === meet && background.picture.source === drawn ? background.picture : null;
   useEffect(() => {
-    if (!drawn) return setBackground(null);
+    setFailed(null);
+    setBackground(null);
+    if (!drawn) return;
     let live = true;
     planning
       .picture(meet)
-      .then((found) => live && setBackground(found?.source === drawn ? { meet, picture: found } : null))
-      .catch(() => live && setBackground(null));
+      .then(found => {
+        if (!live) return;
+        if (found?.source === drawn) setBackground({ meet, picture: found });
+        else setFailed(request);
+      })
+      .catch(() => live && setFailed(request));
     return () => {
       live = false;
     };
-  }, [meet, drawn]);
+  }, [meet, drawn, request]);
   if (!draft) return <p className="liten">Hämtar träffen …</p>;
   const heading = (
     <div className="sidrubrik">
@@ -65,7 +75,8 @@ export function BanaPage({ admin, meet, draft, initialChoice = null, onDraft, on
     );
   }
   const facts = new Facts(draft.facts ?? []);
-  // CAD's assembly comes first for the map (import 5): the picture is not drawn under it.
+  // CAD has priority when the assembly is matched. The planner and the
+  // reader can both switch the map without changing the package (#420).
   const cadMap = Boolean(draft.assembly && facts.byRef.get("display:map")?.origins.some((origin) => origin.source === draft.assembly?.source));
   const unsure = new Set((draft.facts ?? []).filter((fact) => fact.certainty === "unsure").map((fact) => fact.ref));
   const confirmable = [...unsure].filter((ref) => /^(place|section|part):/.test(ref));
@@ -84,12 +95,27 @@ export function BanaPage({ admin, meet, draft, initialChoice = null, onDraft, on
   const section = choice?.kind === "section" ? sections.find((item) => item.id === choice.id) : undefined;
   const place = choice?.kind === "place" ? pkg.places.find((item) => item.id === choice.id) : undefined;
   const count = `${plural(sections.length, "sträcka", "sträckor")} · ${plural(pkg.places.length, "driftplats", "driftplatser")}`;
-  const drawing = projection(pkg);
-  const fallback = (cadMap || picture) && !drawing.onPicture
-    ? schematic(pkg, drawing.missing, cadMap ? "CAD-kartan" : "banbilden") : null;
+  const options = layers(draft, pkg, cadMap, picture);
+  const key = JSON.stringify([meet, drawn, draft.assembly?.source]);
+  const stored = view?.key === key ? view : null;
+  const picked = options.find(v => v.kind === stored?.source);
+  const active = picked ?? options.find(v => v.kind === (cadMap ? "cad" : "picture")) ?? options[0];
+  const overlay = projection(pkg, active?.positions ?? {});
+  const intended = stored && picked ? stored.mode : "behind";
+  const mode: Mode = intended === "only" && active?.picture ? "only" :
+    intended === "behind" && overlay.onPicture ? "behind" : "sections";
+  const choose = (next: Mode, source = active?.kind) => setView({ key, mode: next, source: source ?? "picture" });
+  const drawing = mode === "behind" ? overlay : projection(pkg, options.length ? {} : undefined, overlay.plan);
+  const only = mode === "only" ? active : undefined;
+  const onCad = mode === "behind" && active?.kind === "cad";
+  const fallback = active && !overlay.onPicture && !only
+    ? schematic(pkg, overlay.missing, active.kind === "cad" ? "CAD-kartan" : "banbilden") : null;
   const map: MapProps = {
-    pkg, choice, unsure, drawing, picture: cadMap ? null : picture,
-    photo: `/api/planering/1/meets/${encodeURIComponent(meet)}/picture/photo`,
+    pkg, choice, unsure, drawing, only,
+    picture: mode === "behind" ? active?.picture : null,
+    photo: active?.kind === "picture" && drawn
+      ? `/api/planering/1/meets/${encodeURIComponent(meet)}/picture/photo?source=${encodeURIComponent(drawn)}` : undefined,
+    onPhotoError: () => setFailed(request),
     lengths: draft.lengths ?? [],
     onSelect: (kind, id) => setChoice({ kind, id }),
   };
@@ -129,8 +155,9 @@ export function BanaPage({ admin, meet, draft, initialChoice = null, onDraft, on
           <header className="kort-rubrik">
             <h2 id="karta-rubrik">Banan</h2>
             <span id="map-count" className="liten">{count}</span>
-            {pkg.places.length > 0 && (
-              <WholeMap key={JSON.stringify([meet, draft.revision])} map={map} Drawing={Karta} name={draft.meet.name} count={count} fallback={fallback}
+            <LayerControls options={options} selected={active} mode={mode} choose={choose} canOverlay={overlay.onPicture} />
+            {(pkg.places.length > 0 || only) && (
+              <WholeMap key={JSON.stringify([meet, draft.revision])} map={map} Drawing={Karta} name={draft.meet.name} count={only ? only.title : count} fallback={fallback}
                 show={(kind, id) => {
                   setChoice({ kind, id });
                   details.current?.focus();
@@ -138,9 +165,13 @@ export function BanaPage({ admin, meet, draft, initialChoice = null, onDraft, on
                 }} />
             )}
           </header>
-          <div id="map" className="karta-yta">
+          {failed === request && <p className="kartfel" role="status">
+            Banbilden kunde inte hämtas eller har bytts ut. <button type="button" onClick={() => window.location.reload()}>Hämta Bana igen</button>
+          </p>}
+          <div id="map" className="karta-yta" key={active?.kind + mode}>
             <Karta {...map} />
           </div>
+          {only ? <footer className="forklaring">{only.name} · {only.title}</footer> :
           <footer className="forklaring">
             <span>Fyrkant = driftplats med klarering</span>
             <span>Ring = hållplats eller industri</span>
@@ -154,12 +185,23 @@ export function BanaPage({ admin, meet, draft, initialChoice = null, onDraft, on
             ))}
             <span className="bla">Blå = vald</span>
             {fallback && <span id="map-fallback">{fallback}</span>}
-            {drawing.onPicture && picture && !cadMap && <span id="picture-legend">Grått under = banbilden</span>}
-            {drawing.onPicture && cadMap && <span id="cad-legend">{`Kartan står där anläggningen ${draft.assembly?.name ?? ""} har driftplatserna`}</span>}
-          </footer>
+            {!drawn && !draft.assembly && <span>En banbild eller anläggning från CAD kan läggas till i Data.</span>}
+            {mode === "behind" && active?.kind === "picture" && <span id="picture-legend">Grått under = banbilden</span>}
+            {onCad && <span id="cad-legend">{`Kartan står där anläggningen ${draft.assembly?.name ?? ""} har driftplatserna`}</span>}
+          </footer>}
         </section>
-        <aside ref={details} tabIndex={-1} className="kort vald" id="choice" aria-label="Valt på kartan">
-          {section ? (
+        <aside ref={details} tabIndex={-1} className="kort vald" id="choice" aria-label={only ? "Underlag" : "Valt på kartan"}>
+          {only ? (
+            <>
+              <span className="overrubrik">{only.name}</span>
+              <h2>{only.title}</h2>
+              <p className="liten">{only.kind === "cad" ? "Platser och spår mellan dem i anläggningen från CAD." : "Banbilden utan planens sträckor."}</p>
+              <button type="button" onClick={() => choose("sections")}>Visa sträckorna</button>
+              <h3>Platser i underlaget</h3>
+              <ul className="bildplatser">{Object.keys(only.picture?.points ?? {}).map(id =>
+                <li key={id}>{only.labels?.get(id) ?? id}</li>)}</ul>
+            </>
+          ) : section ? (
             <SectionChoice admin={admin} draft={draft} pkg={pkg} section={section} facts={facts} unsure={unsure} onSave={(change, text) => void saveNow(change, text)} />
           ) : place ? (
             <PlaceChoice admin={admin} draft={draft} pkg={pkg} place={place} facts={facts} unsure={unsure} onSave={(change, text) => void saveNow(change, text)} />
@@ -179,11 +221,10 @@ const nameOf = (pkg: Package, id: string) => pkg.places.find((place) => place.id
 
 // Both maps and the legend must agree on the coordinates. Never place an
 // unmatched station on an imported drawing by guessing its position.
-function projection(pkg: Package) {
-  const plan = layout(pkg);
-  const reference = (pkg.display?.reference_layout ?? {}) as Record<string, { x: number; y: number }>;
+function projection(pkg: Package, positions?: NonNullable<TrackPicture["points"]>, plan = layout(pkg)) {
+  const reference = positions ?? pkg.display?.reference_layout ?? {};
   const drawnIds = [...plan.at.keys()];
-  const missing = drawnIds.filter(id => !reference[id]);
+  const missing = drawnIds.filter(id => !Object.hasOwn(reference, id));
   return { plan, reference, drawnIds, missing, onPicture: drawnIds.length > 1 && !missing.length };
 }
 
@@ -201,11 +242,21 @@ export type MapProps = {
   unsure: Set<string>;
   picture?: TrackPicture | null;
   photo?: string;
+  onPhotoError?: () => void;
+  only?: Layer;
+  highlight?: string;
   lengths?: { section: string; length: number }[];
   onSelect: (kind: "section" | "place", id: string) => void;
 };
 
-export function Karta({ pkg, choice, unsure, picture = null, photo, lengths = [], onSelect, large, drawing }: MapProps & { large?: "fit" | "zoom" }) {
+type DrawingProps = MapProps & { large?: "fit" | "zoom" };
+
+export function Karta(props: DrawingProps) {
+  if (props.only) return <SourceDrawing layer={props.only} highlight={props.highlight} photo={props.photo} large={props.large} onError={props.onPhotoError} />;
+  return <PlanMap {...props} />;
+}
+
+function PlanMap({ pkg, choice, unsure, picture = null, photo, onPhotoError, lengths = [], onSelect, large, drawing }: DrawingProps) {
   const host = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState(0);
   useLayoutEffect(() => {
@@ -278,7 +329,7 @@ export function Karta({ pkg, choice, unsure, picture = null, photo, lengths = []
         {onPicture && picture && (
           <g className="banbild" id={large ? undefined : "picture"} aria-hidden="true">
             {picture.photo && photo && (
-              <image href={photo} x={at({ x: 0, y: 0 })[0]} y={at({ x: 0, y: 0 })[1]} width={picture.photo.x * PICTURE_SCALE} height={picture.photo.y * PICTURE_SCALE} preserveAspectRatio="none" opacity={0.5} id={large ? undefined : "photo"} />
+              <image href={photo} onError={onPhotoError} x={at({ x: 0, y: 0 })[0]} y={at({ x: 0, y: 0 })[1]} width={picture.photo.x * PICTURE_SCALE} height={picture.photo.y * PICTURE_SCALE} preserveAspectRatio="none" opacity={0.5} id={large ? undefined : "photo"} />
             )}
             {(picture.links ?? []).map((link) => {
               const a = picture.points?.[link.a];
