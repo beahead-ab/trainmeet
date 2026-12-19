@@ -1,6 +1,7 @@
 import type { Now } from "./api";
 import type { Package } from "./andringar";
 import { between, currentLegs, minutesOf, type Leg, type Traffic } from "./bana";
+import { DAY, timeline } from "./graf";
 
 // The next things that happen on the whole line, and the numbers above the line: the same on the
 // screens' Översikt (SKARM-18) and on the participant page (DELT-01), in the page's language.
@@ -43,10 +44,39 @@ export const ENGLISH: Words = {
   numbers: [(n) => n === 1 ? "train on the line" : "trains on the line", (n) => n === 1 ? "train at a station" : "trains at stations", "waiting for an answer", "cleared, not yet left"],
 };
 
+// At 00:01 a call at 00:05 may still be 24 hours away. Drift counts seconds
+// past midnight until Starta ny dag. Match both the visit and the timetable
+// time before using the package's day (including a stop across midnight).
+function distance(clock: number, seconds: number, pkg?: Package | null) {
+  const now = Math.floor(seconds / 60);
+  const fallback = ({ minute }: Happening) => between(clock, minute);
+  if (!pkg || !Number.isSafeInteger(now) || now % DAY !== clock) return fallback;
+  const halts = new Set(pkg.places.filter(place => place.kind === "halt").map(place => place.id));
+  const trips = new Map<string, { train: string; from: string; to: string; departure: number | null; arrival: number | null }>();
+  for (const train of pkg.trains ?? []) {
+    const stops = timeline(train).calls.filter(stop => !halts.has(stop.call.place));
+    for (let i = 1; i < stops.length; i++) {
+      const a = stops[i - 1]!, b = stops[i]!;
+      trips.set(a.call.id, { train: train.id, from: a.call.place, to: b.call.place, departure: a.departure, arrival: b.arrival });
+    }
+  }
+  return (item: Happening) => {
+    const { leg } = item;
+    const trip = trips.get(leg.leg);
+    // Stabling follows the actual arrival. A paper train or a more recent
+    // change in Drift may also have no matching time in the package.
+    if (!trip || trip.train !== leg.train || trip.from !== leg.from_place || trip.to !== leg.to_place ||
+      leg.state === "arrived") return fallback(item);
+    const at = leg.state === "on_the_way" ? trip.arrival : trip.departure;
+    return at !== null && at % DAY === item.minute ? at - now : fallback(item);
+  };
+}
+
 /** The next things that happen, from now on: departures, the trains that wait for an answer,
  * arrivals of those on the line and automatic stabling at their final stop. */
 export function nextHappenings(seen: Now, names: Map<string, string>, count = 4, words: Words = SWEDISH, pkg?: Package | null): Happening[] {
   const clock = minutesOf(seen.clock.time) ?? 0;
+  const until = distance(clock, seen.clock.seconds, pkg);
   const name = (id: string) => names.get(id) ?? id;
   const found: Happening[] = [];
   // Keep Drift's order for events at the same minute.
@@ -63,7 +93,7 @@ export function nextHappenings(seen: Now, names: Map<string, string>, count = 4,
     }
   }
   return found
-    .map((item) => ({ item, away: between(clock, item.minute) }))
+    .map((item) => ({ item, away: until(item) }))
     .filter(({ item, away }) => away >= 0 || item.leg.state !== "planned")
     .filter(({ away }) => away >= -10 && away <= 180)
     .sort((a, b) => a.away - b.away)
