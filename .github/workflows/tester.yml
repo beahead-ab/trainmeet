@@ -1017,6 +1017,20 @@ jobs:
         run: |
           docker build -f id/api.Dockerfile -t trainmeet-idapi:prov --build-arg TRAINMEET_COMMIT=${{ github.sha }} .
 
+      - name: Prova arkivformatet med ID och ID:s API
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          for name in id idapi; do
+            docker image tag "trainmeet-$name:prov" "trainmeet-$name:$GITHUB_SHA"
+          done
+          docker image save "trainmeet-id:$GITHUB_SHA" "trainmeet-idapi:$GITHUB_SHA" |
+            python3 -c '
+          import sys
+          from deploy.centrera.arkiv import inspect, read_tar
+          inspect(read_tar(sys.stdin.buffer), sys.argv[1], {"trainmeet-id": True, "trainmeet-idapi": True})
+          ' "$GITHUB_SHA"
+
       - name: Starta ID med databas och en låtsad mejlserver
         run: |
           uv sync --locked
@@ -2191,6 +2205,11 @@ jobs:
           cache-from: type=gha,scope=id
       - name: Bygg övriga avbilder och kontrollera paketet
         run: bash deploy/centrera/serverpaket.sh "$GITHUB_SHA" "$RUNNER_TEMP/leverans"
+      - name: Kontrollera alla sex avbilder före uppladdning
+        run: |
+          set -euo pipefail
+          python3 -m deploy.centrera.arkiv "$GITHUB_SHA" "$RUNNER_TEMP/leverans" |
+            tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v6
         with:
           name: trainmeet-server-${{ github.sha }}
