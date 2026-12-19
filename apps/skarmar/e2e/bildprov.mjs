@@ -285,6 +285,41 @@ try {
   assert.equal(await graph.locator("text.tagnr").count(), 8);
   assert.equal(await graph.locator(".platslinje text").count(), 7);
 
+  // Three hours must still be legible on a laptop and at 200% zoom.
+  // Read the painted size, not the font size before fitting the SVG.
+  for (const [width, height] of [[960, 540], [1024, 768], [1280, 720], [1920, 1080]]) {
+    await page.setViewportSize({ width, height });
+    await graph.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const chart = await graph.evaluate(el => {
+      const printed = Array.from(el.querySelectorAll(".tagnr, .nu-text, .tidslinje text, tspan, .bana-rubrik p, .bana-fot span"));
+      const sizes = printed.map(text => parseFloat(getComputedStyle(text).fontSize) * (text.getScreenCTM?.().d ?? 1));
+      const boxes = printed.map(text => text.getBoundingClientRect());
+      const overlaps = boxes.filter((a, i) => boxes.slice(i + 1).some(b =>
+        Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
+        Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1));
+      const numbers = Array.from(el.querySelectorAll(".tagnr")).map(text => text.getBBox());
+      const crossed = new Set();
+      const clip = el.querySelector("#ruta rect").getBBox();
+      for (const route of el.querySelectorAll(".tag.planerat")) {
+        const length = route.getTotalLength();
+        for (let distance = 0; distance <= length; distance += 2) {
+          const { x, y } = route.getPointAtLength(distance);
+          if (x < clip.x || x > clip.x + clip.width) continue;
+          for (const box of numbers) {
+            if (x > box.x && x < box.x + box.width && y > box.y && y < box.y + box.height) crossed.add(box);
+          }
+        }
+      }
+      return {
+        readable: Math.min(...sizes) >= 12, overlaps: overlaps.length, crossed: crossed.size,
+        inside: boxes.every(b => b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight),
+        trains: el.querySelectorAll(".tagnr").length, names: el.querySelectorAll(".platslinje text").length,
+      };
+    });
+    assert.deepEqual(chart, { readable: true, inside: true, overlaps: 0, crossed: 0, trains: 8, names: 7 }, `${width} × ${height}`);
+    await capture("graph-oversikt-" + width);
+  }
+
   // A full board still has to work from a distance. Measure painted sizes
   // after the SVG has fitted itself, including the long name and telephone.
   await page.setViewportSize({ width: 1920, height: 1080 });
