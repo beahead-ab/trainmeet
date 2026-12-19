@@ -6,6 +6,7 @@ export { ClockLayers, handAngles, handRotation, type HandMotion } from "./ClockL
 export { InstructionText } from "./InstructionText";
 export { useHub, type Hub } from "./useHub";
 export { callsOf, changeText, placeName, placesOf, sectionName, trainsOf, type DriftChange, type Package } from "./andringar";
+export { ShareCode } from "./ShareCode";
 export { Checkins, driverSummary, useDriverIcons, type DriverIcons } from "./DriverIcons";
 export { BanaSvep, DeladeSpar } from "./BanaSvep";
 export { Banoversikt, lineStrip, type BanoversiktProps } from "./Banoversikt";

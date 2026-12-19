@@ -1011,13 +1011,19 @@ main:has(> .las-rad) > :is(.anslut, .vantar) {
   text-align: center;
   font-size: min(18px, 2vh, 3.5vw);
 }
-.qr-horn img {
-  display: block;
+.qr-horn .qr-vantar {
+  display: grid;
+  place-items: center;
+  border: 1px dashed currentColor;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+.qr-horn img { display: block; background: #fff; }
+.qr-horn img, .qr-horn .qr-vantar {
   margin: 0 auto 0.3vh;
   width: min(150px, 15vh, 25vw);
   height: auto;
   aspect-ratio: 1;
-  background: #fff;
   border-radius: 10px;
   padding: 6px;
 }
