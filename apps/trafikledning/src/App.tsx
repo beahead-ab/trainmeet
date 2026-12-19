@@ -261,6 +261,7 @@ export function App() {
             now={now}
             clients={clients}
             choices={hubState.choices}
+            retryMeets={hubState.retryMeets}
             asked={hubState.asked}
             automation={automation}
             openAutomation={window.location.hash === "#automatiken"}

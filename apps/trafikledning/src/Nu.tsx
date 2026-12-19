@@ -8,7 +8,7 @@ import { Strackor } from "./Strackor";
 import { Andringar } from "./Andringar";
 import { Följer, Rattelser, Spärrad, Tillbakadragen } from "./Versionsbyte";
 import type { DriftChange } from "./changes";
-import { Bantecken, useDriverIcons, DeladeSpar, leaderSilent, numbers, reminderMinutes, sectionLabel, SWEDISH, trafficOf, type MeetChoice } from "@trainmeet/hubben";
+import { Bantecken, LoadingMeets, useDriverIcons, DeladeSpar, leaderSilent, numbers, reminderMinutes, sectionLabel, SWEDISH, trafficOf, type MeetChoice } from "@trainmeet/hubben";
 import { CASES, DISTURBANCES, DRIVER_MESSAGES, LOST, ORDINARY, STATES, WEEKDAYS, byStation, dayDue, dayName, dayNote, dayTitle, modeText, partText, placeCode, placeName, stationOf } from "./drift";
 import { alarmText } from "./Forare";
 import { Chip, Chips } from "./ui";
@@ -26,6 +26,7 @@ export type NuProps = {
   now: Now | null;
   clients: Client[];
   choices: MeetChoice[];
+  retryMeets?: (() => void) | undefined;
   asked: string | null;
   automation: Automation | null;
   openAutomation?: boolean;
@@ -98,9 +99,9 @@ export function Forarna({ now }: { now: Now }) {
 /** An unanswered request is reminded of every third minute (H39, DRIFT-33). */
 export const reminded = (count: number | undefined) => (count ? ` · påmind ${count === 1 ? "en gång" : `${count} gånger`}` : "");
 
-function NoMeet({ admin, choices, asked, onStart }: NuProps) {
-  // Versions arrive after Provbanan. Follow the requested version until the
-  // dispatcher has chosen, and keep any manual day bound to that choice.
+function NoMeet({ admin, choices, retryMeets, asked, onStart }: NuProps) {
+  // Follow the requested version until the dispatcher has chosen,
+  // and keep any manual day bound to that choice.
   const [selection, select] = useState<{ value: string; day?: Weekday }>();
   const picked = choices.find(option => option.value === selection?.value)
     ?? choices.find(option => option.value === asked) ?? choices[0];
@@ -111,7 +112,7 @@ function NoMeet({ admin, choices, asked, onStart }: NuProps) {
       <p className="ingress">
         Hubben kör en träff åt gången: Provbanan, eller en version av en träff som publicerats i <a href="/planering">Planering</a>.
       </p>
-      {admin ? (
+      {admin && !choices.length ? <LoadingMeets retryMeets={retryMeets} /> : admin ? (
         <div className="rad">
           <label>
             Träff{" "}

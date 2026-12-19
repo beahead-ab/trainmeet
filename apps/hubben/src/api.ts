@@ -3,6 +3,7 @@
 // from the contracts. Nothing here is typed by hand. The session is an HttpOnly cookie the
 // pages never see; without it a page only looks (S1).
 import type { components } from "../../../contracts/types";
+import { WEEKDAYS } from "./traff";
 
 type Schemas = components["schemas"];
 export type HubInfo = Schemas["trainmeet.hub-1.info"];
@@ -93,6 +94,15 @@ function changedLogin() {
   channel?.close();
 }
 
+function validSummary(row: MeetSummary) {
+  const { meet, versions = [], start_days = {} } = row ?? {};
+  return typeof meet?.id === "string" && !!meet.id.trim() && typeof meet.name === "string" && !!meet.name.trim()
+    && Array.isArray(versions) && versions.every(v => Number.isSafeInteger(v?.number) && v.number > 0
+      && typeof v.published === "string" && Number.isFinite(Date.parse(v.published)))
+    && !!start_days && typeof start_days === "object" && !Array.isArray(start_days)
+    && Object.values(start_days).every(day => WEEKDAYS.some(([key]) => day === key));
+}
+
 async function meetNetwork(change?: Partial<MeetWifiChange>): Promise<MeetWifi> {
   const request = new AbortController();
   const timeout = window.setTimeout(() => request.abort(), 15000);
@@ -180,7 +190,21 @@ export const hub = {
     if (!/^[a-f0-9]{64}$/.test(run)) throw new Problem("Hubben kunde inte bekräfta körningen. Öppna Anslut igen.", 409);
     return { ...answer, run };
   },
-  meets: () => call<MeetSummary[]>("/api/planering/1/meets"),
+  // A missing list is different from a confirmed Hub with only Provbanan.
+  // Planering and Drift both use this response to offer versions.
+  meets: async () => {
+    const request = new AbortController();
+    const timeout = setTimeout(() => request.abort(), 15000);
+    try {
+      const rows = await call<MeetSummary[]>("/api/planering/1/meets", undefined, {}, undefined, request.signal);
+      if (!Array.isArray(rows) || rows.some(row => !validSummary(row))) {
+        throw new Problem("Hubben skickade en ofullständig träfflista.", 502);
+      }
+      return rows;
+    } finally {
+      clearTimeout(timeout);
+    }
+  },
   start: async (choice: StartMeet) => {
     const request = new AbortController();
     const timeout = window.setTimeout(() => request.abort(), 15000);

@@ -21,6 +21,7 @@ export type Hub = {
   elapsedMs: number;
   clients: Client[];
   choices: MeetChoice[];
+  retryMeets?: (() => void) | undefined;
   asked: string | null;
   message: string;
   say: (text: string) => void;
@@ -49,7 +50,8 @@ export function useHub(): Hub {
   const [clients, setClients] = useState<Client[]>([]);
   const clientsRead = useRef(0);
   const clientsApplied = useRef(0);
-  const [meets, setMeets] = useState<MeetSummary[]>([]);
+  // Only a completed read, including [], can offer a start or a restart.
+  const [meets, setMeets] = useState<MeetSummary[] | "loading" | "failed">("loading");
   const meetsRead = useRef(0);
   const [menu, setMenu] = useState<Menu>(null);
   const starting = useRef(false);
@@ -65,15 +67,19 @@ export function useHub(): Hub {
   // Byt träff: the PIN, and someone logged in with ID, whom the hub lets start the meets where
   // ID gives them a role.
   const starts = owner || Boolean(info?.person);
-  const choices = meetChoices(meets);
+  const choices = Array.isArray(meets) ? meetChoices(meets) : [];
   const asked = askedChoice(window.location.search, choices);
 
   const readMeets = useCallback(() => {
     const read = ++meetsRead.current;
+    setMeets("loading");
     void hub.meets().then(answer => {
       if (read === meetsRead.current) setMeets(answer);
-    }, () => undefined);
+    }, () => {
+      if (read === meetsRead.current) setMeets("failed");
+    });
   }, []);
+  const retryMeets = meets === "failed" ? readMeets : undefined;
 
   const readInfo = useCallback(async (change?: "login-changed") => {
     // Focus or pageshow can arrive before the browser receives the logout
@@ -222,7 +228,7 @@ export function useHub(): Hub {
   };
 
   const onStart = async (choice: MeetChoice, day: Weekday) => {
-    if (starting.current) return;
+    if (starting.current || !choices.some(c => c.value === choice.value)) return;
     starting.current = true;
     connection.current++;
     setMenu(null);
@@ -291,6 +297,7 @@ export function useHub(): Hub {
     nowStatus,
     clients,
     choices,
+    retryMeets,
     asked,
     message,
     say,
@@ -319,6 +326,7 @@ export function useHub(): Hub {
       dismissStartNotice: () => setStartNotice(""),
       waiting: waitingCount(clients),
       choices,
+      retryMeets,
       asked,
       menu: (menu === "byt" && starts) || (menu !== "byt" && admin) ? menu : null,
       joining,
