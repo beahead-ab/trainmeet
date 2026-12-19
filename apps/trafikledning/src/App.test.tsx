@@ -37,6 +37,21 @@ describe("Nu, Klienter and Logg (S6)", () => {
     expect(show(true, "annan")).not.toContain("Banan just nu");
   });
 
+  it("shows a followed map to traffic control without unlocking the controls (#501)", () => {
+    const leader = { hub_name: "Pi:n hemma", heard: "2026-11-16T05:00:00Z", silent: 0 };
+    const show = (admin: boolean, meet: string) => renderToStaticMarkup(
+      <NuPage admin={admin} owner={admin} now={{ ...now, leader, meet_id: meet }} pkg={provbanan as unknown as Package}
+        clients={[]} choices={meetChoices([])} asked={null} automation={null} />
+    );
+    const view = show(true, "provbanan");
+    expect(view).toContain("Banan just nu");
+    expect(view).toContain('class="banoversikt"');
+    expect(view).not.toContain('id="clock-toggle"');
+    expect(view).not.toContain("Ny driftändring");
+    expect(show(false, "provbanan")).not.toContain("Banan just nu");
+    expect(show(true, "annan")).not.toContain("Banan just nu");
+  });
+
   it("freezes a lost leader's time without blocking a deliberate takeover (#900)", () => {
     const quiet = { ...now, clock: { ...now.clock, running: true },
       leader: { hub_name: "Pi:n hemma", heard: "2026-11-16T05:00:00Z", silent: 45 } };

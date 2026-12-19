@@ -1256,6 +1256,47 @@
       "title": "LookupMatch",
       "type": "object"
     },
+    "MapIcon": {
+      "additionalProperties": true,
+      "description": "En delad incheckning med en hänvisning till fotot, utan namn eller förar-id.",
+      "properties": {
+        "place": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "title": "Place",
+          "type": "string"
+        },
+        "initials": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Initials",
+          "type": "string"
+        },
+        "fading": {
+          "title": "Fading",
+          "type": "boolean"
+        },
+        "photo": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Photo"
+        }
+      },
+      "required": [
+        "place",
+        "initials",
+        "fading"
+      ],
+      "title": "MapIcon",
+      "type": "object"
+    },
     "MeetContext": {
       "additionalProperties": true,
       "description": "Which meet, version and game day the client saw. A command for another is refused\nwith stale_meet_context, so an old choice never survives a change of meet or day.",
@@ -3579,6 +3620,26 @@
         }
       ],
       "default": null
+    },
+    "map_icons": {
+      "items": {
+        "$ref": "#/$defs/MapIcon"
+      },
+      "title": "Map Icons",
+      "type": "array"
+    },
+    "map_photo": {
+      "anyOf": [
+        {
+          "maxLength": 131072,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Map Photo"
     }
   },
   "required": [
