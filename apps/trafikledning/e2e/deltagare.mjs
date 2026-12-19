@@ -11,10 +11,11 @@ const outside = { full: false, logged_in: false, wifi: null, link: null };
 const shots = process.env.PROV_BILDER;
 if (shots) mkdirSync(shots, { recursive: true });
 await server.listen();
-let browser;
+let browser, screenWidth;
 try {
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
   for (const width of [390, 320, 1440]) {
+    screenWidth = width;
     const page = await browser.newPage({ viewport: { width, height: 844 }, colorScheme: width === 320 ? "dark" : "light" });
     page.setDefaultTimeout(5000);
     const errors = [];
@@ -548,6 +549,11 @@ try {
     // Mellby is reserved for 8042, which is still on the line.
     const picture = options => page.evaluate(([visitor, options]) => window.bildprov(visitor, options), [outside, options]);
     await picture({});
+    // The previous view has a button in the very same position. Wait for
+    // the public map with 8042 alone on the line before pressing Enter.
+    await publicOnly.waitFor();
+    await counts.locator("li").first().getByText("1", { exact: true }).waitFor();
+    await pan.locator('rect[data-leg="t8042-from"]').waitFor();
     const atStations = counts.getByRole("button");
     const stationList = page.locator("#deltagare-inne");
     await atStations.press("Enter");
@@ -650,6 +656,12 @@ try {
     console.log(width, "Dela, Anslut, utloggning, 503, återanslutning, banbyte, sen version, tom vy, tåg på banan och tidtabell OK");
     await page.close();
   }
+} catch (error) {
+  // Report only the fixed test width and the source line, never the page contents.
+  const frame = error?.stack?.match(/^\s*at [^\n]*?\/deltagare\.mjs:(\d+):\d+\)?$/m);
+  const line = frame ? ",line=" + frame[1] : "";
+  console.log("::error file=apps/trafikledning/e2e/deltagare.mjs" + line + "::Deltagarna · " + (screenWidth ? screenWidth + " px" : "start"));
+  throw error;
 } finally {
   await browser?.close();
   await server.close();
