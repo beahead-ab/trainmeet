@@ -42,7 +42,7 @@ export function Underlag({ meet, onClose, onApplied, onReview, onFail, initial, 
   meet: string;
   onClose: () => void;
   onApplied: (draft: Draft) => void;
-  onReview?: (draft: Draft) => void;
+  onReview?: (draft: Draft | null, pending?: ImportPreview["source"]) => void;
   onFail?: (error: unknown) => void;
   initial?: Read;
   cad?: CadAssemblies;
@@ -71,7 +71,7 @@ export function Underlag({ meet, onClose, onApplied, onReview, onFail, initial, 
     if (error instanceof Problem && error.status === 412) setRead(null);
     const reason = await reviewConflict(error, meet, (draft) => { fresh = draft; });
     if (request !== latest.current) return;
-    if (fresh) onReview?.(fresh);
+    if (error instanceof Problem && error.status === 412) onReview?.(fresh ?? null);
     setProblem(reason instanceof Error ? reason.message : "Det gick inte.");
     // Leave ordinary errors in the drawer. The page behind it must not
     // repeat a stale warning after a successful read. Pass changes to
@@ -196,8 +196,17 @@ export function Underlag({ meet, onClose, onApplied, onReview, onFail, initial, 
       onApplied(draft);
     } catch (error) {
       if (request !== latest.current) return;
-      if (error instanceof Problem && error.status === 409) setRead(null);
-      await failed(error, request);
+      if (error instanceof Problem && (error.status === 0 || error.status >= 500)) {
+        // The source may already be in the draft. Invalidate the comparison
+        // even if we also lose the GET. Never retry either POST.
+        setRead(null);
+        const fresh = await planning.draft(meet).catch(() => null);
+        if (request !== latest.current) return;
+        onReview?.(fresh, read.preview.source);
+      } else {
+        if (error instanceof Problem && error.status === 409) setRead(null);
+        await failed(error, request);
+      }
     }
     setBusy(false);
   };
