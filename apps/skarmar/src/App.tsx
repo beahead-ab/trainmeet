@@ -91,7 +91,7 @@ export function Screen({ picture, pkg = null, face = null, theme = "morkt", fetc
   if (picture.view === "tracks") return <BanaView {...reading} pkg={pkg} />;
   if (picture.view === "graph") return <DiagramView {...reading} pkg={pkg} />;
   if (picture.view === "overview") return <OversiktView {...reading} pkg={pkg} />;
-  return <Klocka {...reading} face={face} theme={theme} />;
+  return <Klocka {...reading} face={face} theme={theme} offline={offline} />;
 }
 
 function JoinForm({ message, code, given, onJoin }: { message: string; code: string; given: string; onJoin?: ScreenProps["onJoin"] }) {
@@ -264,7 +264,7 @@ export function App() {
     if (!key) return;
     let stopped = false;
     let asking = 0;
-    let connection: AbortController;
+    let connection: AbortController | null = null;
     let loading: { mark: string } | null = null;
     const show = (next: ScreenPicture) => {
       if (stopped) return;
@@ -292,33 +292,66 @@ export function App() {
       faceKey.current = null;
       setMessage(automatic ? "" : "Skärmen är inte ansluten längre. Anslut igen med koden.");
     };
+    const again = () => { asking = window.setTimeout(() => void ask(), 2000); };
     const ask = async () => {
-      if (stopped) return;
-      connection = new AbortController();
-      const timeout = window.setTimeout(() => connection.abort(), PICTURE_TIMEOUT);
-      const fetched = await fetchPicture(key, connection.signal);
+      if (stopped || document.hidden) return;
+      const current = new AbortController();
+      connection = current;
+      const timeout = window.setTimeout(() => current.abort(), PICTURE_TIMEOUT);
+      const fetched = await fetchPicture(key, current.signal);
       window.clearTimeout(timeout);
-      if (stopped) return;
+      if (stopped || current !== connection) return;
+      if (current.signal.aborted) return again();
       if (fetched && "gone" in fetched) return gone();
       if (fetched) {
         show(fetched.picture);
         if (fetched.events) {
-          const result = await followPictures(key, connection, show);
-          if (!stopped && result === "gone") return gone();
+          const result = await followPictures(key, current, picture => {
+            if (current === connection) show(picture);
+          });
+          if (stopped || current !== connection) return;
+          if (result === "gone") return gone();
         }
       } else {
         setMessage("Väntar på den första bilden från hubben. Försöker igen.");
       }
-      if (!stopped) asking = window.setTimeout(() => void ask(), 2000);
+      again();
     };
+    const cancel = () => {
+      window.clearTimeout(asking);
+      connection?.abort();
+      connection = null;
+    };
+    // A stream still reports the network on which it was opened. Never
+    // restore its Wi-Fi code, even if an old picture arrives after abort.
+    const hide = () => {
+      cancel();
+      setPicture(p => p?.share?.wifi ? { ...p, share: { wifi: false, link: p.share.link } } : p);
+    };
+    const refresh = () => { hide(); void ask(); };
+    const restore = (event: PageTransitionEvent) => { if (event.persisted) refresh(); };
+    // A Pi can be reached on the meet's Wi-Fi even without internet.
+    const offline = () => { hide(); again(); };
+    const network = (navigator as Navigator & { connection?: EventTarget }).connection;
+    network?.addEventListener("change", refresh);
+    window.addEventListener("offline", offline);
+    window.addEventListener("online", refresh);
+    window.addEventListener("pagehide", hide);
+    window.addEventListener("pageshow", restore);
+    document.addEventListener("visibilitychange", refresh);
     void ask();
     const ticking = window.setInterval(() => setNow(Date.now()), 1000);
     stopWatching.current = () => {
       stopped = true;
-      connection.abort();
+      cancel();
       refreshGenerations.current.cancel();
-      window.clearTimeout(asking);
       window.clearInterval(ticking);
+      network?.removeEventListener("change", refresh);
+      window.removeEventListener("offline", offline);
+      window.removeEventListener("online", refresh);
+      window.removeEventListener("pagehide", hide);
+      window.removeEventListener("pageshow", restore);
+      document.removeEventListener("visibilitychange", refresh);
     };
     return stopWatching.current;
   }, [key, refreshAssets, automatic]);
