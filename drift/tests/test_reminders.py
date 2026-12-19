@@ -16,6 +16,7 @@ from contracts import drift as events
 from contracts import station
 from contracts.meet import MeetPackage
 from drift.engine import Drift
+from drift.notices import notices
 from drift.now import now as nu
 from drift.snapshot import snapshot
 
@@ -157,6 +158,23 @@ def test_nothing_goes_out_while_the_clock_stands(drift: Drift) -> None:
     tick(drift, 1180)
     assert reminders(drift) == [1]
     assert drift.history[-1].data["interval_seconds"] == 180
+
+
+def test_undo_restores_the_request_but_does_not_resend_its_reminder(drift: Drift) -> None:
+    request(drift, at(0))
+    tick(drift, 180)
+    [first] = notices(drift, 0)
+    assert first.kind == station.EventKind.CLEARANCE_REMINDER
+    drift.control_clock(events.ClockControl(action=events.ClockAction.JUMP, time="08:00"), at(185))
+    drift.control_clock(events.ClockControl(action=events.ClockAction.UNDO_JUMP), at(190))
+    [restored] = snapshot(drift, "asn", at(190)).clearances
+    assert restored.status == station.ClearanceStatus.WAITING
+    assert restored.reminders == 1
+    assert not notices(drift, 0)
+    tick(drift, 370)
+    [fresh] = notices(drift, 0)
+    assert fresh.seq > first.seq
+    assert fresh.kind == station.EventKind.CLEARANCE_REMINDER
 
 
 def test_a_speed_change_does_not_start_the_waiting_over(drift: Drift) -> None:
