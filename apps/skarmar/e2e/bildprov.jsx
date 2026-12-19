@@ -21,8 +21,8 @@ window.showClock = ({ view = "clock", running = true, reason, theme = "morkt", w
 };
 window.showClock({});
 
-window.showTraffic = (view, after = 0, { meet, running, silent = false, long = false } = {}) => {
-  const { pkg, now } = long ? longLine() : grimslov();
+window.showTraffic = (view, after = 0, { meet, running, silent = false, long = false, busy = false } = {}) => {
+  const { pkg, now } = long ? longLine(busy) : grimslov();
   if (meet !== undefined) now.name = pkg.meet.name = meet;
   if (running !== undefined) now.clock.running = running;
   const picture = { view, name: "Entrén", meet: now.name, traffic_day: now.traffic_day, clock: now.clock, now, package: "demo", share: null, leader_silent: silent };
