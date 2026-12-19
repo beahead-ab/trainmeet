@@ -1402,8 +1402,22 @@ dialog.blad .anslut-steg a { width: 100%; justify-content: center; }
   text-align: center;
 }
 .qr-par img {
+  display: block;
   background: #fff;
   border-radius: 8px;
+}
+.qr-par .qr-vantar {
+  display: grid;
+  place-items: center;
+  width: 180px;
+  height: 180px;
+  padding: 8px;
+  border: 1px dashed var(--tm-mute);
+  border-radius: 8px;
+  background: var(--tm-panel-2);
+  color: var(--tm-text);
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 .lank-rad {
   display: flex;

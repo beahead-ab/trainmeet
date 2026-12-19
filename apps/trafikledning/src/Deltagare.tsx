@@ -1,4 +1,4 @@
-import { BanaSvep, useDriverIcons, DeladeSpar, clockText, ENGLISH, hub, leaderSilent, LOGIN_FRAGMENT, nextHappenings, numbers, SWEDISH, trafficOf, type Leg, type Now, type Package, type Participant, type Weekday, type Words } from "@trainmeet/hubben";
+import { BanaSvep, useDriverIcons, DeladeSpar, ShareCode, clockText, ENGLISH, hub, leaderSilent, LOGIN_FRAGMENT, nextHappenings, numbers, SWEDISH, trafficOf, type Leg, type Now, type Package, type Participant, type Weekday, type Words } from "@trainmeet/hubben";
 import { useEffect, useEffectEvent, useId, useImperativeHandle, useLayoutEffect, useReducer, useRef, useState, type FormEvent, type ReactNode, type Ref } from "react";
 import { usePackage } from "./usePackage";
 import { IdLogIn } from "./StartPage";
@@ -72,6 +72,7 @@ export const TEXT = {
     shareHint: "Visa koden för den som står bredvid.",
     wifiQr: "1 · Wi-Fi",
     meetQr: "2 · Träffen",
+    waitQr: "Väntar på kod",
     noWifi: "Träffens Wi-Fi har inte lagts in ännu.",
     link: "Länk till träffen",
     copy: "Kopiera",
@@ -142,6 +143,7 @@ export const TEXT = {
     shareHint: "Show the code to the one next to you.",
     wifiQr: "1 · Wi-Fi",
     meetQr: "2 · The meet",
+    waitQr: "Waiting for code",
     noWifi: "The meet's Wi-Fi has not been entered yet.",
     link: "Link to the meet",
     copy: "Copy",
@@ -701,7 +703,7 @@ export function Share({ participant, t, origin = typeof window === "undefined" ?
       <div className="qr-par">
         {participant.wifi ? (
           <figure>
-            <img key={participant.wifi.qr_revision} src={hub.wifiPicture(participant.wifi.qr_revision)} alt={t.network(participant.wifi.name)} width={180} height={180} />
+            <ShareCode src={hub.wifiPicture(participant.wifi.qr_revision)} alt={t.network(participant.wifi.name)} answer={participant} size={180} waiting={t.waitQr} />
             <figcaption>{t.wifiQr}</figcaption>
           </figure>
         ) : (
@@ -710,7 +712,7 @@ export function Share({ participant, t, origin = typeof window === "undefined" ?
           </p>
         )}
         <figure>
-          <img src={`/api/deltagare/traffen.svg?address=${encodeURIComponent(link)}`} alt={t.link} width={180} height={180} />
+          <ShareCode src={`/api/deltagare/traffen.svg?address=${encodeURIComponent(link)}`} alt={t.link} answer={participant} size={180} waiting={t.waitQr} />
           <figcaption>{t.meetQr}</figcaption>
         </figure>
       </div>
