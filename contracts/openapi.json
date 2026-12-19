@@ -49656,6 +49656,35 @@
             },
             "title": "Lengths",
             "type": "array"
+          },
+          "source_layout": {
+            "anyOf": [
+              {
+                "patternProperties": {
+                  "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$": {
+                    "$ref": "#/components/schemas/trainmeet.planning-1.draft.MapPoint"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Planens ursprungliga lägen när CAD anger kartan i paketet (PLAN-02).",
+            "title": "Source Layout"
+          },
+          "cad_places": {
+            "description": "Driftplatsens id till motsvarande plats i CAD, även efter granskning.",
+            "patternProperties": {
+              "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$": {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              }
+            },
+            "title": "Cad Places",
+            "type": "object"
           }
         },
         "required": [
@@ -61415,6 +61444,35 @@
             },
             "title": "Lengths",
             "type": "array"
+          },
+          "source_layout": {
+            "anyOf": [
+              {
+                "patternProperties": {
+                  "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$": {
+                    "$ref": "#/components/schemas/trainmeet.sync-1.home-bundle.MapPoint"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Planens ursprungliga lägen när CAD anger kartan i paketet (PLAN-02).",
+            "title": "Source Layout"
+          },
+          "cad_places": {
+            "description": "Driftplatsens id till motsvarande plats i CAD, även efter granskning.",
+            "patternProperties": {
+              "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$": {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              }
+            },
+            "title": "Cad Places",
+            "type": "object"
           }
         },
         "required": [

@@ -318,6 +318,53 @@ def test_every_place_on_the_map_in_the_assembly_draws_bana_where_it_has_them(
     assert points["bby"].x == pytest.approx(assembly.MAP_SIZE * 4500 / 7400, abs=0.01)
 
 
+def test_imported_layout_is_separate_from_cad_and_follows_reimports(planning: Planning) -> None:
+    meet = planning.create(NewMeet(name="Två kartor")).meet.id
+
+    def place_plan(key: str, x: int) -> None:
+        source = json_source(key)
+        result = json_result(source)
+        result.package.display.reference_layout["aby"] = MapPoint(x=x, y=32)
+        planning.add_source(meet, source, key.encode(), result)
+
+    place_plan("a", 54)
+    src = cad_source()
+    preview = planning.stage_assembly(
+        meet, src, b"assembly", layout(), revision=planning.draft(meet).revision
+    )
+    planning.apply(meet, src.id, preview.review)
+    for suffix, place in [("2", "hpl"), ("8", "dby")]:
+        planning.answer(
+            meet,
+            Answer(
+                revision=planning.draft(meet).revision,
+                question=f"cad-plats-m-{suffix}",
+                value=place,
+            ),
+        )
+    for x in (54, 98):
+        if x == 98:
+            place_plan("b", x)
+        draft = planning.draft(meet)
+        assert draft.package is not None
+        assert draft.package.display.reference_layout["aby"].x == 0
+        assert draft.source_layout == {"aby": MapPoint(x=x, y=32)}
+        assert draft.cad_places["hpl"] == "m-2"
+        assert draft.cad_places["dby"] == "m-8"
+        assert "source_layout" not in draft.package.model_dump()
+    # An incomplete new assembly must never turn the old CAD coordinates
+    # into the track picture's coordinates.
+    new = cad_source("d")
+    less = layout(revision=4).model_copy(update={"places": [], "links": [], "through": []})
+    preview = planning.stage_assembly(
+        meet, new, b"less", less, revision=planning.draft(meet).revision
+    )
+    last = planning.apply(meet, new.id, preview.review)
+    assert last.package is not None
+    assert last.package.display.reference_layout == {"aby": MapPoint(x=98, y=32)}
+    assert last.source_layout is None and not last.cad_places
+
+
 def test_the_assembly_needs_a_plan_first(planning: Planning) -> None:
     meet = planning.create(NewMeet(name="Tom")).meet.id
     with pytest.raises(PlanningError, match="först"):

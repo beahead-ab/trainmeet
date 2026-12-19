@@ -24168,6 +24168,21 @@ export interface components {
              * @description Sträckornas längder ur anläggningen (CAD-11).
              */
             lengths?: components["schemas"]["trainmeet.planning-1.draft.SectionLength"][];
+            /**
+             * Source Layout
+             * @description Planens ursprungliga lägen när CAD anger kartan i paketet (PLAN-02).
+             * @default null
+             */
+            source_layout: {
+                [key: string]: components["schemas"]["trainmeet.planning-1.draft.MapPoint"];
+            } | null;
+            /**
+             * Cad Places
+             * @description Driftplatsens id till motsvarande plats i CAD, även efter granskning.
+             */
+            cad_places?: {
+                [key: string]: string;
+            };
         } & {
             [key: string]: unknown;
         };
@@ -30293,6 +30308,21 @@ export interface components {
              * @description Sträckornas längder ur anläggningen (CAD-11).
              */
             lengths?: components["schemas"]["trainmeet.sync-1.home-bundle.SectionLength"][];
+            /**
+             * Source Layout
+             * @description Planens ursprungliga lägen när CAD anger kartan i paketet (PLAN-02).
+             * @default null
+             */
+            source_layout: {
+                [key: string]: components["schemas"]["trainmeet.sync-1.home-bundle.MapPoint"];
+            } | null;
+            /**
+             * Cad Places
+             * @description Driftplatsens id till motsvarande plats i CAD, även efter granskning.
+             */
+            cad_places?: {
+                [key: string]: string;
+            };
         } & {
             [key: string]: unknown;
         };
