@@ -101,6 +101,28 @@ Versionslistan lämnar ut uppgifterna och den frivilliga texten till den som få
 
 Efter en uppgradering kan samma publicering fylla en lucka i historiken. Träff, versionsnummer, publiceringstid och paketets kontrollsumma måste stämma. Uppgifter som redan finns ändras aldrig. En moln-Hubb som kan ta emot uppgifterna skickar alltid fältet `publications`, även när det är tomt. Saknas fältet skickar Pi:n inga äldre paket på nytt för att fylla i historiken.
 
+## Ta hem träffen hit (H35, SYNK-03, SYNK-16)
+
+Pi:n läser listan med versioner från molnet och hämtar det som fattas innan den tar hem träffen.
+På `POST /api/sync/1/meets/{meet}/home/take` kan den ange listans `mark` som `known` och den senast lästa generationen som `previous`. Äldre Pi:ar kan utelämna båda.
+Vid flytten kontrollerar molnet generation, utkastets revision och versionslistan under samma skrivlås som bytet av hem. Vid en samtidig ändring får Pi:n läsa om och försöka igen.
+Om svaret försvinner kan samma Pi hämta överlämningen på nytt. En uppgift i versionslistan om att Pi:n är träffens hem räcker aldrig för att börja planera där.
+Pi:n läser listan även efter svaret, kontrollerar träff, hem och generation och sparar hemmet tillsammans med utkastet. Ett nytt tryck efter en lyckad flytt lämnar senare ändringar i fred.
+
+## Lämna tillbaka efter träffen (H35, H83, SYNK-16)
+
+Pi:n skickar sina versioner och läser sedan om molnets lista. Även indragningar, kontrollsummor och publiceringsuppgifter ska stämma.
+Ett lyckat anrop för ett enstaka paket räcker inte. Före överlämningen måste listan och utkastet fortfarande stämma på Pi:n. Om någon hunnit ändra dem stannar träffen på Pi:n.
+En äldre molnhubb kan behöva uppdateras för att ta emot publiceringsuppgifter.
+När Pi:n skickar själva utkastet avvaktar den med nya ändringar i Planering tills hemmet har bekräftats. Det gäller även efter omstart.
+Om svaret försvann visar nästa bekräftade generation vart träffen flyttat. Om överlämningen aldrig nådde fram går det att välja Lämna tillbaka igen.
+Molnet kontrollerar hemmet både när ett paket kommer och när det sparas. Ett försenat paket från ett tidigare hem får aldrig ersätta molnets historik.
+
+På Pi:n visar `GET /api/hub/cloud` det senast bekräftade hemmet i `home_here`. För en påbörjad flytt utan kvitto är `home_pending` sant, även efter omstart.
+Om `home_here` är sant är det Lämna tillbaka som väntar, annars Ta hem träffen hit. Visa inte att det går att planera på någondera Hubben under tiden.
+En utebliven nedladdning eller en nekad version före flytten sätter aldrig `home_pending`. Äldre Pi:ar saknar fältet.
+Koppla bort kan användas först när träffen har ett annat bekräftat hem, även om en gammal flik fortfarande visar knappen.
+
 ## Driftändringar som ingår i en version (H4, H66, F5)
 
 När Planering publicerar ett granskat utkast fryser Synk listan `included_changes` i versionsuppgifterna. Där finns bara id för de driftändringar som ingår i utkastet. Om ett nytt underlag saknar exempelvis tåget sparas det tidigare beslutet med `applied` satt till `false`. Ändringen räknas då inte med vid publiceringen. Träffpaketets innehåll och kontrollsumma beräknas som tidigare.

@@ -29,10 +29,12 @@ from pydantic import ValidationError
 
 from contracts.drift import DriftEvent
 from contracts.meet import MeetPackage
+from contracts.planning import Version
 from contracts.sync import (
     HEADER,
     PROTOCOL,
     Hello,
+    Home,
     Link,
     LinkAttemptStart,
     LinkAttemptStarted,
@@ -278,47 +280,92 @@ class Follower:
             self.follow(Reach(link.meet, base, link.key), wait=0)
         return link.meet
 
-    def follow(self, reach: Reach, wait: float = WAIT) -> bool:
-        """One round: the meet's versions, waiting up to wait seconds for a change, and the
-        versions the Pi does not have. True if anything changed here."""
-        now = datetime.now(UTC)
+    def _listed(self, reach: Reach, wait: float) -> VersionList:
+        """One authenticated list for both the background poll and a deliberate home move."""
         meet = quote(reach.meet, safe="")
         url = (
             f"{reach.address}/api/sync/1/meets/{meet}/versions"
             f"?known={quote(self._marks.get(reach.meet, ''), safe='')}&wait={wait:g}"
         )
+        status, answer = self.call("GET", url, self._headers(reach.key), None, wait + 15)
+        if status in (401, 403, 404):
+            raise SyncError("Molnhubben känner inte längre den här Pi:n. Koppla om med en ny kod.")
+        if status == 426:
+            raise SyncError("Molnhubben talar en annan version av synken.")
+        if status != 200:
+            raise SyncError(f"Molnhubben svarade med fel {status}.")
         try:
-            status, answer = self.call("GET", url, self._headers(reach.key), None, wait + 15)
+            listed = VersionList.model_validate_json(answer)
+        except ValidationError as error:
+            raise SyncError("Versionslistan gick inte att läsa.") from error
+        if (
+            listed.meet != reach.meet
+            or any(v.meet != reach.meet for v in listed.versions)
+            or (listed.home and listed.home.meet != reach.meet)
+        ):
+            raise SyncError("Versionslistan hör till en annan träff.")
+        return listed
+
+    def _receive(self, reach: Reach, listed: VersionList, version: Version) -> bool:
+        data = self._bytes(reach, version.number)
+        changed = self.versions.receive(
+            version, data, publication=listed.publications.get(str(version.number))
+        )
+        self._attachments(reach, version.number, data)
+        return changed
+
+    def prepare_take(self, meet: str) -> VersionList:
+        """H35. A long-poll may be behind. Verify the whole history before numbering locally."""
+        reach = next((r for r in self.links.reaches() if r.meet == meet), None)
+        if reach is None:
+            raise LinkError("Pi:n följer inte den träffen.")
+        try:
+            listed = self._listed(reach, 0)
+            for version in listed.versions:
+                self._receive(reach, listed, version)
+        except Unreachable as error:
+            raise LinkError("Molnhubben svarar inte. Försök igen.") from error
+        if self.versions.versions(meet) != listed.versions:
+            raise SyncError("Hubbarna har olika versioner av träffen. Kontrollera synken.")
+        return listed
+
+    def prepare_return(self, owner: Home) -> VersionList:
+        """A successful HTTP request alone is not a receipt for all the Pi's work."""
+        reach = next((r for r in self.links.reaches() if r.meet == owner.meet), None)
+        if reach is None:
+            raise LinkError("Pi:n följer inte den träffen.")
+
+        def confirmed() -> VersionList:
+            listed = self._listed(reach, 0)
+            home = listed.home
+            if home is None or home.hub_id != owner.hub_id or home.generation != owner.generation:
+                self._home_here(reach, listed)
+                raise SyncError("Träffens hem har ändrats. Läs in träffen igen.")
+            return listed
+
+        try:
+            self._send_versions(reach, confirmed(), datetime.now(UTC))
+            return confirmed()
+        except Unreachable as error:
+            raise LinkError("Molnhubben svarar inte. Försök igen.") from error
+
+    def follow(self, reach: Reach, wait: float = WAIT) -> bool:
+        """One round: the meet's versions, waiting up to wait seconds for a change, and the
+        versions the Pi does not have. True if anything changed here."""
+        now = datetime.now(UTC)
+        changed = False
+        try:
+            listed = self._listed(reach, wait)
+            if self._home_here(reach, listed):
+                return self._send_versions(reach, listed, now)
+            for version in listed.versions:
+                changed |= self._receive(reach, listed, version)
         except Unreachable:
             self.links.heard(reach.meet, now, "Molnhubben svarar inte.")
             raise
-        if status in (401, 403, 404):
-            self.links.heard(
-                reach.meet,
-                now,
-                "Molnhubben känner inte längre den här Pi:n. Koppla om med en ny kod.",
-            )
-            return False
-        if status == 426:
-            self.links.heard(reach.meet, now, "Molnhubben talar en annan version av synken.")
-            return False
-        if status != 200:
-            self.links.heard(reach.meet, now, f"Molnhubben svarade med fel {status}.")
-            return False
-        listed = VersionList.model_validate_json(answer)
-        if self._home_here(reach, listed):
-            return self._send_versions(reach, listed, now)
-        changed = False
-        for version in listed.versions:
-            try:
-                data = self._bytes(reach, version.number)
-                changed |= self.versions.receive(
-                    version, data, publication=listed.publications.get(str(version.number))
-                )
-                self._attachments(reach, version.number, data)
-            except SyncError as error:
-                self.links.heard(reach.meet, now, str(error))
-                return changed
+        except SyncError as error:
+            self.links.heard(reach.meet, now, str(error))
+            return changed
         self._marks[reach.meet] = listed.mark
         self.links.heard(reach.meet, now)
         return changed
@@ -337,8 +384,11 @@ class Follower:
         ):
             # The cloud is authoritative. The equal-generation case should be impossible after
             # an atomic take, but an upgraded Pi may already carry the old split ownership.
-            self.homes.move(reach.meet, told.hub_id, told.hub_name, told.generation)
-            return told.hub_id == hello.hub_id
+            # A poll can see the new owner before this Pi has received the draft.
+            # Only a successful adoption can give it the right to publish.
+            if told.hub_id != hello.hub_id:
+                self.homes.move(reach.meet, told.hub_id, told.hub_name, told.generation)
+            return False
         return mine.here and mine.generation > 0
 
     def _send_versions(self, reach: Reach, listed: VersionList, now: datetime) -> bool:
