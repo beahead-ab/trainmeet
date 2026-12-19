@@ -54,6 +54,12 @@ export function Underlag({ meet, onClose, onApplied, onReview, onFail, initial, 
   const locked = busy || read?.state === "writing";
   useEffect(() => () => { latest.current++; }, [meet]);
   const [problem, setProblem] = useState("");
+  const warning = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    if (!problem) return;
+    warning.current?.focus({ preventScroll: true });
+    warning.current?.scrollIntoView({ block: "nearest" });
+  }, [problem]);
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [choices, setChoices] = useState<File[]>([]);
@@ -67,7 +73,10 @@ export function Underlag({ meet, onClose, onApplied, onReview, onFail, initial, 
     if (request !== latest.current) return;
     if (fresh) onReview?.(fresh);
     setProblem(reason instanceof Error ? reason.message : "Det gick inte.");
-    onFail?.(reason);
+    // Leave ordinary errors in the drawer. The page behind it must not
+    // repeat a stale warning after a successful read. Pass changes to
+    // the login, home or draft on to the shared session.
+    if (reason instanceof Problem && [401, 403, 409, 412].includes(reason.status)) onFail?.(reason);
   };
 
   // Checking the home refreshes Data's callbacks. Only focus the panel when
@@ -164,8 +173,15 @@ export function Underlag({ meet, onClose, onApplied, onReview, onFail, initial, 
       setRead("pages" in answer ? { name, state: "ai", pages: answer.pages, file } : { name, state: "read", preview: answer.preview, transcribed });
     } catch (error) {
       if (request !== latest.current) return;
-      setRead({ name, state: "ai", pages, file });
-      await failed(error, request);
+      // The Hub can have saved some or all pages before the response was lost.
+      // A new read checks the saved work before offering a new price.
+      if (error instanceof Problem && (error.status === 0 || error.status >= 500)) {
+        setRead({ name, state: "failed" });
+        await failed(new Problem("Avskriften kunde inte bekräftas. Välj samma fil igen för att se vilka sidor som redan är avskrivna.", error.status), request);
+      } else {
+        setRead({ name, state: "ai", pages, file });
+        await failed(error, request);
+      }
     }
   };
 
@@ -186,7 +202,14 @@ export function Underlag({ meet, onClose, onApplied, onReview, onFail, initial, 
     setBusy(false);
   };
 
+  const transcription = read?.state === "ai" || read?.state === "writing" ? read.pages : null;
+  const saved = transcription && transcription.saved === transcription.pages;
   const preview = read?.state === "read" ? read.preview : null;
+  const fileLine = preview ? readLine(preview)
+    : saved ? "Sparad avskrift"
+    : read?.state === "writing" ? "Skannad · skrivs av med AI"
+    : read?.state === "ai" ? "Skannad · välj avskrift"
+    : read && "cad" in read && read.cad ? "Anläggning från CAD" : "Underlag";
   const assembly = preview?.source.kind === "cad_assembly" ? preview.cad : null;
   const listedRevision = read?.state === "read" ? read.listedRevision : undefined;
   const selection = useRef<HTMLElement>(null);
@@ -252,18 +275,18 @@ export function Underlag({ meet, onClose, onApplied, onReview, onFail, initial, 
                 <span className="kalla">{read.state === "read" ? sourceType(read.preview.source.kind).tag : "cad" in read && read.cad ? "CAD" : "FIL"}</span>
                 <div>
                   <b dir="auto">{read.name}</b>
-                  <div className="liten">{preview ? readLine(preview) : read.state === "ai" || read.state === "writing" ? "Skannad · skrivs av med AI" : "cad" in read && read.cad ? "Anläggning från CAD" : "Underlag"}</div>
+                  <div className="liten">{fileLine}</div>
                 </div>
                 {read.state === "reading" && <span className="pill likely">Läser …</span>}
                 {read.state === "ai" && <span className="pill unsure">{read.pages.saved === read.pages.pages ? "Avskriven" : "Behöver AI"}</span>}
-                {read.state === "writing" && <span className="pill likely">Skriver av …</span>}
+                {read.state === "writing" && <span className="pill likely">{saved ? "Läser …" : "Skriver av …"}</span>}
                 {read.state === "read" && <span className="pill sure">Läst</span>}
                 {read.state === "failed" && <span className="pill conflict">Gick inte</span>}
               </li>
             </ul>
           )}
           {problem && (
-            <p id="drawer-problem" className="problem" role="alert">
+            <p id="drawer-problem" ref={warning} tabIndex={-1} className="problem" role="alert">
               {problem}
             </p>
           )}
@@ -482,7 +505,7 @@ export function Skriv({ pages, writing, onWrite, onPrice }: { pages: AiPages; on
   const names = { lists: "stationslista", picture: "banbild", graph: "graf" };
   const label = (kind: Avskrift, text: string) => {
     if (chosen !== kind) return "Visa pris för " + names[kind];
-    if (writing) return "Skriver av …";
+    if (writing) return left ? "Skriver av …" : "Läser …";
     return left ? text : "Läs avskriften";
   };
   return (
@@ -493,17 +516,18 @@ export function Skriv({ pages, writing, onWrite, onPrice }: { pages: AiPages; on
         {!!pages.rewrite?.length && <p>Du får granska ändringarna innan du lägger in dem i utkastet.</p>}
         {!!expired.length && <p role="alert">ID sparar svaret i ett dygn. Sida {expired.join(", ")} saknas i Hubben. Inget mer har dragits. En ny avskrift kräver ett nytt godkännande.</p>}
         <p id="ai-count">
-          {`${plural(pages.pages, "sida", "sidor")} att skriva av`}
+          {left ? `${plural(left, "sida", "sidor")} att skriva av`
+            : `${plural(pages.saved, "sida redan avskriven", "sidor redan avskrivna")} · kostar inget`}
           {/* The price before the AI starts (IMPORT-05): TrainMeets AI's tokens, 12 a page,
               when it is chosen or the only way; else about what the own AI service counts. */}
           {(by === "trainmeet" || !pages.model) && offer && left
             ? offer.own_ai
               ? " · inga tokens"
               : ` · ${thousands(offer.price)} tokens`
-            : pages.tokens
+            : left && pages.tokens
               ? ` · cirka ${thousands(pages.tokens)} tokens`
               : ""}
-          {pages.saved ? ` · ${plural(pages.saved, "redan avskriven", "redan avskrivna")}, kostar inget` : ""}
+          {left && pages.saved ? ` · ${plural(pages.saved, "redan avskriven", "redan avskrivna")}, kostar inget` : ""}
         </p>
         <p className="liten">AI:n skriver bara av vad som står, och koden läser det. Allt blir osäkert tills du bekräftar det. Välj vad filen är: en stationslista (det som står om fordonen i tåget skrivs inte av), en bild av banan, som blir bakgrunden i Bana, eller grafen, där linjernas stationer skrivs av.</p>
       </div>

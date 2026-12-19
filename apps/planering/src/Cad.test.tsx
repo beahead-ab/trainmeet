@@ -130,7 +130,7 @@ describe("Lägg till underlag: Anläggning från CAD (CAD-11)", () => {
     const asked: { url: string; method: string }[] = [];
     vi.stubGlobal("fetch", (url: string, init: RequestInit) => {
       asked.push({ url, method: init.method ?? "GET" });
-      return Promise.resolve(new Response(JSON.stringify(url.endsWith("/cad") ? listed : preview), { status: url.endsWith("/cad") ? 200 : 201 }));
+      return Promise.resolve(new Response(JSON.stringify(url.endsWith("/cad") ? listed : { ...preview, cad: { name: "Provträffen", revision: 3, scale: "H0", modules: [] } }), { status: url.endsWith("/cad") ? 200 : 201 }));
     });
     expect((await planning.cadAssemblies("höst")).assemblies?.[0]?.name).toBe("Provträffens anläggning");
     expect((await planning.readCad("höst", "00000000-0000-4000-8000-0000000000aa")).lengths).toBe(2);
