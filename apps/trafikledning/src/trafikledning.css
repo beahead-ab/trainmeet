@@ -961,6 +961,26 @@ main.deltagare {
 }
 .paminnelse strong { color: #f5b925; }
 .paminnelse button { max-width: 100%; }
+#leader:not(.varning) {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  padding-block: 12px;
+}
+#leader:not(.varning) :is(h2, p) { margin: 0; overflow-wrap: anywhere; }
+#leader:not(.varning) p { flex: 1 1 28rem; color: var(--tm-mute); }
+.nu-oversikt .banoversikt { display: block; }
+.banrubrik .nu-forstora {
+  margin-left: auto;
+  padding: 6px 12px;
+  background: var(--tm-bg);
+  color: var(--tm-blue-text);
+  border: 1px solid var(--tm-line);
+  border-radius: 9px;
+  font-size: 0.9375rem;
+}
+.banrubrik .nu-forstora + .oppna-bana { margin-left: 0; }
 .nu-bana .bantecken {
   display: flex;
   flex-wrap: wrap;

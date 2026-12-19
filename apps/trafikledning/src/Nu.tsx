@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Automation, ChangePlace, Client, ClockControl, Leg, NewDay, Now, Package, TakeOver, Weekday } from "./api";
 import { Klockkort } from "./Klockkort";
 import { PlaceActions } from "./PlaceActions";
@@ -7,7 +7,7 @@ import { Strackor } from "./Strackor";
 import { Andringar } from "./Andringar";
 import { Följer, Rattelser, Spärrad, Tillbakadragen } from "./Versionsbyte";
 import type { DriftChange } from "./changes";
-import { BanaSvep, Bantecken, useDriverIcons, DeladeSpar, leaderSilent, numbers, reminderMinutes, sectionLabel, SWEDISH, trafficOf, type MeetChoice } from "@trainmeet/hubben";
+import { Banoversikt, BanaSvep, Bantecken, lineStrip, useDriverIcons, DeladeSpar, leaderSilent, numbers, reminderMinutes, sectionLabel, SWEDISH, trafficOf, type MeetChoice } from "@trainmeet/hubben";
 import { CASES, DISTURBANCES, DRIVER_MESSAGES, LOST, ORDINARY, STATES, WEEKDAYS, byStation, dayDue, dayName, dayNote, dayTitle, modeText, partText, placeCode, placeName, stationOf } from "./drift";
 import { alarmText } from "./Forare";
 import { Chip, Chips } from "./ui";
@@ -274,6 +274,50 @@ export function FastClock({ now }: { now: Now }) {
   );
 }
 
+// H47, H49. Fit a long line in the room available on a laptop. On a
+// phone, keep the full-size fields and the shortcuts to adjacent stations.
+function useLineView(pkg: Package) {
+  const title = useRef<HTMLDivElement>(null);
+  const [detail, setDetail] = useState(false);
+  const [room, setRoom] = useState({ width: 0, height: 0 });
+  useLayoutEffect(() => {
+    const node = title.current;
+    if (!node) return;
+    const size = () => {
+      const width = node.clientWidth;
+      // Account for the clock, the leader notice and any pending reminders.
+      // Scrolling to a section must not change the scale under the pointer.
+      const bottom = Math.ceil(node.getBoundingClientRect().bottom + window.scrollY);
+      // Keep at least the room screen's 3:1 aspect on a wide desk. Otherwise
+      // the clock controls can squeeze a two-row layout into one thin line.
+      const height = Math.min(820, Math.max(500, Math.ceil(width / 3), window.innerHeight - bottom - 24));
+      setRoom(old => old.width === width && old.height === height ? old : { width, height });
+    };
+    const observer = new ResizeObserver(size);
+    observer.observe(node);
+    const meet = node.closest("#meet");
+    if (meet) observer.observe(meet);
+    window.addEventListener("resize", size);
+    size();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", size);
+    };
+  }, []);
+  const strip = useMemo(() => {
+    const { width, height } = room;
+    if (width < 900 || lineStrip(pkg).width <= width) return null;
+    const line = lineStrip(pkg, width / height);
+    return { ...line, scale: Math.min(width / line.width, height / line.height) };
+  }, [pkg, room]);
+  const toggle = strip && (
+    <button className="nu-forstora" type="button" onClick={() => setDetail(!detail)}>
+      {detail ? "Visa hela banan" : "Förstora spåren"}
+    </button>
+  );
+  return { title, toggle, overview: detail ? null : strip };
+}
+
 /** SKARM-21: the same live track fields as Deltagarna and the room screens. */
 function Banan({ pkg, now, elapsedMs, stale, automation }: {
   pkg: Package; now: Now; elapsedMs: number; stale: boolean; automation: Automation | null;
@@ -282,15 +326,22 @@ function Banan({ pkg, now, elapsedMs, stale, automation }: {
   const minutes = settings?.enabled && settings.stabling ? settings.stabling_minutes : null;
   const traffic = trafficOf(pkg, now);
   const drivers = useDriverIcons(stale ? null : now.switch_revision);
+  const { title, toggle, overview } = useLineView(pkg);
+  const map = { drivers, sectionPrefix: "nu-section-", pkg, now, traffic };
   const summary = numbers(traffic, SWEDISH).map(([count, label]) => `${count} ${label}`).join(" · ");
   return (
     <section className="kort nu-bana" aria-labelledby="nu-bana-title">
-      <div className="banrubrik">
+      <div ref={title} className="banrubrik">
         <h2 id="nu-bana-title">Banan just nu</h2>
         <span className="liten">{summary}</span>
+        {toggle}
         <HelaBanan drivers={drivers} label="Öppna som skärm" now={now} pkg={pkg} traffic={traffic} elapsedMs={elapsedMs} stale={stale} />
       </div>
-      <BanaSvep drivers={drivers} sectionPrefix="nu-section-" pkg={pkg} now={now} traffic={traffic} />
+      {overview ? (
+        <div className="nu-oversikt" style={{ height: Math.ceil(overview.scale * overview.height) }}>
+          <Banoversikt {...map} strip={overview} />
+        </div>
+      ) : <BanaSvep {...map} />}
       <DeladeSpar pkg={pkg} traffic={traffic} />
       <Bantecken minutes={minutes} />
     </section>
