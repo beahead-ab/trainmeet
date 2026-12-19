@@ -31971,6 +31971,8 @@ export interface components {
             /** Id */
             id: string;
             kind: components["schemas"]["trainmeet.sync-1.relay-call.RelayKind"];
+            /** @default null */
+            map_read: components["schemas"]["trainmeet.sync-1.relay-call.MapRead"] | null;
             /**
              * Key Hash
              * @description Klientens nyckel som SHA-256: nyckeln själv följer aldrig med (H31).
@@ -32244,6 +32246,23 @@ export interface components {
          */
         "trainmeet.sync-1.relay-call.LinePlaceKind": "junction" | "halt";
         /**
+         * MapRead
+         * @description LF29. En begäran till Pi:n som leder samma körning. Ett foto hämtas separat.
+         */
+        "trainmeet.sync-1.relay-call.MapRead": {
+            /** Meet */
+            meet: string;
+            /** Revision */
+            revision: string;
+            /**
+             * Photo
+             * @default null
+             */
+            photo: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * MeetContext
          * @description Which meet, version and game day the client saw. A command for another is refused
          *     with stale_meet_context, so an old choice never survives a change of meet or day.
@@ -32434,7 +32453,7 @@ export interface components {
          * RelayKind
          * @enum {string}
          */
-        "trainmeet.sync-1.relay-call.RelayKind": "connect" | "connection" | "snapshot" | "command" | "revision" | "push" | "exit" | "track_link" | "track_display" | "overview";
+        "trainmeet.sync-1.relay-call.RelayKind": "driver_map" | "connect" | "connection" | "snapshot" | "command" | "revision" | "push" | "exit" | "track_link" | "track_display" | "overview";
         /**
          * RemoteRoute
          * @description A route in the remote catalogue (fjärrkatalog, TKL46, FR10): one of the station's own
@@ -32880,6 +32899,23 @@ export interface components {
          */
         "trainmeet.sync-1.relay-calls.LinePlaceKind": "junction" | "halt";
         /**
+         * MapRead
+         * @description LF29. En begäran till Pi:n som leder samma körning. Ett foto hämtas separat.
+         */
+        "trainmeet.sync-1.relay-calls.MapRead": {
+            /** Meet */
+            meet: string;
+            /** Revision */
+            revision: string;
+            /**
+             * Photo
+             * @default null
+             */
+            photo: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * MeetContext
          * @description Which meet, version and game day the client saw. A command for another is refused
          *     with stale_meet_context, so an old choice never survives a change of meet or day.
@@ -33076,6 +33112,8 @@ export interface components {
             /** Id */
             id: string;
             kind: components["schemas"]["trainmeet.sync-1.relay-calls.RelayKind"];
+            /** @default null */
+            map_read: components["schemas"]["trainmeet.sync-1.relay-calls.MapRead"] | null;
             /**
              * Key Hash
              * @description Klientens nyckel som SHA-256: nyckeln själv följer aldrig med (H31).
@@ -33127,7 +33165,7 @@ export interface components {
          * RelayKind
          * @enum {string}
          */
-        "trainmeet.sync-1.relay-calls.RelayKind": "connect" | "connection" | "snapshot" | "command" | "revision" | "push" | "exit" | "track_link" | "track_display" | "overview";
+        "trainmeet.sync-1.relay-calls.RelayKind": "driver_map" | "connect" | "connection" | "snapshot" | "command" | "revision" | "push" | "exit" | "track_link" | "track_display" | "overview";
         /**
          * RemoteRoute
          * @description A route in the remote catalogue (fjärrkatalog, TKL46, FR10): one of the station's own
@@ -33371,6 +33409,13 @@ export interface components {
             revision: number | null;
             /** @default null */
             overview: components["schemas"]["trainmeet.sync-1.relay-answer.Overview"] | null;
+            /** Map Icons */
+            map_icons?: components["schemas"]["trainmeet.sync-1.relay-answer.MapIcon"][];
+            /**
+             * Map Photo
+             * @default null
+             */
+            map_photo: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -33990,6 +34035,25 @@ export interface components {
              * @default null
              */
             time: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * MapIcon
+         * @description En delad incheckning med en hänvisning till fotot, utan namn eller förar-id.
+         */
+        "trainmeet.sync-1.relay-answer.MapIcon": {
+            /** Place */
+            place: string;
+            /** Initials */
+            initials: string;
+            /** Fading */
+            fading: boolean;
+            /**
+             * Photo
+             * @default null
+             */
+            photo: string | null;
         } & {
             [key: string]: unknown;
         };

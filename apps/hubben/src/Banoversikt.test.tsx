@@ -52,6 +52,19 @@ describe("check-ins (LF14, S8)", () => {
     }
   });
 
+  it("allows only a same-hub photo reference for a shared check-in from the Pi (LF29)", () => {
+    const photo = "/api/drift/1/drivers/map/photo/" + "a1".repeat(32);
+    const render = (src: string) => meeting("06:12", { drivers: iconsOf({
+      revision: "run", icons: [{ ...icon, photo: src }],
+    }, "run") });
+    expect(render(photo)).toContain('href="' + photo + '"');
+    for (const bad of [photo.slice(0, -1), photo + "b", photo + "?x", "//other.example" + photo, photo + "/../test"]) {
+      const shown = render(bad);
+      expect(shown).not.toContain("<image");
+      expect(shown).toContain("Åsen · KE");
+    }
+  });
+
   it("shows the rest as a count without losing their initials from the description", () => {
     const drivers = iconsOf({ revision: "run", icons:
       ["KE", "BL", "AB", "NH", "GR"].map(initials => ({ ...icon, initials })) }, "run");
