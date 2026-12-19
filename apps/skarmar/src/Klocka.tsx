@@ -1,4 +1,4 @@
-import { ClockLayers, handAngles, handRotation, hub, type HandMotion } from "@trainmeet/hubben";
+import { ClockLayers, handAngles, handRotation, hub, ShareCode, type HandMotion } from "@trainmeet/hubben";
 import { useLayoutEffect, useRef } from "react";
 import type { ScreenPicture } from "./api";
 
@@ -151,9 +151,11 @@ export function Klocka({
   fetchedAt,
   now,
   notice,
+  offline,
   face = null,
   theme = "morkt",
 }: ClockReading & {
+  offline?: boolean;
   face?: ClockFace | null;
   theme?: "morkt" | "ljust";
 }) {
@@ -181,34 +183,26 @@ export function Klocka({
         <span>{notice ? `${notice} · senast ${picture.clock.time}` : clock.running ? `Klockan går i ${clock.speed}×` : "Klockan står still"}</span>
         {reason && <span className="stopporsak">{reason}</span>}
       </p>
-      {picture.share && <QrCorner share={picture.share} />}
+      {picture.share && <QrCorner share={picture.share} offline={offline} />}
     </section>
   );
 }
 
 /** QR-koderna i hörnet (SKARM-18): 1 · Wi-Fi and 2 · Träffen, as in Dela träffen. Without the
  * Wi-Fi, one code: everything about the meet. */
-export function QrCorner({ share }: { share: NonNullable<ScreenPicture["share"]> }) {
+export function QrCorner({ share, offline }: { share: NonNullable<ScreenPicture["share"]>; offline?: boolean }) {
   const meet = `/api/deltagare/traffen.svg?address=${encodeURIComponent(share.link)}`;
+  const wifi = share.wifi && !offline;
   return (
     <aside id="qr-koder" className="qr-horn" aria-label="QR-koder">
-      {share.wifi ? (
-        <>
-          <figure>
-            <img key={share.wifi_qr_revision} src={hub.wifiPicture(share.wifi_qr_revision)} alt="Träffens Wi-Fi" />
-            <figcaption>1 · Wi-Fi</figcaption>
-          </figure>
-          <figure>
-            <img src={meet} alt="Träffen" />
-            <figcaption>2 · Träffen</figcaption>
-          </figure>
-        </>
-      ) : (
-        <figure>
-          <img src={meet} alt="Träffen" />
-          <figcaption>Skanna – allt om träffen</figcaption>
-        </figure>
-      )}
+      {wifi && <figure key="wifi">
+        <ShareCode src={hub.wifiPicture(share.wifi_qr_revision)} alt="Träffens Wi-Fi" answer={share} waiting="Väntar på kod" />
+        <figcaption>1 · Wi-Fi</figcaption>
+      </figure>}
+      <figure key="meet">
+        <ShareCode src={meet} alt="Träffen" answer={share} waiting="Väntar på kod" />
+        <figcaption>{wifi ? "2 · Träffen" : "Skanna – allt om träffen"}</figcaption>
+      </figure>
     </aside>
   );
 }

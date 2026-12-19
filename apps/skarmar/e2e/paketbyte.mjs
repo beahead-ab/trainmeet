@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
+import { testClockCodes } from "./qr-koder.mjs";
 
 const pkg = JSON.parse(await readFile("contracts/examples/provbanan.meet.json", "utf8"));
 const server = await createServer({ configFile: false, root: "apps/skarmar", server: { host: "127.0.0.1", port: 0 } });
@@ -99,6 +100,8 @@ try {
   await page.locator("#tracks-view").waitFor();
   assert.equal(packages, after + 1);
   assert.deepEqual(errors, []);
+  await page.close();
+  await testClockCodes(browser, server.resolvedUrls.local[0]);
   console.log("3 views, new package held, 503, wrong key and meet, retry, broken picture and legacy Hub OK");
 } finally {
   await browser?.close();
