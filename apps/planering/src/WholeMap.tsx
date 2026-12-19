@@ -86,7 +86,16 @@ function MapDialog({ map, Drawing, name, count, fallback, show, close }: WholePr
       if (!boxes.length) {
         host.scrollLeft = (host.scrollWidth - host.clientWidth) / 2;
         host.scrollTop = (host.scrollHeight - host.clientHeight) / 2;
-        return;
+        // In a long or angled drawing the middle can be entirely empty.
+        // Keep a place on screen without making a selection or moving a scan.
+        const dots = Array.from(host.querySelectorAll(".ren-banbild g circle"), el => el.getBoundingClientRect());
+        if (!dots.length || dots.some(b => b.left >= frame.left && b.right <= frame.right &&
+          b.top >= frame.top && b.bottom <= frame.bottom)) return;
+        const distance = (b: DOMRect) => Math.hypot(
+          b.left + b.width / 2 - frame.left - host.clientWidth / 2,
+          b.top + b.height / 2 - frame.top - host.clientHeight / 2,
+        );
+        boxes.push(dots.reduce((a, b) => distance(a) <= distance(b) ? a : b));
       }
       const x = (Math.min(...boxes.map(b => b.left)) + Math.max(...boxes.map(b => b.right))) / 2;
       const y = (Math.min(...boxes.map(b => b.top)) + Math.max(...boxes.map(b => b.bottom))) / 2;
@@ -137,6 +146,18 @@ function MapDialog({ map, Drawing, name, count, fallback, show, close }: WholePr
       )}
       <div className="kartval">
         <button type="button" onClick={() => setZoom(!zoom)}>{zoom ? "Visa hela banan" : "Förstora"}</button>
+        {map.only && spots.length > 0 && (
+          <select className="bildplats" aria-label="Förstora vid en plats" value={zoom ? highlight : ""}
+            onChange={event => {
+              setHighlight(event.target.value);
+              setZoom(!!event.target.value);
+            }}>
+            <option value="">Välj plats på bilden</option>
+            {spots.map(p => (
+              <option key={p.id} value={p.id}>{p.title ? p.label + " · " + p.title : p.label}</option>
+            ))}
+          </select>
+        )}
         {zoom && marked && <span className="valt-mal">{marked.label} {marked.title}</span>}
         {!map.only && <>
           <select aria-label="Välj en sträcka eller driftplats" value={selected && choice ? choice.kind + ":" + choice.id : ""}

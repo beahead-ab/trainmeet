@@ -1543,6 +1543,23 @@ def router(
             },
         )
 
+    @routes.post("/meets/{meet}/sections")
+    def add_sections(
+        meet: str,
+        given: planning.AddSections,
+        response: Response,
+        still_here: Callable[[], None] = home_check,
+        session: SessionCookie = None,
+        authorization: Authorization = None,
+    ) -> dict[str, Any]:
+        """Bana (H84): save every reviewed section with its parts in one draft revision."""
+        response.headers["Cache-Control"] = "no-store"
+        planner(meet, session, authorization)
+        try:
+            return store.add_sections(meet, given, guard=still_here).model_dump(mode="json")
+        except PlanningError as error:
+            _fail(error)
+
     @routes.post("/meets/{meet}/changes")
     def change(
         meet: str,

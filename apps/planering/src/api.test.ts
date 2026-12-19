@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { planning, reviewConflict } from "./api";
+import { planning, reviewConflict, reviewWrite } from "./api";
 
 function answer(body: string, status = 200) {
   const send = vi.fn(async () => new Response(body, { status }));
@@ -33,6 +33,26 @@ describe("Planering only acts on answers for the meet it asked for", () => {
     expect(await planning.publish("m", 2)).toEqual(version);
   });
 
+  it.each([[412, false], [502, true], [504, true]] as const)(
+    "reads exactly once after write status %d, without repeating the decision", async (status, uncertain) => {
+      const post = answer("{}", status);
+      const problem = await planning.change("m", { revision: 1, changes: [] }).catch(e => e);
+      expect(post).toHaveBeenCalledTimes(1);
+      const read = answer(JSON.stringify(draft));
+      expect(await reviewWrite(problem, "m")).toEqual({ fresh: draft, uncertain });
+      expect(read).toHaveBeenCalledTimes(1);
+      expect(read).toHaveBeenCalledWith(expect.stringMatching(/\/meets\/m$/), expect.not.objectContaining({ method: "POST" }));
+    },
+  );
+
+  it("leaves an invalid choice for correction", async () => {
+    const send = answer("{}", 422);
+    const problem = await planning.change("m", { revision: 1, changes: [] }).catch(e => e);
+    expect(await reviewWrite(problem, "m")).toBeNull();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(await reviewWrite(new Error(), "m")).toBeNull();
+  });
+
   it("does not replace a stale draft by a broken reply to the second read", async () => {
     const send = answer('{"detail":"Utkastet har ändrats."}', 412);
     const problem = await planning.change("m", { revision: 2, changes: [] }).catch(e => e);
@@ -45,11 +65,12 @@ describe("Planering only acts on answers for the meet it asked for", () => {
     expect(show).not.toHaveBeenCalled();
   });
 
-  it("rejects a truncated response to a saved change and a PDF", async () => {
+  it("rejects a truncated response to a saved change, a PDF and a new route", async () => {
     const send = answer('{"meet":');
     await expect(planning.change("m", { revision: 2, changes: [] })).rejects.toMatchObject({ status: 502 });
     await expect(planning.original("m", "train", 2, null)).rejects.toMatchObject({ status: 502 });
-    expect(send).toHaveBeenCalledTimes(2);
+    await expect(planning.addSections("m", { revision: 2, places: ["a","b"], tracks: ["single"] })).rejects.toMatchObject({ status: 502 });
+    expect(send).toHaveBeenCalledTimes(3);
   });
 
   it.each(['{"number":', "null", "{}", '{"number":4}', JSON.stringify({ ...version, meet: "other" }), JSON.stringify({ ...version, number: 0 })])(

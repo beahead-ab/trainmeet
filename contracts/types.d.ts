@@ -1972,6 +1972,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/planering/1/meets/{meet}/sections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["addSections"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/planering/1/meets/{meet}/answers": {
         parameters: {
             query?: never;
@@ -24135,6 +24151,11 @@ export interface components {
              */
             changes?: (components["schemas"]["trainmeet.planning-1.draft.ClockChange"] | components["schemas"]["trainmeet.planning-1.draft.PlaceChange"] | components["schemas"]["trainmeet.planning-1.draft.SectionTracksChange"] | components["schemas"]["trainmeet.planning-1.draft.SectionChange"] | components["schemas"]["trainmeet.planning-1.draft.CallChange"] | components["schemas"]["trainmeet.planning-1.draft.TrainChange"] | components["schemas"]["trainmeet.planning-1.draft.TrainDaysChange"] | components["schemas"]["trainmeet.planning-1.draft.ConfirmChange"] | components["schemas"]["trainmeet.planning-1.draft.StationChange"] | components["schemas"]["trainmeet.planning-1.draft.TrafficWeekChange"] | components["schemas"]["trainmeet.planning-1.draft.DefaultTracksChange"] | components["schemas"]["trainmeet.planning-1.draft.YardChange"] | components["schemas"]["trainmeet.planning-1.draft.DutyVehicleChange"] | components["schemas"]["trainmeet.planning-1.draft.InstructionsChange"] | components["schemas"]["trainmeet.planning-1.draft.RemoteAreaChange"])[];
             /**
+             * Added Sections
+             * @description Sträckor skapade i Bana. Behåll vid ny import om platserna stämmer.
+             */
+            added_sections?: components["schemas"]["trainmeet.planning-1.draft.Section"][];
+            /**
              * Taken
              * @description Förslagen från Drift som tagits med, i ordning.
              */
@@ -26927,6 +26948,34 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /**
+         * AddSections
+         * @description Granskad väg i Bana (H84). Hubben delar vid varje plats med egen klarering.
+         */
+        "trainmeet.planning-1.add-sections": {
+            /**
+             * Revision
+             * @description Utkastets granskade revision.
+             */
+            revision: number;
+            /**
+             * Places
+             * @description Från, eventuella mellanplatser i ordning och till.
+             */
+            places: string[];
+            /**
+             * Tracks
+             * @description Ett spårval per klareringssträcka, i samma ordning.
+             */
+            tracks: components["schemas"]["trainmeet.planning-1.add-sections.TrackKind"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * TrackKind
+         * @enum {string}
+         */
+        "trainmeet.planning-1.add-sections.TrackKind": "single" | "double";
         /**
          * ClockCheck
          * @description Vad en uppladdad fil innehåller, utan att något sparas.
@@ -30274,6 +30323,11 @@ export interface components {
              * @description Planerarens ändringar, i ordning. De gäller även när underlaget läses om.
              */
             changes?: (components["schemas"]["trainmeet.sync-1.home-bundle.ClockChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.PlaceChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.SectionTracksChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.SectionChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.CallChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.TrainChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.TrainDaysChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.ConfirmChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.StationChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.TrafficWeekChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.DefaultTracksChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.YardChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.DutyVehicleChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.InstructionsChange"] | components["schemas"]["trainmeet.sync-1.home-bundle.RemoteAreaChange"])[];
+            /**
+             * Added Sections
+             * @description Sträckor skapade i Bana. Behåll vid ny import om platserna stämmer.
+             */
+            added_sections?: components["schemas"]["trainmeet.sync-1.home-bundle.Section"][];
             /**
              * Taken
              * @description Förslagen från Drift som tagits med, i ordning.
@@ -39371,6 +39425,32 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["trainmeet.planning-1.changes"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.planning-1.draft"];
+                };
+            };
+        };
+    };
+    addSections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                meet: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["trainmeet.planning-1.add-sections"];
             };
         };
         responses: {

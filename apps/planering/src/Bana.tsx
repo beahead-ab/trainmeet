@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Problem } from "@trainmeet/hubben";
-import { planning, type Changes, type Draft, type TrackPicture } from "./api";
+import { planning, reviewWrite, type Changes, type Draft, type TrackPicture } from "./api";
 import { CERTAINTY, Facts, KINDS, MODES, TRACKS, areaPlaces, mappedExit, modelLength, partOf, plural, prototypeLength, remoteFrom, sourceKind, type Package, type Place, type Section } from "./data";
 import { WholeMap } from "./WholeMap";
+import { NewRoute } from "./NyStracka";
 import { LayerControls, layers, SourceDrawing, type Layer, type Mode, type View } from "./Kartlager";
 import { crossings, layout, links, sectionLabel, STEP_X, STEP_Y } from "./karta";
 
@@ -25,10 +25,30 @@ export type BanaProps = {
   onDraft?: (draft: Draft) => void;
   onTell?: (text: string, good?: boolean) => void;
   onFail?: (error: unknown) => void;
+  refreshHome?: () => void;
+  stale?: boolean;
+  onUnavailable?: () => void;
 };
 
-export function BanaPage({ admin, meet, draft, initialChoice = null, onDraft, onTell, onFail }: BanaProps) {
+export function BanaPage({ admin: allowed, meet, draft, initialChoice = null, onDraft, onTell, onFail, refreshHome, stale, onUnavailable }: BanaProps) {
+  const [review, setReview] = useState<{
+    all: boolean; unavailable: boolean; uncertain?: boolean; route?: boolean;
+    found?: { meet: string; revision: number; sections: Section[] };
+  } | null>(null);
+  const reviewBox = useRef<HTMLParagraphElement>(null);
+  const saving = useRef(false);
+  const admin = allowed && !stale && !review?.unavailable;
+  useLayoutEffect(() => {
+    // The old control can still be under a held Enter even though its value has changed.
+    if (!review) return;
+    reviewBox.current?.focus({ preventScroll: true });
+    reviewBox.current?.scrollIntoView({ block: "start" });
+  }, [review]);
   const [choice, setChoice] = useState<Choice>(initialChoice);
+  const select = (next: Choice) => {
+    if (!review?.unavailable && !review?.all) setReview(null);
+    setChoice(next);
+  };
   const [view, setView] = useState<View | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const details = useRef<HTMLElement>(null);
@@ -54,20 +74,79 @@ export function BanaPage({ admin, meet, draft, initialChoice = null, onDraft, on
     };
   }, [meet, drawn, request]);
   if (!draft) return <p className="liten">Hämtar träffen …</p>;
+  const pkg = draft.package;
+  const recovered = admin && review?.found?.meet === meet && review.found.revision === draft.revision
+    ? review.found.sections : null;
+  const showDetails = (kind: "section" | "place", id: string) => {
+    setView(current => current?.mode === "only" ? { ...current, mode: "sections" } : current);
+    select({ kind, id });
+    details.current?.focus();
+    details.current?.scrollIntoView({ block: "start" });
+  };
+  const notice = review && (
+    <p ref={reviewBox} id="bana-review" className="notis" role="alert" tabIndex={-1}>
+      {review.uncertain
+        ? <b>Sparningen kunde inte bekräftas.</b>
+        : <><b>Utkastet har ändrats.</b> Ditt val sparades inte.</>}{" "}
+      {review.unavailable
+        ? "Det gick inte att hämta det nya underlaget. Ladda om sidan innan du ändrar något."
+        : recovered && pkg
+          ? <>I det omlästa utkastet finns samma väg och spårval.
+              <span className="aterfunnen-vag">
+                {recovered.map(s => (
+                  <button className="sekundar" type="button" key={s.id} onClick={() => showDetails("section", s.id)}>
+                    {nameOf(pkg, s.place_a)} – {nameOf(pkg, s.place_b)} · {TRACKS[s.tracks]}spår
+                  </button>
+                ))}
+              </span>
+            </>
+          : review.uncertain
+            ? review.route ? "Kontrollera sträckorna i Bana innan du försöker igen." : "Kontrollera uppgifterna i Bana innan du försöker igen."
+            : "Granska det nya underlaget innan du väljer igen."}
+    </p>
+  );
   const heading = (
-    <div className="sidrubrik">
+    <div className="sidrubrik banrubrik">
       <div>
         <p className="overrubrik">{draft.meet.name}</p>
         <h1>Bana</h1>
       </div>
-      <span className="under">klareringssträckor med delsträckor under</span>
+      <span className="under">Klareringssträckor och delsträckor</span>
+      {stale && !review && (
+        <p className="notis" role="status">Utkastet gick inte att hämta. Ladda om sidan innan du ändrar något.</p>
+      )}
+      {admin && pkg && (
+        <NewRoute key={JSON.stringify([meet, draft.revision])} meet={meet} draft={draft} pkg={pkg}
+          saved={(next, id) => {
+            setReview(null);
+            setChoice({ kind: "section", id });
+            setView(current => current?.mode === "only" ? { ...current, mode: "sections" } : current);
+            onDraft?.(next);
+            const n = (next.added_sections?.length ?? 0) - (draft.added_sections?.length ?? 0);
+            onTell?.(plural(n, "sträcka sparad", "sträckor sparade") + " i utkastet.", true);
+          }}
+          fail={(error, latest, found) => {
+            if (latest) onDraft?.(latest);
+            else onUnavailable?.();
+            if (error.status === 412 || error.status === 0) {
+              onTell?.("");
+              setReview({
+                all: true, unavailable: !latest, uncertain: error.status === 0, route: true,
+                found: found && latest?.revision != null ? { meet, revision: latest.revision, sections: found } : undefined,
+              });
+              refreshHome?.();
+            } else {
+              onFail?.(error);
+            }
+          }} />
+      )}
     </div>
   );
-  const pkg = draft.package;
   if (!pkg) {
     return (
       <>
         {heading}
+        {notice}
         <section className="kort" id="empty">
           <p className="liten">Lägg till underlag under Data först.</p>
         </section>
@@ -117,37 +196,53 @@ export function BanaPage({ admin, meet, draft, initialChoice = null, onDraft, on
       ? `/api/planering/1/meets/${encodeURIComponent(meet)}/picture/photo?source=${encodeURIComponent(drawn)}` : undefined,
     onPhotoError: () => setFailed(request),
     lengths: draft.lengths ?? [],
-    onSelect: (kind, id) => setChoice({ kind, id }),
+    onSelect: (kind, id) => select({ kind, id }),
   };
 
-  const saveNow = async (change: Changes["changes"][number] | Changes["changes"], text: string) => {
+  const saveNow = async (change: Changes["changes"][number] | Changes["changes"], text: string, all = false) => {
+    if (!admin || saving.current) return;
+    saving.current = true;
     try {
       const changes = Array.isArray(change) ? change : [change];
-      onDraft?.(await planning.change(meet, { revision: draft?.revision ?? 0, changes }));
+      onDraft?.(await planning.change(meet, { revision: draft.revision ?? 0, changes }));
+      setReview(null);
       onTell?.(text, true);
     } catch (error) {
-      // PLAN-38: someone else saved in between; show the new draft with the message.
-      if (error instanceof Problem && error.status === 412) onDraft?.(await planning.draft(meet).catch(() => draft as Draft));
-      onFail?.(error);
+      const result = await reviewWrite(error, meet);
+      if (result) {
+        // PLAN-38. Show the decision by the new details, even on a long phone page.
+        if (result.fresh) onDraft?.(result.fresh);
+        else onUnavailable?.();
+        onTell?.("");
+        setReview({ all, unavailable: !result.fresh, uncertain: result.uncertain });
+        refreshHome?.();
+      } else {
+        onFail?.(error);
+      }
+    } finally {
+      saving.current = false;
     }
   };
 
   return (
     <>
       {heading}
+      {review?.all && notice}
       {confirmable.length > 0 && (
         <div className="notis" id="unsure">
-          <b>{`▲ ${plural(confirmable.length, "uppgift", "uppgifter")} är ${confirmable.length === 1 ? "osäker" : "osäkra"}.`}</b>{" "}
-          {admin ? "Bekräfta dem på kartan en i taget, eller alla på en gång om banan stämmer." : "Kontrollera dem under Data, med filtret Osäker."}
-          {admin && (
-            <button type="button" id="confirm-all" className="sekundar" onClick={() => void saveNow(confirmable.map((ref) => ({ confirm: ref })), `${plural(confirmable.length, "uppgift", "uppgifter")} ${confirmable.length === 1 ? "bekräftad" : "bekräftade"}.`)}>
-              Bekräfta alla
-            </button>
-          )}
+          <p>
+            <b>{`▲ ${plural(confirmable.length, "uppgift", "uppgifter")} är ${confirmable.length === 1 ? "osäker" : "osäkra"}.`}</b>{" "}
+            {admin ? "Bekräfta dem på kartan en i taget, eller alla på en gång om banan stämmer." : "Kontrollera dem under Data, med filtret Osäker."}
+          </p>
           <details>
             <summary>Visa osäkra uppgifter</summary>
             <ul>{confirmable.map(ref => <li key={ref}>{labels.get(ref) ?? ref}</li>)}</ul>
           </details>
+          {admin && (
+            <button type="button" id="confirm-all" className="sekundar" onClick={() => void saveNow(confirmable.map((ref) => ({ confirm: ref })), `${plural(confirmable.length, "uppgift", "uppgifter")} ${confirmable.length === 1 ? "bekräftad" : "bekräftade"}.`, true)}>
+              Bekräfta alla
+            </button>
+          )}
         </div>
       )}
       <div className="bana-yta" id="map-page">
@@ -158,11 +253,7 @@ export function BanaPage({ admin, meet, draft, initialChoice = null, onDraft, on
             <LayerControls options={options} selected={active} mode={mode} choose={choose} canOverlay={overlay.onPicture} />
             {(pkg.places.length > 0 || only) && (
               <WholeMap key={JSON.stringify([meet, draft.revision])} map={map} Drawing={Karta} name={draft.meet.name} count={only ? only.title : count} fallback={fallback}
-                show={(kind, id) => {
-                  setChoice({ kind, id });
-                  details.current?.focus();
-                  details.current?.scrollIntoView({ block: "start" });
-                }} />
+                show={showDetails} />
             )}
           </header>
           {failed === request && <p className="kartfel" role="status">
@@ -191,6 +282,7 @@ export function BanaPage({ admin, meet, draft, initialChoice = null, onDraft, on
           </footer>}
         </section>
         <aside ref={details} tabIndex={-1} className="kort vald" id="choice" aria-label={only ? "Underlag" : "Valt på kartan"}>
+          {!review?.all && notice}
           {only ? (
             <>
               <span className="overrubrik">{only.name}</span>
@@ -523,6 +615,20 @@ function Confirm({ refs, what, onSave }: { refs: string[]; what: string; onSave:
   );
 }
 
+/** A missing measurement does not tell us whether the line exists. A section can
+ * e.g. join two module ends directly. Explain only what CAD actually reported. */
+function missingLength(draft: Draft, pkg: Package, section: Section) {
+  if (draft.questions?.some(q => q.cause === "cad_section" && q.refs?.includes(`section:${section.id}`))) {
+    return "Ingen sammanhängande väg genom de valda platserna i CAD. Kontrollera spåren i anläggningen.";
+  }
+  const mapped = draft.cad_places;
+  if (mapped) {
+    const missing = [section.place_a, section.place_b].filter(id => !Object.hasOwn(mapped, id));
+    if (missing.length) return `${missing.map(id => nameOf(pkg, id)).join(" och ")} saknar koppling till anläggningen.`;
+  }
+  return "Ingen längd från CAD för sträckan.";
+}
+
 function SectionChoice({ admin, draft, pkg, section, facts, unsure, onSave }: { admin: boolean; draft: Draft; pkg: Package; section: Section; facts: Facts; unsure: Set<string>; onSave: Save }) {
   const parts = section.parts ?? [];
   const between = parts.slice(0, -1).map((part) => {
@@ -588,7 +694,7 @@ function SectionChoice({ admin, draft, pkg, section, facts, unsure, onSave }: { 
                 <span className="liten block">{`Längs spåret ur anläggningen ${draft.assembly?.name ?? ""}${length.tracks > 1 ? `, ${plural(length.tracks, "spår", "spår")} bredvid varandra` : ""}.`}</span>
               </>
             ) : draft.assembly ? (
-              <span className="liten">Sträckan finns inte i anläggningen från CAD.</span>
+              <span className="liten">{missingLength(draft, pkg, section)}</span>
             ) : (
               <span className="liten">Lägg till anläggningen från CAD under Data för exakta längder.</span>
             )}

@@ -1408,6 +1408,14 @@
           "title": "Changes",
           "type": "array"
         },
+        "added_sections": {
+          "description": "Sträckor skapade i Bana. Behåll vid ny import om platserna stämmer.",
+          "items": {
+            "$ref": "#/$defs/Section"
+          },
+          "title": "Added Sections",
+          "type": "array"
+        },
         "taken": {
           "description": "Förslagen från Drift som tagits med, i ordning.",
           "items": {
