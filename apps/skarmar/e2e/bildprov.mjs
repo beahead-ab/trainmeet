@@ -285,6 +285,28 @@ try {
   assert.equal(await graph.locator("text.tagnr").count(), 8);
   assert.equal(await graph.locator(".platslinje text").count(), 7);
 
+  // A full board still has to work from a distance. Measure painted sizes
+  // after the SVG has fitted itself, including the long name and telephone.
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.evaluate(() => window.showTraffic("overview", 0, { long: true, busy: true }));
+  await page.locator("#online li").last().waitFor();
+  assert.equal(await page.locator("#online li").count(), 8);
+  assert.equal(await page.locator("#next li").count(), 4);
+  const largeBoard = page.locator("#overview-view");
+  await page.waitForFunction(() => {
+    const label = document.querySelector("#overview-view .driftplats .plats-namn");
+    return label && parseFloat(getComputedStyle(label).fontSize) * label.getScreenCTM().a >= 10.5;
+  }, null, { timeout: 3000 });
+  assert.ok(await largeBoard.evaluate(view => {
+    const boxes = [...view.querySelectorAll(".driftplats")];
+    const rect = (box, selector) => box.querySelector(selector).getBoundingClientRect();
+    const station = boxes.find(box => box.querySelector(".plats-tel"));
+    return view.scrollHeight <= view.clientHeight && view.scrollWidth <= view.clientWidth
+      && boxes.length === 16 && boxes.every(box => rect(box, ".plats-namn").right <= rect(box, ".ruta").right)
+      && station.querySelector(".plats-namn").textContent === "Ångbryggans västra"
+      && rect(station, ".plats-namn").right < rect(station, ".plats-tel").left;
+  }), "Room for all stations and both lists in Översikt");
+
   // Resize the same board, including a room in which a fold would shrink the numbers.
   await page.evaluate(() => window.showTraffic("tracks", 0, { long: true }));
   for (const [width, height, folded] of [[1920, 1080, true], [1920, 675, false], [1024, 768, true], [1920, 1080, true]]) {

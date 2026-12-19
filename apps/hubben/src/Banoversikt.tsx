@@ -298,7 +298,11 @@ export function Banoversikt({ pkg, now, drivers, traffic = trafficOf(pkg, now), 
         const icons = <Checkins icons={drivers?.get(place.id)} x={x + box.w - 48} y={y - 6} title={checkedIn} />;
         const more = box.w - BOX_W;
         const roomy = small && more >= 40;
-        const nameWidth = (place.phone ? 94 : 152) + more;
+        const phone = place.phone && `${en ? "ext." : "tel"} ${place.phone}`;
+        // Keep the extension separate even when a wider station can show
+        // the whole name. Leave at least half the heading for the name.
+        const phoneWidth = phone ? Math.min((box.w - 30) / 2, phone.length * (roomy ? 9 : 8)) : 0;
+        const nameWidth = box.w - (phone ? 30 + phoneWidth : 24);
         const shortName = shorten(place.name, (place.phone ? 13 : 19) + Math.floor(more / 10));
         if (place.kind === "halt") return (
           <g key={place.id} className="sidogren">
@@ -320,16 +324,17 @@ export function Banoversikt({ pkg, now, drivers, traffic = trafficOf(pkg, now), 
             <rect x={x} y={y} width={box.w} height={box.h} rx={6} className="ruta" />
             {icons}
             {shortName !== place.name && <title>{place.name}</title>}
-            <text x={x + 12} y={y + (roomy ? 20 : 22)} className="plats-namn" aria-label={place.name}
-              textLength={shortName.length * (roomy ? 13 : 10.5) > nameWidth ? nameWidth : undefined} lengthAdjust="spacingAndGlyphs">
+            <text x={x + 12} y={y + 22} className="plats-namn" aria-label={place.name}
+              textLength={shortName.length * (roomy ? 14.5 : 10.5) > nameWidth ? nameWidth : undefined} lengthAdjust="spacingAndGlyphs">
               {shortName}
             </text>
-            {place.phone && (
-              <text x={x + box.w - 10} y={y + 22} className="plats-tel" textAnchor="end">
-                {`${en ? "ext." : "tel"} ${place.phone}`}
+            {phone && (
+              <text x={x + box.w - 10} y={y + 22} className="plats-tel" textAnchor="end"
+                textLength={phone.length * (roomy ? 9 : 8) > phoneWidth ? phoneWidth : undefined} lengthAdjust="spacingAndGlyphs">
+                {phone}
               </text>
             )}
-            <text x={x + 12} y={y + (roomy ? 39 : 38)} className="plats-sort">
+            <text x={x + 12} y={y + (roomy ? 42 : 38)} className="plats-sort">
               {sub}
             </text>
             {yard && (
