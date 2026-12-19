@@ -30,6 +30,12 @@ def test_target_selects_only_one_delivery() -> None:
     assert "inputs.centrera_paket != true" in old
     assert "secrets." not in package and "persist-credentials: false" in package
     assert "retention-days: 1" in package
+    built, checks = package.split("bash deploy/centrera/serverpaket.sh")
+    before_upload = checks.split("uses: actions/upload-artifact")[0]
+    assert "actions/upload-artifact" not in built
+    assert "set -euo pipefail" in before_upload
+    assert 'python3 -m deploy.centrera.arkiv "$GITHUB_SHA" "$RUNNER_TEMP/leverans"' in before_upload
+    assert "continue-on-error" not in package
 
 
 @pytest.mark.parametrize("fault", ["", "git", "id", "hub", "save"])
