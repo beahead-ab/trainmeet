@@ -970,8 +970,8 @@ main.deltagare {
 }
 #leader:not(.varning) :is(h2, p) { margin: 0; overflow-wrap: anywhere; }
 #leader:not(.varning) p { flex: 1 1 28rem; color: var(--tm-mute); }
-.nu-oversikt .banoversikt { display: block; }
-.banrubrik .nu-forstora {
+.bana-svep.hela-linjen .banoversikt { height: 100%; }
+.banrubrik .forstora-spar {
   margin-left: auto;
   padding: 6px 12px;
   background: var(--tm-bg);
@@ -980,7 +980,7 @@ main.deltagare {
   border-radius: 9px;
   font-size: 0.9375rem;
 }
-.banrubrik .nu-forstora + .oppna-bana { margin-left: 0; }
+.banrubrik .forstora-spar + .oppna-bana { margin-left: 0; }
 .nu-bana .bantecken {
   display: flex;
   flex-wrap: wrap;

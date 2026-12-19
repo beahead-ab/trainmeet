@@ -1,8 +1,9 @@
-import { BanaSvep, useDriverIcons, DeladeSpar, ShareCode, clockText, ENGLISH, hub, leaderSilent, LOGIN_FRAGMENT, nextHappenings, numbers, SWEDISH, trafficOf, type Leg, type Now, type Package, type Participant, type Weekday, type Words } from "@trainmeet/hubben";
+import { useDriverIcons, DeladeSpar, ShareCode, clockText, ENGLISH, hub, leaderSilent, LOGIN_FRAGMENT, nextHappenings, numbers, SWEDISH, trafficOf, type Leg, type Now, type Package, type Participant, type Weekday, type Words } from "@trainmeet/hubben";
 import { useEffect, useEffectEvent, useId, useImperativeHandle, useLayoutEffect, useReducer, useRef, useState, type FormEvent, type ReactNode, type Ref } from "react";
 import { usePackage } from "./usePackage";
 import { IdLogIn } from "./StartPage";
 import { HelaBanan } from "./HelaBanan";
+import { useLineView } from "./useLineView";
 import { Tidtabell } from "./Tidtabell";
 
 // Deltagarna (DELT-01–DELT-20): the page everyone sees without logging in, telephone first and
@@ -484,12 +485,16 @@ export function TrafficLine({ now, pkg, t, language, elapsedMs, stale, showDrive
   const drivers = useDriverIcons(showDrivers && !stale ? now.switch_revision : null);
   const canFind = !stale && counts[1]![0] > 0;
   const label = stale ? t.lastView(now.clock.time) : t.onTheLine;
+  const { title, toggle, map, enlarge } = useLineView({
+    drivers, pkg, now, traffic, label, language, sectionPrefix: prefix, participant: true,
+  });
   return (
     <section className="kort deltagare-bana" aria-labelledby="deltagare-bana">
-      <div className="banrubrik">
+      <div ref={title} className="banrubrik">
         <h2 id="deltagare-bana">
           {label} <span className="liten bana-tips">{t.swipe}</span>
         </h2>
+        {toggle}
         <HelaBanan drivers={drivers} label={language === "en" ? "Whole layout" : "Hela banan"} language={language}
           now={now} pkg={pkg} traffic={traffic} elapsedMs={elapsedMs} stale={stale} />
         {!stale && traffic.online.length > 0 && (
@@ -497,31 +502,42 @@ export function TrafficLine({ now, pkg, t, language, elapsedMs, stale, showDrive
             prefix={prefix} trains={traffic.online} pkg={pkg} t={t} />
         )}
       </div>
-      <BanaSvep drivers={drivers} pkg={pkg} now={now} traffic={traffic} label={label} language={language} sectionPrefix={prefix} trimEmpty />
+      {map}
       <DeladeSpar pkg={pkg} traffic={traffic} language={language} />
       <TrainCounts key={JSON.stringify([now.meet_id, now.run_key, now.version, now.switch_revision, now.game_day, canFind])}
-        counts={counts} pkg={pkg} traffic={traffic} canFind={canFind} t={t} language={language} />
+        counts={counts} pkg={pkg} traffic={traffic} canFind={canFind} t={t} language={language} enlarge={enlarge} />
     </section>
   );
 }
 
 // Use exactly the trains counted as inside. An approaching train is still
 // on the line, and a shadow yard only shows its total (H47, H49, S8).
-function TrainCounts({ counts, traffic, pkg, t, language, canFind }: {
+function TrainCounts({ counts, traffic, pkg, t, language, canFind, enlarge }: {
+  enlarge: () => void;
   counts: [number, string][]; traffic: ReturnType<typeof trafficOf>; pkg: Package; t: Text; language: Language; canFind: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const shortLabels = language === "sv" ? ["på linjen", "inne"] : [];
   const list = useRef<HTMLUListElement>(null);
+  const pending = useRef<string | null>(null);
   const jump = (place: string) => {
+    pending.current = place;
+    enlarge();
+    setOpen(false);
+  };
+  // Resolve the station in the full-size strip after React has replaced the
+  // overview. Subsequent traffic updates must not steal focus or move it.
+  useLayoutEffect(() => {
+    const place = pending.current;
+    if (!place) return;
+    pending.current = null;
     const pan = list.current?.closest(".deltagare-bana")?.querySelector<HTMLElement>(".bana-svep");
     if (!pan) return;
     const box = Array.from(pan.querySelectorAll<SVGGElement>("[data-station]")).find(el => el.dataset.station === place);
     if (!box) return;
     pan.focus({ preventScroll: true });
-    setOpen(false);
     box.scrollIntoView({ block: "center", inline: "center" });
-  };
+  }, [open]);
   return (
     <>
       <ul className="chips" id="deltagare-tal">

@@ -7,7 +7,7 @@ import "@trainmeet/hubben/hubben.css";
 import "@trainmeet/hubben/bana.css";
 import "../src/trafikledning.css";
 import { DeltagarePage } from "../src/Deltagare";
-import { grimslov } from "../../skarmar/e2e/grimslov";
+import { grimslov, longLine } from "../../skarmar/e2e/grimslov";
 
 const root = createRoot(document.getElementById("root"));
 window.visa = (meet_id = "grimslov", access = true, language = "sv", version = 1, minute, run_key = "a", nowStatus = "ready", traffic_day = "sat") => {
@@ -44,6 +44,15 @@ window.bildprov = (participant, { language = "sv", nowStatus, run_key, version =
     now.clock.seconds = Number(time.slice(0, 2)) * 3600 + Number(time.slice(3)) * 60;
   }
   root.render(<DeltagarePage now={now} nowStatus={nowStatus} elapsedMs={0} message="" language={language}
+    initial={{ participant, pkg }} accessKey={participant.full} onLogIn={() => {}} />);
+};
+
+window.longLine = (participant, language = "sv") => {
+  const { now, pkg } = longLine(true);
+  now.legs.push({ leg: "last", train: "last", train_number: "6131", section: "s14",
+    state: "arrived", from_place: "p12", to_place: "p15", track: "3", arrival: "14:30" });
+  now.legs.push({ ...now.legs.at(-1), leg: "shared", train: "shared", train_number: "6132" });
+  root.render(<DeltagarePage now={now} elapsedMs={0} message="" language={language}
     initial={{ participant, pkg }} accessKey={participant.full} onLogIn={() => {}} />);
 };
 

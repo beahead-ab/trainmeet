@@ -877,6 +877,45 @@ try {
     assert.ok(await night.locator("th").evaluate(el => el.clientWidth > 90), "Läsbart stationsnamn");
     assert.ok(await fits());
     await page.evaluate(() => document.documentElement.style.fontSize = "");
+    if (width === 1440) {
+      // S8 and H49. The whole layout should fit on a desk outside the meet too.
+      await page.setViewportSize({ width, height: 920 });
+      await page.evaluate(person => window.longLine(person), outside);
+      const board = page.locator(".deltagare-bana");
+      await board.locator('[data-station="p15"]').waitFor();
+      const wholeLine = () => board.locator(".driftplats").evaluateAll(nodes =>
+        nodes.length === 16 && nodes.every(n => {
+          const box = n.getBoundingClientRect();
+          return box.left >= 0 && box.right <= innerWidth;
+        }));
+      assert.ok(await wholeLine(), "All 16 places on the public landing page");
+      await page.evaluate(() => window.scrollTo(0, 0));
+      assert.match(await board.locator(":scope > .delade-spar").innerText(), /6131[\s\S]*6132/);
+      assert.ok(await board.locator("#deltagare-tal").evaluate(el =>
+        el.getBoundingClientRect().bottom + scrollY <= innerHeight), "Shared track and train counts in view");
+      assert.equal(await board.locator(".strecka .tagnummer").count(), 8);
+      assert.equal(await board.locator(".forarikoner").count(), 0);
+      assert.doesNotMatch(await text(), /Provnät|provkod-fiktiv/);
+      await board.locator("#deltagare-tal button").press("Enter");
+      await board.getByRole("button", { name: /Station 16.*6131/ }).press("Space");
+      const siding = board.locator('[data-station="p15"] .ruta');
+      assert.ok(await siding.evaluate(el => {
+        const area = el.closest(".bana-svep"), view = area.getBoundingClientRect(), box = el.getBoundingClientRect();
+        return document.activeElement === area && area.scrollWidth > area.clientWidth && area.scrollLeft > 0
+          && box.left >= view.left && box.right <= view.right;
+      }), "Train 6131 opens its station at full size");
+      await board.getByRole("button", { name: "Avsluta närbild" }).press("Enter");
+      await board.getByRole("button", { name: "Förstora spåren" }).waitFor();
+      assert.ok(await wholeLine());
+      await page.evaluate(person => window.longLine(person, "en"), outside);
+      await board.getByRole("button", { name: "Enlarge tracks" }).press("Enter");
+      await board.getByRole("button", { name: "Exit close-up" }).press("Enter");
+      assert.ok(await wholeLine());
+      await page.setViewportSize({ width: 390, height: 844 });
+      await board.getByRole("button", { name: "Enlarge tracks" }).waitFor({ state: "detached" });
+      await board.locator(".bana-hoger button").first().waitFor();
+      assert.ok(await fits());
+    }
     assert.deepEqual(errors, []);
     assert.deepEqual(writes, []);
     console.log(width, "Dela, Anslut, utloggning, 503, återanslutning, banbyte, sen version, tom vy, tåg på banan och tidtabell OK");
