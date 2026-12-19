@@ -89,7 +89,7 @@
 .banoversikt[data-liten] .tagnummer {
   font-size: 20px;
 }
-.banoversikt[data-liten] [data-bred] .plats-namn { font-size: 20px; }
+.banoversikt[data-liten] [data-bred] .plats-namn { font-size: 22px; }
 .banoversikt[data-liten] [data-bred] .plats-tel,
 .banoversikt[data-liten] [data-bred] .plats-sort { font-size: 14px; }
 .banoversikt[data-liten] [data-bred] .plats-antal { font-size: 17px; }
