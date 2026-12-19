@@ -22,6 +22,7 @@ from contracts import station
 from contracts.common import Weekday
 from contracts.meet import MeetPackage
 from contracts.reasons import Reason
+from core.changes import apply
 from drift.automatik import Automatik
 from drift.engine import Drift, Refused, model_time, next_weekday, parse_time
 from drift.now import now as nu
@@ -106,6 +107,35 @@ def test_the_day_changes_an_hour_before_the_new_days_first_train() -> None:
     assert started(package()).day_change_at() == (parse_time("05:00"), False)
     # A Monday-only meet has no train on Tuesday: then 05:00.
     assert started(package(daily=set())).day_change_at() == (parse_time("05:00"), False)
+
+
+def night_train(daily: set[str]) -> MeetPackage:
+    # 101 leaves Norrby 23:51 and stops at Åsen 23:59–00:01, one visit on two dates.
+    pkg = package(daily=daily)
+    for minutes in (600, 471):
+        pkg = apply(pkg, events.ChangeTimes(train="t101", minutes=minutes), f"move-{minutes}")
+    return pkg
+
+
+def test_a_stop_across_midnight_does_not_start_tuesday_early() -> None:
+    drift = started(night_train({"t101", "t102"}))
+    drift.set_day(events.DaySettings(mode=events.DayChangeMode.AUTOMATIC), START)
+    change = DAY + parse_time("05:05")
+    drift.day_tick(at(real(change) - 1))
+    assert (drift.game_day, drift.traffic_day) == (1, Weekday.MON)
+    status = drift.day_status(at(real(change) - 1))
+    assert (status.first, status.time) == ("06:05", "05:05")  # 102 leaves Sjövik first.
+    drift.day_tick(at(real(change)))
+    assert (drift.game_day, drift.traffic_day) == (2, Weekday.TUE)
+
+
+def test_placing_before_the_first_departure_ignores_the_following_night() -> None:
+    drift = started(night_train({"t101"}))
+    drift.new_day(events.NewDay(time="23:53"), at(1))
+    changed = events.DayChanged.model_validate(last(drift, events.EventKind.DAY_CHANGED).data)
+    assert changed.placed == parse_time("23:51") - 1
+    status = drift.day_status(at(1))
+    assert (status.first, status.time) == ("23:51", "22:51")
 
 
 def test_never_before_midnight_and_a_set_time_wins() -> None:
