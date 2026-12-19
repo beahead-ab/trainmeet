@@ -137,7 +137,7 @@ export type Point = [minute: number, row: number, call: Call];
 
 const clockTime = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
-function timeline(train: Train) {
+export function timeline(train: Train) {
   // Match Planering's timeline, also for older calls whose times roll back without
   // an explicit day_offset. A run can continue for more than one day.
   let last = 0;
