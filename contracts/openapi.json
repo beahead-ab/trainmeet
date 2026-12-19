@@ -64744,6 +64744,17 @@
           "kind": {
             "$ref": "#/components/schemas/trainmeet.sync-1.relay-call.RelayKind"
           },
+          "map_read": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.sync-1.relay-call.MapRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "key_hash": {
             "anyOf": [
               {
@@ -65307,6 +65318,41 @@
         "title": "LinePlaceKind",
         "type": "string"
       },
+      "trainmeet.sync-1.relay-call.MapRead": {
+        "additionalProperties": true,
+        "description": "LF29. En begäran till Pi:n som leder samma körning. Ett foto hämtas separat.",
+        "properties": {
+          "meet": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Meet",
+            "type": "string"
+          },
+          "revision": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Revision",
+            "type": "string"
+          },
+          "photo": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Photo"
+          }
+        },
+        "required": [
+          "meet",
+          "revision"
+        ],
+        "title": "MapRead",
+        "type": "object"
+      },
       "trainmeet.sync-1.relay-call.MeetContext": {
         "additionalProperties": true,
         "description": "Which meet, version and game day the client saw. A command for another is refused\nwith stale_meet_context, so an old choice never survives a change of meet or day.",
@@ -65612,6 +65658,7 @@
       },
       "trainmeet.sync-1.relay-call.RelayKind": {
         "enum": [
+          "driver_map",
           "connect",
           "connection",
           "snapshot",
@@ -66423,6 +66470,41 @@
         "title": "LinePlaceKind",
         "type": "string"
       },
+      "trainmeet.sync-1.relay-calls.MapRead": {
+        "additionalProperties": true,
+        "description": "LF29. En begäran till Pi:n som leder samma körning. Ett foto hämtas separat.",
+        "properties": {
+          "meet": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Meet",
+            "type": "string"
+          },
+          "revision": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Revision",
+            "type": "string"
+          },
+          "photo": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Photo"
+          }
+        },
+        "required": [
+          "meet",
+          "revision"
+        ],
+        "title": "MapRead",
+        "type": "object"
+      },
       "trainmeet.sync-1.relay-calls.MeetContext": {
         "additionalProperties": true,
         "description": "Which meet, version and game day the client saw. A command for another is refused\nwith stale_meet_context, so an old choice never survives a change of meet or day.",
@@ -66738,6 +66820,17 @@
           "kind": {
             "$ref": "#/components/schemas/trainmeet.sync-1.relay-calls.RelayKind"
           },
+          "map_read": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.sync-1.relay-calls.MapRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "key_hash": {
             "anyOf": [
               {
@@ -66885,6 +66978,7 @@
       },
       "trainmeet.sync-1.relay-calls.RelayKind": {
         "enum": [
+          "driver_map",
           "connect",
           "connection",
           "snapshot",
@@ -67350,6 +67444,26 @@
               }
             ],
             "default": null
+          },
+          "map_icons": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.sync-1.relay-answer.MapIcon"
+            },
+            "title": "Map Icons",
+            "type": "array"
+          },
+          "map_photo": {
+            "anyOf": [
+              {
+                "maxLength": 131072,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Map Photo"
           }
         },
         "required": [
@@ -68610,6 +68724,47 @@
           "train_number"
         ],
         "title": "LookupMatch",
+        "type": "object"
+      },
+      "trainmeet.sync-1.relay-answer.MapIcon": {
+        "additionalProperties": true,
+        "description": "En delad incheckning med en hänvisning till fotot, utan namn eller förar-id.",
+        "properties": {
+          "place": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Place",
+            "type": "string"
+          },
+          "initials": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Initials",
+            "type": "string"
+          },
+          "fading": {
+            "title": "Fading",
+            "type": "boolean"
+          },
+          "photo": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Photo"
+          }
+        },
+        "required": [
+          "place",
+          "initials",
+          "fading"
+        ],
+        "title": "MapIcon",
         "type": "object"
       },
       "trainmeet.sync-1.relay-answer.MeetContext": {

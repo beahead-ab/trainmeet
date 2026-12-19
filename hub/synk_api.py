@@ -53,7 +53,7 @@ from contracts.sync import (
 )
 from contracts.sync import Follower as FollowerInfo
 from drift.engine import Refused
-from drift.store import MissingRun
+from drift.store import MissingRun, epoch_of
 from hub.hubben import Authorization, SessionCookie, require_admin, session_of
 from hub.local import LocalLogin
 from hub.push import Senders
@@ -64,7 +64,7 @@ from synk import originals
 from synk.follower import Follower
 from synk.home import HomeError, Homes
 from synk.link import LinkError, Links
-from synk.relay import Relay
+from synk.relay import MapLink, Relay
 from synk.stations import Behind, NoOwners, Owners, StationError, Stations
 from synk.store import SyncError, Versions
 
@@ -352,6 +352,7 @@ def router(
                 # Ta över i molnet (H9): the Pi follows from here.
                 raise HTTPException(410, "Molnhubben har tagit över träffen.") from error
             raise HTTPException(409, "Molnhubben kör själv den körningen.") from error
+        relay.leading(MapLink(pi.hub_id, meet, pi.linked), epoch_of(sent.run))
         if running.meet == meet:
             running.follow(meet, sent.version)
         return RunAck(run=sent.run, ack=ack, answers=plans.answers(meet)).model_dump(mode="json")
@@ -383,6 +384,7 @@ def router(
     async def relay_calls(
         meet: str,
         response: Response,
+        driver_maps: bool = False,
         wait: Annotated[float, Query(ge=0, le=MAX_WAIT)] = 0.0,
         authorization: Authorization = None,
         spoken: SyncHeader = None,
@@ -391,7 +393,8 @@ def router(
         response.headers["Cache-Control"] = "no-store"
         _protocol(spoken)
         found = await run_in_threadpool(pi, meet, authorization)
-        calls = await relay.take(found.hub_id, wait)
+        reader = MapLink(found.hub_id, meet, found.linked) if driver_maps else None
+        calls = await relay.take(found.hub_id, wait, reader=reader)
         return RelayCalls(calls=calls).model_dump(mode="json")
 
     @routes.post("/api/sync/1/meets/{meet}/relay", status_code=204)
@@ -404,7 +407,8 @@ def router(
         """The Pi's answer to one call, for the client that waits for it."""
         _protocol(spoken)
         found = await run_in_threadpool(pi, meet, authorization)
-        if not relay.answer(found.hub_id, answer):
+        sender = MapLink(found.hub_id, meet, found.linked)
+        if not relay.answer(found.hub_id, answer, sender=sender):
             raise HTTPException(410, "Ingen väntar på svaret längre.")
         return Response(status_code=204)
 
