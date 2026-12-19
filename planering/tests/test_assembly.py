@@ -5,6 +5,7 @@ differ, the map, and the assembly as the package's attachment for the Pi (CAD-12
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from itertools import pairwise
 from pathlib import Path
 from uuid import UUID
 
@@ -39,7 +40,7 @@ from contracts.planning import (
     SourceKind,
 )
 from planering import assembly
-from planering.store import Planning, PlanningError
+from planering.store import Planning, PlanningError, StaleDraft
 
 CAD = "u-cad"
 
@@ -220,6 +221,91 @@ def test_the_assembly_gives_the_sections_their_lengths_through_the_places_betwee
     assert planning.file(src.sha256) == ("application/json", b"assembly as it came")
 
 
+def with_shortcut() -> AssemblyLayout:
+    drawing = layout()
+    drawing.places[1].stations.append("Hållplatsen")
+    drawing.links.append(
+        AssemblyLink(id="short", a="m-1", b="m-4", length=900, tracks=2, modules=["Genväg"])
+    )
+    return drawing
+
+
+def test_a_shorter_double_track_cannot_skip_a_matched_halt(planning: Planning) -> None:
+    meet = planned(planning)
+    src = cad_source()
+    preview = planning.stage_assembly(
+        meet, src, b"shortcut", with_shortcut(), revision=planning.draft(meet).revision
+    )
+    draft = planning.apply(meet, src.id, preview.review)
+    length = next(item for item in draft.lengths if item.section == "s1")
+    assert length.links == ["l1", "l2"]
+    assert (length.length, length.tracks) == (3100, 1)
+    assert not any(q.id == "cad-spar-s1" for q in draft.questions)
+    other = next(q for q in draft.questions if q.id == "cad-spar-utan-stracka-aby-bby")
+    assert other.cause == assembly.CAD_SECTION
+    assert "direkt" in other.message
+
+
+def test_a_missing_connection_at_the_halt_is_a_question_even_with_a_shortcut(
+    planning: Planning,
+) -> None:
+    meet = planned(planning)
+    src = cad_source()
+    drawing = with_shortcut()
+    drawing.through[:] = [t for t in drawing.through if t.place != "m-2"]
+    before = planning.draft(meet)
+    preview = planning.stage_assembly(meet, src, b"cut", drawing, revision=before.revision)
+    draft = planning.apply(meet, src.id, preview.review)
+    assert not any(item.section == "s1" for item in draft.lengths)
+    assert not any(f.ref == "section:s1.length" for f in draft.facts)
+    question = next(q for q in draft.questions if q.id == "cad-stracka-s1")
+    assert "Hållplatsen" in question.message
+    assert question.answer is None and question.refs == ["section:s1"]
+    assert draft.package is not None and before.package is not None
+    assert draft.package.sections == before.package.sections
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_cad_must_visit_both_intermediate_places_in_the_order_of_the_parts(reverse: bool) -> None:
+    drawing = with_shortcut()
+    # Aby – Hpl – Eby – Bby, 1 500 + 600 + 1 000 + 200 + 700. There is a shorter
+    # way through the same two places in the wrong order.
+    drawing.places[-1].stations.append("Dby")
+    drawing.links.pop()  # no direct track in this case
+    drawing.links[1] = drawing.links[1].model_copy(update={"b": "m-8"})
+    drawing.links.extend(
+        [
+            AssemblyLink(id="end", a="m-8", b="m-4", length=700, tracks=1),
+            AssemblyLink(id="early", a="m-1", b="m-8", length=100, tracks=1),
+            AssemblyLink(id="late", a="m-2", b="m-4", length=100, tracks=1),
+        ]
+    )
+    drawing.through.extend(
+        [
+            AssemblyThrough(place="m-8", a="l2", b="end", length=200),
+            AssemblyThrough(place="m-8", a="early", b="l2", length=200),
+            AssemblyThrough(place="m-2", a="l2", b="late", length=600),
+        ]
+    )
+    chain = ["aby", "hpl", "dby", "bby"]
+    links = ["l1", "l2", "end"]
+    if reverse:
+        chain.reverse()
+        links.reverse()
+    section = Section(
+        id="via",
+        place_a=chain[0],
+        place_b=chain[-1],
+        parts=[
+            SectionPart(id=f"p{i}", from_place=a, to_place=b)
+            for i, (a, b) in enumerate(pairwise(chain))
+        ],
+    )
+    laid = assembly.lay({p.id: p for p in plan().places}, {"via": section}, drawing, {}, None)
+    (length,) = laid.lengths
+    assert (length.links, length.length) == (links, 4000)
+
+
 def test_answers_and_confirmations_are_kept_when_the_plan_is_read_again(
     planning: Planning,
 ) -> None:
@@ -256,6 +342,106 @@ def test_answers_and_confirmations_are_kept_when_the_plan_is_read_again(
     assert {s.id: s.tracks for s in mine.package.sections}["s2"] == TrackKind.SINGLE
     # Every place on the map is in the assembly once Dby is out: Bana stands where it has them.
     assert "dby" not in mine.package.display.reference_layout
+
+
+def _confirmed_lengths(planning: Planning) -> str:
+    meet = planned(planning)
+    source = cad_source()
+    preview = planning.stage_assembly(
+        meet, source, b"first", layout(), revision=planning.draft(meet).revision
+    )
+    planning.apply(meet, source.id, preview.review)
+    for ref in ("section:s1.length", "section:s2.length"):
+        planning.change(meet, ConfirmChange(confirm=ref))
+    return meet
+
+
+def test_only_the_length_that_changed_needs_a_new_confirmation(planning: Planning) -> None:
+    meet = _confirmed_lengths(planning)
+    drawing = layout(revision=4)
+    drawing.links[0] = drawing.links[0].model_copy(update={"length": 2450})
+    for key, revised, mm in [("d", drawing, 4050), ("e", layout(), 3100)]:
+        src = cad_source(key)
+        preview = planning.stage_assembly(
+            meet, src, key.encode(), revised, revision=planning.draft(meet).revision
+        )
+        unchanged = planning.draft(meet)
+        if key == "d":
+            assert [s.replace("\u00a0", " ") for s in preview.report.left_out] == [
+                "Bekräftelsen av 3 100 mm för Aby – Bby utgår. "
+                "Granska det nya måttet 4 050 mm i Bana."
+            ]
+            assert next(item.length for item in unchanged.lengths if item.section == "s1") == 3100
+        else:
+            assert not preview.report.left_out
+        draft = planning.apply(meet, src.id, preview.review)
+        with pytest.raises(StaleDraft):
+            planning.change(
+                meet, ConfirmChange(confirm="section:s1.length"), revision=unchanged.revision
+            )
+        assert draft == planning.draft(meet)
+        assert next(item.length for item in draft.lengths if item.section == "s1") == mm
+        facts = {f.ref: f for f in draft.facts}
+        assert facts["section:s1.length"].certainty == Certainty.LIKELY
+        assert facts["section:s2.length"].certainty == Certainty.CONFIRMED
+        assert [c.confirm for c in draft.changes if isinstance(c, ConfirmChange)] == [
+            "section:s2.length"
+        ]
+    again = planning.change(meet, ConfirmChange(confirm="section:s1.length"))
+    assert (
+        next(f for f in again.facts if f.ref == "section:s1.length").certainty
+        == Certainty.CONFIRMED
+    )
+
+
+def test_a_removed_length_cannot_be_already_confirmed_when_the_track_returns(
+    planning: Planning,
+) -> None:
+    meet = _confirmed_lengths(planning)
+    disconnected = layout(through=[])
+    for key, revised in [("d", disconnected), ("e", layout())]:
+        src = cad_source(key)
+        preview = planning.stage_assembly(
+            meet, src, key.encode(), revised, revision=planning.draft(meet).revision
+        )
+        draft = planning.apply(meet, src.id, preview.review)
+        facts = {f.ref: f for f in draft.facts}
+        if revised is disconnected:
+            assert "saknar längd" in preview.report.left_out[0]
+            assert "section:s1.length" not in facts
+        else:
+            assert facts["section:s1.length"].certainty == Certainty.LIKELY
+        assert facts["section:s2.length"].certainty == Certainty.CONFIRMED
+
+
+def test_a_different_route_with_the_same_id_and_millimetres_is_not_confirmed(
+    planning: Planning,
+) -> None:
+    meet = _confirmed_lengths(planning)
+    src = json_source("b")
+    result = json_result(src)
+    result.package.sections[0] = Section(id="s1", place_a="aby", place_b="bby")
+    draft = planning.add_source(meet, src, b"direct", result)
+    assert next(item.length for item in draft.lengths if item.section == "s1") == 3100
+    facts = {f.ref: f for f in draft.facts}
+    assert facts["section:s1.length"].certainty == Certainty.LIKELY
+    assert facts["section:s2.length"].certainty == Certainty.CONFIRMED
+
+
+def test_a_new_assembly_with_the_same_links_does_not_take_over_confirmations(
+    planning: Planning,
+) -> None:
+    meet = _confirmed_lengths(planning)
+    src = cad_source("d")
+    revised = layout(assembly=UUID("00000000-0000-4000-8000-0000000000bb"))
+    preview = planning.stage_assembly(
+        meet, src, b"other", revised, revision=planning.draft(meet).revision
+    )
+    assert len(preview.report.left_out) == 2
+    assert all("Underlaget för längden har ändrats" in s for s in preview.report.left_out)
+    draft = planning.apply(meet, src.id, preview.review)
+    assert len(draft.lengths) == 2
+    assert all(f.certainty == Certainty.LIKELY for f in draft.facts if f.ref.endswith(".length"))
 
 
 def test_a_section_the_assembly_has_no_tracks_for_is_a_question(planning: Planning) -> None:
