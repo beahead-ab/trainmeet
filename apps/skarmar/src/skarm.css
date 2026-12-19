@@ -575,7 +575,7 @@ main:has(> .las-rad) > :is(.anslut, .vantar) {
 .bana-fot > span:first-child {
   flex: 1;
 }
-.teckning::before {
+.diagram-vy .teckning::before {
   content: "";
   display: inline-block;
   width: 1.6vw;
@@ -583,21 +583,6 @@ main:has(> .las-rad) > :is(.anslut, .vantar) {
   margin-right: 0.4vw;
   vertical-align: middle;
   border-top: 4px solid var(--mute);
-}
-.teckning.klar::before {
-  border-top-color: var(--green);
-}
-.teckning.belagt::before {
-  border-top-color: #ff5b4f;
-}
-.teckning.begard::before {
-  border-top: 4px dashed var(--yellow);
-}
-.teckning.kommer::before {
-  border-top: 3px dashed var(--blue);
-}
-.teckning.slutar::before {
-  border-top: 3px dotted var(--mute);
 }
 @media (max-width: 900px), (max-aspect-ratio: 1/1) {
   .bana-vy {

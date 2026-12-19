@@ -7,7 +7,7 @@ import { Strackor } from "./Strackor";
 import { Andringar } from "./Andringar";
 import { Följer, Rattelser, Spärrad, Tillbakadragen } from "./Versionsbyte";
 import type { DriftChange } from "./changes";
-import { BanaSvep, useDriverIcons, DeladeSpar, leaderSilent, numbers, reminderMinutes, sectionLabel, SWEDISH, trafficOf, type MeetChoice } from "@trainmeet/hubben";
+import { BanaSvep, Bantecken, useDriverIcons, DeladeSpar, leaderSilent, numbers, reminderMinutes, sectionLabel, SWEDISH, trafficOf, type MeetChoice } from "@trainmeet/hubben";
 import { CASES, DISTURBANCES, DRIVER_MESSAGES, LOST, ORDINARY, STATES, WEEKDAYS, byStation, dayDue, dayName, dayNote, dayTitle, modeText, partText, placeCode, placeName, stationOf } from "./drift";
 import { alarmText } from "./Forare";
 import { Chip, Chips } from "./ui";
@@ -275,7 +275,11 @@ export function FastClock({ now }: { now: Now }) {
 }
 
 /** SKARM-21: the same live track fields as Deltagarna and the room screens. */
-function Banan({ pkg, now, elapsedMs, stale }: { pkg: Package; now: Now; elapsedMs: number; stale: boolean }) {
+function Banan({ pkg, now, elapsedMs, stale, automation }: {
+  pkg: Package; now: Now; elapsedMs: number; stale: boolean; automation: Automation | null;
+}) {
+  const settings = automation?.settings;
+  const minutes = settings?.enabled && settings.stabling ? settings.stabling_minutes : null;
   const traffic = trafficOf(pkg, now);
   const drivers = useDriverIcons(stale ? null : now.switch_revision);
   const summary = numbers(traffic, SWEDISH).map(([count, label]) => `${count} ${label}`).join(" · ");
@@ -288,6 +292,7 @@ function Banan({ pkg, now, elapsedMs, stale }: { pkg: Package; now: Now; elapsed
       </div>
       <BanaSvep drivers={drivers} sectionPrefix="nu-section-" pkg={pkg} now={now} traffic={traffic} />
       <DeladeSpar pkg={pkg} traffic={traffic} />
+      <Bantecken minutes={minutes} />
     </section>
   );
 }
@@ -382,7 +387,8 @@ function Meet(props: NuProps & { now: Now; leaderAdmin?: boolean }) {
         <button type="button" onClick={() => goToPanel("nu-sida")}>Version och drift</button>
       </div>}
       {props.lineFailed && !mapPackage && <p className="kort" role="status">Det gick inte att hämta banan. Sidan försöker igen.</p>}
-      {mapPackage && <Banan pkg={mapPackage} now={now} elapsedMs={props.elapsedMs ?? 0} stale={stale} />}
+      {mapPackage && <Banan pkg={mapPackage} now={now} elapsedMs={props.elapsedMs ?? 0} stale={stale}
+        automation={admin && !stale ? props.automation : null} />}
       <div className="nu-spalter">
         <div id="nu-trafik" role="region" aria-label="Trafiken" tabIndex={-1}>
           {admin ? <Andringar key={JSON.stringify([now.version, now.locked])} now={now} pkg={pkg} filters={filters} showList={view === "changes"}
