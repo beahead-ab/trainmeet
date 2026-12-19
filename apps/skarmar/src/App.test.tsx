@@ -52,6 +52,22 @@ describe("a meet screen (SKARM-14)", () => {
     expect(none).not.toContain('id="qr-koder"');
   });
 
+  it("keeps the meet link but never the Wi-Fi code when the screen loses the Hub (S8)", () => {
+    const share = { wifi: true, link: "http://trainmeet.local/", wifi_qr_revision: "2a".repeat(12) };
+    for (const view of ["clock", "clock_digital"] as const) {
+      const props = { fetchedAt: 0, now: 9000, message: "", code: "" };
+      const lost = renderToStaticMarkup(<Screen picture={picture({ view, share })} offline {...props} />);
+      expect(lost).toContain("Kontakt saknas");
+      expect(lost).toContain("traffen.svg");
+      expect(lost).not.toContain("wifi.svg");
+      expect(lost).not.toContain(share.wifi_qr_revision);
+      // The local Hub may still confirm the network when its leader is silent.
+      const here = renderToStaticMarkup(<Screen picture={picture({ view, share, leader_silent: true })} {...props} />);
+      expect(here).toContain("Inga nya besked");
+      expect(here).toContain("wifi.svg");
+    }
+  });
+
   it("shows the meet clock, analog or digital, running on at its speed between the hub's answers (SKARM-23)", () => {
     const html = renderToStaticMarkup(<Screen picture={picture()} fetchedAt={0} now={0} message="" code="" />);
     expect(html).toContain('id="clock-view" class="klocka morkt gar analog"');

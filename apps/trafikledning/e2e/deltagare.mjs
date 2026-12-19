@@ -252,9 +252,28 @@ try {
       await page.setViewportSize({ width, height: 844 });
       await right.waitFor();
     }
+    const qr = "**/api/deltagare/*.svg*";
+    const failed = [];
+    if (width === 390) {
+      await page.route(qr, route => {
+        failed.push(new URL(route.request().url()).pathname);
+        return route.fulfill({ status: 503 });
+      });
+    }
     await share.focus();
     await page.keyboard.press("Enter");
     await sheet.waitFor();
+    if (width === 390) {
+      await sheet.getByText("Väntar på kod").nth(1).waitFor();
+      assert.deepEqual(failed.sort(), ["/api/deltagare/traffen.svg", "/api/deltagare/wifi.svg"]);
+      await page.unroute(qr);
+      // The next successful access read should restore both codes.
+      await page.clock.fastForward(6100);
+      await page.waitForFunction(() => {
+        const codes = [...document.querySelectorAll(".qr-par img")];
+        return codes.length === 2 && codes.every(i => i.naturalWidth > 0);
+      });
+    }
     assert.equal(await sheet.locator("img").count(), 2);
     const close = sheet.getByRole("button", { name: "Stäng" });
     assert.ok(await close.evaluate(el => el === document.activeElement && el.getBoundingClientRect().top >= 0));
