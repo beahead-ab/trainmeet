@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { planChangeText } from "@trainmeet/design";
-import { leaderSilent, WEEKDAYS } from "@trainmeet/hubben";
+import { leaderSilent, publicationOf, WEEKDAYS } from "@trainmeet/hubben";
 import type { Now, PlanVersion, SwitchPreview, SwitchVersion, TakeOver } from "./api";
 import { changeText, type ChangeNow, type Package } from "./changes";
 import { Chip, Chips } from "./ui";
@@ -138,8 +138,21 @@ function TakeOverForm({ meet, leader, onTakeOver }: {
 export const sameSelection = (checked: string[], selected: string[]) =>
   checked.length === selected.length && checked.every((id, i) => selected[i] === id);
 
+/** Plain text from the planner. Only the current meet's authorized version list carries it. */
+export function VersionNote({ version }: { version?: PlanVersion }) {
+  const info = publicationOf(version);
+  return info?.change_note ? (
+    <div className="versionsnotis">
+      <p className="versionsmeddelande">{info.change_note}</p>
+      <p className="liten">{info.author} · {info.hub_name}</p>
+    </div>
+  ) : null;
+}
+
 export function Versionsbyte({ now, pkg, versions, preview, onPreview, onSwitch, onForce, onCallOff }: SwitchProps) {
   const [drop, setDrop] = useState<string[]>([]);
+  // A follower can show the planner's note, never the switch actions.
+  if (now.leader || now.locked) return null;
   const waiting = now.switch;
   const next = newer(versions, now.version ?? 1).at(-1);
   if (now.meet_id === "provbanan" && !waiting) return null;
@@ -156,6 +169,7 @@ export function Versionsbyte({ now, pkg, versions, preview, onPreview, onSwitch,
     return (
       <section id="switch" className="kort" aria-labelledby="switch-title">
         <h2 id="switch-title">{`Byte till version ${waiting.version} väntar`}</h2>
+        <VersionNote version={versions?.find(v => v.number === waiting.version)} />
         <p className="pamin">{`Tåg ${(waiting.waits_for ?? []).join(", ")} är ute och får ändringar i version ${waiting.version}. Bytet görs när de är framme.`}</p>
         <div className="rad">
           <button id="switch-force" type="button" className="fara" onClick={onForce}>
@@ -197,6 +211,7 @@ export function Versionsbyte({ now, pkg, versions, preview, onPreview, onSwitch,
           </button>
         )}
       </div>
+      <VersionNote version={next} />
       <p className="liten">{`Träffen kör version ${now.version}. Klockan, tågens lägen och de öppna klareringarna följer med vid bytet.`}</p>
       {open && (
         <>

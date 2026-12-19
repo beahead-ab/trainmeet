@@ -5,6 +5,8 @@ when the sources are read again, and one let go in Drift before an answer is wit
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
+from hashlib import sha256
 from pathlib import Path
 from threading import Barrier
 
@@ -12,8 +14,9 @@ import pytest
 
 from contracts import drift as changes
 from contracts.drift import ProposalStatus
-from contracts.planning import NewMeet
+from contracts.planning import NewMeet, Version
 from core import changes as driftchanges
+from planering.compare import published
 from planering.store import Planning, PlanningError, StaleDraft, UnknownProposal
 from planering.tests.test_planning import MON, SUN, result, source
 
@@ -93,6 +96,57 @@ def test_ta_med_lays_it_on_the_draft_and_it_stays_when_the_source_is_read_again(
     assert planning.answers(meet) == {"c1": ProposalStatus.TAKEN, "c2": ProposalStatus.TAKEN}
     package = planning.freeze(meet)
     assert "x-c2" in {t.id for t in package.trains}, "the next version has it"
+
+
+def test_version_comparison_uses_only_applied_changes_after_reimport(
+    planning: Planning, meet: str
+) -> None:
+    """#441. Same three decisions, before Ta med, after it and with different sources."""
+    package = planning.freeze(meet)
+    saved = package.model_dump_json().encode()
+    version = Version(
+        meet=meet, number=1, published=datetime.now(UTC), checksum=sha256(saved).hexdigest()
+    )
+    proposed: list[changes.DriftChange] = [
+        changes.ExtraTrain(number="9801", copy_of="t101", departure="10:00"),
+        changes.CancelTrain(train="t102"),
+        changes.ChangeTimes(train="t101", minutes=5),
+    ]
+    for i, change in enumerate(proposed):
+        propose(planning, meet, f"c{i}", change)
+    waiting = published(version, package, planning.draft(meet))
+    assert not waiting.added_trains and not waiting.removed_trains and waiting.times == 0
+    for i in range(3):
+        planning.take(meet, f"c{i}", planning.draft(meet).revision)
+    taken = published(version, package, planning.draft(meet))
+    assert taken.added_trains == ["9801"] and taken.removed_trains == ["102"]
+    calls = next(t.calls for t in package.trains if t.id == "t101")
+    assert taken.times == sum(bool(c.arrival or c.departure) for c in calls)
+    assert taken.tracks == 0 and taken.other_trains == []
+    station = next(p for p in package.places if p.id == calls[0].place)
+    track = next(t.name for t in station.tracks if t.name != calls[0].track)
+    propose(planning, meet, "track", changes.ChangeTrack(call=calls[0].id, track=track))
+    taken_track = planning.take(meet, "track", taken.revision)
+    tracks = published(version, package, taken_track)
+    assert tracks.tracks == 1 and tracks.times == taken.times
+    assert tracks.other_trains == []
+    # A taken extra train can no longer be copied. It stays visible as a missing
+    # decision in Versioner, but it must not be counted as a new train either.
+    fresh = source(digest="b")
+    imported = result(fresh)
+    without = driftchanges.apply(imported.package, changes.CancelTrain(train="t101"), "gone")
+    changed = planning.add_source(
+        meet, fresh, b"2", imported.model_copy(update={"package": without})
+    )
+    assert not changed.taken[0].applied
+    after = published(version, package, changed)
+    assert not after.added_trains and after.times == after.tracks == 0
+    assert set(after.removed_trains) == {"101", "102"}
+    restored = source(digest="c")
+    planning.add_source(meet, restored, b"3", result(restored))
+    back = published(version, package, planning.draft(meet))
+    assert back.model_copy(update={"revision": tracks.revision}) == tracks
+    assert package.model_dump_json().encode() == saved
 
 
 def test_only_changes_that_fit_the_current_source_are_included(

@@ -12,5 +12,6 @@ export { Banoversikt, lineStrip, type BanoversiktProps } from "./Banoversikt";
 export { between, drawing, gridOf, linksOf, minutesOf, plural, reminderMinutes, sectionLabel, summary, trafficOf, type Leg, type Link, type Traffic } from "./bana";
 export { callDays, clock, DAY, KIND, lines, lineSections, marksOf, minutes, onLine, runTimes, runs, runsBetween, times, trafficDays, WEEK, type Line, type Mark, type Point } from "./graf";
 export { labelRows } from "./namnrader";
+export { publicationOf } from "./publication";
 export { ENGLISH, nextHappenings, numbers, SWEDISH, type Happening, type Words } from "./happenings";
 export { openedOnOutput, openOnOutput, outputAddress, outputOf, OUTPUTS, RELOCK_MS, useRelock } from "./utgang";

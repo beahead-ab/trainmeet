@@ -146,6 +146,93 @@ def test_a_pi_linked_with_a_code_follows_the_meets_versions(
     assert reach.key not in pi.get("/api/hub/cloud").text
 
 
+@pytest.mark.parametrize("take_home", [False, True])
+def test_the_pis_first_follow_after_upgrade_recovers_the_publishers_message(
+    cloud: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, take_home: bool
+) -> None:
+    pi = pi_for(cloud, tmp_path)
+    store = follower(pi).versions
+    receive = store.receive
+    # The earlier Pi kept the version and the package, not the new private fields.
+    with monkeypatch.context() as legacy:
+        legacy.setattr(store, "receive", lambda v, data, **kw: receive(v, data))
+        assert link(pi, cloud).status_code == 200
+        if take_home:
+            assert pi.post(f"/api/hub/cloud/{MEET}/take").is_success
+    before = store.stored(MEET, 1)
+    assert store.publications(MEET) == {}
+    assert follow(pi)
+    assert not follow(pi)
+    assert store.stored(MEET, 1) == before
+    path = f"{API}/meets/{MEET}/versions"
+    assert pi.get(path).json()[0]["publication"] == {
+        "author": "Administratör",
+        "hub_name": "Molnet",
+    }
+    assert "publication" not in TestClient(pi.app).get(path).text
+
+
+def test_an_upgraded_cloud_recovers_the_message_once_when_the_pi_is_home(
+    cloud: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pi = pi_for(cloud, tmp_path)
+    assert link(pi, cloud).is_success
+    assert pi.post(f"/api/hub/cloud/{MEET}/take").is_success
+    # Publish a different package at home. No background publication thread in this test.
+    store = follower(pi).versions
+    package = store.package(MEET, 1)
+    another = package.model_copy(
+        update={"meet": package.meet.model_copy(update={"name": "Värnamo i morgon"})}
+    )
+    receipt = planning.PublicationDetails(
+        author="Administratör", hub_name="Pi:n hemma", change_note="Telefon 555"
+    )
+    store.publish(MEET, another.model_dump_json().encode(), publication=receipt)
+    mirror = follower(cloud).versions
+    receive = mirror.receive
+    with monkeypatch.context() as legacy:
+        legacy.setattr(mirror, "receive", lambda v, data, **kw: receive(v, data))
+        assert follow(pi)
+    before = mirror.stored(MEET, 2)
+    assert "2" not in mirror.publications(MEET)
+    # A cloud that does not know this field must not receive the whole package
+    # again on every round. An unchanged list uses the mark for the next long-poll.
+    read = follower(pi).call
+    checks: list[str] = []
+
+    def old_cloud(
+        method: str, url: str, headers: Mapping[str, str], body: bytes | None, timeout: float
+    ) -> tuple[int, bytes]:
+        assert method == "GET" and "/versions?" in url
+        status, data = read(method, url, headers, body, timeout)
+        checks.append(url)
+        listed = sync.VersionList.model_validate_json(data)
+        return status, listed.model_dump_json(exclude={"publications"}).encode()
+
+    with monkeypatch.context() as legacy:
+        legacy.setattr(follower(pi), "call", old_cloud)
+        assert not follow(pi)
+        assert not follow(pi)
+    assert len(checks) == 2 and "known=&" not in checks[-1]
+
+    def current_mark() -> str:
+        [reach] = follower(pi).links.reaches()
+        answer = cloud.get(
+            f"{SYNC}/meets/{MEET}/versions", headers={"Authorization": f"Bearer {reach.key}"}
+        )
+        return sync.VersionList.model_validate(answer.json()).mark
+
+    old = current_mark()
+    assert follow(pi)
+    updated = current_mark()
+    assert old != updated, "another linked Pi must hear about the recovered message"
+    assert not follow(pi)
+    assert updated == current_mark()
+    assert mirror.stored(MEET, 2) == before
+    assert mirror.publications(MEET)["2"] == receipt
+    assert "Telefon 555" not in TestClient(cloud.app).get(f"{API}/meets/{MEET}/versions").text
+
+
 def test_a_new_version_and_a_withdrawal_follow(cloud: TestClient, tmp_path: Path) -> None:
     pi = pi_for(cloud, tmp_path)
     assert link(pi, cloud).status_code == 200
@@ -161,9 +248,17 @@ def test_a_new_version_and_a_withdrawal_follow(cloud: TestClient, tmp_path: Path
         },
     )
     assert changed.status_code == 200, changed.text
-    assert publish_draft(cloud).status_code == 201
+    path = f"{API}/meets/{MEET}/versions"
+    publication = {"revision": changed.json()["revision"], "change_note": "Nytt nummer till Åsen"}
+    assert cloud.post(path, json=publication).status_code == 201
     assert follow(pi)
-    assert [v["number"] for v in pi.get(f"{API}/meets/{MEET}/versions").json()] == [1, 2]
+    assert [v["number"] for v in pi.get(path).json()] == [1, 2]
+    assert pi.get(path).json()[-1]["publication"] == {
+        "author": "Administratör",
+        "hub_name": "Molnet",
+        "change_note": publication["change_note"],
+    }
+    assert "change_note" not in TestClient(pi.app).get(path).text
     assert cloud.post(f"{API}/meets/{MEET}/versions/1/withdraw").status_code == 200
     assert follow(pi)
     [first, _] = pi.get(f"{API}/meets/{MEET}/versions").json()
@@ -580,12 +675,19 @@ def test_the_meets_home_moves_to_the_pi_and_back(cloud: TestClient, tmp_path: Pa
         },
     )
     assert changed.status_code == 200, changed.text
-    assert publish_draft(pi).status_code == 201
+    publication = {"revision": changed.json()["revision"], "change_note": "Telefon 555"}
+    assert pi.post(f"{API}/meets/{MEET}/versions", json=publication).status_code == 201
     follow(pi)
     up_versions = cloud.get(f"{API}/meets/{MEET}/versions").json()
     down_versions = pi.get(f"{API}/meets/{MEET}/versions").json()
     assert [v["checksum"] for v in up_versions] == [v["checksum"] for v in down_versions]
     assert len(up_versions) == 2
+    assert up_versions[-1]["publication"] == {
+        "author": "Administratör",
+        "hub_name": "Pi:n hemma",
+        "change_note": publication["change_note"],
+    }
+    assert "change_note" not in TestClient(cloud.app).get(f"{API}/meets/{MEET}/versions").text
     # Lämna tillbaka: the cloud has what the Pi changed, and is the home again.
     back = pi.post(f"/api/hub/cloud/{MEET}/back")
     assert back.status_code == 200, back.text
