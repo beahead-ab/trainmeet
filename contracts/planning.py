@@ -220,6 +220,11 @@ class IdMeetChoice(Contract):
     hub_meet: Id | None = None
 
 
+ChangeNote = Annotated[
+    str, Field(max_length=500, description="Vad har ändrats? Visas i Nu för trafikledningen.")
+]
+
+
 class Version(Contract):
     """A published version: frozen, never changed, never deleted (Ordlista)."""
 
@@ -237,6 +242,24 @@ class Version(Contract):
     withdrawn: datetime | None = Field(
         default=None,
         description="Tillbakadragen (PLAN-18): kan inte startas eller följas, men finns kvar.",
+    )
+
+
+class PublicationDetails(Contract, extra="ignore"):
+    """Only with authority for the meet. Never a subject id, address or login token."""
+
+    author: Text = Field(
+        description="Visningsnamnet vid publiceringen eller Administratör vid PIN."
+    )
+    hub_name: Text = Field(description="Namnet på den Hubb som publicerade versionen.")
+    change_note: ChangeNote | None = Field(default=None, exclude_if=lambda note: not note)
+
+
+class PublishedVersion(Version):
+    """Older versions and public readers only have the basic version information."""
+
+    publication: PublicationDetails | None = Field(
+        default=None, exclude_if=lambda info: info is None
     )
 
 
@@ -479,6 +502,12 @@ class ReviewedDraft(Contract):
     """A decision based on the draft the planner has seen (H81, PLAN-38)."""
 
     revision: int = Field(ge=0, strict=True, description="Utkastets granskade revision.")
+
+
+class Publication(ReviewedDraft):
+    """Texten sparas med den publicerade versionen, utanför det publika träffpaketet."""
+
+    change_note: ChangeNote | None = None
 
 
 class ClockChange(Contract):
@@ -899,6 +928,23 @@ class Difference(Contract):
     added: int = Field(default=0, ge=0)
     removed: int = Field(default=0, ge=0)
     changed: int = Field(default=0, ge=0)
+
+
+class VersionComparison(ReviewedDraft):
+    """Utkastets faktiska innehåll jämfört med ett fryst paket, utan väntande förslag."""
+
+    meet: Id
+    number: int = Field(ge=1)
+    checksum: str = Field(pattern=r"^[0-9a-f]{64}$")
+    times: int = Field(ge=0, description="Tågbesök med ändrad tid eller dygn, en gång per besök.")
+    tracks: int = Field(ge=0, description="Tågbesök med ändrat spår.")
+    added_trains: list[Text]
+    removed_trains: list[Text]
+    other_trains: list[Text] = Field(description="Andra ändringar på befintliga tåg.")
+    places: Difference = Field(description="Telefonnummer räknas separat.")
+    sections: Difference
+    phones: list[Text] = Field(description="Befintliga driftplatser med ändrat telefonnummer.")
+    other: list[Text] = Field(description="Övriga ändrade delar av paketet.")
 
 
 class SourceReview(ReviewedDraft):

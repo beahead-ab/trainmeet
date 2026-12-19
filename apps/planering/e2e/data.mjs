@@ -485,6 +485,17 @@ try {
       }
     };
     await fits();
+    const by = page.locator("#versions .utgivare");
+    const latest = page.locator("#versions tr").first().locator("summary");
+    await latest.filter({ hasText: "Vad har ändrats?" }).waitFor();
+    assert.deepEqual(await by.allTextContents(), [
+      "AvLinnea Berg", "VarMolnet", "AvAdministratör", "VarPi Grimslöv", "AvEva Lund", "VarMolnet", "Av—", "Var—",
+    ]);
+    await latest.press("Enter");
+    assert.equal(await page.locator("#versions details[open] p").innerText(), "Nytt möte för 4103 i Grimslöv.");
+    await fits();
+    await latest.press("Enter");
+    await page.evaluate(() => window.scrollTo(0, 0));
     const layout = await page.locator(".versionssida").evaluate(root => {
       const area = name => {
         const { x, y, width, bottom } = root.querySelector(name).getBoundingClientRect();
@@ -508,6 +519,10 @@ try {
     const active = page.locator("#versions tr").filter({ has: page.locator(".planlage.drift") });
     assert.equal(await active.locator("b").innerText(), "Version 4");
     assert.doesNotMatch(await page.locator(".nasta").innerText(), /9801/);
+    const totals = page.locator(".jamforelse dd");
+    await totals.first().waitFor();
+    assert.deepEqual(await totals.allTextContents(), ["3","0","0","0","0","1"]);
+    assert.equal(await page.locator("#change-note").inputValue(), "");
     const jump = async id => {
       const link = page.locator(`.versionssida a[href="#${id}"]`);
       await link.focus();
@@ -572,11 +587,54 @@ try {
     assert.equal(await page.locator("#withdraw-confirm").count(), 0);
     assert.ok(await withdraw.evaluate(el => el === document.activeElement));
     if (width === 320) {
+      // The role ends between two requests. A late reply cannot bring back the name or message.
+      const refresh = state => page.evaluate(value => {
+        window.historyTest = value;
+        window.dispatchEvent(new Event("focus"));
+      }, state);
+      await refresh({ slow: true });
+      await page.waitForFunction(() => !!window.releaseHistory);
+      await refresh({ hidden: true });
+      await latest.filter({ hasText: "Kontroll" }).waitFor();
+      await page.evaluate(() => window.releaseHistory());
+      await fits();
+      assert.doesNotMatch(await page.locator("#versions").textContent(), /Linnea|4103|Administratör|Pi Grimslöv/);
+      await refresh({});
+      await latest.filter({ hasText: "Vad har ändrats?" }).waitFor();
       // Same number in a different meet, missing contact and a withdrawn run.
       const drift = state => page.evaluate(next => { window.current = next; }, state);
       await drift({ meet_id: "annan" });
       await page.locator(".aktiv-version").waitFor({state:"detached"});
       assert.equal(await active.count(), 0);
+      assert.equal(await totals.count(), 0, "No running version for this meet");
+      await page.evaluate(() => { window.comparison = { hold: true }; });
+      await drift({ version: 2 });
+      await page.waitForFunction(() => !!window.releaseComparison);
+      await page.evaluate(() => { window.comparison = {}; });
+      await drift({ version: 3, leader: { hub_name: "Pi Grimslöv", silent: 76, heard: "2027-03-12T14:32:00Z" } });
+      await page.locator(".jamfor-rubrik.tyst").waitFor();
+      await totals.first().waitFor();
+      await page.evaluate(() => window.releaseComparison());
+      await fits();
+      assert.match(await page.locator(".versionsnummer").innerText(), /v3 · senast bekräftad/);
+      assert.match(await page.locator(".versionsnummer").innerText(), /Senast publicerad var version 4/);
+      assert.match(await page.locator(".jamfor-rubrik").innerText(), /Pi Grimslöv/);
+      assert.match(await page.locator("#versions tr").nth(1).innerText(), /Senast bekräftad/);
+      assert.equal(await active.count(), 0, "No live status when the leader is silent");
+      assert.equal(await totals.first().innerText(), "5", "late v2 cannot overwrite v3");
+      await page.evaluate(() => { window.comparison = { fail: true }; });
+      await drift({ version: 4 });
+      const retry = page.getByRole("button", { name: "Försök jämföra igen" });
+      await retry.waitFor();
+      assert.equal(await totals.count(), 0);
+      await page.evaluate(() => { window.comparison = { revision: 5 }; });
+      await retry.press("Enter");
+      await page.locator(".nasta .att-kolla").filter({ hasText: "annat underlag" }).waitFor();
+      assert.ok(await page.locator("#publish").isDisabled());
+      await page.evaluate(() => { window.comparison = {}; });
+      await page.getByRole("button", { name: "Hämta versioner och utkast" }).press("Enter");
+      await totals.first().waitFor();
+      assert.equal(await totals.first().innerText(), "3");
       await drift({ version: 1, withdrawn: true });
       await active.locator("b").filter({ hasText: "Version 1" }).waitFor();
       assert.equal(await active.locator("button, a").count(), 0);
@@ -584,6 +642,7 @@ try {
       await drift(null);
       await page.locator(".aktiv-version").waitFor({state:"detached"});
       assert.equal(await active.count(), 0);
+      assert.match(await page.locator(".versionsnummer").innerText(), /v1 · senast bekräftad/);
       await drift({ version: 3 });
       await active.locator("b").filter({ hasText: "Version 3" }).waitFor();
       await drift({ version: 5 });

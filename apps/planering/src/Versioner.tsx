@@ -1,9 +1,11 @@
-import { changeText, type Now } from "@trainmeet/hubben";
+import { changeText, leaderSilent, type Now } from "@trainmeet/hubben";
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { planning, type Check, type Deviation, type Draft, type DoubleTrackQuestion, type Finding, type Follower, type Home, type LinkCode, type Proposal, type StationProposal, type Version } from "./api";
 import { days } from "./data";
 import { DAY_FULL, firstOccurrence, lines, marksOf, trafficDays } from "./graf";
 import { when } from "./text";
+import { Differences, useComparison } from "./Versionsjamforelse";
+import { usePublications, VersionDetails } from "./Versionshistorik";
 
 // Versioner (S6): the traffic check, Publicera for the administrator, the proposals from Drift
 // with Ta med and Avslå (PLAN-03, 4.4), and the versions, which never change and are never
@@ -39,13 +41,15 @@ export type VersionerProps = {
   mayWithdraw?: boolean;
   meet: string;
   now?: Pick<Now, "meet_id" | "version" | "leader" | "withdrawn"> | null;
+  dispatcher?: boolean;
+  lastKnown?: VersionerProps["now"];
   outdated?: boolean;
   onReview?: () => void;
   draft: Draft | null;
   check: Check | null;
   versions: Version[] | null;
   busy?: boolean;
-  onPublish?: () => void;
+  onPublish?: (note: string) => void;
   /** Förslag från Drift, newest first. */
   proposals?: Proposal[] | null;
   stations?: StationProposal[] | "unavailable" | null;
@@ -82,7 +86,7 @@ function Counts({ check }: { check: Check }) {
   );
 }
 
-function Contents({ draft }: { draft: Draft }) {
+function Contents({ draft, title = true }: { draft: Draft; title?: boolean }) {
   const pkg = draft.package;
   if (!pkg) return null;
   const groups = [
@@ -93,7 +97,7 @@ function Contents({ draft }: { draft: Draft }) {
   ] as const;
   return (
     <div className="versionsinnehall">
-      <h3>Utkastets innehåll</h3>
+      {title && <h3>Utkastets innehåll</h3>}
       <dl>
         {groups.map(([label, items]) => items && (
           <div key={label}><dt>{label}</dt><dd>{items.length}</dd></div>
@@ -103,8 +107,33 @@ function Contents({ draft }: { draft: Draft }) {
   );
 }
 
-export function VersionerPage({ admin, home, planner = admin, mayReclaim = false, onSyncError, mayPublish = admin, mayWithdraw = admin, meet, now, outdated = false, onReview, draft, check, versions, busy = false, onPublish, proposals = null, stations = [], changedOffer, decisionNotice, onStation, onTake, onReject, onWithdraw, onDoubleTrack, onLetStand, onTakeBack }: VersionerProps) {
+function VersionStatus({ version, last, known, silent, outdated }: {
+  version: Version;
+  last?: number;
+  known: VersionerProps["now"];
+  silent: boolean;
+  outdated: boolean;
+}) {
+  const active = known?.version === version.number;
+  const withdrawn = version.withdrawn || (active && known.withdrawn);
+  return (
+    <td role="cell" className="versionslage">
+      <span aria-hidden="true">Status</span>
+      {active && (silent ? <span className="planlage tyst">Senast bekräftad</span> :
+        <span className="planlage drift">{known.leader ? `Körs på ${known.leader.hub_name}` : "I Drift här"}</span>)}
+      {withdrawn && <span className="planlage tillbaka">
+        {version.withdrawn ? `Tillbakadragen ${when(version.withdrawn)}` : "Tillbakadragen"}
+      </span>}
+      {!active && !withdrawn && (outdated ? "—" : version.number === last
+        ? <span className="planlage publicerad">Senast publicerad</span>
+        : <span className="planlage">Tidigare</span>)}
+    </td>
+  );
+}
+
+export function VersionerPage({ admin, home, planner = admin, mayReclaim = false, onSyncError, mayPublish = admin, mayWithdraw = admin, meet, now, lastKnown, dispatcher = false, outdated = false, onReview, draft, check, versions, busy = false, onPublish, proposals = null, stations = [], changedOffer, decisionNotice, onStation, onTake, onReject, onWithdraw, onDoubleTrack, onLetStand, onTakeBack }: VersionerProps) {
   const [asking, setAsking] = useState<number | null>(null);
+  const note = useRef<HTMLTextAreaElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const confirm = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
@@ -120,6 +149,13 @@ export function VersionerPage({ admin, home, planner = admin, mayReclaim = false
   const reviewed = draft?.revision !== undefined && check?.revision === draft.revision;
   const notice = (area: DecisionNotice["area"]) => !busy && decisionNotice?.area === area
     ? <ReviewDecision message={decisionNotice.message} revision={reviewed ? check.revision : undefined} /> : null;
+  const known = current ?? (lastKnown?.meet_id === meet ? lastKnown : null);
+  const base = !outdated && planned && reviewed && known
+    ? versions?.find(v => v.number === known.version) : undefined;
+  const comparison = useComparison(meet, base, draft?.revision);
+  const silent = !current || leaderSilent(current);
+  const privileged = planner || dispatcher;
+  const history = usePublications(meet, versions, privileged);
   const result = reviewed ? check : null;
   const findings = result?.findings ?? [];
   const targets = useMemo(() => {
@@ -137,7 +173,7 @@ export function VersionerPage({ admin, home, planner = admin, mayReclaim = false
         <h1>Versioner</h1>
         {draft && <span className="under">{draft.meet.name} · utkastets revision {draft.revision}</span>}
         {current && <span className="aktiv-version">
-          {current.leader ? `Senaste besked från ledaren · v${current.version} · ${when(current.leader.heard)}` : `I Drift här · v${current.version}`}
+          {current.leader ? `Senaste besked från ledaren · v${current.version} · ${current.leader.hub_name} · ${when(current.leader.heard)}` : `I Drift här · v${current.version}`}
           {(current.withdrawn || listed?.withdrawn) && " · Tillbakadragen"}
         </span>}
         {planned && <a className="exportval" href="#export-from">Ladda ner paketet</a>}
@@ -230,10 +266,32 @@ export function VersionerPage({ admin, home, planner = admin, mayReclaim = false
           ) : (
             <div className="versionsnummer">
               <b>v{next}</b>
-              <span className="liten">{versions?.length ? `Senast publicerad var version ${versions.at(-1)?.number}.` : "Första publiceringen"}</span>
+              <div>
+                {base && <h3>{silent ? `Jämfört med v${base.number} · senast bekräftad` :
+                  `Jämfört med v${base.number} som körs`}</h3>}
+                <span className="liten">{versions?.length ? `Senast publicerad var version ${versions.at(-1)?.number}.` : "Första publiceringen"}</span>
+              </div>
             </div>
           )}
-          {draft && <Contents draft={draft} />}
+          {base && known && draft ? (
+            <>
+              {silent && <div className="jamfor-rubrik tyst">
+                {known.leader && <span>{known.leader.hub_name} · {when(known.leader.heard)}</span>}
+                <span>{current ? "Kontakten med ledaren är bruten." : "Sidan har tappat kontakten med Hubben."}</span>
+              </div>}
+              <Differences result={comparison} review={onReview} busy={busy} />
+              <details className="utkastets-antal">
+                <summary>Utkastets innehåll</summary>
+                <Contents draft={draft} title={false} />
+              </details>
+            </>
+          ) : draft && (
+            <>
+              {planned && reviewed && !outdated && versions && versions.length > 0 &&
+                <p className="liten">Ingen körning är bekräftad för träffen. Det finns ingen driftversion att jämföra med.</p>}
+              <Contents draft={draft} />
+            </>
+          )}
           {missing.length > 0 && (
             <div id="omitted-changes">
               <p><b>Driftändringar som saknas i utkastet</b></p>
@@ -253,9 +311,18 @@ export function VersionerPage({ admin, home, planner = admin, mayReclaim = false
               Du planerar träffen men publicerar den inte. Klubbens administratör ger rätten att publicera i TrainMeet ID.
             </p>
           )}
+          {mayPublish && planned && next !== null && (
+            <div className="versionsnotis">
+              <label htmlFor="change-note">Vad har ändrats? <span className="liten">Frivilligt</span></label>
+              <textarea key={JSON.stringify([meet, draft?.revision, next])} id="change-note" ref={note}
+                maxLength={500} rows={2} disabled={busy || !reviewed || comparison.mismatch}
+                aria-describedby="note-help" />
+              <span className="liten" id="note-help">Visas för trafikledningen i Nu. Högst 500 tecken.</span>
+            </div>
+          )}
           {mayPublish && (
             <div className="rad">
-              <button id="publish" type="button" className="primar" aria-describedby={missing.length ? "omitted-changes" : undefined} disabled={!planned || !reviewed || busy || next === null || blocking.length > 0} onClick={onPublish}>
+              <button id="publish" type="button" className="primar" aria-describedby={missing.length ? "omitted-changes" : undefined} disabled={!planned || !reviewed || busy || next === null || blocking.length > 0 || comparison.mismatch} onClick={() => onPublish?.(note.current?.value ?? "")}>
                 {next === null ? "Publicera" : `Publicera version ${next}`}
               </button>
               <span className="liten" id="publish-text">
@@ -276,9 +343,12 @@ export function VersionerPage({ admin, home, planner = admin, mayReclaim = false
             <tr role="row">
               <th role="columnheader">Version</th>
               <th role="columnheader">Publicerad</th>
-              <th role="columnheader" className="tal">Konflikter</th>
-              <th role="columnheader" className="tal">Iakttagelser</th>
-              <th role="columnheader">Kontrollsumma</th>
+              {privileged && <>
+                <th role="columnheader">Av</th>
+                <th role="columnheader">Var</th>
+              </>}
+              <th role="columnheader">Status</th>
+              <th role="columnheader">Underlag</th>
               <th role="columnheader">
                 <span className="osynlig">Kör</span>
               </th>
@@ -290,26 +360,23 @@ export function VersionerPage({ admin, home, planner = admin, mayReclaim = false
                 .slice()
                 .reverse()
                 .map((version) => {
-                  const live = current?.version === version.number;
-                  const withdrawn = version.withdrawn || (live && current.withdrawn);
+                  const info = history?.get(version);
+                  const withdrawn = version.withdrawn || (known?.version === version.number && known.withdrawn);
                   return (
                     <Fragment key={version.number}>
                       <tr role="row" className={withdrawn ? "tillbakadragen" : undefined}>
                         <td role="rowheader">
                           <b>{`Version ${version.number}`}</b>
-                          {live && <span className={current.leader ? "planlage" : "planlage drift"}>{current.leader ? "Senast följd" : "I Drift här"}</span>}
                         </td>
                         <td role="cell"><span aria-hidden="true">Publicerad</span>{when(version.published)}</td>
-                        <td role="cell" className="tal"><span aria-hidden="true">Konflikter</span>{String(version.conflicts ?? 0)}</td>
-                        <td role="cell" className="tal"><span aria-hidden="true">Iakttagelser</span>{String(version.observations ?? 0)}</td>
-                        <td role="cell" className="kod" title={version.checksum}>
-                          <span aria-hidden="true">Kontrollsumma</span>
-                          {version.checksum.slice(0, 12)}
-                        </td>
+                        {privileged && <>
+                          <td role="cell" className="utgivare"><span aria-hidden="true">Av</span>{info?.author ?? "—"}</td>
+                          <td role="cell" className="utgivare"><span aria-hidden="true">Var</span>{info?.hub_name ?? "—"}</td>
+                        </>}
+                        <VersionStatus version={version} last={versions.at(-1)?.number} known={known} silent={silent} outdated={outdated} />
+                        <td role="cell"><VersionDetails version={version} info={info} /></td>
                         <td role="cell">
-                          {withdrawn ? (
-                            <span className="pill tillbaka">{version.withdrawn ? `Tillbakadragen ${when(version.withdrawn)}` : "Tillbakadragen"}</span>
-                          ) : outdated ? (
+                          {withdrawn ? null : outdated ? (
                             <span className="liten">Kontrollera listan</span>
                           ) : (
                             <span className="rad">
@@ -328,7 +395,7 @@ export function VersionerPage({ admin, home, planner = admin, mayReclaim = false
                       </tr>
                       {mayWithdraw && asking === version.number && !withdrawn && !outdated && (
                         <tr id={`withdraw-${version.number}`} className="bekrafta" role="row">
-                          <td colSpan={6} role="cell">
+                          <td colSpan={privileged ? 7 : 5} role="cell">
                             <p tabIndex={-1} ref={confirm}>{`Version ${version.number} kan sedan inte startas eller tas i drift. Den finns kvar, och en träff som redan kör den fortsätter, med en varning i Nu.`}</p>
                             <span className="rad">
                               <button type="button" className="fara" id="withdraw-confirm" disabled={busy} onClick={() => (setAsking(null), onWithdraw?.(version.number))}>
@@ -346,7 +413,7 @@ export function VersionerPage({ admin, home, planner = admin, mayReclaim = false
                 })
             ) : (
               <tr role="row">
-                <td colSpan={6} role="cell" className="tom">
+                <td colSpan={privileged ? 7 : 5} role="cell" className="tom">
                   {outdated ? "Kontrollera versionslistan." : versions ? "Ingen version är publicerad än." : "Hämtar versionerna …"}
                 </td>
               </tr>

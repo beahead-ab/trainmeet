@@ -61,6 +61,14 @@ try {
   const originalNotes = await notesLogged();
   assert.deepEqual(originalNotes.map(e => e.data.train_number).sort(), ["4103", "7123"]);
   const offer = text => offers.find(o => o.change.text === text).id;
+  // H83. Keep the history and reviewed draft when only the comparison fails.
+  const compare = "**" + path + "/versions/1/comparison";
+  await page.route(compare, async route => {
+    const response = await route.fetch({ maxRedirects: 0 });
+    const counts = await response.json();
+    delete counts.places;
+    await route.fulfill({ response, json: counts });
+  }, { times: 1 });
   await page.goto("/planering/" + meet.id + "/versioner");
   const button = (parent, name) => parent.locator("button:enabled").filter({ hasText: name }).first();
   const choice = (text, name) => button(page.locator("#proposals li").filter({ hasText: text }), name);
@@ -103,6 +111,18 @@ try {
   const accept = "proposals/" + offer(note) + "/take";
   const turnDown = choice("Anmäl ankomst", "Avslå");
   const reject = "proposals/" + offer("Anmäl ankomst") + "/reject";
+  const comparison = page.locator(".jamforelse");
+  const retry = page.getByRole("button", { name: "Försök jämföra igen" });
+  await retry.waitFor();
+  assert.equal(await comparison.count(), 0);
+  assert.equal(await page.locator("#versions tr").count(), 1);
+  await page.locator("#change-note").fill("Granska först");
+  await retry.press("Enter");
+  await comparison.locator("dl").waitFor();
+  assert.equal(await page.locator("#change-note").inputValue(), "Granska först");
+  assert.deepEqual(sent, []);
+  await page.locator("#change-note").clear();
+  assert.deepEqual(await comparison.locator("dd").allTextContents(), Array(6).fill("0"));
   await interrupted(take, accept, "317");
   await snapshot("forslag");
   await page.setViewportSize({ width: 320, height: 640 });
@@ -115,6 +135,9 @@ try {
   await send(turnDown, reject, 200, withNote.revision);
   await page.locator("#proposal-count").filter({ hasText: "0 väntar" }).waitFor();
   assert.deepEqual((await get(drift + "/now")).changes.map(c => c.proposal).sort(), ["rejected", "taken"]);
+  await comparison.getByText("4103", { exact: true }).waitFor();
+  assert.doesNotMatch(await comparison.innerText(), /7123/);
+  assert.equal(await comparison.locator("dd").last().innerText(), "1");
   assert.equal(withNote.package.places.find(p => p.id === "p4").phone, "318");
   console.log("Versioner · två avbrutna svar, två nya val, Nu ser Ta med och Avslå");
 
