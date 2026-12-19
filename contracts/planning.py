@@ -20,7 +20,7 @@ from uuid import UUID
 from pydantic import Discriminator, Field, Tag, TypeAdapter, model_validator
 
 from contracts.common import Contract, Id, Language, Text, Weekday
-from contracts.drift import ChangeNames, DriftChange, ProposalStatus, StationProposed
+from contracts.drift import ChangeNames, DriftChange, Leader, ProposalStatus, StationProposed
 from contracts.meet import (
     Attachment,
     ClearanceMode,
@@ -260,6 +260,12 @@ class PublishedVersion(Version):
 
     publication: PublicationDetails | None = Field(
         default=None, exclude_if=lambda info: info is None
+    )
+    reported_by: Leader | None = Field(
+        default=None,
+        exclude_if=lambda leader: leader is None,
+        description="På begäran i Versioner, för behöriga. Senaste besked från Pi:n när "
+        "en annan träff är vald i Drift (H83).",
     )
 
 
