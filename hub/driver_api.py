@@ -56,6 +56,7 @@ from drift.store import (
 )
 from hub.deltagare import on_meet_network
 from hub.driver_cards import CardAccess, changed
+from hub.driver_maps import Maps, initials, photo_url
 from hub.hubben import Authorization, SessionCookie, _secure, service_of, session_of
 from hub.id_login import IdLogin
 from hub.id_tokens import IdTokens, NewQuoteNeeded
@@ -82,16 +83,6 @@ _BOUNDARY: Final = re.compile(r'boundary=(?:"([^"\r\n]{1,70})"|([^\s;",]{1,70}))
 _NAME: Final = re.compile(r'(?:^|;)\s*name="([^"\r\n]*)"', re.IGNORECASE)
 BAD_FORM: Final = "Fotona kom inte fram som ett formulär. Fota sidorna igen."
 T = TypeVar("T")
-
-
-def initials(name: str) -> str:
-    """Two letters for the icon: the first name's and the last name's, as the old Server."""
-    parts = [part for part in re.split(r"[\s\-]+", name.strip()) if part]
-    if not parts:
-        return "?"
-    if len(parts) == 1:
-        return parts[0][:2].upper()
-    return (parts[0][0] + parts[-1][0]).upper()
 
 
 def _claimed_by(by: str) -> events.ClaimedBy:
@@ -143,6 +134,7 @@ def _refused(error: Refused) -> NoReturn:
 def router(
     running: Running,
     login: LocalLogin,
+    maps: Maps,
     rights: Rights | None = None,
     tokens: IdTokens | None = None,
     with_id: IdLogin | None = None,
@@ -181,14 +173,6 @@ def router(
             return found, found.driver_by_key(header or cookie or "")
         except UnknownDriver as error:
             raise HTTPException(401, NOT_IN) from error
-
-    def photo_url(record: DriverRecord) -> str | None:
-        return (
-            # Use a new URL so previously cached five-minute responses are not reused.
-            f"/api/drift/1/drivers/photos/{record.id}?v=2-{record.photo_version}"
-            if record.photo_type
-            else None
-        )
 
     def view(record: DriverRecord, shown: bool) -> contract.Driver:
         return contract.Driver(
@@ -928,7 +912,7 @@ def router(
         return [p.model_dump(mode="json") for p in drivers.positions(drift, now_utc())]
 
     @routes.get("/map")
-    def locations(
+    async def locations(
         request: Request,
         response: Response,
         session: SessionCookie = None,
@@ -936,28 +920,25 @@ def router(
     ) -> contract.DriverMap:
         """LF14 and S8. A driver's phone key alone never opens the map to people."""
         response.headers["Cache-Control"] = "private, no-store"
-        found = store()
-        run_id = current(found)
-        if not names_shown(request, session, authorization, run_id):
-            return contract.DriverMap()
-        sharing = [r for r in found.drivers(run_id) if r.show_on_map and not r.state]
-        if not sharing:
-            return contract.DriverMap()
-        drift = state(found, run_id)
-        now = now_utc()
-        icons = []
-        for record in sharing:
-            check = drivers.checked_in(drift, drift.drivers.checkins.get(record.id), now)
-            if check is not None:
-                icons.append(
-                    contract.DriverIcon(
-                        place=check.place,
-                        initials=initials(record.name),
-                        photo=photo_url(record),
-                        fading=check.fading,
-                    )
-                )
-        return contract.DriverMap(revision=switch_revision(run_id, drift), icons=icons)
+        found = await maps.read(lambda run: names_shown(request, session, authorization, run))
+        return found if isinstance(found, contract.DriverMap) else contract.DriverMap()
+
+    @routes.get("/map/photo/{ref}")
+    async def map_photo(
+        ref: str,
+        request: Request,
+        session: SessionCookie = None,
+        authorization: Authorization = None,
+    ) -> Response:
+        """LF29. Ask the Pi again for a single photo. Never serve a saved copy."""
+        headers = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
+        if re.fullmatch(r"[a-f0-9]{64}", ref):
+            found = await maps.read(
+                lambda run: names_shown(request, session, authorization, run), ref
+            )
+            if isinstance(found, bytes):
+                return Response(found, media_type=icon_type(found), headers=headers)
+        return Response(status_code=404, headers=headers)
 
     @routes.get("/list")
     def listed(
