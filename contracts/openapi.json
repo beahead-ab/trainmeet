@@ -4757,7 +4757,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/trainmeet.planning-1.version"
+                    "$ref": "#/components/schemas/trainmeet.planning-1.published-version"
                   }
                 }
               }
@@ -4783,7 +4783,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/trainmeet.planning-1.version"
+                  "$ref": "#/components/schemas/trainmeet.planning-1.published-version"
                 }
               }
             }
@@ -4800,7 +4800,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/trainmeet.planning-1.reviewed-draft"
+                "$ref": "#/components/schemas/trainmeet.planning-1.publication"
               }
             }
           }
@@ -4872,6 +4872,41 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/trainmeet.meet-1"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "meet",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/planering/1/meets/{meet}/versions/{number}/comparison": {
+      "get": {
+        "operationId": "compareVersion",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.planning-1.version-comparison"
                 }
               }
             }
@@ -56289,6 +56324,301 @@
         "title": "Version",
         "type": "object"
       },
+      "trainmeet.planning-1.publication": {
+        "additionalProperties": true,
+        "description": "Texten sparas med den publicerade versionen, utanför det publika träffpaketet.",
+        "properties": {
+          "revision": {
+            "description": "Utkastets granskade revision.",
+            "minimum": 0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "change_note": {
+            "anyOf": [
+              {
+                "description": "Vad har ändrats? Visas i Nu för trafikledningen.",
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Change Note"
+          }
+        },
+        "required": [
+          "revision"
+        ],
+        "title": "Publication",
+        "type": "object"
+      },
+      "trainmeet.planning-1.published-version": {
+        "additionalProperties": true,
+        "description": "Older versions and public readers only have the basic version information.",
+        "properties": {
+          "meet": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Meet",
+            "type": "string"
+          },
+          "number": {
+            "minimum": 1,
+            "title": "Number",
+            "type": "integer"
+          },
+          "published": {
+            "format": "date-time",
+            "title": "Published",
+            "type": "string"
+          },
+          "checksum": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Checksum",
+            "type": "string"
+          },
+          "conflicts": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Conflicts",
+            "type": "integer"
+          },
+          "observations": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Observations",
+            "type": "integer"
+          },
+          "included_changes": {
+            "anyOf": [
+              {
+                "items": {
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Driftändringarna som ingår i just den här versionen (H4). Tom lista om inga ingår. Uppgiften saknas för äldre versioner.",
+            "title": "Included Changes"
+          },
+          "withdrawn": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Tillbakadragen (PLAN-18): kan inte startas eller följas, men finns kvar.",
+            "title": "Withdrawn"
+          },
+          "publication": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.planning-1.published-version.PublicationDetails"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "meet",
+          "number",
+          "published",
+          "checksum"
+        ],
+        "title": "PublishedVersion",
+        "type": "object"
+      },
+      "trainmeet.planning-1.published-version.PublicationDetails": {
+        "description": "Only with authority for the meet. Never a subject id, address or login token.",
+        "properties": {
+          "author": {
+            "description": "Visningsnamnet vid publiceringen eller Administratör vid PIN.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Author",
+            "type": "string"
+          },
+          "hub_name": {
+            "description": "Namnet på den Hubb som publicerade versionen.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Hub Name",
+            "type": "string"
+          },
+          "change_note": {
+            "anyOf": [
+              {
+                "description": "Vad har ändrats? Visas i Nu för trafikledningen.",
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Change Note"
+          }
+        },
+        "required": [
+          "author",
+          "hub_name"
+        ],
+        "title": "PublicationDetails",
+        "type": "object"
+      },
+      "trainmeet.planning-1.version-comparison": {
+        "additionalProperties": true,
+        "description": "Utkastets faktiska innehåll jämfört med ett fryst paket, utan väntande förslag.",
+        "properties": {
+          "revision": {
+            "description": "Utkastets granskade revision.",
+            "minimum": 0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "meet": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "Meet",
+            "type": "string"
+          },
+          "number": {
+            "minimum": 1,
+            "title": "Number",
+            "type": "integer"
+          },
+          "checksum": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Checksum",
+            "type": "string"
+          },
+          "times": {
+            "description": "Tågbesök med ändrad tid eller dygn, en gång per besök.",
+            "minimum": 0,
+            "title": "Times",
+            "type": "integer"
+          },
+          "tracks": {
+            "description": "Tågbesök med ändrat spår.",
+            "minimum": 0,
+            "title": "Tracks",
+            "type": "integer"
+          },
+          "added_trains": {
+            "items": {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Added Trains",
+            "type": "array"
+          },
+          "removed_trains": {
+            "items": {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Removed Trains",
+            "type": "array"
+          },
+          "other_trains": {
+            "description": "Andra ändringar på befintliga tåg.",
+            "items": {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Other Trains",
+            "type": "array"
+          },
+          "places": {
+            "$ref": "#/components/schemas/trainmeet.planning-1.version-comparison.Difference",
+            "description": "Telefonnummer räknas separat."
+          },
+          "sections": {
+            "$ref": "#/components/schemas/trainmeet.planning-1.version-comparison.Difference"
+          },
+          "phones": {
+            "description": "Befintliga driftplatser med ändrat telefonnummer.",
+            "items": {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Phones",
+            "type": "array"
+          },
+          "other": {
+            "description": "Övriga ändrade delar av paketet.",
+            "items": {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Other",
+            "type": "array"
+          }
+        },
+        "required": [
+          "revision",
+          "meet",
+          "number",
+          "checksum",
+          "times",
+          "tracks",
+          "added_trains",
+          "removed_trains",
+          "other_trains",
+          "places",
+          "sections",
+          "phones",
+          "other"
+        ],
+        "title": "VersionComparison",
+        "type": "object"
+      },
+      "trainmeet.planning-1.version-comparison.Difference": {
+        "additionalProperties": true,
+        "description": "What one kind of thing does in the draft if a source is laid in.",
+        "properties": {
+          "added": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Added",
+            "type": "integer"
+          },
+          "removed": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Removed",
+            "type": "integer"
+          },
+          "changed": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Changed",
+            "type": "integer"
+          }
+        },
+        "title": "Difference",
+        "type": "object"
+      },
       "trainmeet.planning-1.proposal": {
         "additionalProperties": true,
         "description": "Förslag från Drift (4.4, PLAN-03): a driftändring made during the meet, for the next\nversion. The planner takes it into the draft (Ta med) or rejects it (Avslå); Drift sees the\nanswer.",
@@ -58169,6 +58499,13 @@
             "title": "Versions",
             "type": "array"
           },
+          "publications": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/trainmeet.sync-1.version-list.PublicationDetails"
+            },
+            "title": "Publications",
+            "type": "object"
+          },
           "mark": {
             "description": "Listans kännetecken: ändras när en version publiceras.",
             "maxLength": 500,
@@ -58251,6 +58588,45 @@
           "here"
         ],
         "title": "Home",
+        "type": "object"
+      },
+      "trainmeet.sync-1.version-list.PublicationDetails": {
+        "description": "Only with authority for the meet. Never a subject id, address or login token.",
+        "properties": {
+          "author": {
+            "description": "Visningsnamnet vid publiceringen eller Administratör vid PIN.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Author",
+            "type": "string"
+          },
+          "hub_name": {
+            "description": "Namnet på den Hubb som publicerade versionen.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Hub Name",
+            "type": "string"
+          },
+          "change_note": {
+            "anyOf": [
+              {
+                "description": "Vad har ändrats? Visas i Nu för trafikledningen.",
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Change Note"
+          }
+        },
+        "required": [
+          "author",
+          "hub_name"
+        ],
+        "title": "PublicationDetails",
         "type": "object"
       },
       "trainmeet.sync-1.version-list.Version": {
@@ -64186,6 +64562,17 @@
           "version": {
             "$ref": "#/components/schemas/trainmeet.sync-1.sent-version.Version"
           },
+          "publication": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.sync-1.sent-version.PublicationDetails"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "package": {
             "description": "Paketet som det publicerades, som JSON-text.",
             "title": "Package",
@@ -64205,6 +64592,45 @@
           "package"
         ],
         "title": "SentVersion",
+        "type": "object"
+      },
+      "trainmeet.sync-1.sent-version.PublicationDetails": {
+        "description": "Only with authority for the meet. Never a subject id, address or login token.",
+        "properties": {
+          "author": {
+            "description": "Visningsnamnet vid publiceringen eller Administratör vid PIN.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Author",
+            "type": "string"
+          },
+          "hub_name": {
+            "description": "Namnet på den Hubb som publicerade versionen.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Hub Name",
+            "type": "string"
+          },
+          "change_note": {
+            "anyOf": [
+              {
+                "description": "Vad har ändrats? Visas i Nu för trafikledningen.",
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Change Note"
+          }
+        },
+        "required": [
+          "author",
+          "hub_name"
+        ],
+        "title": "PublicationDetails",
         "type": "object"
       },
       "trainmeet.sync-1.sent-version.SourceFile": {

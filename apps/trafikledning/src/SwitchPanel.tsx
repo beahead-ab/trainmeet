@@ -1,7 +1,7 @@
-import type { Hub } from "@trainmeet/hubben";
+import { leaderSilent, publicationOf, type Hub } from "@trainmeet/hubben";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { api, Problem, type Now, type Package, type PlanVersion, type SwitchPreview } from "./api";
-import { newer, sameSelection, Versionsbyte } from "./Versionsbyte";
+import { newer, sameSelection, VersionNote, Versionsbyte } from "./Versionsbyte";
 
 // One instance per visit, account, running version and pending decision (#474).
 // Invalidate outstanding reads and writes before the next panel can be used.
@@ -26,16 +26,23 @@ export function SwitchPanel({ now, pkg, hub }: { now: Now; pkg: Package | null; 
 
   useLayoutEffect(() => {
     active.current = true;
-    let read = 0;
+    let read: AbortController | undefined;
     const poll = async () => {
-      const ticket = ++read;
+      read?.abort();
+      const current = read = new AbortController();
+      const timeout = window.setTimeout(() => {
+        if (!current.signal.aborted) setVersions(null);
+        current.abort();
+      }, 10_000);
       try {
-        const list = await api.versions(now.meet_id);
-        if (ticket === read) setVersions(list.filter((v) => v.meet === now.meet_id));
+        const list = await api.versions(now.meet_id, current.signal);
+        if (!current.signal.aborted) setVersions(list.filter((v) => v.meet === now.meet_id));
       } catch (error) {
-        if (ticket !== read) return;
+        if (current.signal.aborted) return;
         setVersions(null);
         if (error instanceof Problem && (error.status === 401 || error.status === 403)) fail(error);
+      } finally {
+        window.clearTimeout(timeout);
       }
     };
     void poll();
@@ -45,7 +52,7 @@ export function SwitchPanel({ now, pkg, hub }: { now: Now; pkg: Package | null; 
       void poll();
     }, 15000);
     return () => {
-      read++;
+      read?.abort();
       active.current = false;
       request.current++;
       window.clearInterval(timer);
@@ -98,19 +105,33 @@ export function SwitchPanel({ now, pkg, hub }: { now: Now; pkg: Package | null; 
     }
   };
 
-  if (denied || !now.switch_revision) return null;
-  const waiting = now.switch && { revision: now.switch_revision, version: now.switch.version, waits_for: now.switch.waits_for ?? [] };
+  if (denied) return null;
+  // Followers and locked runs can read the planner's message without receiving controls.
+  const canSwitch = now.switch_revision && !now.leader && !now.locked;
+  const confirmed = hub.nowStatus === "stale" || leaderSilent(now);
+  const waiting = now.switch && now.switch_revision && { revision: now.switch_revision, version: now.switch.version, waits_for: now.switch.waits_for ?? [] };
+  const running = versions?.find(v => v.number === now.version);
   return (
-    <Versionsbyte
-      key={target}
-      now={now}
-      pkg={pkg}
-      versions={versions}
-      preview={preview}
-      onPreview={(version, drop) => void inspect(version, drop)}
-      onSwitch={(decision) => void decide(() => api.switchVersion(decision))}
-      onForce={() => { if (waiting) void decide(() => api.forceSwitch(waiting)); }}
-      onCallOff={() => { if (waiting) void decide(() => api.callOffSwitch(waiting)); }}
-    />
+    <>
+      {running && publicationOf(running)?.change_note && (
+        <section className="kort" aria-labelledby="running-note">
+          <h2 id="running-note">{`${confirmed ? "Senast bekräftad" : "Kör"} v${running.number} · från Planering`}</h2>
+          <VersionNote version={running} />
+        </section>
+      )}
+      {canSwitch && (
+        <Versionsbyte
+          key={target}
+          now={now}
+          pkg={pkg}
+          versions={versions}
+          preview={preview}
+          onPreview={(version, drop) => void inspect(version, drop)}
+          onSwitch={(decision) => void decide(() => api.switchVersion(decision))}
+          onForce={() => { if (waiting) void decide(() => api.forceSwitch(waiting)); }}
+          onCallOff={() => { if (waiting) void decide(() => api.callOffSwitch(waiting)); }}
+        />
+      )}
+    </>
   );
 }

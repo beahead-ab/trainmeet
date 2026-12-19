@@ -307,7 +307,9 @@ class Follower:
         for version in listed.versions:
             try:
                 data = self._bytes(reach, version.number)
-                changed |= self.versions.receive(version, data)
+                changed |= self.versions.receive(
+                    version, data, publication=listed.publications.get(str(version.number))
+                )
                 self._attachments(reach, version.number, data)
             except SyncError as error:
                 self.links.heard(reach.meet, now, str(error))
@@ -336,25 +338,55 @@ class Follower:
 
     def _send_versions(self, reach: Reach, listed: VersionList, now: datetime) -> bool:
         """This hub is the home: the versions it published that the cloud lacks go up, and so
-        does a withdrawal (SYNK-10)."""
+        does a withdrawal. Either side may lack a publication after an upgrade (SYNK-08/10)."""
         assert self.homes is not None
         hello = self.hello()
         generation = self.homes.home(reach.meet, hello.hub_id, hello.hub_name).generation
         there = {v.number: v for v in listed.versions}
-        sent = False
-        for version in self.versions.versions(reach.meet):
+        local, publications = self.versions.history(reach.meet)
+        changed = False
+        for version in local:
             known = there.get(version.number)
-            if known is not None and (known.withdrawn is not None or version.withdrawn is None):
-                continue
-            _, data = self.versions.stored(reach.meet, version.number)
+            number = str(version.number)
+            if known is not None:
+                same = (
+                    known.meet == version.meet == listed.meet
+                    and known.published == version.published
+                    and known.checksum == version.checksum
+                )
+                # The Pi may have taken the home while still on the old software.
+                # Recover only the details, not the cloud's version or withdrawal.
+                receipt = listed.publications.get(number)
+                if same and receipt is not None and number not in publications:
+                    try:
+                        _, data = self.versions.stored(reach.meet, version.number)
+                        changed |= self.versions.receive(version, data, publication=receipt)
+                    except SyncError as error:
+                        self.links.heard(reach.meet, now, str(error))
+                        return changed
+                # An older cloud omits the whole field and cannot keep the details.
+                missing_there = (
+                    same
+                    and "publications" in listed.model_fields_set
+                    and number in publications
+                    and receipt is None
+                )
+                withdraw = known.withdrawn is None and version.withdrawn is not None
+                if not (missing_there or withdraw):
+                    continue
             try:
+                _, data = self.versions.stored(reach.meet, version.number)
                 package = self.versions.package(reach.meet, version.number)
                 papers = originals.pack(self.files, reach.meet, package)
             except SyncError as error:
                 self.links.heard(reach.meet, now, str(error))
-                return sent
+                return changed
             body = SentVersion(
-                generation=generation, version=version, package=data.decode(), originals=papers
+                generation=generation,
+                version=version,
+                publication=publications.get(number),
+                package=data.decode(),
+                originals=papers,
             )
             status, answer = self.call(
                 "POST",
@@ -366,11 +398,14 @@ class Follower:
             if status != 200:
                 problem = _detail(answer) or f"Molnhubben tog inte emot versionen ({status})."
                 self.links.heard(reach.meet, now, problem)
-                return sent
-            sent = True
-        self._marks.pop(reach.meet, None)  # the cloud's list changed: ask again at once
+                return changed
+            changed = True
+        if changed:
+            self._marks.pop(reach.meet, None)  # ask for the updated list at once
+        else:
+            self._marks[reach.meet] = listed.mark
         self.links.heard(reach.meet, now)
-        return sent
+        return changed
 
     def nudge(self, meet: str) -> None:
         """A version was published or withdrawn here: one round at once, in the background, so

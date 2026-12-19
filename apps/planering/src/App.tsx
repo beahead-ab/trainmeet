@@ -324,14 +324,14 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
     }
   };
 
-  const onPublish = async () => {
+  const onPublish = async (note: string) => {
     if (!meet || !draft || busy || !check || outdated || check.revision !== draft.revision) return;
     setDecisionNotice(null);
     setBusy(true);
     let published: Version | null = null;
     await act(async () => {
       try {
-        published = await planning.publish(meet, check.revision);
+        published = await planning.publish(meet, check.revision, note);
       } catch (error) {
         throw await reviewConflict(error, meet, setDraft);
       }
@@ -535,13 +535,15 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
             mayWithdraw={admin && mayWithdraw}
             meet={route.meet}
             now={current}
+            lastKnown={hubState.nowStatus === "stale" ? hubState.now : null}
+            dispatcher={hubState.admin && !!current}
             outdated={outdated}
             onReview={() => void review()}
             draft={draft}
             check={check}
             versions={versions}
             busy={busy}
-            onPublish={() => void onPublish()}
+            onPublish={note => void onPublish(note)}
             proposals={proposals}
             stations={stations}
             changedOffer={changedOffer}
