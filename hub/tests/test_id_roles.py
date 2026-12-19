@@ -231,6 +231,52 @@ def test_an_organizer_who_loses_the_role_during_a_pdf_upload(
     assert person.get(path).json() == draft
 
 
+def test_publication_names_come_from_this_session_and_are_read_only_for_the_right_role(
+    person: TestClient, owner: TestClient, pretend: PretendIdApi
+) -> None:
+    """#441. An ID name never goes to a public list or a different meet's planner."""
+    pretend.roles = {str(AUTUMN): ["organizer", "publisher"]}
+    meet = make_meet(person).json()["meet"]["id"]
+    path = f"{API}/meets/{meet}"
+    preview = upload(person, meet=meet).json()
+    source = preview["source"]["id"]
+    draft = person.post(f"{path}/sources/{source}/apply", json=preview["review"]).json()
+    listing = path + "/versions"
+    sent = person.post(
+        listing,
+        json={
+            "revision": draft["revision"],
+            "change_note": "Ny tid",
+            "publication": {"author": "Fel person", "hub_name": "Fel plats"},
+        },
+    )
+    assert sent.status_code == 201, sent.text
+    receipt = {"author": "Provare Ett", "hub_name": "Molnet", "change_note": "Ny tid"}
+    assert sent.json()["publication"] == receipt
+    assert owner.post("/api/hub/name", json={"name": "Hemmet"}).is_success
+    assert owner.get(listing).json()[0]["publication"] == receipt
+    assert person.get(listing).json()[0]["publication"] == receipt
+    assert "publication" not in person.get(f"{API}/meets").json()[0]["versions"][0]
+    for url in (f"{API}/meets", listing, listing + "/1", listing + "/1/comparison"):
+        response = TestClient(person.app).get(url)
+        assert response.is_success
+        assert "Provare Ett" not in response.text and "Ny tid" not in response.text
+    for roles in ({str(OTHER): ["organizer"]}, {str(AUTUMN): ["loco_lead"]}, {}):
+        pretend.roles = roles
+        assert "publication" not in person.get(listing).json()[0]
+    pretend.roles = {str(AUTUMN): ["dispatcher"]}
+    assert "publication" not in person.get(listing).json()[0]
+    assert (
+        owner.post(
+            "/api/drift/1/start", json={"meet": meet, "version": 1, "expected_run": None}
+        ).status_code
+        == 201
+    )
+    assert person.get(listing).json()[0]["publication"] == receipt
+    pretend.roles = {}
+    assert "publication" not in person.get(listing).json()[0]
+
+
 def test_a_role_taken_back_in_id_ends_at_once(person: TestClient, pretend: PretendIdApi) -> None:
     pretend.roles = {str(AUTUMN): ["organizer", "publisher"]}
     meet = planning.Draft.model_validate(make_meet(person).json()).meet.id

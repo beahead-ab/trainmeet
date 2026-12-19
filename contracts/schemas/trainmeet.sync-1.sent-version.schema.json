@@ -3,6 +3,45 @@
   "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.sync-1.sent-version.schema.json",
   "title": "trainmeet.sync-1.sent-version",
   "$defs": {
+    "PublicationDetails": {
+      "description": "Only with authority for the meet. Never a subject id, address or login token.",
+      "properties": {
+        "author": {
+          "description": "Visningsnamnet vid publiceringen eller Administratör vid PIN.",
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Author",
+          "type": "string"
+        },
+        "hub_name": {
+          "description": "Namnet på den Hubb som publicerade versionen.",
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Hub Name",
+          "type": "string"
+        },
+        "change_note": {
+          "anyOf": [
+            {
+              "description": "Vad har ändrats? Visas i Nu för trafikledningen.",
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Change Note"
+        }
+      },
+      "required": [
+        "author",
+        "hub_name"
+      ],
+      "title": "PublicationDetails",
+      "type": "object"
+    },
     "SourceFile": {
       "additionalProperties": true,
       "description": "Ett underlag som det kom, med i flytten.",
@@ -113,6 +152,17 @@
     },
     "version": {
       "$ref": "#/$defs/Version"
+    },
+    "publication": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PublicationDetails"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "package": {
       "description": "Paketet som det publicerades, som JSON-text.",

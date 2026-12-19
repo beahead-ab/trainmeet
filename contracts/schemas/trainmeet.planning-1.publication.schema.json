@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.planning-1.publication.schema.json",
+  "title": "trainmeet.planning-1.publication",
+  "additionalProperties": true,
+  "description": "Texten sparas med den publicerade versionen, utanför det publika träffpaketet.",
+  "properties": {
+    "revision": {
+      "description": "Utkastets granskade revision.",
+      "minimum": 0,
+      "title": "Revision",
+      "type": "integer"
+    },
+    "change_note": {
+      "anyOf": [
+        {
+          "description": "Vad har ändrats? Visas i Nu för trafikledningen.",
+          "maxLength": 500,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Change Note"
+    }
+  },
+  "required": [
+    "revision"
+  ],
+  "type": "object"
+}

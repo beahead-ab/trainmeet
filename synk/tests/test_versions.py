@@ -6,12 +6,13 @@ from __future__ import annotations
 import json
 import sqlite3
 from contextlib import closing
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
 
 from contracts.common import checksum
-from contracts.planning import Version
+from contracts.planning import PublicationDetails, Version
 from synk.store import Damaged, SyncError, UnknownVersion, Versions, newer
 
 EXAMPLE = Path(__file__).resolve().parents[2] / "contracts" / "examples" / "provbanan.meet.json"
@@ -75,6 +76,24 @@ def test_a_field_the_contracts_gained_makes_no_new_version(versions: Versions) -
     versions.publish(meet(), published())
     with pytest.raises(SyncError, match="samma som version 1"):
         versions.publish(meet(), published(requires_hub=None))
+
+
+def test_only_the_same_publication_can_fill_a_gap_after_an_upgrade(versions: Versions) -> None:
+    data = published()
+    original = versions.publish(meet(), data)
+    receipt = PublicationDetails(author="Administratör", hub_name="Pi", change_note="Nytt spår")
+    # Identical bytes under the same number alone do not identify a publication.
+    another = original.model_copy(update={"published": original.published + timedelta(seconds=1)})
+    assert not versions.receive(another, data, publication=receipt)
+    assert versions.publications(meet()) == {}
+    assert versions.receive(original, data, publication=receipt)
+    assert not versions.receive(original, data, publication=receipt)
+    changed = receipt.model_copy(update={"author": "Annat namn"})
+    assert not versions.receive(original, data, publication=changed)
+    assert not versions.receive(original, data)
+    assert versions.publications(meet()) == {"1": receipt}
+    assert versions.stored(meet(), 1) == (original, data)
+    assert b"Administrat" not in versions.stored(meet(), 1)[1]
 
 
 def test_a_withdrawn_version_stays_but_is_marked(versions: Versions) -> None:
