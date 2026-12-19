@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
+from threading import Barrier
 from typing import Any
 
 import httpx
@@ -24,6 +26,7 @@ from hub.app import create_app
 from hub.build_info import BuildInfo
 from hub.tests.test_id_login import INTERNAL, ISSUER, PIN, PUBLIC, SECRET, PretendId, back, to_id
 from hub.tests.test_planering import upload
+from planering.store import Planning
 
 API = "/api/planering/1"
 ID_API = "http://id-api:8080"
@@ -117,6 +120,41 @@ def make_meet(client: TestClient, id_meet: uuid.UUID | None = AUTUMN, name: str 
     if id_meet is not None:
         body["id_meet"] = str(id_meet)
     return client.post(f"{API}/meets", json=body)
+
+
+def test_two_windows_make_one_plan_for_the_same_meet_in_id(
+    person: TestClient, pretend: PretendIdApi, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pretend.roles = {str(AUTUMN): ["organizer"]}
+    start = Barrier(2, timeout=10)
+    create = Planning.create
+
+    def together(store: Planning, new: planning.NewMeet) -> planning.Draft:
+        start.wait()
+        return create(store, new)
+
+    # Let both requests pass the role check before either writes its draft.
+    with monkeypatch.context() as patch, ThreadPoolExecutor(2) as pool:
+        patch.setattr(Planning, "create", together)
+        results = list(pool.map(make_meet, [person, person]))
+    assert sorted(r.status_code for r in results) == [201, 409]
+    saved = next(r for r in results if r.status_code == 201).json()["meet"]["id"]
+    assert [r["meet"]["id"] for r in person.get(f"{API}/meets").json()] == [saved]
+    assert person.get(f"{API}/id-meets").json()[0]["hub_meet"] == saved
+
+
+def test_creation_compares_the_meet_in_id_not_its_name(
+    person: TestClient, owner: TestClient, pretend: PretendIdApi
+) -> None:
+    pretend.roles = {str(AUTUMN): ["organizer"], str(OTHER): ["organizer"]}
+    first = make_meet(person)
+    assert first.status_code == 201
+    assert make_meet(person, AUTUMN, "Nytt namn").status_code == 409
+    assert make_meet(owner, AUTUMN, "Ännu ett namn").status_code == 409
+    assert make_meet(person, OTHER).status_code == 201
+    assert make_meet(owner, None).status_code == 201
+    assert make_meet(owner, None).status_code == 201
+    assert len(owner.get(f"{API}/meets").json()) == 4
 
 
 def test_the_organizer_makes_the_hubs_meet_from_the_meet_in_id_and_plans_it(

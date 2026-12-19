@@ -59,12 +59,15 @@ async function fileCall<T>(url: string, file: File | null, failed: string): Prom
   return answer as T;
 }
 
+function hasIdentity(meet: { id: string; name: string }) {
+  return typeof meet?.id === "string" && !!meet.id.trim() && typeof meet.name === "string" && !!meet.name.trim();
+}
+
 // A response can end after the HTTP headers, even with status 200 or 201.
 // Do not replace an open plan or confirm a write without its actual result.
 async function checkedDraft(id: string | null, answer: Promise<Draft>): Promise<Draft> {
   const draft = await answer;
-  if (typeof draft?.meet?.id !== "string" || !draft.meet.id || (id !== null && draft.meet.id !== id) ||
-    typeof draft.meet.name !== "string" || !draft.meet.name.trim() ||
+  if (!hasIdentity(draft?.meet) || (id !== null && draft.meet.id !== id) ||
     !Number.isSafeInteger(draft.revision) || (draft.revision ?? -1) < 0) {
     throw new Problem("Hubben skickade ett ofullständigt utkast. Läs in det igen innan du gör fler ändringar.", 502);
   }
@@ -141,10 +144,26 @@ export const originalUrl = (id: string, duty: string) => `${meet(id)}/duties/${e
 export const planning = {
   original: (id: string, duty: string, revision: number, file: File | null) =>
     checkedDraft(id, fileCall<Draft>(`${originalUrl(id, duty)}?revision=${revision}${file ? "" : "&remove=true"}`, file, "Originalet kunde inte sparas.")),
-  meets: () => call<MeetSummary[]>(MEETS),
+  meets: async () => {
+    const rows = await call<MeetSummary[]>(MEETS);
+    if (!Array.isArray(rows) || rows.some(row => !hasIdentity(row?.meet) ||
+      (row.versions !== undefined && (!Array.isArray(row.versions) ||
+        row.versions.some(v => !Number.isSafeInteger(v?.number) || typeof v?.published !== "string"))))) {
+      throw new Problem("Hubben skickade en ofullständig träfflista.", 502);
+    }
+    return rows;
+  },
   create: (fresh: NewMeet) => checkedDraft(null, call<Draft>(MEETS, fresh)),
   /** Ny träff for someone logged in with TrainMeet ID: the meets in ID they plan (ID10). */
-  idMeets: () => call<IdMeetChoice[]>("/api/planering/1/id-meets"),
+  idMeets: async () => {
+    const choices = await call<IdMeetChoice[]>("/api/planering/1/id-meets");
+    if (!Array.isArray(choices) || choices.some(choice => !hasIdentity(choice) ||
+      typeof choice.club_name !== "string" || typeof choice.starts_on !== "string" || typeof choice.ends_on !== "string" ||
+      (choice.hub_meet !== null && (typeof choice.hub_meet !== "string" || !choice.hub_meet)))) {
+      throw new Problem("Hubben skickade en ofullständig lista över träffarna i ID.", 502);
+    }
+    return choices;
+  },
   draft: (id: string, signal?: AbortSignal) => checkedDraft(id, call<Draft>(meet(id), undefined, {}, undefined, signal)),
   check: (id: string) => call<Check>(`${meet(id)}/check`),
   picture: (id: string) => call<TrackPicture>(`${meet(id)}/picture`),
