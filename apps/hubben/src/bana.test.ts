@@ -217,6 +217,43 @@ describe("Banöversikten (SKARM-21, H47)", () => {
     }
   });
 
+  it.each([1, 0])("keeps 101's departures on their own day (offset %s)", (offset) => {
+    const trip = structuredClone(pkg);
+    const train = trip.trains!.find(t => t.id === "t101")!;
+    const [nby, asn, lvh, mla] = train.calls;
+    train.calls = [
+      { ...nby!, departure: "23:55" },
+      { ...asn!, arrival: "00:03", departure: "00:05", day_offset: offset },
+      { ...lvh!, arrival: "00:09", departure: "00:10", day_offset: offset },
+      { ...mla!, arrival: "00:14", departure: null, day_offset: offset },
+    ];
+    const first = leg("t101", "nby", "asn", "planned", "23:55", "00:03");
+    const second = leg("t101", "asn", "mla", "planned", "00:05", "00:14");
+    const at = (legs: Leg[], time: string, seconds: number) => {
+      const seen = now(legs, time);
+      seen.clock.seconds = seconds;
+      return nextHappenings(seen, new Map(), 4, ENGLISH, trip);
+    };
+    // The same 00:01 occurs twice before Starta ny dag.
+    expect(at([first, second], "00:01", 60)).toEqual([]);
+    expect(at([first, second], "23:55", 86100).map(item => item.minute)).toEqual([1435, 5]);
+    const out: Leg = { ...first, state: "on_the_way" };
+    expect(at([out, second], "00:01", 86460).map(item => item.note)).toEqual(["in 2 min", "in 4 min"]);
+    expect(at([out], "00:01", 60)).toEqual([]);
+    expect(at([{ ...second, state: "on_the_way" }], "00:01", 60)).toEqual([]);
+    // Drift's newer departure overrides a package which no longer matches.
+    expect(at([{ ...second, departure: "00:09" }], "00:01", 60)).toMatchObject([{ minute: 9 }]);
+  });
+
+  it("does not list the first morning's train again 24 hours later", () => {
+    const first = leg("t101", "nby", "asn", "planned", "06:00", "06:08");
+    const seen = now([first], "05:55");
+    seen.clock.seconds = 86400 + 5 * 3600 + 55 * 60;
+    expect(nextHappenings(seen, new Map(), 4, ENGLISH, pkg)).toEqual([]);
+    // Also keep working with an older snapshot that only carries TT:MM.
+    expect(nextHappenings(now([first], "05:55"), new Map(), 4, ENGLISH, pkg)).toMatchObject([{ minute: 360 }]);
+  });
+
   it("distinguishes a passed stabling time from the current minute after a jump", () => {
     const end: Leg = {
       ...leg("t125", "mla", "sjv", "arrived", "07:43", "07:52"),
