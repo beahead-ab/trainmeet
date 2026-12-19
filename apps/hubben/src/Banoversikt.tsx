@@ -309,7 +309,8 @@ export function Banoversikt({ pkg, now, traffic = trafficOf(pkg, now), language 
           ? `${en ? "controlled from" : "styrs från"} ${name(place.remote_from)}`
           : ((en ? KIND_ENGLISH : KIND_TEXT)[place.kind] ?? "");
         return (
-          <g key={place.id} className={`driftplats ${yard ? "skugga" : ""}`} data-bred={roomy || undefined}>
+          <g key={place.id} className={`driftplats ${yard ? "skugga" : ""}`} data-bred={roomy || undefined}
+            data-station={sectionPrefix ? place.id : undefined}>
             <rect x={x} y={y} width={box.w} height={box.h} rx={6} className="ruta" />
             {shortName !== place.name && <title>{place.name}</title>}
             <text x={x + 12} y={y + (roomy ? 20 : 22)} className="plats-namn" aria-label={place.name}
