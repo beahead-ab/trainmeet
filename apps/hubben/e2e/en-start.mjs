@@ -50,6 +50,40 @@ try {
   };
 
   await Promise.all([a.goto("/planering"), b.goto("/drift")]);
+  // Even with a confirmed run, an unreadable version list must never
+  // revive the previous list or make Provbanan the only start option.
+  const toggle = b.locator("#change-meet", { hasText: "Provbanan" });
+  await toggle.click();
+  const panel = b.locator("#byt-traff");
+  const restart = panel.locator("#restart-meet");
+  await restart.waitFor();
+  await toggle.click();
+  let finishList;
+  const held = new Promise(resolve => { finishList = resolve; });
+  await b.route("**/api/planering/1/meets", async route => {
+    await held;
+    await route.fulfill({ status: 200, contentType: "application/json", body: '[{"meet":' });
+  }, { times: 1 });
+  await toggle.press("Enter");
+  await panel.getByText("Hämtar träffar och versioner …").waitFor();
+  assert.equal(await restart.count(), 0);
+  finishList();
+  const againList = panel.getByRole("button", { name: "Hämta träffarna igen" });
+  await againList.waitFor();
+  assert.ok(await againList.evaluate(el => el.getBoundingClientRect().height >= 44));
+  assert.equal(await panel.locator("button.traff, #restart-meet").count(), 0);
+  assert.match(await panel.innerText(), /Drift kör Provbanan/);
+  assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth));
+  if (process.env.PROV_BILDER) {
+    await mkdir(process.env.PROV_BILDER, { recursive: true });
+    await b.screenshot({ path: join(process.env.PROV_BILDER, "byt-listan.png") });
+  }
+  await againList.press("Enter");
+  await restart.waitFor();
+  assert.equal(await restart.textContent(), "Börja om med samma träff");
+  assert.deepEqual(sent, []);
+  assert.equal((await get("/now")).run_key, first.run_key);
+  await toggle.click();
   const [one, two] = await Promise.all([arm(a), arm(b)]);
   // Both chose A. B's request arrives late. A loses its answer AFTER the server saved.
   let release;

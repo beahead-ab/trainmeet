@@ -1,6 +1,6 @@
 // Planeringens API (PLAN-37), with the types generated from the contracts
 // (contracts/planning.py). Everyone may look; what changes something needs the login.
-import { call, Problem, type MeetSummary } from "@trainmeet/hubben";
+import { call, hub, Problem, type MeetSummary } from "@trainmeet/hubben";
 import type { components } from "../../../contracts/types";
 
 type Schemas = components["schemas"];
@@ -144,15 +144,7 @@ export const originalUrl = (id: string, duty: string) => `${meet(id)}/duties/${e
 export const planning = {
   original: (id: string, duty: string, revision: number, file: File | null) =>
     checkedDraft(id, fileCall<Draft>(`${originalUrl(id, duty)}?revision=${revision}${file ? "" : "&remove=true"}`, file, "Originalet kunde inte sparas.")),
-  meets: async () => {
-    const rows = await call<MeetSummary[]>(MEETS);
-    if (!Array.isArray(rows) || rows.some(row => !hasIdentity(row?.meet) ||
-      (row.versions !== undefined && (!Array.isArray(row.versions) ||
-        row.versions.some(v => !Number.isSafeInteger(v?.number) || typeof v?.published !== "string"))))) {
-      throw new Problem("Hubben skickade en ofullständig träfflista.", 502);
-    }
-    return rows;
-  },
+  meets: hub.meets,
   create: (fresh: NewMeet) => checkedDraft(null, call<Draft>(MEETS, fresh)),
   /** Ny träff for someone logged in with TrainMeet ID: the meets in ID they plan (ID10). */
   idMeets: async () => {

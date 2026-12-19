@@ -41,6 +41,8 @@ describe("Planering only acts on answers for the meet it asked for", () => {
     expect(await planning.idMeets()).toEqual(choices);
     answer(JSON.stringify([{ meet: draft.meet, versions: [version] }]));
     expect(await planning.meets()).toHaveLength(1);
+    answer(JSON.stringify([{ meet: draft.meet, versions: [version], start_days: { 4: "fre" } }]));
+    await expect(planning.meets()).rejects.toMatchObject({ status: 502 });
     answer(JSON.stringify([{ meet: draft.meet, versions: [null] }]));
     await expect(planning.meets()).rejects.toMatchObject({ status: 502 });
   });
