@@ -101,3 +101,76 @@ describe("Planering only acts on answers for the meet it asked for", () => {
     await expect(planning.versions("m")).rejects.toMatchObject({ status: 502 });
   });
 });
+
+describe("Read a source before inserting it in the draft (#403, #408)", () => {
+  const file = new File(["bild"], "Listor.pdf", { type: "application/pdf" });
+  const preview = {
+    source: { id: "u", kind: "station_lists", filename: file.name },
+    report: { source: "u", level: 3 }, first: false,
+    review: { revision: 0, fingerprint: "f".repeat(64) },
+  };
+  const offer = { payer: "Klubben", available: 36, price: 12, where: "Mottagaren" };
+  const pages = { filename: file.name, pages: 3, saved: 2, trainmeet_ai: offer };
+  const quote = "b".repeat(64);
+  const headers = {
+    "X-TrainMeet-Quote": quote,
+    "X-TrainMeet-Quote-For": "lists",
+    // Page 2 and 3 are identical. There are three distinct pages in the four-page file.
+    "X-TrainMeet-Page-Count": "4",
+  };
+  function reply(body: string, extra = {}) {
+    const send = vi.fn(async () => new Response(body, { status: 202, headers: { ...headers, ...extra } }));
+    vi.stubGlobal("fetch", send);
+    return send;
+  }
+
+  it.each(['{"source":', "null", "{}", JSON.stringify({ ...preview, report: { source: "other", level: 3 } }),
+    JSON.stringify({ ...preview, review: { revision: 1 } })])(
+    "keeps a broken comparison out of the drawer: %s", async body => {
+      const send = answer(body);
+      await expect(planning.read("m", file)).rejects.toMatchObject({ status: 502 });
+      await expect(planning.readCad("m", "cad")).rejects.toMatchObject({ status: 502 });
+      expect(send).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it("keeps a complete review usable with revision zero", async () => {
+    answer(JSON.stringify(preview));
+    expect(await planning.read("m", file)).toEqual({ preview });
+    answer(JSON.stringify({ ...preview, source: { ...preview.source, kind: "cad_assembly" } }));
+    await expect(planning.readCad("m", "cad")).rejects.toMatchObject({ status: 502 });
+  });
+
+  it.each(['{"pages":', "null", "{}", JSON.stringify({ ...pages, saved: 4 }),
+    JSON.stringify({ ...pages, pages: -1 }), JSON.stringify({ ...pages, trainmeet_ai: { ...offer, price: -12 } }),
+    JSON.stringify({ ...pages, trainmeet_ai: { ...offer, payer: null } }),
+    JSON.stringify({ ...pages, trainmeet_ai: { ...offer, where: null } })])(
+    "does not offer transcription on the strength of the headers alone: %s", async body => {
+      const send = reply(body);
+      await expect(planning.read("m", file)).rejects.toMatchObject({ status: 502 });
+      expect(send).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("checks the format, page limits and expired pages before offering to rewrite", async () => {
+    const body = JSON.stringify(pages);
+    reply(body, { "X-TrainMeet-Quote-For": "graph" });
+    await expect(planning.read("m", file)).rejects.toMatchObject({ status: 409 });
+    for (const invalid of ["2", "-1", "99999999999", "okänd"]) {
+      reply(body, { "X-TrainMeet-Page-Count": invalid });
+      await expect(planning.read("m", file)).rejects.toMatchObject({ status: 502 });
+    }
+    reply(body, { "X-TrainMeet-Expired": "2,5" });
+    await expect(planning.read("m", file)).rejects.toMatchObject({ status: 502 });
+    reply(body, { "X-TrainMeet-Expired": "4" });
+    expect(await planning.read("m", file)).toEqual({ pages: { ...pages, format: "lists", pageCount: 4, expired: [4], quote } });
+    reply(JSON.stringify({ ...pages, saved: 3, trainmeet_ai: null }));
+    expect(await planning.read("m", file)).toMatchObject({ pages: { saved: 3, pages: 3 } });
+  });
+
+  it("never automatically resends an accepted transcription when its reply breaks", async () => {
+    const send = answer('{"report":');
+    await expect(planning.read("m", file, "lists", "trainmeet", undefined, quote)).rejects.toMatchObject({ status: 502 });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+});
