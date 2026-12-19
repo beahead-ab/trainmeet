@@ -920,6 +920,19 @@ main:has(> .las-rad) > :is(.anslut, .vantar) {
 #online.tva-kolumner .tom { grid-column: 1 / -1; display: block; }
 
 .oversikt-ritning .banoversikt { display: block; }
+
+/* Leave height for two rows of track even with four events and eight trains.
+   Keep the clock and the list text at their normal sizes. */
+@media (width > 900px) and (aspect-ratio > 1/1) {
+  .oversikt-vy { padding-block: 1.25vh; gap: 1vh; }
+  .tal-kort { padding-block: 1vh; }
+  .tal-kort p { line-height: 1.2; }
+  .tal-kort .tal { line-height: 1; }
+  .oversikt-bana, .lista-kort { padding-block: 1vh; }
+  .lista-kort li { line-height: 1.25; padding-block: 0.54vh; }
+  #online.tva-kolumner li { padding-block: 0.28vh; }
+}
+
 /* SKARM-22: the line is at its natural scale on narrow screens. */
 @media (max-width: 760px) {
   .bana-svep > div { display: flow-root; overflow: clip; }

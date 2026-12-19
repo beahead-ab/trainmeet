@@ -51,7 +51,7 @@ export function grimslov() {
 
 // A long line with a busy branch, tall neighbours and trains meeting on the return track.
 // All inputs here belong to the local screen test.
-export function longLine() {
+export function longLine(busy = false) {
   const { pkg, now } = grimslov();
   const sizes = [2, 3, 9, 3, 4, 3, 4, 4, 6, 3, 2, 2, 8, 4, 3, 3];
   const names = sizes.map((_, i) => "p" + i);
@@ -66,10 +66,19 @@ export function longLine() {
   pkg.trains = [];
   pkg.display = {};
   now.clearances = [];
-  now.places = pkg.places.map(p => ({ place: p.id, name: p.name }));
   now.legs = ["54206", "102"].map((number, i) => ({
     leg: "run" + i, train: "t" + i, train_number: number, state: "on_the_way", section: "s6",
     from_place: names[6 + i], to_place: names[7 - i], track: "1", departure: "14:30", arrival: "14:35",
   }));
+  if (busy) {
+    // All four upcoming events and both columns of the train list compete
+    // with the diagram. Keep the telephone beside a long station name.
+    Object.assign(pkg.places[5], { name: "Ångbryggans västra", phone: "1114" });
+    for (const i of [0, 1, 2, 3, 7, 9]) {
+      now.legs.push({ ...now.legs[0], leg: "extra" + i, train: "extra" + i, train_number: String(7200 + i),
+        from_place: names[i], to_place: names[i + 1], section: "s" + i });
+    }
+  }
+  now.places = pkg.places.map(p => ({ place: p.id, name: p.name }));
   return { pkg, now };
 }
