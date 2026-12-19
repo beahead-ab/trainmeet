@@ -7,6 +7,7 @@ import { GrafBlad, GrafPage, sheet } from "./Graf.tsx";
 import { VersionerPage } from "./Versioner";
 import { DAY, lines, marksOf, onLine, runs, times, trafficDays } from "./graf";
 import { layout, links } from "./karta";
+import provbanan from "../../../contracts/examples/provbanan.meet.json";
 
 const go = () => undefined;
 // A line A–B–C with a branch C–D, and track B–E that no section clears.
@@ -162,6 +163,21 @@ describe("Bana (S6, H47)", () => {
 });
 
 describe("Graf (S6)", () => {
+  it("joins two rows across an omitted halt in the same section, never across another station", () => {
+    const plan = provbanan as unknown as Package;
+    const page = (places: string[], data = plan) => {
+      const line = { ...lines(data)[0]!, places, distances: null };
+      const table = sheet({ pkg: data, line, day: "mon", kinds: new Map(), marks: [], perMinute: 3 });
+      return table.trains.find(t => t.train.number === "101")!.found.map(run => run.map(([t]) => t));
+    };
+    expect(page(["asn", "mla"])).toEqual([[368, 370, 379, 381]]);
+    expect(page(["mla", "asn"])).toEqual([[368, 370, 379, 381]]);
+    expect(page(["asn", "lvh", "mla"])).toEqual([[368, 370, 374, 375, 379, 381]]);
+    expect(page(["asn", "mla"], { ...plan, sections: [] })).toEqual([[368, 370], [379, 381]]);
+    const station = { ...plan, places: plan.places.map(p => p.id === "lvh" ? { ...p, kind: "manned" as const } : p) };
+    expect(page(["asn", "mla"], station)).toEqual([[368, 370], [379, 381]]);
+  });
+
   it("counts a call's minutes from the train's first day, also over midnight", () => {
     expect(times({ arrival: "23:58", departure: "00:02" })).toEqual({ arrival: 1438, departure: 1442 });
     expect(times({ arrival: "00:05", day_offset: 1 })).toEqual({ arrival: DAY + 5, departure: null });

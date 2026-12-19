@@ -166,7 +166,7 @@ export function DiagramView({ picture, pkg, fetchedAt, now, notice }: ClockReadi
   const planned = new Set<string>();
   const linePath = (points: XY[]) => points.map(([px, py]) => `${px.toFixed(1)},${py.toFixed(1)}`).join(" ");
   const drawn = (hub.trains ?? []).flatMap((train) =>
-    runsBetween(train, rows, seen.traffic_day, start, start + WINDOW).map(({ points, offset }, k) => {
+    runsBetween(train, rows, seen.traffic_day, start, start + WINDOW, visible.through).map(({ points, offset }, k) => {
       const last = points[points.length - 1]![0];
       const positions = points.map(([minute, row]) => [x(minute), y(row)] as const);
       const driven: string[] = [];
@@ -267,7 +267,7 @@ export function DiagramView({ picture, pkg, fetchedAt, now, notice }: ClockReadi
         ? <TimeAxis key={line.id} places={line.places.map(placeName)} stale={!!notice}>{plot}</TimeAxis>
         : plot()}
       <footer className="bana-fot">
-        <span id="graph-count">{`${count} · ${planned.size} planerade`}{!notice && " inom tre timmar"}</span>
+        <span id="graph-count">{`${count} · ${planned.size} ${planned.size === 1 ? "planerat" : "planerade"}`}{!notice && " inom tre timmar"}</span>
         <span className="teckning kort-teckning">kört</span>
         <span className="teckning">planerat</span>
         <span className="teckning nu-teckning">{notice ? "senast" : "nu"}</span>

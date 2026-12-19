@@ -81,11 +81,12 @@ export function sheet({ pkg, line, day, kinds, perMinute, compact = false, heigh
   const left = compact ? 150 : 0;
   const width = DAY * perMinute;
   const x = (minute: number) => left + minute * perMinute;
+  const sections = lineSections(pkg, line);
   const trains = (pkg.trains ?? [])
-    .map((train) => ({ train, found: runs(train, rows, day) }))
+    .map((train) => ({ train, found: runs(train, rows, day, sections.through) }))
     .filter(({ found }) => found.length > 0)
     .map(({ train, found }) => ({ train, found, kind: KIND[kinds.get(train.train_type ?? "") ?? ""] ?? "okand", label: trainName(train) }));
-  const bands = lineSections(pkg, line).bands.map(({ from, to }) => ({
+  const bands = sections.bands.map(({ from, to }) => ({
     label: `Dubbelspår ${names.get(from)?.name ?? from}–${names.get(to)?.name ?? to}`,
     start: rowY[rows.get(from)!]!,
     end: rowY[rows.get(to)!]!,
