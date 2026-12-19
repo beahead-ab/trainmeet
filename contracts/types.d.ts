@@ -27767,6 +27767,31 @@ export interface components {
             withdrawn: string | null;
             /** @default null */
             publication: components["schemas"]["trainmeet.planning-1.published-version.PublicationDetails"] | null;
+            /**
+             * @description På begäran i Versioner, för behöriga. Senaste besked från Pi:n när en annan träff är vald i Drift (H83).
+             * @default null
+             */
+            reported_by: components["schemas"]["trainmeet.planning-1.published-version.Leader"] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * Leader
+         * @description Hubben som leder träffen när den här hubben följer den (SYNK-04, SYNK-14).
+         */
+        "trainmeet.planning-1.published-version.Leader": {
+            /** Hub Name */
+            hub_name: string;
+            /**
+             * Heard
+             * Format: date-time
+             */
+            heard: string;
+            /**
+             * Silent
+             * @description Sekunder sedan ledaren senast hördes av.
+             */
+            silent: number;
         } & {
             [key: string]: unknown;
         };
@@ -39644,7 +39669,9 @@ export interface operations {
     };
     planningVersions: {
         parameters: {
-            query?: never;
+            query?: {
+                report?: boolean;
+            };
             header?: never;
             path: {
                 meet: string;

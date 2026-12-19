@@ -394,6 +394,7 @@ def create_app(
             login,
             published=follower.nudge,
             runs_meet=runs_meet,
+            confirmed=running.confirmed,
             rights=may,
             tokens=tokens,
             cad=cad_access.reach_from(login, with_id, cad_address, cad_http),

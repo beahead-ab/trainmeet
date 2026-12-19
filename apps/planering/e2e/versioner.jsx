@@ -40,13 +40,17 @@ const publications = [
   { author: "Administratör", hub_name: "Pi Grimslöv" },
   { author: "Linnea Berg", hub_name: "Molnet", change_note: "Nytt möte för 4103 i Grimslöv." },
 ];
-planning.versions = async () => {
-  const { hidden, slow } = window.historyTest ?? {};
+planning.versions = async (id, signal, report) => {
+  const { hidden, slow, running, silence = 0, wrong } = window.historyTest ?? {};
   if (slow) await new Promise(resolve => { window.releaseHistory = resolve; });
   return ["02-14T20:31", "02-20T18:05", "03-02T21:40", "03-12T09:14"].map((at, i) => ({
     meet: "grimslov", number: i + 1, published: "2027-" + at + ":00Z", checksum: "a" + i + "9f".repeat(31),
     withdrawn: i === 0 ? "2027-02-16T10:00:00Z" : null,
     publication: hidden ? null : publications[i],
+    ...(report && running === i + 1 && !hidden ? {
+      reported_by: { hub_name: "Pi vid spåren", silent: silence, heard: "2027-03-12T14:32:00Z" },
+      ...(wrong ? { checksum: "b".repeat(64) } : {}),
+    } : {}),
   }));
 };
 // The pending 9801 and 43 are not part of the draft (#441).
