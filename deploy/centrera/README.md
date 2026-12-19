@@ -10,6 +10,20 @@ i ett dygn. Samma avbild används för Hubben och Pi. Konton, driftuppgifter, vo
 konfiguration ligger utanför paketet. Ett lyckat bygge bekräftar att paketet är färdigt.
 Driften behöver fortfarande hämta, verifiera och installera det.
 
+Före uppladdningen läser samma jobb det färdiga arkivet med
+`python3 -m deploy.centrera.arkiv "$GITHUB_SHA" "$RUNNER_TEMP/leverans"`.
+Kontrollen jämför de sex taggarna med revisionen och kontrollerar Linux/amd64,
+Docker- och OCI-manifest, konfigurationer samt lager före och efter dekomprimering.
+Jobbsammanfattningen redovisar kontrollsummor och storlek i byte. Delade lager
+räknas en gång. Docker kan behöva ytterligare utrymme för import och tillfälliga
+filer. Räkna också med kopior och plats för föregående version.
+
+Kontrollen stöder det format som GitHubs containerd använder vid `docker image save`.
+På en PR provar ID-jobbet formatet med de båda avbilder som det redan har byggt.
+Ett okänt format stoppar leveransen. Ingen avbild körs av arkivkontrollen.
+Ett korrekt arkiv visar vad bygget innehåller. Kontrollera även byggkällan,
+GitHubs yttre ZIP-summa och att samma paket har hämtats innan det tas i bruk.
+
 Variabeln `TRAINMEET_DEPLOY_TARGET` i GitHub styr nya körningar på main.
 
 | Värde | Efter kontrollerna |
