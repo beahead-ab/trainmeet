@@ -872,6 +872,39 @@ main.deltagare {
 .deltagarsida [data-running="true"] { color: var(--gron); }
 .deltagarsida #deltagare-tal { margin: 10px 0 0; }
 #deltagare-tal .tal-kort { display: none; }
+#deltagare-tal li:has(button) { padding: 0; }
+#deltagare-tal button {
+  font: inherit;
+  color: var(--tm-blue-text);
+  background: transparent;
+  border: 0;
+  border-radius: inherit;
+  padding: 4px 12px;
+  min-height: 100%;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#deltagare-tal button[aria-expanded="true"] { background: var(--tm-blue-soft); }
+#deltagare-inne:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  list-style: none;
+  padding: 0;
+  gap: 6px;
+  margin: 10px 0 0;
+}
+#deltagare-inne .tm-knapp {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 8px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  min-height: 44px;
+}
+#deltagare-inne b { color: var(--tm-blue-text); }
+#deltagare-inne .tm-knapp span span { display: block; }
 #deltagare-tal li:first-child[data-active="true"] { color: var(--tm-blue-text); background: var(--tm-blue-soft); }
 #deltagare-tal li:last-child[data-active="true"], .deltagarsida [data-waiting="true"] { color: var(--gul-text); }
 .deltagare-live {
@@ -1299,6 +1332,7 @@ html:has(.stor-bana[open]) { overflow: hidden; }
   .deltagarsida .deltagare-handelser > p { font-size: 1rem; }
   .deltagarsida #deltagare-tal { gap: 12px; }
   #deltagare-tal li { font-size: 1rem; padding: 6px 12px; }
+  #deltagare-tal button { padding: 6px 12px; }
   .deltagare-anslut #bara-trafiken { margin: 0 0 6px; }
   .deltagarsida .handelser li { grid-template-columns: 3.4em 4.5em minmax(0, 1fr) minmax(0, 30%); }
   .deltagarsida .handelser li .liten { grid-column: 4; text-align: right; margin: 0; }
@@ -1317,6 +1351,7 @@ html:has(.stor-bana[open]) { overflow: hidden; }
   #deltagare-tal .tal-kort { display: inline; }
   #deltagare-tal .tal-hela { display: none; }
   #deltagare-tal li { min-height: 0; padding: 3px 6px; border: 0; background: var(--tm-bg); overflow-wrap: anywhere; }
+  #deltagare-tal button { min-height: 26px; padding: 3px 6px; }
   .deltagarsida .handelser li { grid-template-columns: auto auto minmax(0, 1fr); gap: 2px 8px; }
   .deltagarsida .handelser li b { max-width: 5em; }
   .deltagarsida .handelser li .liten { margin: 0; }
