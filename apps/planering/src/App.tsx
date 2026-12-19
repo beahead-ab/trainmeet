@@ -154,11 +154,17 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
   const mayPublish = owner || (mine?.may_publish ?? false);
   const mayWithdraw = owner || (mine?.may_withdraw ?? false);
   const [draft, setDraft] = useState<Draft | null>(null);
-  // A failed reread in Bana applies to the shared draft. Changing tabs must
+  // A failed reread applies to the shared draft. Changing tabs must
   // not make the same old copy writable. A successful GET replaces it.
   const [unverified, setUnverified] = useState<Draft | null>(null);
   const stale = draft !== null && unverified === draft;
   const admin = planner && home?.here === true && !changed && !stale;
+  const warning = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (!stale || !warning.current) return;
+    warning.current.focus({ preventScroll: true });
+    warning.current.scrollIntoView({ block: "center" });
+  }, [stale, route.page]);
   const [check, setCheck] = useState<Check | null>(null);
   const [checkFailed, setCheckFailed] = useState(false);
   const [reviewedRevision, setReviewedRevision] = useState<number | null>(null);
@@ -455,7 +461,10 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
       <Sidhuvud {...hubState.header({ current: route.page === "traffar" ? "/planering" : `/planering/${encodeURIComponent(route.meet)}/${route.page}`, viewed: meet, navigate })} />
       <main id="innehall" className="planering">
         {stale && route.page !== "bana" && (
-          <p className="kort varning" role="status">Det gick inte att hämta utkastet efter ditt försök i Bana. Ladda om sidan för att se det aktuella underlaget.</p>
+          <p id="unverified" ref={warning} tabIndex={-1} className="kort varning" role="status">
+            Det gick inte att hämta utkastet efter ditt senaste försök. Du kan läsa den gamla kopian.
+            Ladda om sidan för att se det aktuella underlaget.
+          </p>
         )}
         {changed && <p className="kort varning" role="status">Träffens hem har ändrats. Dina osparade ändringar visas bara här. Anteckna dem innan du laddar om sidan.</p>}
         {meet && !home && <p role="status">Kontrollerar träffens hem. Du kan läsa under tiden.</p>}
@@ -484,6 +493,7 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
             admin={admin}
             meet={route.meet}
             draft={draft}
+            onUnavailable={() => setUnverified(draft)}
             initialBlocks={asked.block ? asked.block.split(",") : undefined}
             initialSearch={asked.sok ?? undefined}
             initialFinding={asked.block === "calls" && asked.fynd ? { id: asked.fynd, revision: asked.revision } : undefined}

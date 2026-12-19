@@ -169,8 +169,8 @@ try {
   await send(b, applyPath, 412, () => applyPreview.click());
   await b.locator("#drawer").waitFor({ state: "detached" });
   const notice = b.locator("#source-review");
-  const checkReview = async revision => {
-    await b.locator("#add-source:focus").waitFor();
+  const checkReview = async (revision, focus = "#add-source") => {
+    await b.locator(focus + ":focus").waitFor();
     await notice.filter({ hasText: "Granska revision " + revision }).waitFor();
     for (const item of [notice, upload]) {
       assert.equal(await item.evaluate(el => {
@@ -193,7 +193,29 @@ try {
   assert.equal(await notice.count(), 0);
   assert.equal(second.review.revision, saved.revision);
   assert.notEqual(first.review.fingerprint, second.review.fingerprint);
-  const added = await (await send(b, applyPath, 200, () => applyPreview.press("Enter"))).json();
+  // The first POST applied the exact comparison. Losing the body after
+  // HTTP 200 must send the planner back to Data, never back to Lägg in.
+  await b.route("**" + path + "/" + applyPath, async route => {
+    const result = await route.fetch({ maxRedirects: 0 });
+    assert.equal(result.status(), 200);
+    assert.equal((await result.json()).revision, saved.revision + 1);
+    await route.fulfill({ status: 200, contentType: "application/json", body: '{"meet":' });
+  }, { times: 1 });
+  await send(b, applyPath, 200, () => applyPreview.press("Enter"));
+  await b.locator("#source-review:focus").filter({ hasText: "Det gick inte att bekräfta" }).waitFor();
+  const added = await (await a.request.get(path)).json();
+  await checkReview(added.revision, "#source-review");
+  await b.keyboard.press("Enter");
+  assert.equal(await b.locator("#drawer").count(), 0);
+  await snapshot("underlag-brutet");
+  await notice.getByRole("button", { name: "Visa filen i Data" }).press("Enter");
+  const matching = b.locator('[aria-labelledby="block-sources"] tbody tr');
+  await matching.filter({ hasText: file.name }).waitFor();
+  assert.equal(await matching.count(), 1);
+  await b.locator('[aria-labelledby="block-sources"] tbody tr:focus').waitFor();
+  assert.equal(await b.locator("#filter-source").inputValue(), second.source.id);
+  assert.equal(await b.locator("#search").inputValue(), "");
+  await snapshot("underlag-hittat");
   assert.equal(attempts.length, 4);
   assert.deepEqual(attempts[3].postDataJSON(), second.review);
   assert.equal(added.revision, saved.revision + 1);

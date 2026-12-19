@@ -217,6 +217,25 @@ try {
     assert.equal(await page.evaluate(() => window.readCount), reads);
     assert.equal(await page.evaluate(() => window.applyCount), 2);
 
+    // HTTP success with a broken body, then no usable copy on the GET.
+    // Reading another tab must not make the old draft writable again.
+    await choose(current);
+    await reply(current);
+    await page.locator("#apply").press("Enter");
+    await page.waitForFunction(() => window.applyCount === 3);
+    await page.evaluate(() => window.failApply(502));
+    await page.locator("#unverified:focus").waitFor();
+    await page.keyboard.press("Enter");
+    assert.equal(await page.locator("#drawer, #add-source").count(), 0);
+    const tabs = page.locator(".tm-flikar");
+    await tabs.getByText("Versioner", { exact: true }).press("Enter");
+    await page.locator("#versions").waitFor();
+    assert.equal(await page.locator("#publish:enabled").count(), 0);
+    await tabs.getByText("Data", { exact: true }).press("Enter");
+    await page.locator("#data").waitFor();
+    assert.equal(await page.locator("#add-source").count(), 0);
+    assert.deepEqual(await page.evaluate(() => [window.applyCount, window.rereads]), [3, 1]);
+
     // Use the real API client for truncated replies, including a paid
     // transcription that might have finished. Nothing goes to an AI.
     await page.route("**/grimslov/cad", route => route.fulfill({ json: {
