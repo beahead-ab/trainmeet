@@ -369,6 +369,97 @@ def queued(hub: TestClient, phones: tuple[str, ...]) -> Pusher:
     return pusher
 
 
+@pytest.mark.parametrize("change", ["answer", "unsubscribe"])
+def test_change_after_snapshot_before_first_send(
+    hub: TestClient, monkeypatch: pytest.MonkeyPatch, change: str
+) -> None:
+    pusher = queued(hub, ())
+    sender = Recorder()
+    pusher.sender = sender
+    store = pusher.running.store
+    original = store.notices
+    asen, at_asen = approved(hub, "Åsen", "asn")
+    assert hub.put(STATION + "/push", json={"token": PHONE}, headers=at_asen).status_code == 204
+
+    def interrupted(run: str, after: int) -> tuple[int, list[station.Notice]]:
+        snapshot = original(run, after)
+        monkeypatch.setattr(store, "notices", original)
+        if change == "answer":
+            reply = command(
+                hub, asen, at_asen, "asn", "clearance.response", clearance_id="slow", approved=True
+            )
+            assert reply.status == station.ReplyStatus.ACCEPTED
+        else:
+            assert hub.delete(STATION + "/push", headers=at_asen).status_code == 204
+        return snapshot
+
+    monkeypatch.setattr(store, "notices", interrupted)
+    assert pusher.round() == 0
+    assert not sender.sent
+
+
+@pytest.mark.parametrize("flush", [False, True])
+@pytest.mark.parametrize("resume", [False, True])
+def test_delayed_reminder_does_not_follow_the_clock_across_a_stop(
+    hub: TestClient, monkeypatch: pytest.MonkeyPatch, flush: bool, resume: bool
+) -> None:
+    """H39, DRIFT-44. The request is still open, but the reminder is from before Stop."""
+    pusher = queued(hub, (PHONE,))
+    sender = Recorder()
+    pusher.sender = sender
+    if flush:
+        assert pusher.round() == 1
+        sender.sent.clear()
+    assert hub.post(API + "/automation", json={"enabled": False}).status_code == 200
+    store = pusher.running.store
+    run = store.current()
+    current = now_utc()
+    monkeypatch.setattr("drift.store.now_utc", lambda: current)
+    monkeypatch.setattr("hub.push.now_utc", lambda: current)
+    assert hub.post(API + "/clock", json={"action": "start"}).status_code == 200
+    current += timedelta(seconds=180)
+    store.tick(run)
+    assert [n.kind for n in store.notices(run, 0)[1]] == [station.EventKind.CLEARANCE_REMINDER]
+    assert hub.post(API + "/clock", json={"action": "stop"}).status_code == 200
+    if resume:
+        # Same timestamp: sequence, not wall time, distinguishes the old message.
+        assert hub.post(API + "/clock", json={"action": "start"}).status_code == 200
+    assert pusher.round() == 0
+    assert not sender.sent
+    if not resume:
+        assert hub.post(API + "/clock", json={"action": "start"}).status_code == 200
+    current += timedelta(seconds=180)
+    store.tick(run)
+    assert pusher.round() == 1
+    [fresh] = sender.sent
+    assert fresh.notice.kind == station.EventKind.CLEARANCE_REMINDER
+    assert pusher.round() == 0
+
+
+def test_stop_during_first_delivery_suppresses_second_reminder(
+    hub: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class Pausing(Recorder):
+        def send(self, pushes: list[sync.Push]) -> None:
+            super().send(pushes)
+            assert hub.post(API + "/clock", json={"action": "stop"}).status_code == 200
+
+    pusher = queued(hub, (PHONE, TKL))
+    sender = Pausing()
+    pusher.sender = sender
+    store = pusher.running.store
+    assert hub.post(API + "/automation", json={"enabled": False}).status_code == 200
+    assert hub.post(API + "/clock", json={"action": "start"}).status_code == 200
+    later = now_utc() + timedelta(seconds=180)
+    monkeypatch.setattr("drift.store.now_utc", lambda: later)
+    monkeypatch.setattr("hub.push.now_utc", lambda: later)
+    store.tick(store.current())
+    assert pusher.round() == 1
+    [first] = sender.sent
+    assert first.notice.kind == station.EventKind.CLEARANCE_REMINDER
+    assert pusher.round() == 0
+
+
 def test_blocked_apns_stops_before_the_next_phone(
     hub: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
