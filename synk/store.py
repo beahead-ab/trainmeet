@@ -215,7 +215,12 @@ class Versions:
             return version
 
     def receive(
-        self, version: Version, data: bytes, *, publication: PublicationDetails | None = None
+        self,
+        version: Version,
+        data: bytes,
+        *,
+        publication: PublicationDetails | None = None,
+        guard: Callable[[], None] | None = None,
     ) -> bool:
         """A version from the hub this one follows (SYNK-10): kept with the same number, only
         if the bytes match the checksum. A withdrawal there is noted here. True if anything
@@ -223,6 +228,8 @@ class Versions:
         if checksum(json.loads(data)) != version.checksum:
             raise Damaged(f"Version {version.number} kom inte hel. Den hämtas igen.")
         with ExitStack() as pending, self._transaction() as db:
+            if guard is not None:
+                guard()
             row = db.execute(
                 "SELECT info FROM version WHERE meet_id=? AND number=?",
                 (version.meet, version.number),
@@ -255,11 +262,15 @@ class Versions:
                 return True
             return recovered
 
-    def withdraw(self, meet: str, number: int) -> Version:
+    def withdraw(
+        self, meet: str, number: int, *, guard: Callable[[], None] | None = None
+    ) -> Version:
         """Dra tillbaka en version (PLAN-18, F21): it can no longer be started or switched to,
         but it stays, frozen, so that history and logs hold. A meet that runs it goes on, with
         a warning (H68)."""
         with ExitStack() as pending, self._transaction() as db:
+            if guard is not None:
+                guard()
             row = db.execute(
                 "SELECT info FROM version WHERE meet_id=? AND number=?", (meet, number)
             ).fetchone()

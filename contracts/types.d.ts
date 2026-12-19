@@ -29038,10 +29038,16 @@ export interface components {
             problem: string | null;
             /**
              * Home Here
-             * @description Träffens hem är Pi:n: här planeras och publiceras (H35).
+             * @description Pi:n är senast bekräftade hem för träffen (H35).
              * @default false
              */
             home_here: boolean;
+            /**
+             * Home Pending
+             * @description Flytten väntar på besked. Lämna tillbaka om home_here, annars Ta hem.
+             * @default false
+             */
+            home_pending: boolean;
         } & {
             [key: string]: unknown;
         };

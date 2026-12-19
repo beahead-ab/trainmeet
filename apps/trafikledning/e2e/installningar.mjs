@@ -78,6 +78,36 @@ try {
       return broken;
     })), [], width + " px, ord som bryts mitt i knapparna för träffens hem");
     assert.ok(await page.locator("#clouds").evaluate(list => list.scrollWidth <= list.clientWidth));
+    // A previous poll must not replace the answer to Lämna tillbaka.
+    const north = page.locator("#clouds li").first();
+    const northernActions = north.locator("button");
+    const names = async expected => {
+      await settle();
+      assert.deepEqual(await northernActions.allTextContents(), expected);
+    };
+    await hold("cloud");
+    await page.evaluate(() => window.tick(5000));
+    await page.waitForFunction(() => window.waiting("cloud"));
+    await northernActions.first().click();
+    await names(["Ta hem träffen hit", "Koppla bort"]);
+    await release("cloud");
+    await names(["Ta hem träffen hit", "Koppla bort"]);
+    await northernActions.first().click();
+    await names(["Ta hem träffen hit"]);
+    assert.match(await north.innerText(), /Flytten är inte bekräftad/);
+    assert.doesNotMatch(await north.innerText(), /Träffens hem är/);
+    const changed = async (here, pending) => {
+      await page.evaluate(values => window.cloudUpdate(...values), [here, pending]);
+      await settle();
+    };
+    await changed(true, false);
+    await names(["Lämna tillbaka"]);
+    assert.doesNotMatch(await page.locator("#molnet").innerText(), /Molnhubben svarar inte|Flytten är inte bekräftad/);
+    await changed(true, true);
+    assert.match(await north.innerText(), /Flytten är inte bekräftad/);
+    assert.doesNotMatch(await north.innerText(), /planera och publicera här/);
+    assert.ok(await page.locator("#clouds").evaluate(list => list.scrollWidth <= list.clientWidth));
+    await changed(true, false);
     await page.evaluate(() => window.scrollTo(0, 0));
     await settle();
     assert.equal(await current.getAttribute("href"), "#traffen");
