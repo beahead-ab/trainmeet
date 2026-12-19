@@ -21,6 +21,7 @@ export type AiPages = Schemas["trainmeet.planning-1.ai-pages"] & {
   expired?: number[];
 };
 export type Changes = Schemas["trainmeet.planning-1.changes"];
+export type AddSections = Schemas["trainmeet.planning-1.add-sections"];
 export type InstructionLanguage = Schemas["trainmeet.planning-1.changes.Language"];
 export type TrackPicture = Schemas["trainmeet.planning-1.track-picture"];
 export type Answer = Schemas["trainmeet.planning-1.answer"];
@@ -101,7 +102,7 @@ export const planning = {
   create: (fresh: NewMeet) => checkedDraft(null, call<Draft>(MEETS, fresh)),
   /** Ny träff for someone logged in with TrainMeet ID: the meets in ID they plan (ID10). */
   idMeets: () => call<IdMeetChoice[]>("/api/planering/1/id-meets"),
-  draft: (id: string) => checkedDraft(id, call<Draft>(meet(id))),
+  draft: (id: string, signal?: AbortSignal) => checkedDraft(id, call<Draft>(meet(id), undefined, {}, undefined, signal)),
   check: (id: string) => call<Check>(`${meet(id)}/check`),
   picture: (id: string) => call<TrackPicture>(`${meet(id)}/picture`),
   versions: async (id: string, signal?: AbortSignal, report = false) => {
@@ -128,6 +129,8 @@ export const planning = {
   // Träffens hem (H35): where the meet is planned, and taking it back from a silent Pi.
   home: (id: string) => call<Home>(`/api/sync/1/meets/${encodeURIComponent(id)}/home`),
   reclaim: (id: string) => call<Home>(`/api/sync/1/meets/${encodeURIComponent(id)}/home/reclaim`, {}),
+  addSections: (id: string, given: AddSections, signal?: AbortSignal) =>
+    checkedDraft(id, call<Draft>(`${meet(id)}/sections`, given, {}, undefined, signal)),
   change: (id: string, changes: Changes) => checkedDraft(id, call<Draft>(`${meet(id)}/changes`, changes)),
   /** Förarna (LOK-33): the meet's tokens or the driver's own, for reading a missing duty. */
   paperReading: (id: string) => call<PaperReadingSettings>(`${meet(id)}/paper-reading`),
@@ -194,6 +197,14 @@ export const planning = {
     return { preview: answer as ImportPreview };
   },
 };
+
+// A failed precondition rejects the write. A lost reply or a server error
+// can arrive after the Hub committed it. In both cases only read the plan.
+export async function reviewWrite(error: unknown, meet: string) {
+  if (!(error instanceof Problem) || (error.status !== 412 && error.status !== 0 && error.status < 500)) return null;
+  const fresh = await planning.draft(meet).catch(() => null);
+  return { fresh, uncertain: error.status !== 412 };
+}
 
 // PLAN-38, H81. Refresh for review, never resubmit a decision against an unseen revision.
 export async function reviewConflict(error: unknown, meet: string, show: (fresh: Draft) => void): Promise<unknown> {

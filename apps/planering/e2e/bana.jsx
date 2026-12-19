@@ -1,6 +1,6 @@
 // Planering in isolation, the five sections and eight places of hub/bana.jpg.
 import "./data.jsx";
-import { hub } from "@trainmeet/hubben";
+import { hub, Problem } from "@trainmeet/hubben";
 import { planning } from "../src/api";
 const original = planning.draft;
 const points = Object.fromEntries(["FyN", "Vby", "Eku", "Mly", "Trp", "Öby", "FyS"].map((code, i) => [code, { x: i*45, y: 20 }]));
@@ -17,12 +17,24 @@ planning.picture = async () => {
   if (window.mode === "incomplete") delete shown.Sjö;
   return { source: window.mode === "other" ? "changed" : "2", page: 1, points: shown, links:trackLinks };
 };
-planning.draft = async id => {
+const silence = signal => new Promise((_, reject) => {
+  const stop = () => reject(new Problem("Inget svar.", 0));
+  if (signal?.aborted) stop();
+  else signal?.addEventListener("abort", stop, { once: true });
+});
+planning.draft = async (id, signal) => {
   const draft = structuredClone(await original(id));
+  if (draft.revision === 6 && window.mode === "offlineReview") throw new Problem("Nätet bröts", 0);
   if (draft.revision === 6) window.refreshed = true;
+  if (window.sent.length && window.mode === "lostChoiceOffline") throw new Problem("Nätet bröts", 0);
   const pkg = draft.package;
+  pkg.meet = draft.meet;
   pkg.sections.forEach(s => { s.source_ids = {planning_json:s.id}; });
   const c = pkg.sections.find(s => s.id === "C");
+  if (window.sent.length && window.mode === "lostChoice") {
+    draft.revision = 5;
+    c.tracks = "single";
+  }
   c.parts[0].id = "C.1";
   Object.assign(c, {side_at_a:"right",side_at_b:"left",clearance_mode:null});
   const couple = (code, side, name) => {
@@ -65,12 +77,38 @@ planning.draft = async id => {
       draft.facts.push({ ref: "display:map", certainty: "sure", origins: [{ source: "5", at: "CAD" }] });
     }
   }
+  if (["route", "lateRoute", "lostRoute", "lateRouteOffline", "lostRouteOffline", "differentRoute", "silentRoute", "silentRouteOffline"].includes(window.mode)) {
+    // Start just before adding C in the sketch. Other sections can still collide.
+    pkg.sections = pkg.sections.filter(s => s.id !== "C");
+    draft.facts = draft.facts.filter(f => !f.ref.startsWith("section:C"));
+    if (window.savedPath && window.mode === "silentRouteOffline") return silence(signal);
+    if (window.savedPath && window.mode.endsWith("Offline")) throw new Problem("Nätet bröts.", 0);
+    if (window.savedPath) return window.savedPath;
+    planning.addSections = async (meet, given, signal) => {
+      window.sent.push({meet, given});
+      await new Promise(resolve => setTimeout(resolve, 160));
+      if (window.mode.startsWith("lateRoute")) {
+        window.savedPath = {...draft, revision: 7, meet:{...draft.meet, name:"Grimslöv 2027 · Nytt underlag"}};
+        throw new Problem("Utkastet har ändrats. Granska det nya underlaget och välj igen.", 412);
+      }
+      const parts = [["Mly","Trp","Öby"], ["Öby","Sjö"]];
+      const added_sections = parts.map((path,i) => ({
+        id: "plan-"+i, place_a:path[0], place_b:path.at(-1), tracks:given.tracks[i], clearance_mode:null,
+        parts:path.slice(1).map((to_place,k) => ({id:i+"-"+k,from_place:path[k],to_place})),
+      }));
+      if (window.mode === "differentRoute") added_sections[1].tracks = "double";
+      window.savedPath = {...draft, revision: draft.revision+1, added_sections,
+        package:{...pkg, sections:[...pkg.sections,...added_sections]}};
+      if (window.mode.startsWith("silentRoute")) return silence(signal);
+      if (window.mode.startsWith("lostRoute")) throw new Problem("Inget svar.", 0);
+      return window.savedPath;
+    };
+  }
   if (reader()) {
     draft.facts = draft.facts.filter(f => f.ref === "display:map");
     pkg.places.forEach(p => { p.station = null; });
   }
   return draft;
 };
-window.mode = new URL(performance.getEntriesByType("navigation")[0].name).searchParams.get("mode");
 if (reader()) hub.info = async () => ({name:"Pi",admin:false,logged_in:false});
 history.replaceState(null,"","/planering/grimslov/bana");

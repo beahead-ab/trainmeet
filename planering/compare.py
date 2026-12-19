@@ -140,5 +140,5 @@ def preview(
         times=times,
         tracks=tracks,
         questions=sum(q.answer is None for q in fresh.questions),
-        kept=len(fresh.changes),
+        kept=len(fresh.changes) + len(fresh.added_sections),
     )

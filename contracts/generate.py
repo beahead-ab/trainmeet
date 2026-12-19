@@ -283,6 +283,7 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     "trainmeet.planning-1.id-meet-choice": planning.IdMeetChoice,
     "trainmeet.planning-1.meet-summary": planning.MeetSummary,
     "trainmeet.planning-1.changes": planning.Changes,
+    "trainmeet.planning-1.add-sections": planning.AddSections,
     "trainmeet.planning-1.clock-check": planning.ClockCheck,
     "trainmeet.planning-1.clock-stamps": planning.ClockStamps,
     "trainmeet.planning-1.clock-style": planning.ClockStyleChoice,
@@ -1229,6 +1230,9 @@ def openapi() -> str:
     route("post", m, "newMeet", p + "draft", p + "new-meet", bearer=True)
     route("get", m + "/{meet}", "planningDraft", p + "draft")
     route("post", m + "/{meet}/changes", "changeDraft", p + "draft", p + "changes", bearer=True)
+    route(
+        "post", m + "/{meet}/sections", "addSections", p + "draft", p + "add-sections", bearer=True
+    )
     route("post", m + "/{meet}/answers", "answerQuestion", p + "draft", p + "answer", bearer=True)
     stations = m + "/{meet}/station-proposals"
     route("get", stations, "stationProposals", p + "station-proposal", many=True)
