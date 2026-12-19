@@ -58,27 +58,65 @@ async function fileCall<T>(url: string, file: File | null, failed: string): Prom
   return answer as T;
 }
 
+// A response can end after the HTTP headers, even with status 200 or 201.
+// Do not replace an open plan or confirm a write without its actual result.
+async function checkedDraft(id: string | null, answer: Promise<Draft>): Promise<Draft> {
+  const draft = await answer;
+  if (typeof draft?.meet?.id !== "string" || !draft.meet.id || (id !== null && draft.meet.id !== id) ||
+    typeof draft.meet.name !== "string" || !draft.meet.name.trim() ||
+    !Number.isSafeInteger(draft.revision) || (draft.revision ?? -1) < 0) {
+    throw new Problem("Hubben skickade ett ofullständigt utkast. Läs in det igen innan du gör fler ändringar.", 502);
+  }
+  return draft;
+}
+
+function isTimestamp(value: unknown): boolean {
+  return typeof value === "string" && Number.isFinite(Date.parse(value));
+}
+
+function isVersion(id: string, version: Version): boolean {
+  return version?.meet === id && Number.isSafeInteger(version.number) && version.number > 0 &&
+    isTimestamp(version.published) && (version.withdrawn == null || isTimestamp(version.withdrawn)) &&
+    typeof version.checksum === "string" && /^[0-9a-f]{64}$/.test(version.checksum);
+}
+
+async function confirmedVersion(id: string, answer: Promise<Version>, withdrawal?: number): Promise<Version> {
+  const version = await answer;
+  if (!isVersion(id, version) || (withdrawal === undefined
+    ? version.withdrawn != null
+    : version.number !== withdrawal || !version.withdrawn)) {
+    throw new Problem("Svaret från Hubben var ofullständigt. Kontrollera historiken i Versioner.", 502);
+  }
+  return version;
+}
+
 const MEETS = "/api/planering/1/meets";
 const meet = (id: string) => `${MEETS}/${encodeURIComponent(id)}`;
 export const originalUrl = (id: string, duty: string) => `${meet(id)}/duties/${encodeURIComponent(duty)}/original.pdf`;
 
 export const planning = {
   original: (id: string, duty: string, revision: number, file: File | null) =>
-    fileCall<Draft>(`${originalUrl(id, duty)}?revision=${revision}${file ? "" : "&remove=true"}`, file, "Originalet kunde inte sparas."),
+    checkedDraft(id, fileCall<Draft>(`${originalUrl(id, duty)}?revision=${revision}${file ? "" : "&remove=true"}`, file, "Originalet kunde inte sparas.")),
   meets: () => call<MeetSummary[]>(MEETS),
-  create: (fresh: NewMeet) => call<Draft>(MEETS, fresh),
+  create: (fresh: NewMeet) => checkedDraft(null, call<Draft>(MEETS, fresh)),
   /** Ny träff for someone logged in with TrainMeet ID: the meets in ID they plan (ID10). */
   idMeets: () => call<IdMeetChoice[]>("/api/planering/1/id-meets"),
-  draft: (id: string) => call<Draft>(meet(id)),
+  draft: (id: string) => checkedDraft(id, call<Draft>(meet(id))),
   check: (id: string) => call<Check>(`${meet(id)}/check`),
   picture: (id: string) => call<TrackPicture>(`${meet(id)}/picture`),
-  versions: (id: string, signal?: AbortSignal, report = false) => call<Version[]>(`${meet(id)}/versions${report ? "?report=true" : ""}`, undefined, {}, undefined, signal),
+  versions: async (id: string, signal?: AbortSignal, report = false) => {
+    const listed = await call<Version[]>(`${meet(id)}/versions${report ? "?report=true" : ""}`, undefined, {}, undefined, signal);
+    if (!Array.isArray(listed) || !listed.every(version => isVersion(id, version))) {
+      throw new Problem("Hubben skickade en ofullständig versionslista.", 502);
+    }
+    return listed;
+  },
   comparison: (id: string, version: number, signal: AbortSignal) => call<VersionComparison>(`${meet(id)}/versions/${version}/comparison`, undefined, {}, undefined, signal),
-  publish: (id: string, revision: number, note?: string) => call<Version>(`${meet(id)}/versions`, { revision, change_note: note?.trim() || undefined }),
-  doubleTrack: (id: string, section: string, answer: DoubleTrackAnswer) => call<Draft>(`${meet(id)}/double-track/${encodeURIComponent(section)}`, answer),
-  letStand: (id: string, deviation: Deviation, revision: number) => call<Draft>(`${meet(id)}/deviations/${encodeURIComponent(deviation.id)}/let-stand`, { revision, fingerprint: deviation.fingerprint }),
-  takeBack: (id: string, deviation: Deviation, revision: number) => call<Draft>(`${meet(id)}/deviations/${encodeURIComponent(deviation.id)}/take-back`, { revision, fingerprint: deviation.fingerprint }),
-  withdraw: (id: string, number: number) => call<Version>(`${meet(id)}/versions/${number}/withdraw`, {}),
+  publish: (id: string, revision: number, note?: string) => confirmedVersion(id, call<Version>(`${meet(id)}/versions`, { revision, change_note: note?.trim() || undefined })),
+  doubleTrack: (id: string, section: string, answer: DoubleTrackAnswer) => checkedDraft(id, call<Draft>(`${meet(id)}/double-track/${encodeURIComponent(section)}`, answer)),
+  letStand: (id: string, deviation: Deviation, revision: number) => checkedDraft(id, call<Draft>(`${meet(id)}/deviations/${encodeURIComponent(deviation.id)}/let-stand`, { revision, fingerprint: deviation.fingerprint })),
+  takeBack: (id: string, deviation: Deviation, revision: number) => checkedDraft(id, call<Draft>(`${meet(id)}/deviations/${encodeURIComponent(deviation.id)}/take-back`, { revision, fingerprint: deviation.fingerprint })),
+  withdraw: (id: string, number: number) => confirmedVersion(id, call<Version>(`${meet(id)}/versions/${number}/withdraw`, {}), number),
   // Koppla en Pi (SYNK-02): a code for the meet, and the Pis that follow it.
   linkCode: (id: string) => call<LinkCode>(`/api/sync/1/meets/${encodeURIComponent(id)}/code`, {}),
   followers: (id: string) => call<Follower[]>(`/api/sync/1/meets/${encodeURIComponent(id)}/followers`),
@@ -90,7 +128,7 @@ export const planning = {
   // Träffens hem (H35): where the meet is planned, and taking it back from a silent Pi.
   home: (id: string) => call<Home>(`/api/sync/1/meets/${encodeURIComponent(id)}/home`),
   reclaim: (id: string) => call<Home>(`/api/sync/1/meets/${encodeURIComponent(id)}/home/reclaim`, {}),
-  change: (id: string, changes: Changes) => call<Draft>(`${meet(id)}/changes`, changes),
+  change: (id: string, changes: Changes) => checkedDraft(id, call<Draft>(`${meet(id)}/changes`, changes)),
   /** Förarna (LOK-33): the meet's tokens or the driver's own, for reading a missing duty. */
   paperReading: (id: string) => call<PaperReadingSettings>(`${meet(id)}/paper-reading`),
   choosePaperReading: (id: string, payer: PaperReadingPayer) => call<PaperReadingSettings>(`${meet(id)}/paper-reading`, { payer }),
@@ -99,27 +137,27 @@ export const planning = {
   /** The approved faces, with the right to use them confirmed. */
   uploadClock: async (id: string, file: File, approved: string[], review: ClockCheck): Promise<Draft> => {
     const query = approved.map((face) => `approved=${encodeURIComponent(face)}`).join("&");
-    return fileCall<Draft>(`${meet(id)}/clock-faces?name=${encodeURIComponent(file.name)}&revision=${review.revision}&fingerprint=${encodeURIComponent(review.fingerprint)}&rights=true&${query}`, file, "Klockpaketet gick inte att lägga in.");
+    return checkedDraft(id, fileCall<Draft>(`${meet(id)}/clock-faces?name=${encodeURIComponent(file.name)}&revision=${review.revision}&fingerprint=${encodeURIComponent(review.fingerprint)}&rights=true&${query}`, file, "Klockpaketet gick inte att lägga in."));
   },
   clockFaces: (id: string) => call<ClockStamps>(`${meet(id)}/clock-faces`),
   previewClock: (id: string, face: string, revision: number, signal: AbortSignal) =>
     call<ClockPackSeen>(`${meet(id)}/clock-faces/${encodeURIComponent(face)}/preview?revision=${revision}`, undefined, {}, undefined, signal),
-  removeClock: (id: string, face: string, revision: number) => call<Draft>(`${meet(id)}/clock-faces/remove`, { face, revision }),
-  clockStyle: (id: string, style: string, revision: number) => call<Draft>(`${meet(id)}/clock-style`, { style, revision }),
+  removeClock: (id: string, face: string, revision: number) => checkedDraft(id, call<Draft>(`${meet(id)}/clock-faces/remove`, { face, revision })),
+  clockStyle: (id: string, style: string, revision: number) => checkedDraft(id, call<Draft>(`${meet(id)}/clock-style`, { style, revision })),
   /** Förarna (PLAN-40): the general instructions as PDF, its bytes in the body. */
   instructionsPdf: (id: string, revision: number, file: File) =>
-    fileCall<Draft>(`${meet(id)}/instructions.pdf?name=${encodeURIComponent(file.name)}&revision=${revision}`, file, "PDF:en gick inte att lägga in."),
-  answer: (id: string, given: Answer) => call<Draft>(`${meet(id)}/answers`, given),
+    checkedDraft(id, fileCall<Draft>(`${meet(id)}/instructions.pdf?name=${encodeURIComponent(file.name)}&revision=${revision}`, file, "PDF:en gick inte att lägga in.")),
+  answer: (id: string, given: Answer) => checkedDraft(id, call<Draft>(`${meet(id)}/answers`, given)),
   stationProposals: (id: string) => call<StationProposal[]>(`${meet(id)}/station-proposals`),
   takeStation: (id: string, proposal: string, revision: number) =>
-    call<Draft>(`${meet(id)}/station-proposals/${encodeURIComponent(proposal)}/take`, { revision }),
+    checkedDraft(id, call<Draft>(`${meet(id)}/station-proposals/${encodeURIComponent(proposal)}/take`, { revision })),
   rejectStation: (id: string, proposal: string, revision: number) =>
     call<StationProposal>(`${meet(id)}/station-proposals/${encodeURIComponent(proposal)}/reject`, { revision }),
   proposals: (id: string) => call<Proposal[]>(`${meet(id)}/proposals`),
-  take: (id: string, proposal: string, revision: number) => call<Draft>(`${meet(id)}/proposals/${encodeURIComponent(proposal)}/take`, { revision }),
+  take: (id: string, proposal: string, revision: number) => checkedDraft(id, call<Draft>(`${meet(id)}/proposals/${encodeURIComponent(proposal)}/take`, { revision })),
   reject: (id: string, proposal: string, revision: number) => call<Proposal>(`${meet(id)}/proposals/${encodeURIComponent(proposal)}/reject`, { revision }),
   apply: (id: string, source: string, review: ImportPreview["review"]) =>
-    call<Draft>(`${meet(id)}/sources/${encodeURIComponent(source)}/apply`, review),
+    checkedDraft(id, call<Draft>(`${meet(id)}/sources/${encodeURIComponent(source)}/apply`, review)),
   /** Anläggning från CAD (CAD-11): the planner's assemblies, and one read as a source. */
   cadAssemblies: (id: string) => call<CadAssemblies>(`${meet(id)}/cad`),
   readCad: (id: string, assembly: string) => call<ImportPreview>(`${meet(id)}/cad/${encodeURIComponent(assembly)}`, {}),

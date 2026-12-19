@@ -120,9 +120,9 @@ describe("Lägg till underlag: Anläggning från CAD (CAD-11)", () => {
     const calls: unknown[] = [];
     vi.stubGlobal("fetch", (url: string, init: RequestInit) => {
       calls.push([url, init.method, JSON.parse(String(init.body))]);
-      return Promise.resolve(new Response("{}"));
+      return Promise.resolve(Response.json({ meet: { id: "höst", name: "Höstträffen" }, revision: 9 }));
     });
-    await planning.apply("höst", "U Åsen", preview.review);
+    expect((await planning.apply("höst", "U Åsen", preview.review)).revision).toBe(9);
     expect(calls).toEqual([["/api/planering/1/meets/h%C3%B6st/sources/U%20%C3%85sen/apply", "POST", preview.review]]);
   });
 
