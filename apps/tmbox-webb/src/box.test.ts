@@ -62,6 +62,26 @@ describe("replies to this box (BOXWEB-05)", () => {
     expect(request).toHaveBeenCalledTimes(5);
   });
 
+  it("distinguishes a refused login from an interrupted registration without retry", async () => {
+    const login = { name: "Åsen", code: "000042", display: null };
+    const request = vi.fn()
+      .mockResolvedValueOnce(Response.json({ detail: "Fel kod." }, { status: 404 }))
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce(new Response(null, { status: 504 }))
+      .mockResolvedValueOnce(new Response('{"client_id":', { status: 201 }))
+      .mockResolvedValueOnce(Response.json({ ...session, session_key: " " }, { status: 201 }))
+      .mockResolvedValueOnce(Response.json(session, { status: 201 }))
+      .mockResolvedValueOnce(Response.json(session, { status: 201 }));
+    vi.stubGlobal("fetch", request);
+    expect(await logIn(login)).toEqual({ problem: "Fel kod." });
+    for (let i = 0; i < 4; i++) expect(await logIn(login)).toHaveProperty("unconfirmed", true);
+    const expired = new AbortController();
+    expired.abort();
+    expect(await logIn(login, expired.signal)).toHaveProperty("unconfirmed", true);
+    expect(await logIn(login)).toEqual({ session });
+    expect(request).toHaveBeenCalledTimes(7);
+  });
+
   it("ignores a broken picture and reads the next usable event", async () => {
     const events = [null, frame({ device_id: "box-2" }), frame()].map(picture => "event: frame\ndata: " + JSON.stringify(picture) + "\n\n");
     vi.stubGlobal("fetch", vi.fn()

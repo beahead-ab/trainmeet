@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
-import { contactLoss } from "./avbrott.mjs";
+import { contactLoss, joinOnce } from "./avbrott.mjs";
 
 const server = await createServer({ configFile: false, root: "apps/tmbox-webb", server: { host: "127.0.0.1", port: 0 } });
 await server.listen();
@@ -234,6 +234,7 @@ try {
   assert.equal(await page.locator(".boxtabell").count(), 0);
   await page.close();
   await contactLoss(browser, server.resolvedUrls.local[0], waiting);
+  await joinOnce(browser, server.resolvedUrls.local[0], waiting);
 } finally {
   await browser?.close();
   await server.close();

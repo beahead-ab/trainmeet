@@ -2,6 +2,80 @@
 // point in a silent interval, even before the first timer gets to run.
 import assert from "node:assert/strict";
 
+// BOXWEB-01/02: the invite fills in the code, the visitor chooses when to join.
+// Hold the server's reply across a repeated Enter and a second submit event.
+export async function joinOnce(browser, url, picture) {
+  const page = await browser.newPage({ viewport: { width: 320, height: 640 }, locale: "sv-SE" });
+  page.setDefaultTimeout(7000);
+  const errors = [], posts = [];
+  page.on("pageerror", error => errors.push(error.message));
+  const clock = Date.UTC(2026, 11, 18, 9);
+  await page.clock.install({ time: clock });
+  await page.clock.pauseAt(clock + 2000);
+  let release;
+  const slow = new Promise(go => { release = go; });
+  await page.route("**/api/**", async route => {
+    const request = route.request();
+    if (request.url().endsWith("/session")) {
+      posts.push(request.postDataJSON());
+      if (posts.length === 1) {
+        await slow;
+        return route.fulfill({ status: 201, json: {client_id: "old", session_key: "late"} }).catch(() => {});
+      }
+      if (posts.length === 2) return route.fulfill({ status: 404, json: { detail: "Koden finns inte." } });
+      return route.fulfill({ status: 201, json: { client_id: "box1", session_key: "chosen" } });
+    }
+    if (request.url().endsWith("/frame")) return route.fulfill({ json: picture });
+    if (request.url().endsWith("/events")) return route.fulfill({ contentType: "text/event-stream", body: "" });
+    return route.fulfill({ json: {} });
+  });
+  await page.goto(url + "#kod=000042");
+  const form = page.locator("#login-form");
+  const code = page.locator("#code");
+  const name = page.locator("#name");
+  const box = page.locator("#display");
+  const button = form.getByRole("button");
+  await form.waitFor();
+  assert.equal(await code.inputValue(), "000042");
+  assert.equal(posts.length, 0);
+  await name.fill("Åsen");
+  await box.selectOption("4x20");
+  const first = page.waitForRequest(request => request.url().endsWith("/session"));
+  await code.press("Enter");
+  await first;
+  await page.keyboard.press("Enter");
+  await form.evaluate(form => { form.requestSubmit(); form.requestSubmit(); });
+  await page.clock.fastForward(14999);
+  for (const field of [code, name, box, button]) assert.ok(await field.isDisabled());
+  assert.match(await button.innerText(), /Ansluter/);
+  assert.equal(posts.length, 1);
+  await page.clock.fastForward(1);
+  const error = page.locator("#login-error:focus");
+  await error.filter({ hasText: "Väntar i Klienter" }).waitFor();
+  assert.ok(await error.evaluate(el => {
+    const r = el.getBoundingClientRect();
+    return r.top >= 0 && r.bottom <= innerHeight;
+  }));
+  await page.keyboard.press("Enter");
+  release();
+  assert.equal(await name.inputValue(), "Åsen");
+  assert.equal(await box.inputValue(), "4x20");
+  assert.ok(await code.isEnabled());
+  assert.equal(posts.length, 1);
+  await code.press("Enter");
+  await page.getByText("Koden finns inte.", { exact: true }).waitFor();
+  await code.fill("123456");
+  await code.press("Enter");
+  await page.locator("#logout").waitFor();
+  assert.equal(posts.length, 3);
+  assert.deepEqual(posts.map(req => req.code), ["000042", "000042", "123456"]);
+  assert.deepEqual(posts[2].display, { rows: 4, cols: 20 });
+  assert.equal(await page.evaluate(() => JSON.parse(sessionStorage.getItem("trainmeet-tmbox")).client_id), "box1");
+  assert.deepEqual(errors, []);
+  await page.close();
+  console.log("Anslut, ett försök per val även vid avbrott, sen bekräftelse och ny kod OK");
+}
+
 export async function contactLoss(browser, url, picture) {
   const page = await browser.newPage({ viewport: { width: 320, height: 844 }, colorScheme: "dark" });
   page.setDefaultTimeout(5000);

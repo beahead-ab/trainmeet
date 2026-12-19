@@ -42,21 +42,26 @@ const detail = (answer: unknown, otherwise: string) => {
   return typeof said === "string" ? said : otherwise;
 };
 
-export async function logIn(login: WebLogin): Promise<{ session: WebSession } | { problem: string; session?: undefined }> {
+export async function logIn(login: WebLogin, signal?: AbortSignal): Promise<
+  { session: WebSession } | { problem: string; session?: undefined; unconfirmed?: boolean }
+> {
+  const unconfirmed = { problem: "Anslutningen kunde inte bekräftas.", unconfirmed: true };
   try {
     const response = await fetch("/api/terminal/session", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(login),
+      signal,
     });
     const answer: unknown = await response.json().catch(() => null);
+    if (signal?.aborted || response.status >= 500 || response.status === 408) return unconfirmed;
     if (!response.ok) return { problem: detail(answer, "Kontrollera namnet och koden.") };
     const session = answer as WebSession | null;
-    if (!session || typeof session.client_id !== "string" || !session.client_id || typeof session.session_key !== "string" || !session.session_key)
-      return { problem: "Svaret från Hubben var ofullständigt. Kontrollera anslutningen." };
+    if (!session || typeof session.client_id !== "string" || !session.client_id.trim() || typeof session.session_key !== "string" || !session.session_key.trim())
+      return unconfirmed;
     return { session };
   } catch {
-    return { problem: "Hubben svarar inte. Försök igen." };
+    return unconfirmed;
   }
 }
 
