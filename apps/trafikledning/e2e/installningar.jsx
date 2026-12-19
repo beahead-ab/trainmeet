@@ -68,7 +68,16 @@ hub.ai = hub.wifi = async () => null;
 hub.update = async () => ({ available: false, reason: "Prov" });
 hub.clockSource = async () => ({ source: "drift", clock_name: "", url: "", user: "", poll_interval: 2 });
 hub.tellurian = async () => ({ mode: "off", address: "", test_instance: false });
-hub.meetWifi = async () => ({ name: "", open: false });
+let preview = { name: "Provnätet", open: false, has_password: true, qr_revision: "a1".repeat(12) };
+hub.meetWifi = async () => preview;
+window.networkSaves = 0;
+hub.saveMeetWifi = ({ name, open }) => {
+  window.networkSaves++;
+  preview = name
+    ? { name, open, has_password: !open, qr_revision: "b2".repeat(12) }
+    : { name: "", open: false, has_password: false };
+  return answer("meet-wifi", preview);
+};
 
 api.automation = () => answer("automation", {
   settings: {
