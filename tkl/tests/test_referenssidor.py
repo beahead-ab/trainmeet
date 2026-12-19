@@ -20,6 +20,7 @@ import pytest
 from contracts.station_model import StationModel
 from tkl import referenssidor
 from tkl.standard import derive
+from tkl.standard.outside import panel_of
 
 STATIONS = referenssidor.stations()
 
@@ -69,6 +70,26 @@ def _keys(value: Any) -> set[str]:
     if isinstance(value, list):
         return set().union(*(_keys(v) for v in value))
     return set()
+
+
+@pytest.mark.parametrize("station", STATIONS)
+def test_the_export_has_the_panel_tkl_draws(station: str) -> None:
+    """The panel on its grid, as TKL draws it: the station's own plan, else the engine's."""
+    model = StationModel.model_validate_json(text(station))
+    data = referenssidor.export(text(station))["panel"]
+    panel = panel_of(model).model_dump(mode="json", exclude_defaults=True)
+    assert not any(k.startswith("real") for k in _keys(data))
+    assert data["source"] == panel["source"]
+    assert (data["width"], data["height"], data["cell"]) == (
+        panel["width"],
+        panel["height"],
+        panel["cell"],
+    )
+    for key in ("lines", "nodes", "switches", "signals", "labels", "track_names"):
+        assert data.get(key, []) == [
+            {k: v for k, v in item.items() if not k.startswith("real")}
+            for item in panel.get(key, [])
+        ], key
 
 
 @pytest.mark.parametrize("station", STATIONS)
