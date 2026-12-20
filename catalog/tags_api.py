@@ -88,6 +88,17 @@ def router(
             raise
         return JSONResponse(lookup_json(found))
 
+    @routes.get("/tags/{uid}/miniatyr", response_class=Response)
+    def mini_thumbnail(uid: str) -> Response:
+        """The mini card's thumbnail. The tag must still be linked (CAT-100, CAT-109).
+        No login: the mini card is for anyone who scans the tag (CAT-102)."""
+        data, kind = tags.mini_thumbnail(uid)
+        return Response(
+            data,
+            media_type=kind,
+            headers={"Cache-Control": "private, no-store"},
+        )
+
     @routes.post("/tags/{uid}/link")
     def link(uid: str, body: TagLink, work: Own) -> Vehicle:
         tags.link(work.owner, uid, body)

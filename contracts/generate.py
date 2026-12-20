@@ -1636,7 +1636,14 @@ def catalog_openapi() -> str:
         v,
         "vehicles",
         "vehicle-list",
-        query=(("q", text), ("kind", kinds), ("scale", text), ("state", text), ("place", text)),
+        query=(
+            ("q", text),
+            ("kind", kinds),
+            ("scale", text),
+            ("state", text),
+            ("place", text),
+            ("tagged", {"type": "boolean"}),
+        ),
         problems=(401, 422),
     )
     route("post", v, "addVehicle", "vehicle", "new-vehicle", created=True, problems=write)
@@ -1710,6 +1717,31 @@ def catalog_openapi() -> str:
     route("post", t + "/pending", "waitForTag", "pending", "new-pending", problems=write)
     route("delete", t + "/pending", "stopWaiting", "pending", problems=(401,))
     route("get", t + "/{uid}", "lookupTag", "lookup", problems=(422, 429))
+    paths[t + "/{uid}/miniatyr"] = {
+        "get": {
+            "operationId": "miniCardThumbnail",
+            "parameters": [
+                {"name": "uid", "in": "path", "required": True, "schema": {"type": "string"}}
+            ],
+            "responses": {
+                "200": {
+                    "description": "The mini card's thumbnail, checked on every fetch (CAT-109)",
+                    "content": {
+                        "image/jpeg": {"schema": {"type": "string", "format": "binary"}},
+                        "image/webp": {"schema": {"type": "string", "format": "binary"}},
+                    },
+                },
+                "404": {
+                    "description": "Catalog säger nej",
+                    "content": {"application/json": {"schema": openapi_ref(c + "problem")}},
+                },
+                "422": {
+                    "description": "Catalog säger nej",
+                    "content": {"application/json": {"schema": openapi_ref(c + "problem")}},
+                },
+            },
+        }
+    }
     route("post", t + "/{uid}/link", "linkTag", "vehicle", "tag-link", problems=write)
     route("get", t + "/{uid}/events", "tagEvents", "tag-event", many=True, problems=(401, 422))
     route("post", v + "/{vehicle}/tags/qr", "newLabel", "vehicle", "new-label", problems=write)
