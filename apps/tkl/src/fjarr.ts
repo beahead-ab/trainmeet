@@ -20,7 +20,7 @@
 // while it is remote-controlled (#36 del d, DRIFT-40, FR50, FR51): the requests wait under Väntar
 // på dig with Godkänn and Neka, and each station's list stands in the plan's order, to be moved
 // and marked Skickat, as the clearer's box has them.
-import type { Fjarr, OfferHere, OverviewPlace, PartRequest, PlaceMode, ReadyToSend, RemoteRoute, RemoteRouteHere, SectionOverview } from "./fjarrapi";
+import type { Fjarr, LocalRequestHere, OfferHere, OverviewPlace, PartRequest, PlaceMode, ReadyToSend, RemoteRoute, RemoteRouteHere, SectionOverview } from "./fjarrapi";
 import { STANDARD, type Skin } from "./skal";
 
 /** The skin 95, exactly as the station's own picture has it (FR47). */
@@ -251,6 +251,14 @@ const controlled = (fjarr: Fjarr | null): OverviewPlace[] => {
   const mine = new Set(fjarr?.controls ?? []);
   return lineOrder(placesOf(fjarr)).filter((p) => mine.has(p.place.place));
 };
+
+/** A local area the people on a controlled station have asked for (FR20). */
+export type LocalAsk = { place: string; name: string; request: LocalRequestHere };
+
+/** Local areas asked for at the stations TKL controls, in the order of the line (FR20). */
+export function localAsks(fjarr: Fjarr | null): LocalAsk[] {
+  return controlled(fjarr).flatMap((p) => (p.local_requests ?? []).map((request) => ({ place: p.place.place, name: p.place.name, request })));
+}
 
 /** The parts' requests waiting at the stations TKL controls, in the order of the line and then
  * as each station forwards them, the oldest first (FR50). */

@@ -1669,6 +1669,14 @@
           },
           "title": "Sections",
           "type": "array"
+        },
+        "local_requests": {
+          "description": "Lokala områden stationen har bett om, utan svar än (FR20).",
+          "items": {
+            "$ref": "#/$defs/LocalRequestHere"
+          },
+          "title": "Local Requests",
+          "type": "array"
         }
       },
       "required": [

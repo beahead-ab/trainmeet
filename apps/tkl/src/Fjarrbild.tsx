@@ -9,7 +9,7 @@
 // request with Godkänn and Neka, and Klara att skicka each station's list, moved with ▲ ▼ and
 // marked Skickat, as the clearer's box in Ställverket.
 import type { KeyboardEvent, ReactNode } from "react";
-import { clockText, COLOURS, myRoutes, partAsks, partRings, pieceColour, pieceWidth, readyLists, readyStep, readyText, reasonText, routeLabel, routeOf, routesFrom, SKIN, timeLeft, type Choice, type Drawn, type DrawnSignal, type DrawnStation, type Hit, type Sent, sentState } from "./fjarr";
+import { clockText, COLOURS, localAsks, myRoutes, partAsks, partRings, pieceColour, pieceWidth, readyLists, readyStep, readyText, reasonText, routeLabel, routeOf, routesFrom, SKIN, timeLeft, type Choice, type Drawn, type DrawnSignal, type DrawnStation, type Hit, type Sent, sentState } from "./fjarr";
 import type { Fjarr } from "./fjarrapi";
 import type { Shape } from "./skal";
 
@@ -78,8 +78,9 @@ function Signal({ station, signal, onHit }: { station: DrawnStation; signal: Dra
   );
 }
 
-function Station({ station, onHit }: { station: DrawnStation; onHit: (hit: Hit) => void }) {
+function Station({ station, onHit, onCode }: { station: DrawnStation; onHit: (hit: Hit) => void; onCode?: (place: string, code: string, on: boolean, local: boolean) => void }) {
   const top = station.y - 1.5;
+  const canSwitch = station.mine && !!onCode;
   return (
     <g className="fj-station" data-place={station.place} data-mode={station.mode} data-mine={station.mine ? "ja" : undefined}>
       <text x={station.x} y={top} fontFamily={SKIN.font} fontSize={0.9}>
@@ -89,11 +90,33 @@ function Station({ station, onHit }: { station: DrawnStation; onHit: (hit: Hit) 
         <tspan className="fj-namn" dx={0.45} fill={station.nameColour} fontWeight={700} data-colour={station.nameColour}>
           {station.name.toUpperCase()}
         </tspan>
-        {station.codes.map((c) => (
-          <tspan key={c.code} dx={0.5} fontSize={0.7} fontWeight={700} fill={c.on ? (c.local ? COLOURS.localOn : COLOURS.codeOn) : COLOURS.codeOff} data-code={c.code} data-on={c.on ? "ja" : "nej"}>
-            {c.code}
-          </tspan>
-        ))}
+        {station.codes.map((c) => {
+          const work = () => onCode?.(station.place, c.code, c.on, c.local);
+          const label = c.local
+            ? c.on
+              ? `Ta tillbaka ${c.code} vid ${station.name}`
+              : `Ge ${c.code} vid ${station.name}`
+            : `${c.on ? "Koppla ur" : "Koppla in"} ${c.code} vid ${station.name}`;
+          return (
+            <tspan
+              key={c.code}
+              className={canSwitch ? "fj-klick" : undefined}
+              dx={0.5}
+              fontSize={0.7}
+              fontWeight={700}
+              fill={c.on ? (c.local ? COLOURS.localOn : COLOURS.codeOn) : COLOURS.codeOff}
+              data-code={c.code}
+              data-on={c.on ? "ja" : "nej"}
+              role={canSwitch ? "button" : undefined}
+              tabIndex={canSwitch ? 0 : undefined}
+              aria-label={canSwitch ? label : undefined}
+              onClick={canSwitch ? work : undefined}
+              onKeyDown={canSwitch ? press(work) : undefined}
+            >
+              {c.code}
+            </tspan>
+          );
+        })}
         {station.mode !== "remote" || !station.mine ? (
           <tspan dx={0.6} fontSize={0.62} fill={station.nameColour}>
             {station.modeText}
@@ -167,7 +190,7 @@ function Station({ station, onHit }: { station: DrawnStation; onHit: (hit: Hit) 
 }
 
 /** The picture itself, in cells: a station's grid cell is one unit. */
-export function FjarrbildView({ drawn, onHit, stale = false }: { drawn: Drawn; onHit: (hit: Hit) => void; stale?: boolean }) {
+export function FjarrbildView({ drawn, onHit, onCode, stale = false }: { drawn: Drawn; onHit: (hit: Hit) => void; onCode?: (place: string, code: string, on: boolean, local: boolean) => void; stale?: boolean }) {
   return (
     <svg className={`fjarrbild${stale ? " gammal-bild" : ""}`} viewBox={`${r2(drawn.x0)} 0 ${r2(drawn.width)} ${r2(drawn.height)}`} role="img" aria-label="Fjärrbilden" preserveAspectRatio="xMidYMin meet">
       <rect x={drawn.x0} y={0} width={drawn.width} height={drawn.height} fill={SKIN.ground} />
@@ -206,7 +229,7 @@ export function FjarrbildView({ drawn, onHit, stale = false }: { drawn: Drawn; o
         </g>
       ))}
       {drawn.stations.map((s) => (
-        <Station key={s.place} station={s} onHit={onHit} />
+        <Station key={s.place} station={s} onHit={onHit} onCode={onCode} />
       ))}
     </svg>
   );
@@ -271,14 +294,17 @@ type PanelProps = {
   /** Rings answered here, by place and part, until the station has done it. */
   answeredRings?: Set<string>;
   onRing?: (place: string, part: string) => void;
+  /** Local areas asked for, given or refused (FR20). */
+  onLocal?: (place: string, code: string, give: boolean) => void;
 };
 
 /** Väntar på dig: the offers with the time left (FR8), the parts' requests at the stations TKL
  * controls with Godkänn and Neka (FR50), the chosen route with Lägg tågvägen and Avbryt (FR13),
  * the routes waiting for the station's answer, and the noes for a while. */
-export function Vantar({ fjarr, choice, sent, notices, heardAt, now, busy, onLay, onDrop, onChoose, onAgain, onOffer, answered, onPart, answeredRings, onRing }: PanelProps) {
+export function Vantar({ fjarr, choice, sent, notices, heardAt, now, busy, onLay, onDrop, onChoose, onAgain, onOffer, answered, onPart, answeredRings, onRing, onLocal }: PanelProps) {
   const parts = partAsks(fjarr);
   const ringing = partRings(fjarr);
+  const locals = localAsks(fjarr);
   const names = new Map((fjarr?.overview?.places ?? []).map((p) => [p.place.place, p.place.name]));
   const name = (place: string) => names.get(place) ?? place;
   const chosen = choice?.route ? routeOf(fjarr, choice.place, choice.route) : null;
@@ -288,7 +314,7 @@ export function Vantar({ fjarr, choice, sent, notices, heardAt, now, busy, onLay
     const state = sentState(fjarr, s)?.state;
     return !state || state === "requested";
   });
-  const empty = !(fjarr?.offers ?? []).length && !parts.length && !ringing.length && !choice && !waiting.length && !notices.length;
+  const empty = !(fjarr?.offers ?? []).length && !parts.length && !ringing.length && !locals.length && !choice && !waiting.length && !notices.length;
   return (
     <section className="fj-ruta" aria-labelledby="fj-vantar">
       <h2 id="fj-vantar">Väntar på dig</h2>
@@ -302,6 +328,21 @@ export function Vantar({ fjarr, choice, sent, notices, heardAt, now, busy, onLay
           </button>
           <button type="button" disabled={busy} onClick={() => onOffer(offer.place, false)}>
             Avböj
+          </button>
+        </div>
+      ))}
+      {locals.map(({ place, name: at, request }) => (
+        <div key={`${place}:${request.code}`} className="fj-rad lokal-begaran" data-local-request={request.code} data-place={place}>
+          <span>
+            <b>{at}</b> begär {request.code}
+            {request.all_day ? <span className="liten"> · hela dagen</span> : null}
+          </span>
+          <span className="tm-fyll" />
+          <button type="button" className="primar" disabled={busy || !onLocal} onClick={() => onLocal?.(place, request.code, true)}>
+            Ge
+          </button>
+          <button type="button" disabled={busy || !onLocal} onClick={() => onLocal?.(place, request.code, false)}>
+            Neka
           </button>
         </div>
       ))}

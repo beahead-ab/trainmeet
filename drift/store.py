@@ -2131,7 +2131,8 @@ class PreviewStore:
     def overview(self, key: str, places: list[str]) -> station.Overview:
         """The remote picture's data (FR31–FR38): for each place asked for, its operating form
         and who controls it, the outside with the catalogue, the station's latest route.state,
-        the routes asked for, the trains on its tracks and its sections. A client reads the
+        the routes asked for, the trains on its tracks, its sections and the local areas it
+        has asked for (FR20). A client reads the
         places it runs, controls, is offered or is approved for, and their neighbours; with
         none asked for, all of them. No names of people (B13)."""
         with self._transaction() as db:
@@ -2233,6 +2234,7 @@ class PreviewStore:
             routes=remote_routes(drift, place, now),
             trains=trains,
             sections=sections,
+            local_requests=local_requests(drift, place),
         )
 
     # --- Push (F20, SYNK-05) ----------------------------------------------------------------

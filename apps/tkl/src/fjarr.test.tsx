@@ -10,7 +10,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Snapshot } from "./api";
 import { remoteTab } from "./App";
 import { placesIn, readFjarrScreen } from "./Fjarr.tsx";
-import { arrowOf, choose, COLOURS, drawPicture, fjarrHappenings, lineOrder, modeOf, partAsks, partRings, readyLists, readyStep, reasonText, routeLabel, routesFrom, sentState, SKIN, timeLeft, type Choice } from "./fjarr";
+import { arrowOf, choose, COLOURS, drawPicture, fjarrHappenings, lineOrder, localAsks, modeOf, partAsks, partRings, readyLists, readyStep, reasonText, routeLabel, routesFrom, sentState, SKIN, timeLeft, type Choice } from "./fjarr";
 import type { Fjarr, OverviewPlace, RemoteRouteHere } from "./fjarrapi";
 import { FjarrbildView, KlaraAttSkicka, Lagda, Vantar } from "./Fjarrbild";
 import { STANDARD } from "./skal";
@@ -220,6 +220,11 @@ describe("the fjärrbild in the skin 95", () => {
     expect(svg).toMatch(new RegExp(`fill="${COLOURS.codeOn}" data-code="A3" data-on="ja"`));
     expect(svg).toMatch(new RegExp(`fill="${COLOURS.localOn}" data-code="L01" data-on="ja"`));
     expect(markup(picture())).toMatch(new RegExp(`fill="${COLOURS.codeOff}" data-code="A3" data-on="nej"`));
+    // From the fjärrbild the codes switch the automats (FR25, FR43).
+    const clickable = renderToStaticMarkup(<FjarrbildView drawn={drawPicture(picture())} onHit={() => undefined} onCode={() => undefined} />);
+    expect(clickable).toContain('aria-label="Koppla in A3 vid Västby"');
+    expect(clickable).toContain('aria-label="Ge L01 vid Västby"');
+    expect(markup(picture())).not.toContain("Koppla in A3");
     // The local area's tracks are released: blue.
     expect(states(on)["vby:t2"]).toBe("local");
   });
@@ -466,6 +471,18 @@ const parted = {
   ],
   answered: [],
 };
+
+describe("the local area from the fjärrbild", () => {
+  it("shows a local request under Väntar på dig with Ge and Neka (FR20)", () => {
+    const fjarr = picture({ local_requests: [{ code: "L01", all_day: true, asked_at: "06:10:00" }] });
+    expect(localAsks(fjarr).map((a) => [a.place, a.request.code, a.request.all_day])).toEqual([["vby", "L01", true]]);
+    const onLocal = vi.fn();
+    const found = elements(Vantar(panel(fjarr, { onLocal })));
+    expect(textOf(Vantar(panel(fjarr, { onLocal })))).toContain("Västby begär L01");
+    button(found, "Ge").props.onClick();
+    expect(onLocal).toHaveBeenCalledWith("vby", "L01", true);
+  });
+});
 
 describe("the parts of a station TKL controls", () => {
   it("shows a part's request under Väntar på dig with Godkänn and Neka (FR50)", () => {

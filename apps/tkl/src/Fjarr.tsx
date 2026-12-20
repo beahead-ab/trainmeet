@@ -411,6 +411,7 @@ export function FjarrSida({ part, onProblem: given }: { part: "bild" | "klarerin
   // route.state no longer lists them waiting.
   const [answered, setAnswered] = useState<Set<string>>(() => new Set());
   const [answeredRings, setAnsweredRings] = useState<Set<string>>(() => new Set());
+  const [askingLocal, setAskingLocal] = useState<{ place: string; code: string } | null>(null);
   const heardRings = useRef<Set<string> | null>(null);
   const screen = typeof location === "undefined" ? 1 : screenNumber(location.search);
   const [view, setView] = useState<ScreenView>(readFjarrScreen(screen, storage()));
@@ -565,6 +566,35 @@ export function FjarrSida({ part, onProblem: given }: { part: "bild" | "klarerin
     await read();
   };
 
+  /** A station automat on or off from the fjärrbild (FR25). A local release code gives the
+   * area, or asks before taking it back (FR20, FR23). */
+  const switchCode = async (place: string, code: string, on: boolean, local: boolean) => {
+    if (local && on) {
+      setAskingLocal({ place, code });
+      return;
+    }
+    const reply = local
+      ? await command(place, "local_release.response", { code, give: true })
+      : await command(place, "automat.set", { code, on: !on });
+    if (reply?.status === "rejected") setNotices((before) => [{ id: `${place}-${code}-automat`, at: Date.now(), text: reply.message ?? reasonText(reply.reason) }, ...before]);
+    await read();
+  };
+
+  const answerLocal = async (place: string, code: string, give: boolean) => {
+    const reply = await command(place, "local_release.response", { code, give });
+    if (reply?.status === "rejected") setNotices((before) => [{ id: `${place}-${code}-lokal`, at: Date.now(), text: reply.message ?? reasonText(reply.reason) }, ...before]);
+    await read();
+  };
+
+  const takeLocal = async () => {
+    if (!askingLocal) return;
+    const { place, code } = askingLocal;
+    setAskingLocal(null);
+    const reply = await command(place, "local_release.end", { code });
+    if (reply?.status === "rejected") setNotices((before) => [{ id: `${place}-${code}-ater`, at: Date.now(), text: reply.message ?? reasonText(reply.reason) }, ...before]);
+    await read();
+  };
+
   const hit = (where: Hit) => {
     if (where.kind === "track" && !choice) {
       const place = (fjarr?.overview?.places ?? []).find((p) => p.place.place === where.place);
@@ -601,6 +631,7 @@ export function FjarrSida({ part, onProblem: given }: { part: "bild" | "klarerin
     onPart: (place: string, part: string, request: string, approve: boolean) => void answerPart(place, part, request, approve),
     answeredRings,
     onRing: (place: string, part: string) => void answerRing(place, part),
+    onLocal: (place: string, code: string, give: boolean) => void answerLocal(place, code, give),
   };
   return (
     <div className={`fj-sida fj-vy-${view}`}>
@@ -648,8 +679,21 @@ export function FjarrSida({ part, onProblem: given }: { part: "bild" | "klarerin
         </p>
       ) : null}
       <div className="fj-bild">
-        <FjarrbildView drawn={drawn} onHit={hit} stale={fjarr.stale ?? false} />
+        <FjarrbildView drawn={drawn} onHit={hit} onCode={(place, code, on, local) => void switchCode(place, code, on, local)} stale={fjarr.stale ?? false} />
       </div>
+      {askingLocal ? (
+        <p className="fj-rad" role="alertdialog" aria-label="Ta tillbaka det lokala området">
+          <span>
+            Ta tillbaka {askingLocal.code} vid {(fjarr.overview?.places ?? []).find((p) => p.place.place === askingLocal.place)?.place.name ?? askingLocal.place}? Stationen kopplar ur när området är tomt.
+          </span>{" "}
+          <button type="button" className="primar" disabled={busy} onClick={() => void takeLocal()}>
+            Ja, ta tillbaka
+          </button>{" "}
+          <button type="button" onClick={() => setAskingLocal(null)}>
+            Avbryt
+          </button>
+        </p>
+      ) : null}
       {deckOpen ? <DeckPanel screen={screen} plan={null} role={REMOTE_ROLE} /> : null}
       <Teckenforklaring />
       <div className="kolumner fj-kolumner">

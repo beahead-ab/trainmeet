@@ -75,6 +75,9 @@ def test_the_local_area_is_asked_for_given_and_taken_back(meet: Meet, lines: Any
     assert reply.status == "accepted"
     [asked] = remote.snapshot("asn").remote.local_requests
     assert (asked.code, asked.all_day) == ("L01", True)
+    overview = meet.store.overview(remote.key, ["asn"])
+    [seen_ask] = overview.places[0].local_requests
+    assert (seen_ask.code, seen_ask.all_day) == ("L01", True)
     assert asen.refused(Action.LOCAL_RELEASE_RESPONSE, "asn", code="L01", give=True) == (
         Reason.NOT_CONTROLLER
     )
