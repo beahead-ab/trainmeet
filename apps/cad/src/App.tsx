@@ -51,6 +51,12 @@ import { drawingPath, isMobilePath, modulePath, PATHS, photoPath, routeFor, tabO
 
 const PRODUCTS: Record<AppKey, string> = { hub: "HUB", tkl: "TKL", cad: "CAD", catalog: "CATALOG", driver: "LOKFÖRAREN", id: "ID" };
 
+/** Hjälp och fel is TrainMeet ID's page, with this app, the page and the version (KONTO-06, ID9). */
+export function helpHref(helpUrl: string, path: string, version: CadVersion | null | undefined): string {
+  const built = version ? [version.version, version.commit?.slice(0, 7)].filter(Boolean).join(" · ") : "";
+  return `${helpUrl}?${new URLSearchParams({ app: "cad", sida: path, version: built })}`;
+}
+
 /** Every TrainMeet app, with links on the hosted installation. */
 export function switcherApps(host: string, apps?: AppKey[] | null): SwitcherApp[] {
   const at = hostedLinks(host);
@@ -82,6 +88,8 @@ export type ShellProps = {
   trialAccounts?: Account[] | null;
   /** The address's query: ?next= and ?inloggning=fel on the login page. */
   search?: string;
+  /** The page's address, for Hjälp och fel (KONTO-06). */
+  path?: string;
   error?: string | null;
   navigate?: Navigate;
   onLibrary?: (library: string) => void;
@@ -389,7 +397,7 @@ function Page(props: ShellProps) {
 
 /** Everything on the screen, from the state. */
 export function Shell(props: ShellProps) {
-  const { route, host, session, version, navigate } = props;
+  const { route, host, session, version, navigate, path } = props;
   const account = session?.account ?? null;
   const current = tabOf(route);
   const tab = (href: string, label: string, key: typeof current) => ({ href, label, current: current === key });
@@ -434,7 +442,7 @@ export function Shell(props: ShellProps) {
             {(close) => (
               <>
                 {session?.tokens_url ? <a href={session.tokens_url}>Tokens</a> : null}
-                {session?.help_url ? <a href={`${session.help_url}?${new URLSearchParams({ app: "cad", version: version?.version ?? "" })}`}>Hjälp och fel</a> : null}
+                {session?.help_url ? <a href={helpHref(session.help_url, path ?? PATHS.library, version)}>Hjälp och fel</a> : null}
                 <button
                   type="button"
                   className="neutral"
@@ -766,6 +774,7 @@ function LibraryApp() {
   const props: ShellProps = {
     route,
     host: window.location.host,
+    path: window.location.pathname,
     session,
     version,
     libraries,

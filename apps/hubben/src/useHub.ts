@@ -312,6 +312,8 @@ export function useHub(): Hub {
       person: info?.person ?? null,
       tokens: info?.tokens ?? null,
       tokensUrl: info?.tokens_url ?? null,
+      helpUrl: info?.help_url ?? null,
+      build: version ? [version.version, version.commit?.slice(0, 7)].filter(Boolean).join(" · ") : null,
       now,
       elapsedMs,
       nowStatus,

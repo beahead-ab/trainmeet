@@ -65,6 +65,9 @@ export type HeaderProps = {
   /** Saldot (TOKEN-01): the tokens left on the person's account in ID, with Tokens there. */
   tokens?: number | null;
   tokensUrl?: string | null;
+  /** Hjälp och fel in TrainMeet ID (KONTO-06), when the person is logged in with ID. */
+  helpUrl?: string | null;
+  build?: string | null;
   now: Now | null;
   nowStatus?: "loading" | "ready" | "stale";
   startNotice?: string;
@@ -141,7 +144,7 @@ function useVisibleTab(current: string, plan: string | null | undefined) {
 }
 
 export function Sidhuvud(props: HeaderProps) {
-  const { current, viewed, bottom, hubName, admin, owner = admin, loggedIn = admin, person, tokens, tokensUrl, now, elapsedMs, waiting, menu, navigate, onMenu } = props;
+  const { current, viewed, bottom, hubName, admin, owner = admin, loggedIn = admin, person, tokens, tokensUrl, helpUrl, build, now, elapsedMs, waiting, menu, navigate, onMenu } = props;
   const toggle = (which: Menu) => onMenu(menu === which ? null : which);
   const tabs = useVisibleTab(current, viewed === undefined ? now?.meet_id : viewed);
   const lockOutput = useOutputLock(props.leave ?? goTo);
@@ -236,6 +239,11 @@ export function Sidhuvud(props: HeaderProps) {
             {loggedIn && tokens != null && tokensUrl ? (
               <a id="tokens" className="hknapp" href={tokensUrl} title={en ? "Check your balance or buy more tokens in TrainMeet ID." : "Saldot i TrainMeet ID. Där köper du fler."}>
                 {tokens.toLocaleString("sv-SE")} tokens
+              </a>
+            ) : null}
+            {helpUrl ? (
+              <a id="hjalp" className="hknapp" href={`${helpUrl}?${new URLSearchParams({ app: "hub", sida: current, version: build ?? "" })}`}>
+                {en ? "Help and faults" : "Hjälp och fel"}
               </a>
             ) : null}
             {loggedIn ? (

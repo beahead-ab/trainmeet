@@ -45394,6 +45394,19 @@
             "default": null,
             "description": "Tokens i TrainMeet ID, där saldot syns och fler köps.",
             "title": "Tokens Url"
+          },
+          "help_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Hjälp och fel i TrainMeet ID (KONTO-06), för den som är inloggad med ID.",
+            "title": "Help Url"
           }
         },
         "required": [

@@ -23,6 +23,7 @@ export const nb: Text = {
   code: "Koden under QR-koden",
   codeNote: "Seks sifre. Skann QR-koden på treffet eller skriv inn koden under den.",
   start: "Begynn å kjøre",
+  help: "Hjelp og feil",
   idLogin: "Logg inn med TrainMeet ID",
   idLoggedIn: (name: string) => `Logget inn med TrainMeet ID som ${name}.`,
   joinNote: "Du trenger ingen konto. Tjenester på ditt nivå vises først. Med TrainMeet ID kan du ta med profilen til neste treff.",

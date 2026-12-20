@@ -541,6 +541,19 @@ describe("Förare and Jag (LOK-27, LOK-37)", () => {
     expect(html).toContain('src="/api/drift/1/drivers/photos/forare-b?v=1"');
   });
 
+  it("opens Hjälp och fel in TrainMeet ID when the driver is logged in with ID (KONTO-06)", () => {
+    const guest = draw({ me: me(), route: "jag", hub: { name: "Hubben", set_up: true, logged_in: true, person: null } as LokState["hub"] }).html;
+    expect(guest).not.toContain("Hjälp och fel");
+    const linked = draw({
+      me: me(),
+      route: "jag",
+      hub: { name: "Hubben", set_up: true, logged_in: true, person: "Kim Ek", help_url: "https://id.example/hjalp" } as LokState["hub"],
+    }).html;
+    expect(linked).toContain("Hjälp och fel");
+    expect(linked).toContain("app=driver");
+    expect(linked).toContain("sida=%2Flokforaren%2Fjag");
+  });
+
   it("has the name, the service, Paus or Inväntar start, the reminders, level, language, theme and leaving", () => {
     const { html } = draw({ me: me(), route: "jag", papers: { "duty:d1": "34" } });
     expect(html).toContain("<b>Kim Ek</b>");

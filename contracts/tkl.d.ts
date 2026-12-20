@@ -4795,6 +4795,12 @@ export interface components {
              * @default null
              */
             account: components["schemas"]["trainmeet.tkl-1.state.TklAccount"] | null;
+            /**
+             * Help Url
+             * @description Hjälp och fel i TrainMeet ID (KONTO-06), för den som är inloggad med ID.
+             * @default null
+             */
+            help_url: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -6785,6 +6791,12 @@ export interface components {
              * @default false
              */
             changed: boolean;
+            /**
+             * Help Url
+             * @description Hjälp och fel i TrainMeet ID (KONTO-06), för den som är inloggad med ID.
+             * @default null
+             */
+            help_url: string | null;
         } & {
             [key: string]: unknown;
         };
