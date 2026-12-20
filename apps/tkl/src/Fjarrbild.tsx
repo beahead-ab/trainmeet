@@ -235,6 +235,30 @@ export function FjarrbildView({ drawn, onHit, onCode, stale = false }: { drawn: 
   );
 }
 
+/** The codes of the stations TKL controls, as buttons under the picture (FR25, FR43). The
+ * same codes stand in the picture; a tspan is a small target, so the buttons are the sure click. */
+export function Automatknappar({ drawn, busy, onCode }: { drawn: Drawn; busy: boolean; onCode: (place: string, code: string, on: boolean, local: boolean) => void }) {
+  const stations = drawn.stations.filter((s) => s.mine && s.codes.length);
+  if (!stations.length) return null;
+  return (
+    <div className="fj-automater" aria-label="Stationsautomaterna">
+      {stations.map((s) => (
+        <span key={s.place} className="fj-automatrad" data-place={s.place}>
+          <b>{s.name}</b>
+          {s.codes.map((c) => {
+            const label = c.local ? (c.on ? `Ta tillbaka ${c.code} vid ${s.name}` : `Ge ${c.code} vid ${s.name}`) : `${c.on ? "Koppla ur" : "Koppla in"} ${c.code} vid ${s.name}`;
+            return (
+              <button key={c.code} type="button" className={`kod${c.on ? " pa" : ""}`} data-code={c.code} data-on={c.on ? "ja" : "nej"} disabled={busy} aria-label={label} onClick={() => onCode(s.place, c.code, c.on, c.local)}>
+                {c.code}
+              </button>
+            );
+          })}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 /** The key under the picture, as the concept has it. */
 export function Teckenforklaring() {
   const swatch = (colour: string, width = 0.3) => (

@@ -355,9 +355,11 @@ async function main() {
     check(signals > 0 && (await station(page).locator('[data-arrow="remote"]').count()) === signals, "Pilarna vid huvudsignalerna är inte röda.");
     check((await station(page).locator(".fj-namn").getAttribute("data-colour")) === "#c4c8cc", "Namnet är inte grått.");
     // A3 from the fjärrbild (FR25): the code is switched on, and the station reports it.
-    await picture(page).getByRole("button", { name: `Koppla in A3 vid ${NAME}` }).click();
+    await page.locator(".fj-automater").getByRole("button", { name: `Koppla in A3 vid ${NAME}` }).click();
     await waitFor(async () => (await station(page).locator('[data-code="A3"]').getAttribute("data-on")) === "ja", "A3 blev inte inkopplad från fjärrbilden.", page);
     await screenshot(page, "a3-fran-fjarr");
+    await page.locator(".fj-automater").getByRole("button", { name: `Koppla ur A3 vid ${NAME}` }).click();
+    await waitFor(async () => (await station(page).locator('[data-code="A3"]').getAttribute("data-on")) === "nej", "A3 blev inte urkopplad från fjärrbilden.", page);
     // 4. B asks for 51 → 33, spår 3; it blinks, is sent, and is green when A has locked it (FR13).
     await picture(page).getByRole("button", { name: `Start 51 vid ${NAME}` }).click();
     await picture(page).getByRole("button", { name: `Mål 33 vid ${NAME}` }).click();

@@ -12,7 +12,7 @@ import { remoteTab } from "./App";
 import { placesIn, readFjarrScreen } from "./Fjarr.tsx";
 import { arrowOf, choose, COLOURS, drawPicture, fjarrHappenings, lineOrder, localAsks, modeOf, partAsks, partRings, readyLists, readyStep, reasonText, routeLabel, routesFrom, sentState, SKIN, timeLeft, type Choice } from "./fjarr";
 import type { Fjarr, OverviewPlace, RemoteRouteHere } from "./fjarrapi";
-import { FjarrbildView, KlaraAttSkicka, Lagda, Vantar } from "./Fjarrbild";
+import { Automatknappar, FjarrbildView, KlaraAttSkicka, Lagda, Vantar } from "./Fjarrbild";
 import { STANDARD } from "./skal";
 
 const ME = "remote-1";
@@ -225,6 +225,9 @@ describe("the fjärrbild in the skin 95", () => {
     expect(clickable).toContain('aria-label="Koppla in A3 vid Västby"');
     expect(clickable).toContain('aria-label="Ge L01 vid Västby"');
     expect(markup(picture())).not.toContain("Koppla in A3");
+    const buttons = renderToStaticMarkup(<Automatknappar drawn={drawPicture(picture())} busy={false} onCode={() => undefined} />);
+    expect(buttons).toContain('aria-label="Koppla in A3 vid Västby"');
+    expect(buttons).not.toContain("Östby");
     // The local area's tracks are released: blue.
     expect(states(on)["vby:t2"]).toBe("local");
   });

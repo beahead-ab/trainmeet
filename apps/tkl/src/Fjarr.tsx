@@ -26,7 +26,7 @@ import { usePlaceView } from "./usePlaceView";
 import { useConnection } from "./useConnection";
 import { choose, drawPicture, fjarrHappenings, myRoutes, partAsks, partRings, readyLists, reasonText, routeLabel, routeOf, sentState, type Choice, type FjarrHappening, type Hit, type Sent } from "./fjarr";
 import { fjarrApi, type Fjarr, type RemoteAreas } from "./fjarrapi";
-import { FjarrbildView, KlaraAttSkicka, Lagda, Teckenforklaring, Vantar, type Notice } from "./Fjarrbild";
+import { Automatknappar, FjarrbildView, KlaraAttSkicka, Lagda, Teckenforklaring, Vantar, type Notice } from "./Fjarrbild";
 import { FirstStart, type SetUpStation } from "./Forsta";
 import { happenings, type Happening } from "./handelser";
 import { Pin } from "./Installningar";
@@ -681,6 +681,7 @@ export function FjarrSida({ part, onProblem: given }: { part: "bild" | "klarerin
       <div className="fj-bild">
         <FjarrbildView drawn={drawn} onHit={hit} onCode={(place, code, on, local) => void switchCode(place, code, on, local)} stale={fjarr.stale ?? false} />
       </div>
+      <Automatknappar drawn={drawn} busy={busy} onCode={(place, code, on, local) => void switchCode(place, code, on, local)} />
       {askingLocal ? (
         <p className="fj-rad" role="alertdialog" aria-label="Ta tillbaka det lokala området">
           <span>
