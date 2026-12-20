@@ -180,6 +180,8 @@ export const de: Text = {
   clearRejected: (from: string, to: string) => `Die Anfrage des Fahrdienstleiters in ${from} für die Strecke nach ${to} wurde abgelehnt. Warte auf eine neue Meldung.`,
   clearTrack: (place: string, train: string, track: string) => `Der Fahrdienstleiter in ${place} lässt ${train} auf Gleis ${track} einfahren.`,
   departureNote: "Nur der Fahrdienstleiter oder das Signal gibt die Abfahrt frei. Die App dient zur Information.",
+  exitSignal: (aspect: "stop" | "proceed" | "unknown") =>
+    `Das Ausfahrsignal zeigt ${aspect === "proceed" ? "Fahrt" : aspect === "stop" ? "Halt" : "unbekannt"}.`,
   changed: "Geändert",
   changedAt: (time: string) => `Fahrplan geändert um ${time}. Änderungen sind markiert.`,
   previousValue: (current: string, previous: string) => `${current} (zuvor ${previous})`,

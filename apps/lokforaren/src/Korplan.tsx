@@ -338,6 +338,22 @@ function Changed({ text, lok, moment, first, now }: { text: Text; lok: Lok; mome
   return <span className="lok-andrade-varden">{badge}{labels.join(" · ")}</span>;
 }
 
+/** Utfartssignalens besked for the departure the driver is waiting for (LOK-08). */
+export function exitSignalFor(moments: Moment[], next: NextStop, position?: TrainPosition | null): NonNullable<KorplanRow["exit_signal"]> | null {
+  if (position?.state === "on_the_way") {
+    const from = moments[activeDeparture(moments, position)]?.row;
+    return from?.exit_signal && from.exit_signal.to_place === position.to_place ? from.exit_signal : null;
+  }
+  if (next.moment.kind === "departure") return next.moment.row.exit_signal ?? null;
+  const index = moments.indexOf(next.moment);
+  for (let i = index - 1; i >= 0; i -= 1) {
+    const moment = moments[i]!;
+    if (moment.row.train !== next.moment.row.train) break;
+    if (moment.kind === "departure") return moment.row.exit_signal?.to_place === next.moment.row.place ? moment.row.exit_signal : null;
+  }
+  return null;
+}
+
 /** Tågklareringens besked for the next stop (LOK-21): for a departure its own, for an arrival
  * the one for the section into it; with the row it was asked from. */
 export function clearanceFor(moments: Moment[], next: NextStop, position?: TrainPosition | null): { said: NonNullable<KorplanRow["clearance"]>; from: KorplanRow } | null {
@@ -386,6 +402,7 @@ export function NextPanel({ lok, state, korplan, moments, now }: { lok: Lok; sta
   const finishing = !state.planUnavailable && !inProgress && !mayFramme && lastRow && (framme?.call === lastRow.call || !next);
   const place = next?.moment.row ?? lastRow;
   const clearance = next && korplan.settings.clearances ? clearanceFor(moments, next, position) : null;
+  const exitSignal = next ? exitSignalFor(moments, next, position) : null;
   const placeName = (id: string) => rowsOf(korplan).find((row) => row.place === id)?.place_name ?? id;
   const towards = next?.moment.kind === "departure" ? moments.slice(moments.indexOf(next.moment) + 1).find((m) => m.kind !== "pass")?.row.place_name : null;
   const minutes = next ? wholeMinutes(next.moment.t + delay * 60 - now) : 0;
@@ -435,7 +452,10 @@ export function NextPanel({ lok, state, korplan, moments, now }: { lok: Lok; sta
               </span>
             </p>
           )}
-          {next.moment.kind === "departure" && korplan.settings.clearances && <p className="lok-not">{text.departureNote}</p>}
+          {exitSignal && (
+            <p className={`lok-utfart ${exitSignal.aspect}`}>{text.exitSignal(exitSignal.aspect)}</p>
+          )}
+          {((next.moment.kind === "departure" && korplan.settings.clearances) || exitSignal) && <p className="lok-not">{text.departureNote}</p>}
         </>
       ) : (
         <div className="lok-nasta-rad stor">

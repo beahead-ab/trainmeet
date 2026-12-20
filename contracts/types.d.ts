@@ -18396,6 +18396,11 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * ExitSignalAspect
+         * @enum {string}
+         */
+        "trainmeet.driver-1.korplan.ExitSignalAspect": "stop" | "proceed" | "unknown";
+        /**
          * KorplanRow
          * @description Ett tågbesök i körplanen.
          */
@@ -18473,6 +18478,11 @@ export interface components {
             real: components["schemas"]["trainmeet.driver-1.korplan.RowReality"] | null;
             /** @default null */
             clearance: components["schemas"]["trainmeet.driver-1.korplan.RowClearance"] | null;
+            /**
+             * @description Utfartssignalens senaste besked från TKL, när stationen har skickat det (LOK-08). Saknas tills TKL har sagt vad signalen visar.
+             * @default null
+             */
+            exit_signal: components["schemas"]["trainmeet.driver-1.korplan.RowExitSignal"] | null;
         } & {
             [key: string]: unknown;
         };
@@ -18540,6 +18550,19 @@ export interface components {
              * @default null
              */
             track: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * RowExitSignal
+         * @description Utfartssignalens besked för avgången härifrån (LOK-08): stopp, kör eller okänt.
+         *     Avgång ger tågklareraren eller signalen, aldrig appen (LOK-11).
+         */
+        "trainmeet.driver-1.korplan.RowExitSignal": {
+            /** @description Vad utfartssignalen visar mot sträckan. */
+            aspect: components["schemas"]["trainmeet.driver-1.korplan.ExitSignalAspect"];
+            /** To Place */
+            to_place: string;
         } & {
             [key: string]: unknown;
         };

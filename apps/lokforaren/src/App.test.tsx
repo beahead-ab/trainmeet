@@ -56,7 +56,7 @@ describe("The timetable while the current station report is missing (LOK-20, LOK
     const view = () => renderToStaticMarkup(<Screen lok={lok} state={lok.state} now={lok.clock.seconds()} />);
     lok.state.planUnavailable = true;
     const offline = view();
-    expect(offline).not.toMatch(/lok-verklighet|lok-klarering|avg 06:02|2 min sen|enligt stationerna/);
+    expect(offline).not.toMatch(/lok-verklighet|lok-klarering|lok-utfart|avg 06:02|2 min sen|enligt stationerna/);
     expect(offline).toContain("06:08");
     expect(offline).toContain("Mellanå");
     expect(offline).toContain("lok-nu");
@@ -75,7 +75,7 @@ describe("The timetable while the current station report is missing (LOK-20, LOK
     expect(view()).toContain("lok-klarering approved");
     vi.advanceTimersByTime(31_000);
     expect(view()).toContain(TEXT.sv.lostNote);
-    expect(view()).not.toMatch(/lok-verklighet|lok-klarering/);
+    expect(view()).not.toMatch(/lok-verklighet|lok-klarering|lok-utfart/);
   });
 
   it("does not offer to finish the duty or post an arrival from the retained copy", async () => {
@@ -174,6 +174,21 @@ describe("Körplan (LOK-03, LOK-12, LOK-20, LOK-24)", () => {
     const plain = draw({ me: me(), korplan: { ...real, settings: { reality: false, clearances: false, arrival: false } }, route: "korplan" }).html;
     expect(plain).not.toContain("på linjen mot");
     expect(plain).not.toContain("Sträckan till");
+  });
+
+  it("shows the exit signal from TKL on the körplan, without giving departure (LOK-08, LOK-11)", () => {
+    const plan = korplan({
+      rows: [row("t101-nby", null, "06:00", { first_of_train: true, exit_signal: { aspect: "proceed", to_place: "asn" } }), ...rows().slice(1)],
+    });
+    const { html } = draw({ me: me(), korplan: plan, route: "korplan" });
+    expect(html).toContain("Utfartssignalen visar kör.");
+    expect(html).toContain(TEXT.sv.departureNote);
+    const stopped = draw({
+      me: me(),
+      korplan: korplan({ rows: [row("t101-nby", null, "06:00", { first_of_train: true, exit_signal: { aspect: "stop", to_place: "asn" } }), ...rows().slice(1)] }),
+      route: "korplan",
+    }).html;
+    expect(stopped).toContain("Utfartssignalen visar stopp.");
   });
 
   it("marks a change Ändrat for ten game minutes, without acknowledging (LOK-24, LOK-41)", () => {

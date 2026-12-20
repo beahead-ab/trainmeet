@@ -180,6 +180,8 @@ export const da: Text = {
   clearRejected: (from: string, to: string) => `Stationsbestyreren i ${from} fik afslag på fri bane til ${to}. Afvent ny besked.`,
   clearTrack: (place: string, train: string, track: string) => `Stationsbestyreren i ${place} tager ${train} ind på spor ${track}.`,
   departureNote: "Kun stationsbestyreren eller signalet kan give tilladelse til afgang. Appen viser kun oplysninger.",
+  exitSignal: (aspect: "stop" | "proceed" | "unknown") =>
+    `Udkørselssignalet viser ${aspect === "proceed" ? "kør" : aspect === "stop" ? "stop" : "ukendt"}.`,
   changed: "Ændret",
   changedAt: (time: string) => `Køreplanen blev ændret kl. ${time}. Ændringer er markeret.`,
   previousValue: (current: string, previous: string) => `${current} (tidligere ${previous})`,

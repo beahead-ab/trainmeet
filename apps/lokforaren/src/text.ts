@@ -194,6 +194,8 @@ const sv = {
   clearRejected: (from: string, to: string) => `Tågklareraren i ${from} fick nej för sträckan till ${to}. Vänta på nytt besked.`,
   clearTrack: (place: string, train: string, track: string) => `Tågklareraren i ${place}: ${train} tas in på spår ${track}.`,
   departureNote: "Avgång får du av tågklareraren eller signalen, inte av appen.",
+  exitSignal: (aspect: "stop" | "proceed" | "unknown") =>
+    `Utfartssignalen visar ${aspect === "proceed" ? "kör" : aspect === "stop" ? "stopp" : "okänt"}.`,
   changed: "Ändrat",
   changedAt: (time: string) => `Körplanen ändrades ${time}. Det nya är markerat.`,
   previousValue: (current: string, previous: string) => `${current} (tidigare ${previous})`,
@@ -564,6 +566,8 @@ const en: Text = {
   clearRejected: (from: string, to: string) => `The clearer at ${from} was refused the section to ${to}. Wait for a new word.`,
   clearTrack: (place: string, train: string, track: string) => `The clearer at ${place}: ${train} is taken in on track ${track}.`,
   departureNote: "Departure is given by the clearer or the signal, not by the app.",
+  exitSignal: (aspect: "stop" | "proceed" | "unknown") =>
+    `The exit signal shows ${aspect === "proceed" ? "proceed" : aspect === "stop" ? "stop" : "unknown"}.`,
   changed: "Changed",
   changedAt: (time: string) => `Plan changed at ${time}. Changes are highlighted.`,
   previousValue: (current: string, previous: string) => `${current} (previously ${previous})`,
