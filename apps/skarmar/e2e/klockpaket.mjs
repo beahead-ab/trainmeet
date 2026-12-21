@@ -25,6 +25,7 @@ try {
     }
     if (path === "/api/screen/clock") {
       if (mode === "broken") return route.fulfill({ contentType: "application/json", body: "{" });
+      if (mode === "invalid") return route.fulfill({ json: { style: 1 } });
       if (mode === "builtin") return route.fulfill({ json: { style: "analog" } });
       const motion = { minute: "jump", minute_bounce: true, second: "sweep", sweep_seconds: 58.5 };
       return route.fulfill({ json: { id: "mitt-ur", style: "custom:mitt-ur", sha256: mark, motion,
@@ -79,6 +80,8 @@ try {
   await tick("ok", "dark-dial");
   assert.equal(await face.locator("image").count(), 4);
   await tick("broken");
+  await checkBuiltIn();
+  await tick("invalid");
   await checkBuiltIn();
   await tick("legacy", "dark-dial");
   assert.equal(await face.locator("image").count(), 4);

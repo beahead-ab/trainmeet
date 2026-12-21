@@ -134,7 +134,8 @@ export async function join(login: ScreenLogin, signal: AbortSignal): Promise<{ k
 export async function fetchClock(key: string, signal: AbortSignal): Promise<ClockFaceShow | null> {
   const response = await fetch("/api/screen/clock", { headers: { Authorization: `Bearer ${key}` }, signal }).catch(() => null);
   if (!response?.ok) return null;
-  return (await response.json().catch(() => null)) as ClockFaceShow | null;
+  const face = await response.json().catch(() => null) as ClockFaceShow | null;
+  return typeof face?.style === "string" ? face : null;
 }
 
 /** One layer of the face, as a data address. An object address is not drawn inside the
@@ -164,5 +165,7 @@ export async function fetchPackage(key: string, wanted: string, meet: string, si
   const mark = response.headers.get("X-TrainMeet-Package");
   if (mark !== null && mark !== wanted) return null;
   const pkg = await response.json().catch(() => null) as Package | null;
-  return pkg?.meet?.id === meet ? pkg : null;
+  // All three views need at least one place (MeetPackage). Do not cache
+  // an incomplete reply, even when the meet and the package key match.
+  return pkg?.meet?.id === meet && Array.isArray(pkg.places) && pkg.places.length ? pkg : null;
 }

@@ -41,6 +41,8 @@ try {
     const result = structuredClone(pkg);
     result.meet.id = mode === "wrong-meet" ? "annan" : meet;
     result.places[0].name = mode === "legacy" ? "Östby" : mode === "ok" ? (version === 1 ? "Norrby" : "Söderby") : "Fel plats";
+    if (mode === "empty") result.places = [];
+    if (mode === "partial") delete result.places;
     const headers = mode === "legacy" ? {} : { "X-TrainMeet-Package": mode === "wrong-key" ? "c" : key };
     return route.fulfill({ json: result, headers });
   });
@@ -72,7 +74,12 @@ try {
   await page.getByText(/Hämtar banan/).waitFor();
   release();
   await page.waitForLoadState("networkidle");
-  for (const [fail, screen, text] of [["wrong-key", "graph", "Hämtar tidtabellen"], ["wrong-meet", "overview", "Hämtar träffen"]]) {
+  for (const [fail, screen, text] of [
+    ["wrong-key", "graph", "Hämtar tidtabellen"],
+    ["wrong-meet", "overview", "Hämtar träffen"],
+    ["empty", "tracks", "Hämtar banan"],
+    ["partial", "overview", "Hämtar träffen"],
+  ]) {
     view = screen;
     mode = fail;
     await read();
