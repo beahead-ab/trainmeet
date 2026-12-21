@@ -344,11 +344,20 @@ try {
 
   // Resize the same board, including a room in which a fold would shrink the numbers.
   await page.evaluate(() => window.showTraffic("tracks", 0, { long: true }));
+  // The initial drawing already has the right arrows, as does the tablet
+  // drawing when we return to full size. Wait for the measured layout of
+  // this long line, whose viewBox changes at each of these resizes.
+  let previousBox = null;
   for (const [width, height, folded] of [[1920, 1080, true], [1920, 675, false], [1024, 768, true], [1920, 1080, true]]) {
     await page.setViewportSize({ width, height });
     const numbers = page.locator(".banoversikt .strecka .tagnummer");
     const expected = folded ? ["◀ 54206", "102 ▶"] : ["54206 ▶", "◀ 102"];
-    await page.waitForFunction(text => document.querySelector(".banoversikt .strecka .tagnummer")?.textContent === text, expected[0]);
+    await page.waitForFunction(({ text, previousBox }) => {
+      const board = document.querySelector("#tracks-view .banoversikt[data-liten]");
+      return board?.querySelector(".strecka .tagnummer")?.textContent === text
+        && board.getAttribute("viewBox") !== previousBox;
+    }, { text: expected[0], previousBox }, { timeout: 3000 });
+    previousBox = await page.locator("#tracks-view .banoversikt").getAttribute("viewBox");
     assert.deepEqual(await numbers.allTextContents(), expected);
     assert.equal(await page.locator(".banoversikt .driftplats").count(), 16);
     const fits = await numbers.evaluateAll((labels, minimum) => labels.every(label => {
