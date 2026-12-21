@@ -28,6 +28,7 @@ export const TEXT = {
     title: "Träffen",
     live: "Live",
     loading: "Hämtar träffen",
+    checkingAccess: "Kontrollerar vilka uppgifter du får se …",
     checkingLogin: "Väntar på besked om inloggningen.",
     reconnecting: "Återansluter",
     pausedUpdates: "Trafiken uppdateras inte",
@@ -99,6 +100,7 @@ export const TEXT = {
     title: "The meet",
     live: "Live",
     loading: "Loading the meet",
+    checkingAccess: "Checking which details you can see …",
     checkingLogin: "Checking your sign-in status.",
     reconnecting: "Reconnecting",
     pausedUpdates: "No traffic updates",
@@ -220,7 +222,9 @@ export class ParticipantReads {
       clearTimeout(timeout);
       if (this.pending === request) this.pending = undefined;
     }
-    if (!request.signal.aborted) write(found);
+    if (request.signal.aborted) return;
+    if (typeof found?.full !== "boolean") return unavailable();
+    write(found);
   }
 
   cancel(): void {
@@ -266,6 +270,18 @@ function ParticipantView({
   const [participant, setParticipant] = useState<Participant | null>(initial?.participant ?? null);
   const [sheet, setSheet] = useState<"share" | "connect" | null>(null);
   const showingCodes = useEffectEvent(() => sheet !== null);
+  const readAccess = useRef<(() => void) | null>(null);
+  const [checkingAccess, setCheckingAccess] = useState(false);
+  const openSheet = (next: "share" | "connect") => {
+    if (checkingLogin || !participant?.full) return;
+    // A mobile network change need not fire an event. Show only the close
+    // button until this opening has its own answer from the hub (S8).
+    setSheet(next);
+    if (!initial) {
+      setCheckingAccess(true);
+      readAccess.current?.();
+    }
+  };
   // Both ways in use the same form. A repeated request focuses the current
   // input without resetting the choice of one-time code or submitting it.
   const [loginRequest, openLogin] = useReducer((n: number) => n + 1, 0, () =>
@@ -285,11 +301,19 @@ function ParticipantView({
   const pkg = initial ? initial.pkg : line.pkg;
 
   useEffect(() => {
-    if (initial || checkingLogin) return;
+    if (initial) return;
+    if (checkingLogin) {
+      setSheet(null);
+      setParticipant(null);
+      setCheckingAccess(false);
+      return;
+    }
     const reads = new ParticipantReads();
-    let lastRead = 0;
+    let lastRead: number | null = null;
     const hide = () => {
       reads.cancel();
+      lastRead = null;
+      setCheckingAccess(false);
       setParticipant(null);
       setSheet(null);
     };
@@ -298,15 +322,18 @@ function ParticipantView({
       if (document.hidden) return hide();
       lastRead = performance.now();
       void reads.read(hub.participant, (found) => {
+        setCheckingAccess(false);
         setParticipant(found);
         if (!found.full) setSheet(null);
       }, hide);
     };
+    readAccess.current = read;
     read();
     // Some mobile browsers give no signal at all when switching to mobile data.
-    // Recheck the open sheet more often, even on a Wi-Fi with no internet.
+    // Recheck the open sheet or lost contact on the next tick, even
+    // when the Pi is on a Wi-Fi with no internet.
     const timer = window.setInterval(() => {
-      if (!reads.busy && (showingCodes() || performance.now() - lastRead >= 30000)) read();
+      if (!reads.busy && (lastRead === null || showingCodes() || performance.now() - lastRead >= 30000)) read();
     }, 6000);
     // A phone can change network without ever reporting "offline". Invalidate
     // the old answer first, including a page restored from the back/forward cache.
@@ -323,6 +350,7 @@ function ParticipantView({
     window.addEventListener("online", recheck);
     document.addEventListener("visibilitychange", read);
     return () => {
+      readAccess.current = null;
       window.clearInterval(timer);
       network?.removeEventListener("change", recheck);
       window.removeEventListener("pagehide", hide);
@@ -392,10 +420,10 @@ function ParticipantView({
             )}
             {full && (
               <>
-                <button id="dela-traffen" type="button" className="tm-knapp" onClick={() => setSheet("share")}>
+                <button id="dela-traffen" type="button" className="tm-knapp" onClick={() => openSheet("share")}>
                   {t.share}
                 </button>
-                <button id="snabb-anslut" className="tm-knapp primar" type="button" aria-label={t.connect} onClick={() => setSheet("connect")}>
+                <button id="snabb-anslut" className="tm-knapp primar" type="button" aria-label={t.connect} onClick={() => openSheet("connect")}>
                   TMBox
                 </button>
               </>
@@ -404,7 +432,7 @@ function ParticipantView({
         )}
       </section>
 
-      {now && pkg && <TrafficLine showDrivers={full && !checkingLogin} now={now} pkg={pkg} t={t} language={language} elapsedMs={elapsedMs} stale={stale} />}
+      {now && pkg && <TrafficLine showDrivers={full && !checkingLogin && !checkingAccess} now={now} pkg={pkg} t={t} language={language} elapsedMs={elapsedMs} stale={stale} />}
       {now && !pkg && failed && <p role="status">{t.noMap}</p>}
       {now && <Happenings now={now} pkg={pkg} t={t} stale={stale}>
         {pkg && <Tidtabell key={JSON.stringify([now.run_key, now.game_day, now.traffic_day, now.version, now.switch_revision])}
@@ -413,7 +441,7 @@ function ParticipantView({
 
       <section className="kort deltagare-anslut" ref={login}>
         {checkingLogin ? <p role="status">{t.checkingLogin}</p> : full ? (
-          <button id="anslut-box" type="button" className="tm-knapp primar bred" onClick={() => setSheet("connect")}>
+          <button id="anslut-box" type="button" className="tm-knapp primar bred" onClick={() => openSheet("connect")}>
             {t.connect}
           </button>
         ) : (
@@ -436,9 +464,10 @@ function ParticipantView({
         )}
       </section>
 
-      {sheet && participant?.full && (
+      {sheet && !checkingLogin && participant?.full && (
         <Sheet title={sheet === "share" ? t.share : t.connect} subtitle={sheet === "share" ? t.shareHint : t.connectOrder} close={t.close} onClose={() => setSheet(null)}>
-          {sheet === "share" ? <Share participant={participant} t={t} /> : <Connect participant={participant} t={t} />}
+          {checkingAccess ? <p role="status">{t.checkingAccess}</p>
+            : sheet === "share" ? <Share participant={participant} t={t} /> : <Connect participant={participant} t={t} />}
         </Sheet>
       )}
     </div>

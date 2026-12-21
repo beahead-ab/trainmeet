@@ -80,6 +80,51 @@ try {
     const extra = page.locator("#fler-handelser");
     const rows = page.locator(".handelser li:visible");
     if (width === 390) {
+      // S8. The phone can leave the meet network without any browser event.
+      // None of the three entry points may briefly reuse the previous answer.
+      const logOut = { ...inside, logged_in: false };
+      participant = logOut;
+      const firstCheck = page.waitForResponse("**/api/deltagare");
+      await page.clock.fastForward(31000);
+      await firstCheck;
+      for (const control of [shortcut, share, connect]) {
+        await checkin.waitFor();
+        participant = outside;
+        block = Promise.withResolvers();
+        await control.press("Enter");
+        await sheet.waitFor();
+        assert.equal(await sheet.locator(".qr-par, #anslut-wifi, img, a").count(), 0, "Inga gamla koder medan Hubben svarar");
+        assert.doesNotMatch(await text(), /provkod-fiktiv/);
+        await sheet.getByRole("status").waitFor();
+        assert.equal(await checkin.count(), 0);
+        block.resolve();
+        block = null;
+        await publicOnly.waitFor();
+        assert.equal(await sheet.count(), 0);
+        participant = logOut;
+        await page.evaluate(() => window.dispatchEvent(new Event("online")));
+      }
+
+      // Escape during a pending check must not open the sheet on a late answer.
+      await checkin.waitFor();
+      block = Promise.withResolvers();
+      await share.press("Enter");
+      await sheet.getByRole("status").waitFor();
+      await page.keyboard.press("Escape");
+      await sheet.waitFor({ state: "detached" });
+      block.resolve();
+      block = null;
+      await checkin.waitFor();
+      assert.equal(await sheet.count(), 0);
+
+      participant = { ...logOut, wifi: { ...inside.wifi, password: "bytt-provkod" } };
+      await connect.press("Enter");
+      await sheet.getByText(/bytt-provkod/).waitFor();
+      assert.doesNotMatch(await text(), /provkod-fiktiv/);
+      await page.keyboard.press("Escape");
+      participant = inside;
+      await checkin.waitFor();
+
       // LF29. The check-in still arrives even if its first photo response is lost.
       const photo = "/api/drift/1/drivers/map/photo/" + "ab".repeat(32);
       const path = "**/api/drift/1/drivers/map";
@@ -262,7 +307,7 @@ try {
     }
     await share.focus();
     await page.keyboard.press("Enter");
-    await sheet.waitFor();
+    await sheet.locator(".qr-par").waitFor();
     if (width === 390) {
       await sheet.getByText("Väntar på kod").nth(1).waitFor();
       assert.deepEqual(failed.sort(), ["/api/deltagare/traffen.svg", "/api/deltagare/wifi.svg"]);
@@ -329,7 +374,7 @@ try {
     await sheet.waitFor({ state: "detached" });
     assert.ok(await share.evaluate(b => b === document.activeElement));
     await connect.press("Enter");
-    await sheet.waitFor();
+    await sheet.locator("#anslut-wifi").waitFor();
     assert.match(await text(), /provkod-fiktiv/);
     assert.equal(await sheet.locator("ol > li").count(), 3);
     assert.ok(await close.evaluate(el => el === document.activeElement));
@@ -339,7 +384,7 @@ try {
     await sheet.waitFor({ state: "detached" });
     assert.ok(await connect.evaluate(b => b === document.activeElement));
     await connect.click();
-    await sheet.waitFor();
+    await sheet.locator("#anslut-wifi").waitFor();
     await shot("anslut");
     // A changed login must hide the previous network even if the answer is delayed.
     block = Promise.withResolvers();
@@ -366,7 +411,7 @@ try {
     await page.clock.fastForward(31000);
     await checkin.waitFor();
     await share.click();
-    await sheet.waitFor();
+    await sheet.locator(".qr-par").waitFor();
     if (width === 390) {
       // S8. No offline event is required when the phone moves to mobile data.
       // During a delayed recheck neither codes nor the check-in may remain.
@@ -387,7 +432,7 @@ try {
       assert.equal(await sheet.count(), 0);
 
       await connect.click();
-      await sheet.waitFor();
+      await sheet.locator("#anslut-wifi").waitFor();
       block = Promise.withResolvers();
       const delayed = page.waitForRequest("**/api/deltagare");
       await page.clock.fastForward(6100);
@@ -410,7 +455,7 @@ try {
       participant = { ...inside, logged_in: false };
       await page.evaluate(() => window.dispatchEvent(new Event("online")));
       await share.click();
-      await sheet.waitFor();
+      await sheet.locator(".qr-par").waitFor();
     }
     // With no network-change event the open sheet still gets a short recheck.
     participant = outside;
@@ -420,7 +465,7 @@ try {
     participant = { ...inside, logged_in: false };
     await page.clock.fastForward(31000);
     await connect.click();
-    await sheet.waitFor();
+    await sheet.locator("#anslut-wifi").waitFor();
     participant = null;
     await page.clock.fastForward(31000);
     await publicOnly.waitFor();
