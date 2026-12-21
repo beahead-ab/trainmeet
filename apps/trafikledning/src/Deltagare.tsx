@@ -258,6 +258,17 @@ type ParticipantProps = DeltagareProps & {
   remember?: (choice: LoginChoice) => void;
 };
 
+// A wrapped sticky header can cover a control that the browser considers visible.
+function revealControl(target: Element) {
+  const header = document.querySelector(".tm-sidhuvud")?.getBoundingClientRect().bottom ?? 0;
+  const { top, bottom } = target.getBoundingClientRect();
+  // Scroll just enough for the outline. For a row taller than the available
+  // space, show its number first and leave the rest to the reader.
+  const shift = Math.min(top - header - 8, Math.max(0, bottom + 8 - window.innerHeight));
+  if (shift) window.scrollBy({ top: shift, behavior: "instant" });
+  return window.scrollY;
+}
+
 function ParticipantView({
   now, nowStatus = "ready", elapsedMs, message,
   language = languageOf(typeof navigator === "undefined" ? ["sv"] : navigator.languages ?? [navigator.language]),
@@ -383,8 +394,24 @@ function ParticipantView({
     if (field && field === document.activeElement && field.getBoundingClientRect().bottom > window.innerHeight)
       field.scrollIntoView({ block: "center" });
   }, [!!pkg, full]);
+
+  const timetableFocus = useRef<{ target: Element; y: number } | null>(null);
+  function showFocus(target: Element) {
+    timetableFocus.current = null;
+    if (!target.matches(":is(button, summary, .tidtabell-sok input):focus-visible") ||
+        target.matches(":active") || target.closest("dialog")) return;
+    const y = revealControl(target);
+    if (target.closest(".tidtabell")) timetableFocus.current = { target, y };
+  }
+  // The clock and events can change height when the connection changes.
+  // Leave the reader alone if they scrolled away or chose another control.
+  useLayoutEffect(() => {
+    const focus = timetableFocus.current;
+    if (focus && !document.hidden && focus.target === document.activeElement && focus.y === window.scrollY)
+      focus.y = revealControl(focus.target);
+  }, [stale, full]);
   return (
-    <div className="deltagarsida" lang={language}>
+    <div className="deltagarsida" lang={language} onFocusCapture={event => showFocus(event.target)}>
       <section className="kort deltagare-klocka" aria-labelledby="deltagare-traff">
         {(now || nowStatus !== "ready") && (
           <p className="liten deltagare-live" role="status" data-waiting={stale}>

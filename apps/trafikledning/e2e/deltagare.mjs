@@ -176,6 +176,31 @@ try {
       assert.equal(await rows.count(), 2);
       await page.evaluate(() => window.events(8, "en"));
       await page.getByText("Show all 8", { exact: true }).waitFor();
+      if (width === 320) {
+        await page.setViewportSize({ width, height: 568 });
+        // Reproduce a browser leaving the bottom edge outside the viewport.
+        const clip = async () => {
+          await events.press("Tab");
+          return connect.evaluate(el => {
+            window.scrollBy(0, el.getBoundingClientRect().top + 20 - innerHeight);
+            const r = el.getBoundingClientRect();
+            return { x: r.left + r.width / 2, y: r.top + 10, cut: r.top < innerHeight && r.bottom > innerHeight };
+          });
+        };
+        assert.ok((await clip()).cut);
+        await connect.evaluate(el => el.focus({ preventScroll: true }));
+        assert.ok(await connect.evaluate(el => el === document.activeElement && el.getBoundingClientRect().bottom <= innerHeight - 5),
+          "Hela Anslut och markeringen ska synas efter tangentbordsfokus");
+        const point = await clip();
+        assert.ok(point.cut);
+        await page.mouse.move(point.x, point.y);
+        await page.mouse.down();
+        assert.ok(await connect.evaluate((el, p) => el === document.elementFromPoint(p.x, p.y), point),
+          "Anslut ska ligga still under ett pågående tryck");
+        await page.mouse.move(0, 0);
+        await page.mouse.up();
+        await page.setViewportSize({ width, height: 844 });
+      }
       await page.evaluate(() => window.scrollTo(0, 0));
     } else {
       assert.equal(await rows.count(), 8);
@@ -752,6 +777,71 @@ try {
     await show("sv", 5, "a");
     await publicOnly.waitFor();
     await find.waitFor();
+    if (width === 320) {
+      // ST13. The public view has no Connect button between the closed
+      // timetable and Log in. At double text size the header wraps.
+      const title = timetable.locator(":scope > summary");
+      await title.press("Enter");
+      await find.waitFor({ state: "hidden" });
+      await page.setViewportSize({ width, height: 568 });
+      await page.evaluate(() => {
+        const header = document.createElement("header");
+        header.className = "tm-sidhuvud hubbhuvud";
+        header.style.height = "175px";
+        document.body.prepend(header);
+        document.documentElement.style.fontSize = "200%";
+        document.body.style.fontSize = "30px";
+      });
+      const login = page.locator("#deltagare-logga-in");
+      const visibleFocus = async (control, name) => {
+        assert.ok(await control.evaluate(el => {
+          const rect = el.getBoundingClientRect();
+          const top = document.querySelector(".tm-sidhuvud").getBoundingClientRect().bottom;
+          const style = getComputedStyle(el);
+          const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+          return el === document.activeElement && el.matches(":focus-visible") && ring > 0 &&
+            rect.top >= top + ring && rect.bottom <= innerHeight - ring;
+        }), name + " ska synas med hela fokusramen");
+      };
+      const tabTo = async (control, name, key = "Tab") => {
+        await page.keyboard.press(key);
+        await visibleFocus(control, name + " efter " + key);
+      };
+      await login.focus();
+      await tabTo(title, "Stängd tidtabell", "Shift+Tab");
+      await page.keyboard.press("Enter");
+      await tabTo(find, "Sökfältet");
+      await page.keyboard.type("4501");
+      const number = details.getByText("4501", { exact: true });
+      await number.waitFor();
+      assert.equal(await number.evaluate(el => el.getClientRects().length), 1, "Hela 4501 ska stå på samma rad");
+      await tabTo(details.first().locator("summary"), "Tåg 4501");
+      await page.keyboard.press("Enter");
+      await details.locator("table").waitFor();
+      await tabTo(find, "Sökfältet", "Shift+Tab");
+      const status = async state => {
+        await page.evaluate(([meet, s]) => window.visa(meet, false, "sv", 5, undefined, "a", s, "mon"), [current, state]);
+        await page.locator('.deltagare-live[data-waiting="' + (state === "stale") + '"]').waitFor();
+      };
+      await status("stale");
+      assert.equal(await find.inputValue(), "4501");
+      await visibleFocus(find, "Sökfältet vid avbrott");
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await status("ready");
+      assert.equal(await page.evaluate(() => window.scrollY), 0, "Låt läsaren stanna vid kartan");
+      await find.fill("");
+      await tabTo(title, "Öppen tidtabell", "Shift+Tab");
+      await page.keyboard.press("Enter");
+      await tabTo(login, "Logga in");
+      await page.evaluate(() => {
+        document.querySelector(".tm-sidhuvud").remove();
+        document.documentElement.style.removeProperty("font-size");
+        document.body.style.removeProperty("font-size");
+      });
+      await page.setViewportSize({ width, height: 844 });
+      await title.press("Enter");
+      await find.waitFor();
+    }
     assert.equal(await details.count(), 4);
     await timetable.getByRole("button", { name: "Hela tidtabellen" }).press("Enter");
     assert.equal(await details.count(), 10);
