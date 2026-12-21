@@ -233,6 +233,17 @@ export class ParticipantReads {
   }
 }
 
+// Keep the start of the notice below the sticky header. At 200% text the
+// next control can still be partly outside the viewport when Tab reaches it.
+function revealAccessTarget(target: HTMLElement) {
+  const header = document.querySelector(".tm-sidhuvud");
+  const visibleTop = (header?.getBoundingClientRect().bottom ?? 0) + 8;
+  const rect = target.getBoundingClientRect();
+  const top = Math.max(visibleTop, Math.min(rect.top, window.innerHeight - rect.height - 8));
+  if (top !== rect.top) window.scrollBy({ top: rect.top - top, behavior: "instant" });
+  return window.scrollY;
+}
+
 type LoginChoice = { access: DeltagareProps["accessKey"]; withCode: boolean };
 
 export function DeltagarePage(props: DeltagareProps) {
@@ -299,6 +310,7 @@ function ParticipantView({
   useImperativeHandle(showLogin, () => openLogin, [openLogin]);
   const { failed } = line;
   const pkg = initial ? initial.pkg : line.pkg;
+  const focusNotice = useRef(false);
 
   useEffect(() => {
     if (initial) return;
@@ -310,12 +322,19 @@ function ParticipantView({
     }
     const reads = new ParticipantReads();
     let lastRead: number | null = null;
+    const closeForAccessLoss = () => {
+      // Offline can arrive before Enter, or while the dialog is open.
+      // Only replace focus that would disappear with these controls.
+      focusNotice.current = !document.hidden && (showingCodes()
+        || !!document.activeElement?.matches("#dela-traffen, #snabb-anslut, #anslut-box"));
+      setSheet(null);
+    };
     const hide = () => {
       reads.cancel();
       lastRead = null;
       setCheckingAccess(false);
       setParticipant(null);
-      setSheet(null);
+      closeForAccessLoss();
     };
     const read = () => {
       // A local Pi can still answer on the meet network without internet.
@@ -324,7 +343,7 @@ function ParticipantView({
       void reads.read(hub.participant, (found) => {
         setCheckingAccess(false);
         setParticipant(found);
-        if (!found.full) setSheet(null);
+        if (!found.full) closeForAccessLoss();
       }, hide);
     };
     readAccess.current = read;
@@ -370,6 +389,28 @@ function ParticipantView({
 
   const full = participant?.full ?? false;
   const login = useRef<HTMLElement>(null);
+  const accessScroll = useRef<number | null>(null);
+  function revealAccessFocus({ currentTarget, target, relatedTarget }: React.FocusEvent<HTMLElement>) {
+    // Do not move a button between pointer down and click.
+    const fromNotice = relatedTarget === currentTarget && target.matches(":focus-visible");
+    accessScroll.current = target === currentTarget || fromNotice ? revealAccessTarget(target) : null;
+  }
+  useLayoutEffect(() => {
+    // The clock and events can change height after contact is lost or restored.
+    // Leave the reader alone if they scrolled away or chose another control.
+    const target = document.activeElement;
+    if (accessScroll.current === window.scrollY && !document.hidden && target instanceof HTMLElement && login.current?.contains(target)) {
+      accessScroll.current = revealAccessTarget(target);
+    }
+  }, [stale]);
+  useLayoutEffect(() => {
+    // The section stays mounted even if the next check restores the button.
+    const notice = login.current;
+    if (notice && focusNotice.current && !sheet && !full && !checkingLogin && !document.hidden) {
+      notice.focus({ preventScroll: true });
+    }
+    focusNotice.current = false;
+  }, [sheet, full, checkingLogin]);
   useLayoutEffect(() => {
     if (!loginRequest) return;
     const field = login.current?.querySelector("input");
@@ -439,7 +480,8 @@ function ParticipantView({
           now={now} pkg={pkg} language={language} stale={stale} />}
       </Happenings>}
 
-      <section className="kort deltagare-anslut" ref={login}>
+      <section className="kort deltagare-anslut" ref={login} tabIndex={-1} onFocus={revealAccessFocus}
+        aria-labelledby={checkingLogin ? undefined : full ? "anslut-box" : "bara-trafiken"}>
         {checkingLogin ? <p role="status">{t.checkingLogin}</p> : full ? (
           <button id="anslut-box" type="button" className="tm-knapp primar bred" onClick={() => openSheet("connect")}>
             {t.connect}
