@@ -36,6 +36,7 @@ try {
     }
     assert.equal(path, "/api/screen/package");
     packages++;
+    if (mode === "stalled") { mode = "ok"; return; }
     if (mode === "hold") { paused(); await hold; return route.fulfill({ status: 503 }); }
     const result = structuredClone(pkg);
     result.meet.id = mode === "wrong-meet" ? "annan" : meet;
@@ -99,6 +100,23 @@ try {
   await next();
   await page.locator("#tracks-view").waitFor();
   assert.equal(packages, after + 1);
+  // A missing response must not block all further reads of this same map.
+  key = "ny";
+  version++;
+  mode = "stalled";
+  const stuck = page.waitForRequest("**/api/screen/package");
+  await next();
+  const request = await stuck;
+  const aborted = page.waitForEvent("requestfailed", r => r === request);
+  const retry = page.waitForResponse("**/api/screen/package");
+  await page.getByText("Klockan står still").waitFor();
+  await page.getByText("14:32", { exact: true }).waitFor();
+  assert.doesNotMatch(await body.innerText(), /Östby|Söderby/);
+  for (let i = 0; i < 5; i++) await next();
+  await aborted;
+  await (await retry).finished();
+  await page.getByText("Söderby", { exact: true }).first().waitFor();
+  assert.equal(packages, after + 3);
   assert.deepEqual(errors, []);
   await page.close();
   await testClockCodes(browser, server.resolvedUrls.local[0]);
