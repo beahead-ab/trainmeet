@@ -1,6 +1,7 @@
 import { BanaSvep, useDriverIcons, DeladeSpar, ShareCode, clockText, ENGLISH, hub, leaderSilent, LOGIN_FRAGMENT, nextHappenings, numbers, SWEDISH, trafficOf, type Leg, type Now, type Package, type Participant, type Weekday, type Words } from "@trainmeet/hubben";
 import { useEffect, useEffectEvent, useId, useImperativeHandle, useLayoutEffect, useReducer, useRef, useState, type FormEvent, type ReactNode, type Ref } from "react";
 import { usePackage } from "./usePackage";
+import { keepMapFocus, type MapFocus } from "./mapFocus";
 import { IdLogIn } from "./StartPage";
 import { HelaBanan } from "./HelaBanan";
 import { Tidtabell } from "./Tidtabell";
@@ -241,7 +242,7 @@ function revealAccessTarget(target: HTMLElement) {
   const rect = target.getBoundingClientRect();
   const top = Math.max(visibleTop, Math.min(rect.top, window.innerHeight - rect.height - 8));
   if (top !== rect.top) window.scrollBy({ top: rect.top - top, behavior: "instant" });
-  return window.scrollY;
+  return { target, top: target.getBoundingClientRect().top, y: window.scrollY, width: window.innerWidth };
 }
 
 type LoginChoice = { access: DeltagareProps["accessKey"]; withCode: boolean };
@@ -389,18 +390,18 @@ function ParticipantView({
 
   const full = participant?.full ?? false;
   const login = useRef<HTMLElement>(null);
-  const accessScroll = useRef<number | null>(null);
   function revealAccessFocus({ currentTarget, target, relatedTarget }: React.FocusEvent<HTMLElement>) {
-    // Do not move a button between pointer down and click.
+    // Capture focus immediately. When access changes, the listener for the
+    // new layout may not be attached yet. Leave pointer presses alone.
     const fromNotice = relatedTarget === currentTarget && target.matches(":focus-visible");
-    accessScroll.current = target === currentTarget || fromNotice ? revealAccessTarget(target) : null;
+    if (target === currentTarget || fromNotice) reading.current = revealAccessTarget(target);
   }
   useLayoutEffect(() => {
-    // The clock and events can change height after contact is lost or restored.
-    // Leave the reader alone if they scrolled away or chose another control.
-    const target = document.activeElement;
-    if (accessScroll.current === window.scrollY && !document.hidden && target instanceof HTMLElement && login.current?.contains(target)) {
-      accessScroll.current = revealAccessTarget(target);
+    // With a map on screen the clock above it can change independently.
+    const focus = reading.current;
+    if (focus && !document.hidden && focus.y === window.scrollY && focus.target === document.activeElement &&
+        focus.target instanceof HTMLElement && login.current?.contains(focus.target) && !focus.target.matches(":active")) {
+      reading.current = revealAccessTarget(focus.target);
     }
   }, [stale]);
   useLayoutEffect(() => {
@@ -414,15 +415,18 @@ function ParticipantView({
   useLayoutEffect(() => {
     if (!loginRequest) return;
     const field = login.current?.querySelector("input");
-    field?.focus({ preventScroll: true });
-    field?.scrollIntoView({ block: "center" });
+    if (!field) return;
+    field.focus({ preventScroll: true });
+    field.scrollIntoView({ block: "center" });
+    // A direct link focuses the field before the first map or focus listener.
+    if (field === document.activeElement) reading.current = revealAccessTarget(field);
   }, [loginRequest]);
-  // When arriving from another page the map can load after the login.
-  // Only bring back a field that still has focus and slipped off the bottom.
+  // The notice, the line and the timetable all arrive above the login.
+  // Remember a visible control, never a field the reader left off screen.
+  const reading = useRef<MapFocus | null>(null);
   useLayoutEffect(() => {
-    const field = login.current?.querySelector("input");
-    if (field && field === document.activeElement && field.getBoundingClientRect().bottom > window.innerHeight)
-      field.scrollIntoView({ block: "center" });
+    const page = login.current?.closest(".deltagarsida");
+    if (page) return keepMapFocus(page, "#deltagare-handelser, #fler-handelser, .deltagare-anslut", reading);
   }, [!!pkg, full]);
   return (
     <div className="deltagarsida" lang={language}>

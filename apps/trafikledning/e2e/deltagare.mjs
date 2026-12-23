@@ -167,6 +167,41 @@ try {
       assert.equal(await page.evaluate(() => window.scrollY), 0, "Låt den som rullat tillbaka till början stanna där");
       await stale(false);
 
+      // Rotate after losing access, with the line still in flight. The login
+      // keeps keyboard focus even when a late map pushes it below the screen.
+      await page.setViewportSize({ width, height: 844 });
+      delay = Promise.withResolvers();
+      const requested = page.waitForRequest("**/api/drift/1/package");
+      await page.evaluate(() => window.visa("grimslov", true, "sv", 1, undefined, "b"));
+      await requested;
+      const line = page.locator(".deltagare-bana");
+      await line.waitFor({ state: "detached" });
+      await page.evaluate(() => window.dispatchEvent(new Event("online")));
+      await share.focus();
+      participant = outside;
+      await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+      await publicOnly.waitFor();
+      await page.setViewportSize({ width: 844, height: 390 });
+      await page.waitForFunction(() => {
+        const top = document.getElementById("bara-trafiken")?.getBoundingClientRect().top;
+        const header = document.querySelector(".tm-sidhuvud").getBoundingClientRect();
+        return document.activeElement.matches(".deltagare-anslut") && top >= header.bottom && top < innerHeight;
+      });
+      await page.keyboard.press("Tab");
+      assert.ok(await checkLoginVisible(), "Logga in ska synas efter vridningen");
+      participant = logOut;
+      await page.evaluate(() => window.dispatchEvent(new Event("online")));
+      await share.waitFor();
+      delay.resolve();
+      delay = null;
+      await line.waitFor();
+      await checkin.waitFor();
+      assert.ok(await checkLoginVisible(), "Kartan får inte skjuta Logga in utanför skärmen");
+      await page.evaluate(() => window.visa());
+      await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+      await publicOnly.waitFor();
+      await page.setViewportSize({ width: 568, height: 320 });
+
       // Some engines leave a partly visible button where it is on Tab.
       // Reproduce that without relying on the browser's own focus scrolling.
       const showTopEdge = async () => {
