@@ -64,6 +64,7 @@ from contracts.tkl import Panel, TklAutomatSpec, TklFjarrChoice, TklRemoteCandid
 from tkl.stallverk.plant import MAINS, Chain, Plant, Way
 from tkl.standard import PointKind, RouteKind
 from tkl.standard.outside import OutsideError, Remote, _ids, outside_id, panel_of
+from tkl.studio.overview import Run, draw
 
 MOST_PARTS: Final = 4
 """How many routes a remote route may be laid through: in or out over the signals between."""
@@ -445,61 +446,46 @@ def _panel(model: StationModel) -> Panel | None:
 # --- the overview -----------------------------------------------------------------------------
 
 
-@dataclass
-class _Run:
-    """A straight run of a piece on the panel, from one corner to the next."""
-
-    piece: str
-    a: tuple[float, float]
-    b: tuple[float, float]
-
-    @property
-    def flat(self) -> bool:
-        return abs(self.a[1] - self.b[1]) < EPSILON
-
-    @property
-    def upright(self) -> bool:
-        return abs(self.a[0] - self.b[0]) < EPSILON
-
-
-def _runs(panel: Panel, pieces: Iterable[str]) -> dict[str, list[_Run]]:
-    """Each piece's runs, from its start to its end."""
+def _runs(panel: Panel, plant: Plant, pieces: Iterable[str]) -> dict[str, list[Run]]:
+    """Each piece's runs on the panel, from its start to its end."""
     lines = {line.piece: line for line in panel.lines}
-    made: dict[str, list[_Run]] = {}
+    track_of_piece = _track_of_piece(plant.model)
+    platforms = [(x, y, x + w, y + h) for (x, y, w, h) in panel.platforms]
+    made: dict[str, list[Run]] = {}
     for piece in pieces:
         line = lines.get(piece)
         if line is None:
             continue
         cells = [(float(c[0]), float(c[1])) for c in line.cells]
-        made[piece] = [
-            _Run(piece, a, b)
+        corners = [
+            (a, b)
             for a, b in pairwise(cells)
             if abs(a[0] - b[0]) > EPSILON or abs(a[1] - b[1]) > EPSILON
+        ]
+        station_track = track_of_piece.get(piece)
+        track = plant.track_outside.get(station_track) if station_track else None
+        made[piece] = [
+            Run(piece, i, a, b, track, _has_platform(a, b, platforms))
+            if abs(a[1] - b[1]) < EPSILON
+            else Run(piece, i, a, b)
+            for i, (a, b) in enumerate(corners)
         ]
     return made
 
 
-def _rank(values: Iterable[float]) -> dict[float, int]:
-    """Each distinct value's place among them, from 0: the overview's rows and columns."""
-    ordered: list[float] = []
-    for value in sorted(values):
-        if not ordered or value - ordered[-1] > EPSILON:
-            ordered.append(value)
-    return {value: i for i, value in enumerate(ordered)}
-
-
-def _at(ranks: dict[float, int], value: float) -> int:
-    """The rank of a value, matching the nearest one within the tolerance."""
-    found = ranks.get(value)
-    if found is not None:
-        return found
-    nearest = min(ranks, key=lambda v: abs(v - value))
-    return ranks[nearest]
+def _laid_runs(candidate: Candidate, runs: dict[str, list[Run]]) -> list[tuple[Run, bool]]:
+    """The runs a route goes through, in order, and whether it goes from left to right."""
+    order: list[tuple[Run, bool]] = []
+    for way in candidate.chain:
+        for step in way.route.steps:
+            found = runs.get(step.piece, [])
+            for run in found if step.forward else reversed(found):
+                order.append((run, (run.a <= run.b) == step.forward))
+    return order
 
 
 def overview_of(plant: Plant, panel: Panel, routes: Sequence[Candidate]) -> OverviewDrawing:
     """The overview of the catalogue's routes (FR31, FR48), on its own grid."""
-    model = plant.model
     pieces: list[str] = []
     for candidate in routes:
         for way in candidate.chain:
@@ -507,104 +493,102 @@ def overview_of(plant: Plant, panel: Panel, routes: Sequence[Candidate]) -> Over
     used_exits = list(dict.fromkeys(c.exit for c in routes))
     for exit_name in used_exits:
         pieces += [p for p in plant.exits[exit_name].pieces if p not in pieces]
-    runs = _runs(panel, pieces)
-    xs = [x for found in runs.values() for run in found for x in (run.a[0], run.b[0])]
-    ys = [y for found in runs.values() for run in found for y in (run.a[1], run.b[1])]
-    if not xs:
+    runs = _runs(panel, plant, pieces)
+    signals = _signals(plant, panel, routes)
+    nodes = {n.id: (float(n.cell[0]), float(n.cell[1])) for n in panel.nodes}
+    exits = {
+        plant.exits[name].outside: nodes[plant.exits[name].node]
+        for name in used_exits
+        if plant.exits[name].node in nodes
+    }
+    laid = {c.id: _laid_runs(c, runs) for c in routes}
+    turns = {
+        frozenset(((a.piece, a.index), (b.piece, b.index)))
+        for order in laid.values()
+        for (a, _), (b, _) in pairwise(order)
+    }
+    drawing = draw(
+        [run for found in runs.values() for run in found],
+        turns,
+        [*((x, y) for _, x, y, _ in signals), *exits.values()],
+    )
+    if not drawing.points:
         return OverviewDrawing(columns=1, rows=1)
-    columns, rows = _rank(xs), _rank(ys)
-    track_of_piece = _track_of_piece(model)
-    platforms = [(x, y, x + w, y + h) for (x, y, w, h) in panel.platforms]
     tracks: list[OverviewTrack] = []
     links: list[OverviewLink] = []
-    ids: dict[tuple[str, int], str] = {}
-    for piece in pieces:
-        for i, run in enumerate(runs.get(piece, [])):
-            col_a, col_b = _at(columns, run.a[0]), _at(columns, run.b[0])
-            row_a, row_b = _at(rows, run.a[1]), _at(rows, run.b[1])
-            if run.flat and col_a != col_b:
-                made_id = f"t{len(tracks) + 1}"
-                station_track = track_of_piece.get(piece)
-                tracks.append(
-                    OverviewTrack(
-                        id=made_id,
-                        row=row_a,
-                        start=min(col_a, col_b),
-                        end=max(col_a, col_b),
-                        track=plant.track_outside.get(station_track) if station_track else None,
-                        platform=_has_platform(run, platforms),
-                    )
+    ids: dict[int, str] = {}
+    for stretch in sorted(
+        drawing.stretches, key=lambda s: (s.left.row, s.left.column, s.right.row, s.right.column)
+    ):
+        left, right = stretch.ends
+        if left.row == right.row:
+            ids[id(stretch)] = f"t{len(tracks) + 1}"
+            tracks.append(
+                OverviewTrack(
+                    id=ids[id(stretch)],
+                    row=left.row,
+                    start=left.column,
+                    end=right.column,
+                    track=stretch.track,
+                    platform=stretch.platform,
                 )
-            elif not run.flat:
-                made_id = f"l{len(links) + 1}"
-                links.append(
-                    OverviewLink(
-                        id=made_id,
-                        from_row=row_a,
-                        from_column=col_a,
-                        to_row=row_b,
-                        to_column=col_b,
-                    )
-                )
-            else:
-                continue
-            ids[(piece, i)] = made_id
-    signals = _signals(plant, panel, routes, columns, rows)
-    exits = []
-    for exit_name in used_exits:
-        place = plant.exits[exit_name]
-        node = next((n for n in panel.nodes if n.id == place.node), None)
-        if node is None:
-            continue
-        exits.append(
-            OverviewExit(
-                exit=place.outside,
-                row=_at(rows, float(node.cell[1])),
-                column=_at(columns, float(node.cell[0])),
             )
-        )
-    laid: dict[str, list[str]] = {}
-    for candidate in routes:
-        order: list[str] = []
-        for way in candidate.chain:
-            for step in way.route.steps:
-                found = runs.get(step.piece, [])
-                indices = range(len(found)) if step.forward else range(len(found) - 1, -1, -1)
-                for i in indices:
-                    piece_id = ids.get((step.piece, i))
-                    if piece_id is not None and piece_id not in order:
-                        order.append(piece_id)
-        laid[candidate.id] = order
+        else:
+            ids[id(stretch)] = f"l{len(links) + 1}"
+            links.append(
+                OverviewLink(
+                    id=ids[id(stretch)],
+                    from_row=left.row,
+                    from_column=left.column,
+                    to_row=right.row,
+                    to_column=right.column,
+                )
+            )
+    orders: dict[str, list[str]] = {}
+    for route, order in laid.items():
+        found = [
+            ids[id(stretch)]
+            for run, rightwards in order
+            for stretch in drawing.of((run.piece, run.index))[:: 1 if rightwards else -1]
+        ]
+        orders[route] = list(dict.fromkeys(found))
+    at_signals = drawing.stands[: len(signals)]
+    at_exits = drawing.stands[len(signals) :]
     return OverviewDrawing(
-        columns=max(1, len(columns) - 1),
-        rows=max(1, len(rows)),
+        columns=max(1, drawing.columns),
+        rows=drawing.rows,
         tracks=tracks,
         links=links,
-        signals=signals,
-        exits=exits,
-        routes=laid,
+        signals=[
+            OverviewSignal(name=name[:12], row=at.row, column=at.column, towards=towards)
+            for (name, _, _, towards), at in zip(signals, at_signals, strict=True)
+        ],
+        exits=[
+            OverviewExit(exit=name, row=at.row, column=at.column)
+            for name, at in zip(exits, at_exits, strict=True)
+        ],
+        routes=orders,
     )
 
 
-def _has_platform(run: _Run, platforms: Sequence[tuple[float, float, float, float]]) -> bool:
+def _has_platform(
+    a: tuple[float, float],
+    b: tuple[float, float],
+    platforms: Sequence[tuple[float, float, float, float]],
+) -> bool:
     """A platform beside the run: its box touches the run's row and overlaps its columns."""
-    left, right = sorted((run.a[0], run.b[0]))
-    y = run.a[1]
+    left, right = sorted((a[0], b[0]))
     for x0, y0, x1, y1 in platforms:
         if x1 <= left or x0 >= right:
             continue
-        if y0 - 0.75 <= y <= y1 + 0.75:
+        if y0 - 0.75 <= a[1] <= y1 + 0.75:
             return True
     return False
 
 
 def _signals(
-    plant: Plant,
-    panel: Panel,
-    routes: Sequence[Candidate],
-    columns: dict[float, int],
-    rows: dict[float, int],
-) -> list[OverviewSignal]:
+    plant: Plant, panel: Panel, routes: Sequence[Candidate]
+) -> list[tuple[str, float, float, Side]]:
     """The main signals the routes start and end at and pass, where they stand on the panel."""
     wanted: list[str] = []
     for candidate in routes:
@@ -614,16 +598,13 @@ def _signals(
                 if signal is not None and signal.type in MAINS and name not in wanted:
                     wanted.append(name)
     drawn = {s.name: s for s in panel.signals}
-    made = []
-    for name in wanted:
-        found = drawn.get(name)
-        if found is None:
-            continue
-        x, y = float(found.cell[0]), float(found.cell[1])
-        towards = Side.RIGHT if found.toward[0] > 0 else Side.LEFT
-        made.append(
-            OverviewSignal(
-                name=name[:12], row=_at(rows, y), column=_at(columns, x), towards=towards
-            )
+    return [
+        (
+            name,
+            float(drawn[name].cell[0]),
+            float(drawn[name].cell[1]),
+            Side.RIGHT if drawn[name].toward[0] > 0 else Side.LEFT,
         )
-    return made
+        for name in wanted
+        if name in drawn
+    ]

@@ -177,3 +177,40 @@ export async function contactLoss(browser, url, picture) {
   await page.close();
   console.log("Tystnad 15 s, sen bild, återkomst och nytt medvetet tryck");
 }
+
+/** Connected but not placed: the name and the three steps, no keys (bild web-vantar). The box
+ * opens by itself when the place comes, and nothing typed while it waited is kept. */
+export async function untilPlaced(browser, url, picture) {
+  const lines = ["   TMBOX-W4P9   ", "  TILLDELNING   "];
+  const unplaced = { ...picture, device_id: "box1", station: "TMBOX-W4P9", station_code: "-", rows: 2, cols: 16, lines, keys: {},
+    entry: { context: "e:box1::0", lines, labels: {} }, requests: undefined, web: undefined, web_time: undefined, waiting: true, revision: 1, view_revision: 1 };
+  for (const width of [320, 390]) {
+    const page = await browser.newPage({ viewport: { width, height: 844 } });
+    page.setDefaultTimeout(5000);
+    let current = unplaced;
+    const pressed = [];
+    await page.addInitScript(() => sessionStorage.setItem("trainmeet-tmbox", JSON.stringify({ client_id: "box1", session_key: "test", name: "TMBOX-W4P9" })));
+    await page.route("**/api/**", async route => {
+      const address = route.request().url();
+      if (address.endsWith("/keys")) pressed.push(route.request().postDataJSON());
+      if (address.endsWith("/frame")) return route.fulfill({ json: current });
+      if (address.endsWith("/events")) return route.fulfill({ contentType: "text/event-stream", body: "event: frame\ndata: " + JSON.stringify(current) + "\n\n" });
+      return route.fulfill({ json: {} });
+    });
+    await page.goto(url);
+    await page.getByText("Väntar på station", { exact: true }).waitFor();
+    assert.equal(await page.locator("#box-name").innerText(), "TMBOX-W4P9");
+    assert.match(await page.locator("#lcd").getAttribute("aria-label"), /TILLDELNING/);
+    assert.equal(await page.locator(".key").count(), 0);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector("#logout").getBoundingClientRect().bottom <= innerHeight));
+    if (process.env.PROV_BILDER) await page.screenshot({ path: process.env.PROV_BILDER + "/box-vantar-" + width + ".png", fullPage: true });
+    await page.keyboard.type("101");
+    current = { ...picture, device_id: "box1", revision: 2, view_revision: 2, waiting: false };
+    await page.locator(".key").first().waitFor();
+    assert.equal(await page.getByText("Väntar på station", { exact: true }).count(), 0);
+    assert.doesNotMatch(await page.locator("#lcd").getAttribute("aria-label"), /101/);
+    assert.deepEqual(pressed, []);
+    await page.close();
+  }
+  console.log("Väntar på station: namnet, displayen och stegen, sedan boxen av sig själv");
+}
