@@ -677,6 +677,9 @@ main.planering .slapp:has(:disabled) { cursor: default; opacity: .7; border-colo
   margin-bottom: 6px; }
 .nivaer .fylld { color: #3d3d3a; }
 .nivaer .fylld i { background: var(--gron); }
+.underlagsniva { padding: 4px 24px 16px; }
+.underlagsniva > p { margin: 0 0 6px; }
+.underlagsniva .nivaer { max-width: 620px; margin-bottom: 10px; }
 .andras { background: var(--tm-panel-2); border-radius: 12px; padding: 14px 16px; }
 .andras p { margin: 6px 0 0; }
 .kostnad { display: flex; gap: 12px; align-items: baseline; border: 1px solid var(--tm-line);

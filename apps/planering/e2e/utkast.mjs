@@ -289,7 +289,8 @@ try {
   assert.equal(await files.locator("tr").count(), 1);
   await files.getByText("STN", { exact: true }).click();
   assert.equal(await a.locator("#detail h2").innerText(), latest.filename);
-  assert.match(await a.locator("#detail").innerText(), /Ingen egen importrapport/);
+  assert.match(await a.locator("#detail").innerText(), /Inget än\. Koppla stationen till en driftplats/);
+  assert.match(await a.locator("#plan-level").innerText(), /Underlagsnivå 4 av 4/i);
   const original = await files.locator("a").getAttribute("href");
   assert.equal(original, path + "/sources/" + latest.id);
   const download = await a.request.get(original);

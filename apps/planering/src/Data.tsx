@@ -43,6 +43,7 @@ import { describeWeek, Trafikvecka, weekFrom, weekText } from "./Trafikvecka";
 import { defaultsFrom, defaultsText, describeDefaults, StandardTracks, trainTypes } from "./StandardTracks";
 import { sectionLabel } from "./karta";
 import { marksOf } from "./graf";
+import { gave, Underlagsniva } from "./Niva";
 import { levelText, number, sourceSize, when } from "./text";
 import { Underlag } from "./Underlag";
 
@@ -1048,7 +1049,8 @@ function makeBlocks(context: Context): AnyBlock[] {
           </button> : "Inga med filen som källa"]);
         // A check against an existing plan can leave that plan's report in the draft.
         const report = draft.report;
-        if (!report?.source || report.source !== source.id) return [...file, ["Rapport", "Ingen egen importrapport för den här filen."]];
+        if (!report?.source || report.source !== source.id) return [...file, ["Gav", gave(draft, context.facts, source.id) ??
+          (source.kind === "station_outside" ? "Inget än. Koppla stationen till en driftplats." : "Inget eget i utkastet")]];
         return [
           ...file,
           ["Gav", reportSummary(report)],
@@ -1624,6 +1626,7 @@ export function DataPage({ admin, onPending, onUnavailable, meet, draft, finding
                       : ` ${number(rows.length)} av ${number(item.rows.length)} · ${item.text}`}</span>
                   </h2>
                 </Kolumnfilter>
+                {item.key === "sources" && <Underlagsniva draft={draft} facts={facts} />}
                 <div className="rulla">
                   <table className="tabell">
                     <thead>
