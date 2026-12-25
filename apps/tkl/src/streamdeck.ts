@@ -320,6 +320,7 @@ export function pedalKey(value: string): DeckKey | null {
 
 export const CONNECTION: Record<string, string> = {
   get usb() { return t("Inkopplat över USB"); },
+  get "network-dock"() { return t("Inkopplat genom Network Dock"); },
   get webhid() { return t("Inkopplat med WebHID"); },
   get skarm() { return t("Visas i ställverket"); },
 };

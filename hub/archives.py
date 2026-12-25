@@ -111,11 +111,14 @@ def _saved(running: Running, may: Rights, token: str | None, key: str | None = N
     return sorted(found, key=lambda row: row.item.started, reverse=True)
 
 
-def _refusals(db: sqlite3.Connection, run: str, place: str | None) -> list[drift.Refusal]:
+def _refusals(
+    db: sqlite3.Connection, run: str, place: str | None, number: str | None
+) -> list[drift.Refusal]:
     columns = {row[1] for row in db.execute("PRAGMA table_info(drift_refusal)")}
     if not columns:
         return []
     second = "model_second" if "model_second" in columns else "NULL"
+    train = "train_number" if "train_number" in columns else "NULL"
     return [
         drift.Refusal(
             wall_time=datetime.fromtimestamp(at, UTC),
@@ -123,16 +126,17 @@ def _refusals(db: sqlite3.Connection, run: str, place: str | None) -> list[drift
             model_second=sec,
             client_id=client,
             place=where,
+            train_number=named,
             what=what,
             reason=reason,
             message=message,
         )
-        for at, model, sec, client, where, what, reason, message in db.execute(
-            f"SELECT at, model_time, {second}, client_id, place, what, reason, message "
+        for at, model, sec, client, where, what, reason, message, named in db.execute(
+            f"SELECT at, model_time, {second}, client_id, place, what, reason, message, {train} "
             "FROM drift_refusal WHERE run_id=? ORDER BY at DESC, rowid DESC",
             (run,),
         )
-        if not place or place == where
+        if (not place or place == where) and (not number or number == named)
     ]
 
 
@@ -153,7 +157,7 @@ def _read(
         ]
         if not history or any(e.meet_id != saved.item.meet_id for e in history):
             raise LookupError()
-        refusals = [] if number else _refusals(db, saved.run, place)
+        refusals = _refusals(db, saved.run, place, number)
     at = history[-1].wall_time
     plan = Drift(
         saved.package,

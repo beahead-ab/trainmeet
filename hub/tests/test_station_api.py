@@ -248,11 +248,16 @@ def test_the_event_stream_says_when_to_fetch_again(
 
 
 @pytest.mark.parametrize(
-    "part",
-    [{"protocol": "tmbox/v2"}, {"protocol": "trainmeet.station/2"}, {"action": "legacy.update"}],
+    ("part", "status", "told"),
+    [
+        ({"protocol": "tmbox/v2"}, 426, "Uppdatera TKL"),
+        ({"protocol": "trainmeet.station/0"}, 426, "Uppdatera TKL"),
+        ({"protocol": "trainmeet.station/2"}, 426, "Uppdatera Hubben"),
+        ({"action": "legacy.update"}, 422, ""),
+    ],
 )
 def test_an_unknown_protocol_or_action_never_moves_the_train(
-    tkl: Client, part: dict[str, str]
+    tkl: Client, part: dict[str, str], status: int, told: str
 ) -> None:
     before = tkl.snapshot("nby")
     body = {
@@ -264,6 +269,31 @@ def test_an_unknown_protocol_or_action_never_moves_the_train(
         "payload": {"call": "t101-nby", "section": "s-nby-asn", "clearance_id": "c-1"},
         **part,
     }
-    assert tkl.hub.post(API + "/commands", json=body, headers=tkl.headers).status_code == 422
+    refused = tkl.hub.post(API + "/commands", json=body, headers=tkl.headers)
+    assert refused.status_code == status and told in str(refused.json()["detail"])
     after = tkl.snapshot("nby")
     assert not after.clearances and after.place_revision == before.place_revision
+
+
+@pytest.mark.parametrize("spoken", ["trainmeet.station/0", "trainmeet.station/2"])
+def test_an_older_or_newer_client_is_told_what_to_update(hub: TestClient, spoken: str) -> None:
+    """#348: a program that speaks another version of the protocol hears which one to update,
+    before anything is kept of it."""
+    asked = {
+        "protocol": spoken,
+        "protocols": [spoken],
+        "kind": "tmbox_app",
+        "name": "Telefonen",
+        "software": "TMBox 2.0.0",
+        "code": "100000",
+    }
+    refused = hub.post(API + "/connect", json=asked)
+    assert refused.status_code == 426
+    older = spoken.endswith("/0")
+    assert refused.json()["detail"] == (
+        "Appen är äldre än hubben. Uppdatera TKL eller TMBox och anslut igen."
+        if older
+        else "Hubben är äldre än appen. Uppdatera Hubben och anslut igen."
+    )
+    through = hub.post("/relay/hub-x" + API + "/connect", json=asked)
+    assert (through.status_code, through.json()) == (426, refused.json())

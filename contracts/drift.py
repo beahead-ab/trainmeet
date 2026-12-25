@@ -1824,6 +1824,11 @@ class Refusal(Contract):
     model_second: LogSecond = Field(default_factory=lambda: None)
     client_id: Id
     place: Id | None = None
+    train_number: Text | None = Field(
+        default=None,
+        description="Tåget kommandot gällde, med numret det hade då. Tomt när kommandot inte "
+        "säkert pekar ut ett tåg, och i äldre loggar.",
+    )
     what: Text = Field(description="Åtgärden, eller knappen på en box.")
     reason: Text | None = Field(default=None, description="Skälet som kod, när Drift sa nej.")
     message: Text

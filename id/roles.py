@@ -1015,6 +1015,19 @@ class Roles:
                     roles.add(Role.ADMIN if row["role"] == "admin" else Role.VIEWER)
         return Access(person=person, resource=resource, roles=sorted(roles))
 
+    def gone(self, app: str, people: list[UUID]) -> list[UUID]:
+        """Those who have no account here any more (KONTO-31), for a meet's Pi that was not
+        there to hear it (#345). No list is kept of who has left, only that they are not here."""
+        if app != "hub":
+            raise Refused(
+                403, ProblemCode.FORBIDDEN, "Bara Hubben får fråga vilka konton som är borta."
+            )
+        asked = list(dict.fromkeys(people))
+        with self.db.transaction() as conn:
+            rows = conn.execute("SELECT id FROM person WHERE id = ANY(%s)", (asked,)).fetchall()
+        here = {row["id"] for row in rows}
+        return [person for person in asked if person not in here]
+
     def switcher(self, person: UUID) -> Switcher:
         """The apps the person has something in (KONTO-38, ID11). Catalog and ID always."""
         with self.db.transaction() as conn:

@@ -154,6 +154,8 @@ and what it does goes through the interlocking's operations above (SD1):
                                                   hålltid, släckning, lås, start och arbetsplats
                                                   (SD46); they reach the deck over USB and WebHID
     POST /api/tkl/1/deck/{serial}/blinka          TklDeckStatus: the deck lights up (SD46)
+    POST /api/tkl/1/deck/{serial}/ta-over         TklDecks: a deck in a Network Dock that
+                                                  another TKL has comes here (#359)
     DELETE /api/tkl/1/deck/{serial}               Glöm deck: its settings on this computer go
 
 Studio, Inställningar, Stream Deck (#86 del c, SD38–SD47): the owner's deviations from the
@@ -306,11 +308,12 @@ import httpx
 from fastapi import APIRouter, Cookie, FastAPI, HTTPException, Query, Request, Response
 from fastapi import Path as PathPart
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, StreamingResponse
 from pydantic import ValidationError
 from starlette.middleware.base import RequestResponseEndpoint
 
 from contracts import station
+from contracts.build import with_build
 from contracts.cad import (
     DrawingAnswers,
     DrawingJob,
@@ -361,6 +364,8 @@ from contracts.tkl import (
     TklDeckView,
     TklDelaEdit,
     TklDelaState,
+    TklDockDeck,
+    TklDockUse,
     TklDrawing,
     TklDrawingState,
     TklEmergencyRelease,
@@ -444,6 +449,7 @@ from tkl.deck import deviations as deck_deviations
 from tkl.deck import english as deck_english
 from tkl.deck import logic as deck_logic
 from tkl.deck import look as deck_look
+from tkl.deck import network as deck_network
 from tkl.deck import remote as deck_remote
 from tkl.deck import render as deck_render
 from tkl.deck import service as deck_service
@@ -530,6 +536,9 @@ REMOTE_DECK_FRESH = 1.0
 WAIT_STEP = 0.2
 LOCKED = "TKL är låst. PIN-koden låser upp."
 OWNED = "Decket sköts av TKL över USB."
+OWNED_DOCK = "Decket sköts av TKL genom Network Dock."
+DOCKED = "network-dock"
+"""Under what name the store keeps the decks another TKL steers in a dock (#359)."""
 SERIAL_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
 PROVA_CODE = (
     "Prova ansluts bara till en provkörning i Provbanan, aldrig till en riktig träff "
@@ -607,6 +616,8 @@ def create_app(
     id_settings: TklIdSettings | None = None,
     loconet_settings: loconet.Settings | None = None,
     usb_finder: deck_usb.Finder | None = None,
+    network_finder: deck_usb.Finder | None = None,
+    network_docks: deck_network.Docks | None = None,
     account: bool = True,
     cad: str | None = None,
     local_hubs: list[str] | None = None,
@@ -617,6 +628,11 @@ def create_app(
     loconet_settings: how a local TKL reaches LocoNet (#85); the cloud never does.
     usb_finder: how a local TKL finds its Stream Decks on USB (#86, SD50), by default through
     libhidapi; the cloud never looks. The driver runs while the app's lifespan does.
+    network_finder: how a local TKL finds a deck plugged into a Network Dock (SD57). The cloud
+    never looks. from_environment looks on the network and at TKL_NETWORK_DOCK; a caller that
+    does not pass a finder does not, so a test cannot take a dock another test has announced.
+    The deck is bound like one over USB. Nothing is tried with a real dock yet (SD58).
+    network_docks: the search from_environment starts and stops with TKL, when it looks.
     account: in the cloud with TrainMeet ID, whether the station belongs to the account (#88,
     TKL5). from_environment turns it on only with TKL_KONTO, so that a test environment whose ID
     cannot be reached yet keeps the station per browser.
@@ -4002,11 +4018,11 @@ def create_app(
         """A deck on this computer, by its serial number (SD35): the deck on the screen, one in
         the browser with WebHID, or one TKL owns over USB (SD50). Its settings are kept here
         (SD49)."""
-        if (
-            given.connection != DeckConnection.USB
-            and room.connection(found, serial) == DeckConnection.USB
-        ):
-            raise HTTPException(409, OWNED)
+        current = room.connection(found, serial)
+        if deck_service.tkl_owns(current) and given.connection != current:
+            raise HTTPException(
+                409, OWNED_DOCK if current == DeckConnection.NETWORK_DOCK else OWNED
+            )
         if roles.role(found) is not None:
             # A remote interlocking's decks are the fjärrtågklarerare's (#36 del d, SD37).
             given = given.model_copy(update={"role": DECK_REMOTE_ROLE})
@@ -4070,9 +4086,13 @@ def create_app(
         return deck_view(found, serial, locked, act, remote_act)
 
     class UsbDesk:
-        """The decks a local TKL owns over USB (SD50): the same deck service as the API's, for
-        the station on this computer, without an HTTP request and without a browser's PIN
-        session. The station's own lock still holds: locked, a deck shows only the clock."""
+        """The decks a local TKL owns, over USB (SD50) or through a Network Dock (SD57): the
+        same deck service as the API's, for the station on this computer, without an HTTP
+        request and without a browser's PIN session. The station's own lock still holds:
+        locked, a deck shows only the clock."""
+
+        def __init__(self, connection: DeckConnection = DeckConnection.USB) -> None:
+            self.connection = connection
 
         def found(self) -> tuple[str, bool]:
             if store.station_of(LOCAL) is None:
@@ -4081,9 +4101,7 @@ def create_app(
 
         def open(self, serial: str, model: DeckModelId) -> Shown:
             found, _ = self.found()
-            return deck_opened(
-                found, serial, TklDeckOpen(model=model, connection=DeckConnection.USB)
-            )
+            return deck_opened(found, serial, TklDeckOpen(model=model, connection=self.connection))
 
         def view(self, serial: str) -> Shown:
             found, locked = self.found()
@@ -4117,6 +4135,71 @@ def create_app(
     if usb is not None:
         starting.append(usb.start)
         stopping.append(usb.stop)
+
+    # A deck in a Network Dock is found on the network and bound like one over USB (SD57).
+    # The cloud never looks. A test that does not ask does not either: its app must not open
+    # mDNS and take a dock another test has announced.
+    docks = None if cloud else network_docks
+    app.state.network_docks = docks
+    finder = None if cloud else network_finder
+    if finder is None and docks is not None:
+        finder = docks.devices
+    # One TKL at a time steers a deck in a dock (#359): which, the TKLs agree between them.
+    dock_owner = docks.binding if docks is not None else None
+
+    def dock_deck(path: str) -> str:
+        return (docks.deck_at(path) if docks is not None else None) or ""
+
+    def dock_deck_ours(path: str) -> bool:
+        return dock_owner is None or dock_owner.holds(dock_deck(path))
+
+    def dock_deck_closed(path: str) -> None:
+        if dock_owner is not None:
+            dock_owner.closed(dock_deck(path))
+
+    network = (
+        None
+        if cloud or finder is None
+        else deck_usb.Driver(
+            UsbDesk(DeckConnection.NETWORK_DOCK),
+            finder,
+            said="genom Network Dock",
+            unreachable=deck_network.UNREACHABLE,
+            closed_hint="nås inte dockan?",
+            beside=True,
+            may_open=dock_deck_ours,
+            closed=dock_deck_closed,
+        )
+    )
+    app.state.deck_network = network
+    if docks is not None and network is not None and dock_owner is not None:
+
+        def decks_elsewhere() -> dict[str, str]:
+            kept = store.deck_drift(LOCAL).get(DOCKED)
+            return {str(k): str(v) for k, v in kept.items()} if isinstance(kept, dict) else {}
+
+        def own_station() -> str | None:
+            here = store.station_of(LOCAL)
+            return here.name if here is not None else None
+
+        dock_owner.attach(
+            name=own_station,
+            kept=decks_elsewhere,
+            keep=lambda now: store.change_deck_drift(LOCAL, lambda d: {**d, DOCKED: now}),
+            release=lambda deck: network.let_go(lambda path: dock_deck(path) == deck),
+            changed=network.look,
+        )
+        starting.append(dock_owner.start)
+    if docks is not None:
+        starting.append(docks.start)
+    if network is not None:
+        starting.append(network.start)
+        stopping.append(network.stop)
+    if dock_owner is not None:
+        # After the driver has closed the decks: only then may another TKL have them.
+        stopping.append(dock_owner.stop)
+    if docks is not None:
+        stopping.append(docks.stop)
 
     def in_english(request: Request) -> bool:
         """The page that asks is shown in English (ST10)."""
@@ -4190,17 +4273,49 @@ def create_app(
             blinking=room.blinking(found, settings.serial),
         )
 
+    def docked(found: str) -> list[TklDockDeck]:
+        """The decks in the docks that another TKL steers, or steered last (#359)."""
+        if docks is None or dock_owner is None or found != LOCAL:
+            return []
+        listed = []
+        for seen in dock_owner.elsewhere():
+            model = docks.model_of(seen.deck)
+            if model is not None:
+                listed.append(
+                    TklDockDeck(
+                        serial=seen.deck,
+                        model=model,
+                        name=DECK_BY_ID[model].name,
+                        use=TklDockUse.BUSY if seen.busy else TklDockUse.FREE,
+                        by=seen.by or None,
+                    )
+                )
+        return listed
+
     @routes.get("/decks")
     def decks(response: Response, slot: SlotCookie = None, session: SessionCookie = None) -> Any:
         """The decks TKL knows, how each is connected now, and whether TKL owns decks over USB
         here (SD35, SD50, SD58): what Studio, Deck shows (#86 del c)."""
         no_store(response)
-        found = unlocked(slot, session)
+        return decks_here(unlocked(slot, session)).model_dump(mode="json")
+
+    def decks_here(found: str) -> TklDecks:
         listed = [deck_status(found, settings) for settings in store.decks(found)]
         problem = usb.problem if usb is not None else None
+        dock_problem = None
+        if docks is not None and docks.problem:
+            dock_problem = docks.problem
+        elif network is not None and network.problem:
+            dock_problem = network.problem
         return TklDecks(
-            usb=usb is not None, usb_problem=problem, decks=listed, roles=deck_roles(found)
-        ).model_dump(mode="json")
+            usb=usb is not None,
+            usb_problem=problem,
+            network=network is not None,
+            network_problem=dock_problem,
+            decks=listed,
+            docked=docked(found),
+            roles=deck_roles(found),
+        )
 
     def deck_roles(found: str) -> list[TklDeckRole]:
         """The roles a deck can have here: the tågklarerare and the parts, and the
@@ -4237,7 +4352,7 @@ def create_app(
         """The browser let go of its deck: unplugged, or the page closed (SD50)."""
         same_site(request)
         found, _ = deck_found(slot, session)
-        if room.connection(found, serial) != DeckConnection.USB:
+        if not deck_service.tkl_owns(room.connection(found, serial)):
             room.unlink(found, serial)
         return Response(status_code=204)
 
@@ -4497,6 +4612,31 @@ def create_app(
             room.forget(found, serial)
         return deck_status(found, made).model_dump(mode="json")
 
+    @routes.post("/deck/{serial}/ta-over")
+    def deck_take(
+        serial: Annotated[str, PathPart(pattern=SERIAL_PATTERN)],
+        request: Request,
+        response: Response,
+        slot: SlotCookie = None,
+        session: SessionCookie = None,
+    ) -> Any:
+        """Ta över: a deck in a Network Dock that another TKL steers, or steered last, is
+        steered from here (#359). The other has let go of it when this answers."""
+        same_site(request)
+        no_store(response)
+        found = unlocked(slot, session)
+        try:
+            if dock_owner is None or found != LOCAL:
+                raise LookupError(serial)
+            taken = dock_owner.take(serial)
+        except LookupError as error:
+            raise HTTPException(404, "Decket sitter inte i någon Network Dock här.") from error
+        if not taken:
+            raise HTTPException(
+                409, "En annan TKL tog decket samtidigt, eller svarar inte. Försök igen."
+            )
+        return decks_here(found).model_dump(mode="json")
+
     @routes.post("/deck/{serial}/blinka")
     def deck_blink(
         serial: Annotated[str, PathPart(pattern=SERIAL_PATTERN)],
@@ -4527,7 +4667,7 @@ def create_app(
         if not store.forget_deck(found, serial):
             raise HTTPException(404, "Decket finns inte här.")
         room.forget(found, serial)
-        if room.connection(found, serial) != DeckConnection.USB:
+        if not deck_service.tkl_owns(room.connection(found, serial)):
             room.unlink(found, serial)
         return Response(status_code=204)
 
@@ -5497,14 +5637,18 @@ def create_app(
         index = root / "index.html"
         if not index.is_file():
             return Response("TKL:s webbapp är inte byggd: npm run build -w apps/tkl", 503)
-        return FileResponse(index, headers={"Cache-Control": "no-store"})
+        return HTMLResponse(
+            with_build(index.read_text(encoding="utf-8"), software.build),
+            headers={"Cache-Control": "no-store"},
+        )
 
     return app
 
 
 def from_environment() -> FastAPI:
     """TKL_DATA_DIR, TKL_MODE (local or cloud) and TKL_HUBBAR, the hubs over the internet; the
-    login with TrainMeet ID (tkl/id_login.py); TKL_KONTO (on/off, off by default): in the
+    login with TrainMeet ID (tkl/id_login.py); TKL_NETWORK_DOCK, addresses of Network Docks
+    when multicast does not cross (SD57); TKL_KONTO (on/off, off by default): in the
     cloud, the station belongs to the account and is opened from Synk (#88, TKL5); TKL_CAD,
     TrainMeet CAD's address for Studio's Ladda upp ritning (#89 del c4);     TKL_LOCONET_SHARE,
     the one LocoNet of the stations on this Pi (STV-40), when more than one is started;
@@ -5523,6 +5667,7 @@ def from_environment() -> FastAPI:
         raise ValueError("TKL_CAD ska vara en adress, till exempel https://cad.trainmeet.se.")
     share = os.environ.get("TKL_LOCONET_SHARE", "").strip()
     status = os.environ.get("TKL_LOCONET_STATUS", "").strip()
+    docks = None if mode == TklMode.CLOUD else deck_network.listen()
     return create_app(
         data,
         mode=mode,
@@ -5532,4 +5677,6 @@ def from_environment() -> FastAPI:
         cad=cad or None,
         loconet_settings=shared_loconet(share, status or None) if share else None,
         local_hubs=[local_hub] if local_hub else None,
+        network_docks=docks,
+        network_finder=None if docks is None else docks.devices,
     )

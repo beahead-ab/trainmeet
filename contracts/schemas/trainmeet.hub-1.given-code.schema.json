@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.hub-1.given-code.schema.json",
+  "title": "trainmeet.hub-1.given-code",
+  "$defs": {
+    "MeetRole": {
+      "description": "The roles per meet that ID hands out until the Hub logs in with ID (ID10, KONTO-28).",
+      "enum": [
+        "organizer",
+        "publisher",
+        "reader",
+        "dispatcher",
+        "loco_lead",
+        "remote_clearer"
+      ],
+      "title": "MeetRole",
+      "type": "string"
+    }
+  },
+  "additionalProperties": true,
+  "description": "En engångskod i historiken (KONTO-19): vem den var till, rollen, tiden och läget. Aldrig\nkoden eller dess kontrollvärde, så att ingen kan hämta den igen. Raderna finns så länge\nträffen kör, högst sju dygn, som inloggningarna.",
+  "properties": {
+    "name": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Name"
+    },
+    "role": {
+      "$ref": "#/$defs/MeetRole"
+    },
+    "given": {
+      "format": "date-time",
+      "title": "Given",
+      "type": "string"
+    },
+    "expires": {
+      "description": "Koden gäller en gång, i 15 minuter.",
+      "format": "date-time",
+      "title": "Expires",
+      "type": "string"
+    },
+    "state": {
+      "description": "Väntar, använd, utgången, eller använd och sedan borttagen av trafikledningen.",
+      "enum": [
+        "waiting",
+        "used",
+        "expired",
+        "removed"
+      ],
+      "title": "State",
+      "type": "string"
+    },
+    "used": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Used"
+    },
+    "removed": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Removed"
+    }
+  },
+  "required": [
+    "role",
+    "given",
+    "expires",
+    "state"
+  ],
+  "type": "object"
+}
