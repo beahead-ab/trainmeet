@@ -820,6 +820,31 @@ def router(
             mode="json"
         )
 
+    @routes.get("/codes")
+    def given_codes(
+        response: Response,
+        session: SessionCookie = None,
+        authorization: Authorization = None,
+        expected: RunHeader = None,
+    ) -> list[dict[str, Any]]:
+        """Koderna som getts i träffen, nyast först (KONTO-19): vem, roll, tid och läge. Never the
+        code: it is shown once, to the one who gave it."""
+        response.headers["Cache-Control"] = "no-store"
+        with dispatched(session, authorization, expected) as (_, run_id):
+            codes = login.given_codes(run_id)
+        return [
+            hub.GivenCode(
+                name=code.name,
+                role=MeetRole(code.role),
+                given=code.given,
+                expires=code.expires,
+                state=code.state,
+                used=code.used,
+                removed=code.removed,
+            ).model_dump(mode="json")
+            for code in codes
+        ]
+
     @routes.get("/let-in")
     def let_in(
         response: Response,

@@ -1,6 +1,7 @@
 import "@trainmeet/design/fonts.css";
 import "@trainmeet/hubben/bana.css";
 import "./skarm.css";
+import { reloadOnNewBuild } from "@trainmeet/design";
 import { outputOf } from "@trainmeet/hubben";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -21,3 +22,6 @@ if (root) {
     </StrictMode>,
   );
 }
+
+// No one stands at a screen on the wall: it reads in a new version by itself (#348).
+reloadOnNewBuild();

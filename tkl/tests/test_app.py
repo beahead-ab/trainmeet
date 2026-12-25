@@ -152,6 +152,14 @@ def test_the_web_app_or_a_note_that_it_is_not_built(
     client = tkl(tmp_path)
     assert client.get(path).status_code == 503
     web.mkdir()
-    (web / "index.html").write_text("<!doctype html><title>TKL</title>", encoding="utf-8")
-    assert "<title>TKL</title>" in client.get(path).text
+    (web / "index.html").write_text(
+        "<!doctype html><head><title>TKL</title></head>", encoding="utf-8"
+    )
+    shown = client.get(path)
+    assert "<title>TKL</title>" in shown.text and "trainmeet-build" not in shown.text
     assert client.get("/api/tkl/1/nothing").status_code == 404
+    # The page says which version it is from, so that it can tell after an update (#348).
+    monkeypatch.setenv("TRAINMEET_COMMIT", "a" * 40)
+    updated = tkl(tmp_path / "uppdaterad").get(path)
+    assert f'<meta name="trainmeet-build" content="{"a" * 40}">' in updated.text
+    assert updated.headers["cache-control"] == "no-store"

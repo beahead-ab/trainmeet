@@ -4,7 +4,7 @@ import { waitingCount } from "@trainmeet/hubben";
 import type { Automation, Client, Now } from "./api";
 import { waits, wantedRows } from "./drift";
 import { ExitQuestions, KlienterPage } from "./Klienter";
-import { remaining, SlappIn } from "./SlappIn";
+import { CodeHistory, remaining, SlappIn } from "./SlappIn";
 
 const tkl: Client = {
   client_id: "tkl-1a2b3c",
@@ -71,6 +71,26 @@ describe("Släpp in en person (H56, KONTO-19)", () => {
     expect(html).toContain("För en enda driftplats");
     expect(html).toContain('dateTime="2026-11-25T09:05:00Z"');
     expect(html.match(/>Ta bort</g)).toHaveLength(2);
+  });
+
+  it("says where each given code stands, for every state, and never a code", () => {
+    const at = (clock: string) => `2026-11-18T${clock}:00Z`;
+    const given = { name: "Sara", role: "dispatcher" as const, given: at("09:05"), expires: at("09:20"), used: null, removed: null };
+    const html = renderToStaticMarkup(<CodeHistory codes={[
+      { ...given, state: "waiting" },
+      { ...given, name: null, state: "expired" },
+      { ...given, name: "Jon", role: "loco_lead", state: "used", used: at("09:07") },
+      { ...given, name: "Maja", state: "removed", used: at("09:07"), removed: at("10:00") },
+    ]} />);
+    const clock = (value: string) => new Date(value).toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" });
+    const [used, end, gone] = [clock(at("09:07")), clock(at("09:20")), clock(at("10:00"))];
+    expect(html).toContain(`Trafikledare · kod given ${clock(at("09:05"))}`);
+    expect(html).toContain("Lokledare · kod given");
+    expect([...html.matchAll(/kodlage">([^<]+)</g)].map(m => m[1])).toEqual([
+      `Väntar, gäller till ${end}`, `Gick ut ${end}`, `Använd ${used}`, `Använd ${used}, borttagen ${gone}`,
+    ]);
+    expect(html).toContain("<b>Utan namn</b>");
+    expect(renderToStaticMarkup(<CodeHistory codes={[]} />)).toContain("Ingen kod har getts i träffen.");
   });
 
   it("counts the code's last minutes down", () => {

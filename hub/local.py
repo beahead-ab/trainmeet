@@ -23,7 +23,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from secrets import randbelow, token_bytes, token_urlsafe
 from threading import Lock
-from typing import Final
+from typing import Final, Literal
 
 from contracts.common import HubLanguage
 from core.sqlite import add_columns, connect, prepare, reading
@@ -46,6 +46,8 @@ PERSON: Final = "person"
 """Logged in with TrainMeet ID (#78): the roles at a meet come from ID, not from the hub."""
 ID_LOGIN_LIFETIME: Final = timedelta(minutes=10)
 NAME_LIMIT: Final = 40
+GONE_KEPT: Final = timedelta(days=31)
+"""How long a removed account is kept out on a Pi: a ticket lasts thirty days (KONTO-37)."""
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS hub (
@@ -70,6 +72,18 @@ CREATE TABLE IF NOT EXISTS one_time_code (
     name TEXT,
     expires REAL NOT NULL
 );
+-- The codes given in a meet (KONTO-19): never the code or its hash, which six digits give away.
+CREATE TABLE IF NOT EXISTS given_code (
+    id INTEGER PRIMARY KEY,
+    run TEXT NOT NULL,
+    role TEXT NOT NULL,
+    name TEXT,
+    given REAL NOT NULL,
+    expires REAL NOT NULL,
+    used REAL,
+    person TEXT,
+    removed REAL
+);
 CREATE TABLE IF NOT EXISTS login_failure (at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS pi_login (
     attempt_hash TEXT PRIMARY KEY,
@@ -88,6 +102,12 @@ CREATE TABLE IF NOT EXISTS ticket_seen (
     person TEXT PRIMARY KEY,
     roles TEXT NOT NULL,
     at REAL NOT NULL
+);
+-- On a meet's Pi: accounts removed in ID (KONTO-31), so that a ticket still in a browser lets no
+-- one in without internet. Only a hash of the person's id, until the last ticket has run out.
+CREATE TABLE IF NOT EXISTS gone_person (
+    person_hash TEXT PRIMARY KEY,
+    until REAL NOT NULL
 );
 CREATE TABLE IF NOT EXISTS id_login (
     key_hash TEXT PRIMARY KEY,
@@ -166,6 +186,10 @@ class InvalidSetup(ValueError):
     pass
 
 
+class AccountGone(Exception):
+    """The account is removed in TrainMeet ID, so its ticket lets no one in (KONTO-31)."""
+
+
 @dataclass(frozen=True)
 class AiSetting:
     """Egen AI as stored (H58). The key stays in the hub and is never shown."""
@@ -216,6 +240,8 @@ _SESSION_COLUMNS: Final = (
     # while the Pi has internet (KONTO-37, ID8). Never shown, never in the log.
     ("ticket", "TEXT"),
 )
+# Which row in the history a waiting code belongs to.
+_CODE_COLUMNS: Final = (("given", "INTEGER"),)
 # Columns the login with ID got after its first version (#78).
 _ID_LOGIN_COLUMNS: Final = (("pi_attempt", "TEXT"),)
 
@@ -271,6 +297,19 @@ class LetIn:
 
 
 @dataclass(frozen=True)
+class GivenCode:
+    """A one-time code in the history: who it was for and where it stands, never the code."""
+
+    name: str | None
+    role: str
+    given: datetime
+    expires: datetime
+    used: datetime | None
+    removed: datetime | None
+    state: Literal["waiting", "used", "expired", "removed"]
+
+
+@dataclass(frozen=True)
 class HubState:
     set_up: bool
     name: str
@@ -313,6 +352,9 @@ class LocalLogin:
         # Later columns are added the same way, one at a time.
         add_columns(path, "session", _SESSION_COLUMNS)
         add_columns(path, "id_login", _ID_LOGIN_COLUMNS)
+        add_columns(path, "one_time_code", _CODE_COLUMNS)
+        with self._transaction() as db:
+            self._forget_codes(db)
 
     @contextmanager
     def _transaction(self) -> Iterator[sqlite3.Connection]:
@@ -465,6 +507,7 @@ class LocalLogin:
         expires = now + CODE_LIFETIME
         with self._transaction() as db:
             db.execute("DELETE FROM one_time_code WHERE expires<=?", (now.timestamp(),))
+            self._forget_codes(db)
             while True:
                 code = f"{randbelow(10**6):06d}"
                 taken = db.execute(
@@ -472,12 +515,53 @@ class LocalLogin:
                 ).fetchone()
                 if taken is None:
                     break
+            row = db.execute(
+                "INSERT INTO given_code (run, role, name, given, expires) VALUES (?, ?, ?, ?, ?)",
+                (run, role, name or None, now.timestamp(), expires.timestamp()),
+            ).lastrowid
             db.execute(
-                "INSERT INTO one_time_code (code_hash, run, role, name, expires) "
-                "VALUES (?, ?, ?, ?, ?)",
-                (_token_hash(code), run, role, name or None, expires.timestamp()),
+                "INSERT INTO one_time_code (code_hash, run, role, name, expires, given) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (_token_hash(code), run, role, name or None, expires.timestamp(), row),
             )
         return code, expires
+
+    def _forget_codes(self, db: sqlite3.Connection) -> None:
+        """The history is kept no longer than a let-in login can last (H56)."""
+        oldest = (_now() - LET_IN_LIFETIME).timestamp()
+        db.execute("DELETE FROM given_code WHERE given<=?", (oldest,))
+
+    def given_codes(self, run: str) -> list[GivenCode]:
+        """The codes given in the meet, newest first (KONTO-19): never the code itself."""
+        now = _now().timestamp()
+        with self._reading() as db:
+            rows = db.execute(
+                "SELECT name, role, given, expires, used, removed FROM given_code "
+                "WHERE run=? AND given>? ORDER BY id DESC",
+                (run, now - LET_IN_LIFETIME.total_seconds()),
+            ).fetchall()
+
+        def at(value: float | None) -> datetime | None:
+            return datetime.fromtimestamp(value, UTC) if value is not None else None
+
+        return [
+            GivenCode(
+                name=name,
+                role=str(role),
+                given=datetime.fromtimestamp(given, UTC),
+                expires=datetime.fromtimestamp(expires, UTC),
+                used=at(used),
+                removed=at(removed),
+                state="removed"
+                if removed is not None
+                else "used"
+                if used is not None
+                else "waiting"
+                if expires > now
+                else "expired",
+            )
+            for name, role, given, expires, used, removed in rows
+        ]
 
     def log_in_with_code(self, code: str, run: str) -> str:
         """The code gives its role in the meet that runs, until the meet ends or the dispatcher
@@ -494,7 +578,7 @@ class LocalLogin:
             row = None
             if CODE_PATTERN.fullmatch(code):
                 row = db.execute(
-                    "SELECT role, name FROM one_time_code "
+                    "SELECT role, name, given FROM one_time_code "
                     "WHERE code_hash=? AND run=? AND expires>?",
                     (_token_hash(code), run, now.timestamp()),
                 ).fetchone()
@@ -504,6 +588,10 @@ class LocalLogin:
             else:
                 db.execute("DELETE FROM one_time_code WHERE code_hash=?", (_token_hash(code),))
                 token = self._new_session(db, str(row[0]), run, LET_IN_LIFETIME, row[1])
+                db.execute(
+                    "UPDATE given_code SET used=?, person=? WHERE id=?",
+                    (now.timestamp(), _token_hash(token)[:12], row[2]),
+                )
         if token is None:
             raise WrongPin()
         return token
@@ -551,6 +639,10 @@ class LocalLogin:
             gone = db.execute(
                 "DELETE FROM session WHERE run=? AND substr(token_hash, 1, 12)=?", (run, person)
             ).rowcount
+            db.execute(
+                "UPDATE given_code SET removed=? WHERE run=? AND person=? AND removed IS NULL",
+                (_now().timestamp(), run, person),
+            )
         return bool(gone)
 
     def valid(self, token: str | None) -> bool:
@@ -778,11 +870,20 @@ class LocalLogin:
         roles: dict[str, list[str]],
         ticket: str | None = None,
         issued: datetime | None = None,
+        *,
+        from_id: bool = False,
     ) -> str:
         """On the Pi: a session for someone with a ticket from ID, with its roles (KONTO-37).
         What ID said later, while the Pi had internet, goes before an older ticket's roles: a
-        role taken back does not come back when the internet goes (ID8)."""
+        role taken back does not come back when the internet goes (ID8).
+
+        from_id: the ticket came from ID just now, which signs one only for an account it has.
+        Any other ticket raises AccountGone once the Pi has heard that the account is gone."""
         with self._transaction() as db:
+            if from_id:
+                db.execute("DELETE FROM gone_person WHERE person_hash=?", (_token_hash(person.id),))
+            elif self._gone(db, person.id):
+                raise AccountGone()
             roles = _after_seen(db, person.id, roles, issued)
             token = self._new_session(db, PERSON, name=person.name)
             db.execute(
@@ -790,6 +891,43 @@ class LocalLogin:
                 (person.id, json.dumps(roles), ticket, _token_hash(token)),
             )
         return token
+
+    @staticmethod
+    def _gone(db: sqlite3.Connection, person: str) -> bool:
+        return bool(
+            db.execute(
+                "SELECT 1 FROM gone_person WHERE person_hash=? AND until>?",
+                (_token_hash(person), _now().timestamp()),
+            ).fetchone()
+        )
+
+    def person_gone(self, person: str) -> bool:
+        """On the Pi: did ID say that the account is removed (KONTO-31)?"""
+        with self._reading() as db:
+            return self._gone(db, person)
+
+    def people(self) -> set[str]:
+        """Everyone in TrainMeet ID the hub's own file holds something about, as ID's ids."""
+        with self._reading() as db:
+            rows = db.execute(
+                "SELECT person FROM session WHERE person IS NOT NULL "
+                "UNION SELECT person FROM ticket_seen "
+                "UNION SELECT person FROM paper_reading WHERE person IS NOT NULL"
+            ).fetchall()
+        return {str(row[0]) for row in rows}
+
+    def block_person(self, person: str) -> None:
+        """On the Pi, under identity_guard: the account is gone in ID. As remove_person, and a
+        ticket still in a browser lets no one in until the last one has run out."""
+        now = _now()
+        self.identity_revision += 1
+        with self._transaction() as db:
+            db.execute("DELETE FROM gone_person WHERE until<=?", (now.timestamp(),))
+            db.execute(
+                "INSERT OR REPLACE INTO gone_person VALUES (?, ?)",
+                (_token_hash(person), (now + GONE_KEPT).timestamp()),
+            )
+            self._remove_person(db, person)
 
     def unkept_ticket_roles(self, token: str | None) -> dict[str, list[str]] | None:
         """The roles of a session on the Pi from a ticket that the Pi did not keep: the session
@@ -901,9 +1039,13 @@ class LocalLogin:
         """Under identity_guard. Also invalidate ID logins still exchanging their code."""
         self.identity_revision += 1
         with self._transaction() as db:
-            db.execute("DELETE FROM session WHERE person=?", (person,))
-            db.execute("DELETE FROM ticket_seen WHERE person=?", (person,))
-            db.execute("DELETE FROM paper_reading WHERE person=?", (person,))
+            self._remove_person(db, person)
+
+    @staticmethod
+    def _remove_person(db: sqlite3.Connection, person: str) -> None:
+        db.execute("DELETE FROM session WHERE person=?", (person,))
+        db.execute("DELETE FROM ticket_seen WHERE person=?", (person,))
+        db.execute("DELETE FROM paper_reading WHERE person=?", (person,))
 
     def log_in_with_id(self, person: Person, id_token: str, access: IdAccess | None = None) -> str:
         """A session for someone ID vouched for. The hub keeps ID's token only to log out of ID
