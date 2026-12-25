@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.catalog-1.spot-change.schema.json",
+  "title": "trainmeet.catalog-1.spot-change",
+  "additionalProperties": true,
+  "description": "Var ställer du fordonet? Where a vehicle ticked in at the meet stands. Empty takes it\nback.",
+  "properties": {
+    "vehicle": {
+      "format": "uuid",
+      "title": "Vehicle",
+      "type": "string"
+    },
+    "spot": {
+      "default": "",
+      "maxLength": 80,
+      "title": "Spot",
+      "type": "string"
+    }
+  },
+  "required": [
+    "vehicle"
+  ],
+  "type": "object"
+}

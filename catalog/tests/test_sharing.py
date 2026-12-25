@@ -37,6 +37,7 @@ class PretendId:
     apps: dict[str, list[str]] = field(default_factory=dict)
     balances: dict[str, int] = field(default_factory=dict)
     clubs: set[str] = field(default_factory=set)
+    clubmates: dict[str, list[dict[str, str]]] = field(default_factory=dict)
     down: bool = False
     tokens: int = 0
     asked: int = 0
@@ -65,6 +66,8 @@ class PretendId:
         if request.url.path.endswith("/apps/tokens"):
             assert request.url.params["owner"] == f"person:{person}"
             return httpx.Response(200, json={"available": self.balances.get(person, 100)})
+        if request.url.path.endswith("/apps/clubmates"):
+            return httpx.Response(200, json=self.clubmates.get(person, []))
         if request.url.path.endswith("/apps/fleets"):
             shared = [
                 {
@@ -363,3 +366,27 @@ def test_the_account_menu_shows_the_balance_from_id(world: World) -> None:
     world.id.down = True
     session = world.a.get(f"{API}/session").json()
     assert (session["tokens"], session["tokens_url"]) == (None, None)
+
+
+def test_the_people_in_the_club_can_be_chosen_for_a_loan(world: World) -> None:
+    """CAT-74: a person in the club, chosen from ID. Only the names and the clubs; the loan is
+    still the owner's own note (CAT-75)."""
+    world.id.clubmates[A] = [{"name": "Olle Berg", "club": "Västby MJK"}]
+    assert world.a.get(f"{API}/clubmates").json() == [{"name": "Olle Berg", "club": "Västby MJK"}]
+    assert world.b.get(f"{API}/clubmates").json() == []
+    # ID does not answer: the name is written by hand, and the page still opens.
+    world.id.down = True
+    assert world.a.get(f"{API}/clubmates").json() == []
+
+
+def test_someone_the_fleet_is_shared_with_does_not_see_the_owners_meet(world: World) -> None:
+    car = world.a.post(
+        f"{API}/vehicles", json={"status": "ready", "kind": "freight_wagon", "litt": "Hbis"}
+    ).json()
+    meet = world.a.post(f"{API}/meets", json={"name": "Höst", "date": "2030-01-01"}).json()["id"]
+    world.a.post(f"{API}/meets/{meet}/vehicles", json={"vehicles": [car["id"]]})
+    world.a.post(f"{API}/meets/{meet}/ticks", json={"vehicle": car["id"], "step": "pack"})
+    assert world.a.get(f"{API}/vehicles/{car['id']}").json()["trip"]["name"] == "Höst"
+    world.id.roles[(B, A)] = "viewer"
+    shared = world.b.get(f"{API}/vehicles/{car['id']}", params={"fleet": A}).json()
+    assert (shared["state"], shared["trip"]) == ("packed", None)

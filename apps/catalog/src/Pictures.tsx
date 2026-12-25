@@ -124,19 +124,13 @@ export function PicturesView(props: PicturesViewProps) {
   const place = shown ? list.indexOf(shown) + 1 : 0;
   return (
     <section className="tm-kort cat-bilder" aria-labelledby="bilder-rubrik">
-      <div className="cat-kortrubrik">
-        <h2 id="bilder-rubrik">{t("pictures")}</h2>
-        {editing && list.length > 0 ? <span className="cat-under">{t("pictureCount", { n: list.length, max: PICTURES_PER_VEHICLE })}</span> : null}
-      </div>
+      <h2 id="bilder-rubrik" className="cat-dold">
+        {t("pictures")}
+      </h2>
 
       {shown ? (
         <figure className="cat-huvudbild">
           <img src={shown.display_url} alt={list.length > 1 ? t("pictureAlt", { name, n: place, of: list.length }) : name} width={shown.width} height={shown.height} />
-          {editing ? (
-            <figcaption className="cat-under">
-              {shown.main ? t("mainPicture") : t("pictureN", { n: place, of: list.length })} · {t("backgroundNow", { background: t(`bg_${shown.background}`) })}
-            </figcaption>
-          ) : null}
         </figure>
       ) : early ? (
         <figure className="cat-huvudbild">
@@ -148,48 +142,81 @@ export function PicturesView(props: PicturesViewProps) {
         <p className="cat-under">{t("noPictures")}</p>
       )}
 
-      {editing && shown ? (
-        <div className="cat-knappar">
-          {!shown.main ? (
-            <button type="button" className="tm-knapp" disabled={busy} onClick={() => props.onMain?.(shown)}>
-              {t("makeMain")}
-            </button>
+      {list.length > 1 || editing ? (
+        <div className="cat-bildrad">
+          {list.length > 1 ? (
+            <ul className="cat-miniatyrer">
+              {list.map((picture, index) => (
+                <li key={picture.id}>
+                  <button
+                    type="button"
+                    className="cat-miniatyr"
+                    aria-pressed={picture.id === shown?.id}
+                    aria-label={`${t("showPicture", { n: index + 1, of: list.length })}${picture.main ? `, ${t("mainPicture")}` : ""}`}
+                    onClick={() => props.onChoose?.(picture.id)}
+                  >
+                    <img src={picture.thumb_url} alt="" width={96} height={64} loading="lazy" decoding="async" />
+                  </button>
+                </li>
+              ))}
+            </ul>
           ) : null}
-          {backgrounds || shown.background !== "original" ? (
-            <button type="button" className="tm-knapp" disabled={busy} onClick={() => props.onBackground?.(shown)}>
-              {t("changeBackground")}
-            </button>
+          {editing ? (
+            <label className={`cat-bildknapp${full || busy || pictures === null ? " cat-av" : ""}`}>
+              <input
+                className="cat-dold"
+                type="file"
+                accept={PICTURE_KINDS.join(",")}
+                disabled={full || busy || pictures === null}
+                aria-describedby={full ? `${id}-ny` : undefined}
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = "";
+                  if (file) props.onAdd?.(file, keepOriginal, backgrounds ? background : "original");
+                }}
+              />
+              <span>{t("addPicture")}</span>
+            </label>
           ) : null}
-          <button type="button" className="tm-knapp cat-fara" disabled={busy} onClick={() => props.onRemove?.(shown)}>
-            {t("removeYes")}
-          </button>
         </div>
       ) : null}
-
-      {list.length > 1 ? (
-        <ul className="cat-miniatyrer">
-          {list.map((picture, index) => (
-            <li key={picture.id}>
-              <button
-                type="button"
-                className="cat-miniatyr"
-                aria-pressed={picture.id === shown?.id}
-                aria-label={`${t("showPicture", { n: index + 1, of: list.length })}${picture.main ? `, ${t("mainPicture")}` : ""}`}
-                onClick={() => props.onChoose?.(picture.id)}
-              >
-                <img src={picture.thumb_url} alt="" width={96} height={64} loading="lazy" decoding="async" />
-              </button>
-              {picture.main ? <span className="cat-miniatyr-huvud">{t("mainPicture")}</span> : null}
-            </li>
-          ))}
-        </ul>
+      {editing && full ? (
+        <p id={`${id}-ny`} className="cat-hjalp">
+          {t("picturesFull", { max: PICTURES_PER_VEHICLE })}
+        </p>
       ) : null}
 
       <ErrorLine text={error} />
       <WorkLine t={t} work={work} />
+      {editing && storage?.unpaid ? <p className="cat-lagring cat-obetald">{storageText(t, language, storage, !isOwner(ctx))}</p> : null}
 
       {editing ? (
-        <div className="cat-nybild">
+        <details className="cat-vik">
+          <summary>{t("pictureChoices")}</summary>
+          {shown ? (
+            <>
+              <p className="cat-under">
+                {t("pictureCount", { n: list.length, max: PICTURES_PER_VEHICLE })} · {shown.main ? t("mainPicture") : t("pictureN", { n: place, of: list.length })} ·{" "}
+                {t("backgroundNow", { background: t(`bg_${shown.background}`) })}
+              </p>
+              <div className="cat-knappar">
+                {!shown.main ? (
+                  <button type="button" className="tm-knapp" disabled={busy} onClick={() => props.onMain?.(shown)}>
+                    {t("makeMain")}
+                  </button>
+                ) : null}
+                {backgrounds || shown.background !== "original" ? (
+                  <button type="button" className="tm-knapp" disabled={busy} onClick={() => props.onBackground?.(shown)}>
+                    {t("changeBackground")}
+                  </button>
+                ) : null}
+                <button type="button" className="tm-knapp cat-fara" disabled={busy} onClick={() => props.onRemove?.(shown)}>
+                  {t("removeYes")}
+                </button>
+              </div>
+            </>
+          ) : null}
+          <h3>{t("nextPicture")}</h3>
           <div className="cat-bildval">
             {backgrounds ? (
               <div className="cat-falt">
@@ -212,26 +239,9 @@ export function PicturesView(props: PicturesViewProps) {
             {t("keepOriginalHelp")}
           </p>
           {storage && !backgrounds ? <p className="cat-hjalp">{t("backgroundsOff")}</p> : null}
-          <label className={`tm-knapp cat-bildknapp${full || busy || pictures === null ? " cat-av" : ""}`}>
-            <input
-              className="cat-dold"
-              type="file"
-              accept={PICTURE_KINDS.join(",")}
-              disabled={full || busy || pictures === null}
-              aria-describedby={`${id}-ny`}
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                event.target.value = "";
-                if (file) props.onAdd?.(file, keepOriginal, backgrounds ? background : "original");
-              }}
-            />
-            {t("addPicture")}
-          </label>
-          <p id={`${id}-ny`} className="cat-hjalp">
-            {full ? t("picturesFull", { max: PICTURES_PER_VEHICLE }) : t("addPictureHelp")}
-          </p>
-          {storage ? <p className={storage.unpaid ? "cat-lagring cat-obetald" : "cat-lagring"}>{storageText(t, language, storage, !isOwner(ctx))}</p> : null}
-        </div>
+          <p className="cat-hjalp">{t("addPictureHelp")}</p>
+          {storage && !storage.unpaid ? <p className="cat-lagring">{storageText(t, language, storage, !isOwner(ctx))}</p> : null}
+        </details>
       ) : null}
     </section>
   );

@@ -1,12 +1,12 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { Vehicle } from "./api";
+import type { TripSummary, Vehicle } from "./api";
 import type { Ctx } from "./common";
 import { text } from "./i18n";
-import { isIos } from "./nfc";
+import { isIos, nfcAllowed } from "./nfc";
 import { PlacesView } from "./PlacesPage";
 import { afterLinking, isSerialNumber, MiniCardView } from "./TagPage";
-import { TapView } from "./TapPage";
+import { lastTapped, TapView, tripStepNow } from "./TapPage";
 import { Notices, WritePanel } from "./VehicleCard";
 
 const ctx: Ctx = { t: (key, vars) => text("sv", key, vars), language: "sv" };
@@ -16,11 +16,14 @@ const VEHICLE = "1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed";
 
 describe("Blippa (CAT-114, CAT-117, CAT-119)", () => {
   const view = (reader: "nfc" | "ios" | "none", scanning = false, logged: typeof account | null = account) =>
-    renderToStaticMarkup(<TapView ctx={ctx} account={logged} simulated={false} reader={reader} scanning={scanning} error={null} />);
+    renderToStaticMarkup(<TapView ctx={ctx} account={logged} simulated={false} reader={reader} scanning={scanning} recent={[]} error={null} />);
 
-  it("starts reading on Android, and says to hold the phone to the tag", () => {
+  it("says to hold the phone to the tag, and starts reading on Android", () => {
+    expect(view("nfc")).toContain("<h1>Håll telefonen mot taggen</h1>");
+    expect(view("nfc")).toContain("På träffen bockas fordonet av i packlistan. Annars öppnas kortet.");
     expect(view("nfc")).toContain(">Börja blippa<");
-    expect(view("nfc", true)).toContain("Håll telefonen mot taggen under fordonet.");
+    expect(view("nfc", true)).toContain("cat-ring laser");
+    expect(view("nfc", true)).toContain("Läser …");
     expect(view("nfc", true)).toContain(">Sluta<");
   });
 
@@ -32,6 +35,58 @@ describe("Blippa (CAT-114, CAT-117, CAT-119)", () => {
 
   it("says when the browser cannot read NFC", () => {
     expect(view("none")).toContain("Den här webbläsaren kan inte läsa NFC-taggar.");
+  });
+
+  it("reads at once when the phone already lets Catalog read NFC", async () => {
+    const permissions = (state: string) => ({ query: async () => ({ state }) });
+    expect(await nfcAllowed(permissions("granted"))).toBe(true);
+    expect(await nfcAllowed(permissions("prompt"))).toBe(false);
+    expect(await nfcAllowed(undefined)).toBe(false);
+    expect(await nfcAllowed({ query: async () => Promise.reject(new TypeError("nfc")) })).toBe(false);
+  });
+
+  it("offers the QR code instead: the phone's camera, or the address by hand (CAT-114)", () => {
+    expect(view("nfc")).toMatch(/<summary[^>]*>Skanna QR-kod i stället<\/summary>/);
+    expect(view("nfc")).toContain("Öppna telefonens kamera och rikta den mot QR-koden");
+    expect(view("nfc")).toContain("Taggens adress eller serienummer");
+  });
+
+  it("lists the owner's own vehicles last tapped at the meet, with where they stand and when (CAT-182)", () => {
+    const out = (id: string, at: string, tapped: boolean, spot = "") =>
+      ({ id, litt: "Hbis", number: id, state: "at_meet", place_name: null, trip: { meet: "m1", name: "Gårdsjöträffen", spot, at, tapped } }) as unknown as Vehicle;
+    const home = { id: "9", litt: "Rc6", number: "1391", state: "home", trip: null } as unknown as Vehicle;
+    const list = [out("1", "2026-12-24T10:00:00Z", true), out("2", "2026-12-24T11:00:00Z", false), home, out("3", "2026-12-24T12:00:00Z", true, "Gårdsjö, spår 3")];
+    expect(lastTapped(list).map((vehicle) => vehicle.id)).toEqual(["3", "1"]);
+    const html = renderToStaticMarkup(<TapView ctx={ctx} account={account} simulated={false} reader="nfc" scanning={false} recent={lastTapped(list)} error={null} />);
+    expect(html).toContain("Senast blippat");
+    expect(html).toContain("På träffen · Gårdsjö, spår 3");
+    expect(html).toContain('href="/fordon/3"');
+    expect(view("nfc")).not.toContain("Senast blippat");
+  });
+
+  it("ticks in the meet under way, and opens the card otherwise (CAT-176)", () => {
+    const now = new Date(2026, 11, 25, 12);
+    const meet = (change: Partial<TripSummary>): TripSummary =>
+      ({ id: "m1", name: "Julträffen", date: "2026-12-25", archived_at: null, created_at: "2026-12-01T00:00:00Z", template_of: null, vehicles: 2, done: { pack: 2, arrive: 0, home: 0 }, step: "arrive", ...change }) as TripSummary;
+    expect(tripStepNow([meet({})], now)).toEqual({ trip: meet({}), step: "arrive" });
+    expect(tripStepNow([meet({ date: "2026-12-26" })], now)).toBeNull();
+    expect(tripStepNow([meet({ archived_at: "2026-12-25T08:00:00Z" })], now)).toBeNull();
+    expect(tripStepNow([meet({ vehicles: 0 })], now)).toBeNull();
+    // Everything stands on the layout and nobody has begun to go home: a tap looks at the card.
+    expect(tripStepNow([meet({ step: "home", done: { pack: 2, arrive: 2, home: 0 } })], now)).toBeNull();
+    expect(tripStepNow([meet({ date: "2026-12-24", step: "home", done: { pack: 2, arrive: 2, home: 1 } })], now)?.step).toBe("home");
+    const later = meet({ id: "m2", date: "2026-12-25" });
+    expect(tripStepNow([meet({ date: "2026-11-01" }), later], now)?.trip.id).toBe("m2");
+  });
+
+  it("says what was ticked, with the way to the card and the list", () => {
+    const html = renderToStaticMarkup(
+      <TapView ctx={ctx} account={account} simulated={false} reader="nfc" scanning recent={[]} error={null} ticked={{ id: VEHICLE, title: "Hbis 2253", step: "arrive", meet: "m1", name: "Julträffen" }} />,
+    );
+    expect(html).toContain("Hbis 2253 är bockat: På plats.");
+    expect(html).toContain(`href="/fordon/${VEHICLE}"`);
+    expect(html).toContain('href="/traffar/m1"');
+    expect(html).toContain('role="status"');
   });
 
   it("knows an iPhone", () => {
@@ -60,7 +115,9 @@ describe("writing the address on the tag (CAT-118)", () => {
 describe("Säg till ägaren (CAT-113)", () => {
   it("lets someone logged in tell the owner, and asks others to log in", () => {
     const logged = renderToStaticMarkup(<MiniCardView t={ctx.t} found={{ outcome: "private", card }} loggedIn />);
+    expect(logged).toContain("Står den kvar någonstans?");
     expect(logged).toContain("Var står fordonet?");
+    expect(logged).toMatch(/<button type="submit" class="tm-knapp primar"[^>]*>Säg till ägaren</);
     expect(logged).toContain("du får inte veta vem ägaren är");
     expect(renderToStaticMarkup(<MiniCardView t={ctx.t} found={{ outcome: "private", card }} />)).toContain("Logga in för att säga till ägaren");
     expect(renderToStaticMarkup(<MiniCardView t={ctx.t} found={{ outcome: "private", card }} loggedIn told />)).toContain("Ägaren har fått beskedet.");
@@ -76,7 +133,7 @@ describe("Säg till ägaren (CAT-113)", () => {
 
 describe("Visa mitt namn (CAT-101)", () => {
   it("is a switch, off from the start", () => {
-    const html = renderToStaticMarkup(<PlacesView ctx={ctx} places={[]} lent={[]} error={null} showName={false} />);
+    const html = renderToStaticMarkup(<PlacesView ctx={ctx} places={[]} vehicles={[]} error={null} settings={{ show_name: false, default_scale: "", label_mark: "" }} />);
     expect(html).toContain('role="switch"');
     expect(html).toContain("Visa mitt namn när någon blippar mina fordon");
     expect(html).not.toContain("checked");

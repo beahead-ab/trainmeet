@@ -1,13 +1,13 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { qrAddress, statusFor, workIn, type Vehicle, type VehicleList } from "./api";
+import { qrAddress, statusFor, workIn, type Place, type Vehicle, type VehicleList } from "./api";
 import type { Ctx } from "./common";
-import { title } from "./common";
+import { fleetSummary, title, whenText } from "./common";
 import { text } from "./i18n";
 import { LendView } from "./LendPage";
 import { PlacesView } from "./PlacesPage";
 import { CardView, evnLine, eventText } from "./VehicleCard";
-import { EMPTY, FormView, outgoing } from "./VehicleForm";
+import { EMPTY, FormView, outgoing, startFields } from "./VehicleForm";
 import { VehiclesView } from "./VehiclesPage";
 
 const ctx = (language: "sv" | "en" = "sv"): Ctx => ({ t: (key, vars) => text(language, key, vars), language });
@@ -39,6 +39,7 @@ function vehicle(change: Partial<Vehicle> = {}): Vehicle {
     tagged: false,
     picture: null,
     prototype: null,
+    trip: null,
     legacy: {},
     created_at: NOW,
     updated_at: NOW,
@@ -61,10 +62,12 @@ describe("the fleet", () => {
       <VehiclesView ctx={ctx()} account={account} list={list([vehicle(), lent])} q="" state={null} group="all" selected={new Map()} error={null} />,
     );
     expect(html).toContain("Vagnparken · Provkonto A");
-    expect(html).toContain("2 fordon.");
-    expect(html).toContain("Hbis 21 74 245 2 253-0");
+    expect(html).toContain("2 fordon. Ett är utlånat.");
+    expect(html).toContain("<b>Hbis 2253</b>");
+    expect(html).toContain("21 74 245 2 253-0");
     expect(html).toContain("Godsvagn · Green Cargo · H0");
-    expect(html).toContain("Låda 3");
+    // The phone's row has room for the place alone.
+    expect(html).toContain('<span class="cat-hemma"><span class="cat-hemmaord">Hemma · </span>Låda 3</span>');
     expect(html).toContain("Utlånad");
     expect(html).toContain("Olle");
     expect(html).toMatch(/Utlånade <span class="cat-antal">1<\/span>/);
@@ -124,6 +127,50 @@ describe("the fleet", () => {
     }
   });
 
+  const trip = { meet: "3c1e5f0a-2222-4333-8444-955566667777", name: "Höstträffen", spot: "Spår 3", at: NOW, tapped: true };
+
+  it("says in words where the vehicles are, with the meet's name", () => {
+    const say = (counts: VehicleList["counts"], meet: string | null, language: "sv" | "en" = "sv") =>
+      fleetSummary(ctx(language).t, language, { counts, total: Object.values(counts).reduce<number>((sum, n) => sum + (n ?? 0), 0) }, meet);
+    expect(say({ home: 2, packed: 1, at_meet: 3, lent: 1 }, "Höstträffen")).toBe("7 fordon. Tre är på Höstträffen, ett är packat och ett är utlånat.");
+    expect(say({ home: 2, packed: 1, at_meet: 3, lent: 1 }, "Höstträffen", "en")).toBe("7 vehicles. Three are at Höstträffen, one is packed and one is lent.");
+    expect(say({ home: 0, packed: 2, at_meet: 1, lent: 14 }, null)).toBe("17 fordon. Ett är på träffen, två är packade och 14 är utlånade.");
+    expect(say({ home: 1, packed: 0, at_meet: 0, lent: 0 }, null)).toBe("1 fordon.");
+    expect(say({ home: 4, packed: 0, at_meet: 0, lent: 0 }, null)).toBe("4 fordon. Alla är hemma.");
+  });
+
+  it("shows where a vehicle stands at the meet, and which meet it is packed for", () => {
+    const html = renderToStaticMarkup(
+      <VehiclesView
+        ctx={ctx()}
+        account={account}
+        list={list([vehicle({ state: "at_meet", trip }), vehicle({ id: "x", state: "at_meet", trip: { ...trip, spot: "" } }), vehicle({ id: "y", state: "packed", trip: { ...trip, spot: "" } })])}
+        q=""
+        state={null}
+        group="all"
+        selected={new Map()}
+        error={null}
+      />,
+    );
+    expect(html).toContain("3 fordon. Två är på Höstträffen och ett är packat.");
+    expect(html.match(/<span>Spår 3<\/span>/g)).toHaveLength(1);
+    expect(html.match(/<span>Höstträffen<\/span>/g)).toHaveLength(2);
+  });
+
+  it("gathers the ways to add in one menu, and folds the filters used now and then", () => {
+    const html = renderToStaticMarkup(
+      <VehiclesView ctx={ctx()} account={account} list={list([vehicle()])} q="" state={null} group="all" selected={new Map()} error={null} />,
+    );
+    expect(html).toMatch(/<summary class="tm-knapp primar cat-huvudknapp">Lägg till fordon<\/summary>/);
+    for (const way of ["Lägg till med foto", "Lägg till flera", "Lägg till för hand"]) expect(html).toContain(`>${way}<`);
+    expect(html).toContain('aria-expanded="false" aria-controls="fler-filter">Fler filter<');
+    expect(html).toMatch(/<div id="fler-filter"[^>]* hidden="">/);
+    const filtered = renderToStaticMarkup(
+      <VehiclesView ctx={ctx()} account={account} list={list([vehicle()])} q="" state={null} group="all" scale="H0" selected={new Map()} error={null} />,
+    );
+    expect(filtered).not.toMatch(/<div id="fler-filter"[^>]* hidden="">/); // a filter in use is seen
+  });
+
   it("names a draft without litt and number", () => {
     expect(title(t, { litt: "", number: "" })).toBe("Utkast utan namn");
     expect(title(t, { litt: "Rc6", number: "1340" })).toBe("Rc6 1340");
@@ -146,7 +193,7 @@ describe("the card", () => {
     const wrong = vehicle({ number: "21 74 245 2 253-9", evn: { ...vehicle().evn!, given: 9, valid: false } });
     expect(evnLine(t, wrong)).toEqual({ value: "21 74 245 2 253-0", note: "Kontrollsiffran stämmer inte. Den ska vara 0.", kind: "wrong" });
     const html = renderToStaticMarkup(<CardView ctx={ctx()} vehicle={wrong} events={[]} error={null} />);
-    expect(html).toContain("Hbis 21 74 245 2 253-9");
+    expect(html).toContain("Hbis 21 74 245 2 253-9"); // as painted, beside the name
   });
 
   it("shows a lent vehicle with the borrower, the place it lives and Tillbaka", () => {
@@ -163,8 +210,49 @@ describe("the card", () => {
     const engine = vehicle({ kind: "locomotive", litt: "Rc6", number: "1340", dcc_address: "1340", functions: [{ number: 0, name: "Ljus" }], evn: null });
     const html = renderToStaticMarkup(<CardView ctx={ctx("en")} vehicle={engine} events={[]} error={null} />);
     expect(html).toContain("DCC address");
-    expect(html).toContain("F0 Ljus");
+    expect(html).toContain('<strong class="tm-mono cat-dccadress">1340</strong>');
+    expect(html).toMatch(/<b class="tm-mono">F0<\/b> Ljus/);
     expect(html).toContain("No EVN in the number.");
+  });
+
+  it("shows a locomotive's DCC card also when nothing is filled in, and never a wagon's (CAT-66)", () => {
+    const empty = renderToStaticMarkup(<CardView ctx={ctx()} vehicle={vehicle({ kind: "locomotive" })} events={[]} error={null} />);
+    expect(empty).toContain("Fordonskortet · Lok");
+    expect(empty).toContain("Ingen DCC-adress ifylld.");
+    expect(renderToStaticMarkup(<CardView ctx={ctx()} vehicle={vehicle()} events={[]} error={null} />)).not.toContain("DCC");
+  });
+
+  it("says which meet the vehicle is at, where it stands and when it was ticked (CAT-182)", () => {
+    const at = "2026-11-14T19:12:00";
+    const now = new Date("2026-11-15T12:00:00");
+    const trip = { meet: "3c1e5f0a-2222-4333-8444-955566667777", name: "Höstträffen", spot: "Spår 3", at, tapped: true };
+    const show = (change: Partial<Vehicle>) => renderToStaticMarkup(<CardView ctx={ctx()} vehicle={vehicle(change)} events={[]} error={null} now={now} />);
+    const there = show({ state: "at_meet", trip });
+    expect(there).toContain("Höstträffen · Spår 3");
+    expect(there).toContain("Blippad in i går 19:12. Bor annars i Låda 3.");
+    expect(show({ state: "at_meet", trip: { ...trip, spot: "", tapped: false } })).toContain("Bockad in i går 19:12.");
+    const packed = show({ state: "packed", trip: { ...trip, spot: "" } });
+    expect(packed).toContain("Packad i går 19:12. Bor annars i Låda 3.");
+    expect(packed).toContain(">Höstträffen</h2>");
+  });
+
+  it("tells the time as people do: today, yesterday, or the day", () => {
+    const now = new Date("2026-11-15T12:00:00");
+    expect(whenText(t, "sv", "2026-11-15T09:05:00", now)).toBe("i dag 09:05");
+    expect(whenText(t, "sv", "2026-11-14T19:12:00", now)).toBe("i går 19:12");
+    expect(whenText(t, "sv", "2026-11-02T19:12:00", now)).toBe("2 nov. 19:12");
+    expect(whenText(ctx("en").t, "en", "2026-11-14T19:12:00", now)).toBe("yesterday 19:12");
+  });
+
+  it("puts what is not filled in beside the field, not as its value", () => {
+    const html = renderToStaticMarkup(<CardView ctx={ctx()} vehicle={vehicle()} events={[]} error={null} />);
+    expect(html).toMatch(/<th scope="row">Modell<\/th><td>tillverkare och artikelnummer<\/td><td class="cat-extra"><span class="cat-under">inte ifyllt<\/span><\/td>/);
+    expect(html).toMatch(/<th scope="row">Littera och nummer<\/th><td>Hbis 2253<\/td>/);
+  });
+
+  it("has Flytta and Ändra at hand at the bottom on the phone", () => {
+    const html = renderToStaticMarkup(<CardView ctx={ctx()} vehicle={vehicle()} events={[]} error={null} />);
+    expect(html).toMatch(/<div class="cat-bottenknappar"><button type="button" class="tm-knapp primar">Flytta<\/button><a class="tm-knapp"[^>]*>Ändra<\/a><\/div>/);
   });
 
   it("shows the old fields from TrainCatalog read-only, and nothing for a vehicle made here", () => {
@@ -234,10 +322,33 @@ describe("lending and the places", () => {
     expect(draft).toContain("Bara ett klart fordon som är hemma kan lånas ut.");
   });
 
+  it("offers the people in the owner's clubs, and someone else by name (CAT-74)", () => {
+    const people = [{ name: "Jon Eriksson", club: "Västby MJK" }, { name: "Sara Holm", club: "Västby MJK" }];
+    const show = (name: string, other: boolean, found = people) =>
+      renderToStaticMarkup(<LendView ctx={ctx()} vehicle={vehicle()} people={found} other={other} name={name} until="" busy={false} error={null} />);
+    const chosen = show("Jon Eriksson", false);
+    expect(chosen).toMatch(/<input type="radio"[^>]*checked=""[^>]*\/><span class="cat-initialer" aria-hidden="true">JE<\/span><span><b>Jon Eriksson<\/b>/);
+    expect(chosen).toContain("Västby MJK");
+    expect(chosen).toContain("Någon annan");
+    expect(chosen).toContain("Låna ut till Jon Eriksson");
+    expect(chosen).not.toContain(">Namn</label>");
+    const other = show("Olle", true);
+    expect(other).toContain(">Namn</label>");
+    expect(other).toContain('value="Olle"');
+    // Without clubmates in ID there is only the name to write.
+    const alone = show("", false, []);
+    expect(alone).toContain(">Till vem?</label>");
+    expect(alone).not.toContain('type="radio"');
+    expect(alone).not.toContain("kommer att stå här");
+  });
+
+  const place = (change: Partial<Place> = {}): Place => ({ id: "5f0c7a2e-0000-4000-8000-000000000001", name: "Låda 3", vehicles_home: 0, vehicles: 3, ...change });
+  const trip = { meet: "3c1e5f0a-2222-4333-8444-955566667777", name: "Höstträffen", spot: "", at: NOW, tapped: true };
+
   it("shows the places with how many are at home, and what is lent out", () => {
-    const places = [{ id: "5f0c7a2e-0000-4000-8000-000000000001", name: "Låda 3", vehicles_home: 0, vehicles: 3 }];
-    const lent = [vehicle({ litt: "Gbs", number: "3112", state: "lent", lending: { to: "Olle", since: NOW, until: null } })];
-    const html = renderToStaticMarkup(<PlacesView ctx={ctx()} places={places} lent={lent} error={null} />);
+    const lent = vehicle({ id: "l", litt: "Gbs", number: "3112", state: "lent", lending: { to: "Olle", since: NOW, until: null } });
+    const html = renderToStaticMarkup(<PlacesView ctx={ctx()} places={[place()]} vehicles={[lent]} error={null} />);
+    expect(html).toContain("Platser och inställningar");
     expect(html).toContain("Var fordonen bor");
     expect(html).toContain("Låda 3");
     expect(html).toContain("0 av 3");
@@ -245,18 +356,61 @@ describe("lending and the places", () => {
     expect(html).toContain("Till Olle sedan 15 november.");
     expect(html).toContain("Ny plats");
   });
+
+  it("says where a box's vehicles are, and shows the ones that lie in it", () => {
+    const away = [
+      vehicle({ id: "a", state: "at_meet", trip }),
+      vehicle({ id: "b", state: "at_meet", trip }),
+      vehicle({ id: "c", state: "lent", lending: { to: "Olle", since: NOW, until: null } }),
+    ];
+    const show = (vehicles: Vehicle[], change: Partial<Place> = {}) => renderToStaticMarkup(<PlacesView ctx={ctx()} places={[place(change)]} vehicles={vehicles} error={null} />);
+    expect(show(away)).toContain("Två fordon är på Höstträffen och ett är utlånat.");
+    expect(show(away)).toContain("tom just nu");
+    expect(show([vehicle({ id: "d", state: "packed", trip })])).toContain("Ett fordon är packat.");
+    const picture = { id: "p", thumb_url: "/bild/p.jpg", display_url: "/bild/p-stor.jpg" } as unknown as Vehicle["picture"];
+    const home = show([vehicle({ id: "e", picture }), vehicle({ id: "f", place: "annan" })], { vehicles_home: 1, vehicles: 1 });
+    expect(home).toMatch(/<a [^>]*href="\/fordon\/e"[^>]*aria-label="Hbis 2253"[^>]*><img src="\/bild\/p.jpg" alt=""/);
+    expect(home).not.toContain("/fordon/f");
+    expect(home).not.toContain("tom just nu");
+  });
+
+  it("has what a new vehicle starts with, and the account's things in TrainMeet ID", () => {
+    const own: Ctx = { ...ctx(), shareUrl: "https://id.example/vagnparker/a", tokens: 1240, tokensUrl: "https://id.example/tokens" };
+    const settings = { show_name: false, default_scale: "H0", label_mark: "PA · Västby MJK" };
+    const storage = { used: 38 * 1024 * 1024, limit: 100 * 1024 * 1024, club: false, pictures: 9, backgrounds: false, over_free: false, paid_blocks: 0, price_per_gb: 20, unpaid: false };
+    const html = renderToStaticMarkup(<PlacesView ctx={own} places={[]} vehicles={[]} settings={settings} storage={storage} error={null} />);
+    expect(html).toContain("För nya fordon");
+    expect(html).toContain('<option value="H0" selected="">H0</option>');
+    expect(html).toContain("PA · Västby MJK");
+    expect(html).toContain("I TrainMeet ID");
+    expect(html).toMatch(/1\s240 tokens kvar/);
+    expect(html).toContain('href="https://id.example/tokens"');
+    expect(html).toContain('href="https://id.example/klubbar"');
+    expect(html).toContain("Lagring: 38 av 100 MB");
+    // Someone else's fleet has none of the person's own settings; without ID there is no ID card.
+    expect(renderToStaticMarkup(<PlacesView ctx={ctx()} places={[]} vehicles={[]} settings={settings} error={null} />)).not.toContain("I TrainMeet ID");
+  });
+
+  it("starts a new vehicle in the owner's own scale", () => {
+    expect(startFields({ show_name: false, default_scale: "N", label_mark: "" }).scale).toBe("N");
+    expect(startFields(null)).toEqual(EMPTY);
+  });
 });
 
 describe("a fleet shared with someone (#49)", () => {
   const shared = (right: "view" | "edit"): Ctx => ({ ...ctx(), right, fleetTitle: "Vagnparken · Provkonto A" });
 
-  it("shows the owner the button to share the fleet in ID, and the places", () => {
+  it("shows the owner the places, and shares the fleet in ID from there (CAT-44)", () => {
+    const own = { ...ctx(), shareUrl: "https://test.id.trainmeet.app/vagnparker/a" };
     const html = renderToStaticMarkup(
-      <VehiclesView ctx={{ ...ctx(), shareUrl: "https://test.id.trainmeet.app/vagnparker/a" }} account={account} list={list([vehicle()])} q="" state={null} group="all" selected={new Map()} error={null} />,
+      <VehiclesView ctx={own} account={account} list={list([vehicle()])} q="" state={null} group="all" selected={new Map()} error={null} />,
     );
-    expect(html).toContain('href="https://test.id.trainmeet.app/vagnparker/a"');
-    expect(html).toContain("Dela vagnparken");
+    expect(html).toContain('href="/platser"');
     expect(html).toContain('type="checkbox"');
+    expect(html).not.toContain("vagnparker/a");
+    const places = renderToStaticMarkup(<PlacesView ctx={own} places={[]} vehicles={[]} error={null} />);
+    expect(places).toContain('href="https://test.id.trainmeet.app/vagnparker/a"');
+    expect(places).toContain("Vem som ser vagnparken");
   });
 
   it("to look: whose fleet it is, and nothing to add, move or share", () => {
@@ -289,8 +443,8 @@ describe("a fleet shared with someone (#49)", () => {
     const html = renderToStaticMarkup(
       <VehiclesView ctx={club} account={account} list={list([vehicle()])} q="" state={null} group="all" selected={new Map()} error={null} />,
     );
-    expect(html).toContain('href="https://id.example/vagnparker/k"');
     expect(html).toContain('type="checkbox"');
+    expect(renderToStaticMarkup(<PlacesView ctx={club} places={[]} vehicles={[]} error={null} />)).toContain('href="https://id.example/vagnparker/k"');
     const card = renderToStaticMarkup(<CardView ctx={club} vehicle={vehicle()} events={[]} error={null} />);
     for (const owners of [">Låna ut<", "Ta bort fordonet"]) expect(card).toContain(owners);
   });

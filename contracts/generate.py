@@ -372,6 +372,7 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     "trainmeet.catalog-1.tell": catalog.Tell,
     "trainmeet.catalog-1.told": catalog.Told,
     "trainmeet.catalog-1.settings": catalog.OwnerSettings,
+    "trainmeet.catalog-1.clubmate": catalog.Clubmate,
     "trainmeet.catalog-1.vehicle-history": catalog.VehicleHistory,
     "trainmeet.catalog-1.catalog-export": catalog.CatalogExport,
     "trainmeet.catalog-1.owners-removed": catalog.OwnersRemoved,
@@ -385,6 +386,7 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     "trainmeet.catalog-1.new-trip": catalog.NewTrip,
     "trainmeet.catalog-1.pack-list": catalog.PackList,
     "trainmeet.catalog-1.tick-change": catalog.TickChange,
+    "trainmeet.catalog-1.spot-change": catalog.SpotChange,
     "trainmeet.catalog-1.trip-tap": catalog.TripTap,
     "trainmeet.catalog-1.trip-tapped": catalog.TripTapped,
     "trainmeet.catalog-1.reading": catalog.Reading,
@@ -455,6 +457,7 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     "trainmeet.id-1.owner-page": tokens.OwnerPage,
     "trainmeet.id-1.access": id_api.Access,
     "trainmeet.id-1.fleet-access": id_api.FleetAccess,
+    "trainmeet.id-1.clubmate": id_api.Clubmate,
     "trainmeet.id-1.club-role-change": id_api.ClubRoleChange,
     "trainmeet.id-1.club-brief": id_api.ClubBrief,
     "trainmeet.id-1.removal-plan": id_api.RemovalPlan,
@@ -1757,6 +1760,7 @@ def catalog_openapi() -> str:
     s_ = "/api/catalog/1/settings"
     route("get", s_, "ownerSettings", "settings", problems=(401,))
     route("put", s_, "changeOwnerSettings", "settings", "settings", problems=(401, 422))
+    route("get", "/api/catalog/1/clubmates", "clubmates", "clubmate", many=True, problems=(401,))
     route(
         "post", v + "/{vehicle}/tags/unlink", "unlinkTag", "vehicle", "tag-unlink", problems=write
     )
@@ -1809,6 +1813,7 @@ def catalog_openapi() -> str:
     route("get", m + "/{meet}", "trip", "trip", problems=(401, 404))
     route("post", m + "/{meet}/vehicles", "packList", "trip", "pack-list", problems=trip_write)
     route("post", m + "/{meet}/ticks", "tick", "trip", "tick-change", problems=trip_write)
+    route("post", m + "/{meet}/spot", "spot", "trip", "spot-change", problems=trip_write)
     route("post", m + "/{meet}/tap", "tapInTrip", "trip-tapped", "trip-tap", problems=trip_write)
     route("post", m + "/{meet}/archive", "archiveTrip", "trip", problems=trip_write)
     # Only when Catalog keeps the pictures on its own disk: the signed address is the right.
@@ -2401,6 +2406,16 @@ def id_openapi() -> str:
         a + "/apps/clubs",
         "appClubs",
         "club",
+        many=True,
+        query=("person",),
+        problems=(401, 422),
+        app=True,
+    )
+    route(
+        "get",
+        a + "/apps/clubmates",
+        "appClubmates",
+        "clubmate",
         many=True,
         query=("person",),
         problems=(401, 422),

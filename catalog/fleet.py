@@ -46,6 +46,7 @@ from contracts.catalog import (
     VehicleState,
     VehicleStatus,
     VehicleTag,
+    VehicleTrip,
 )
 
 # The core fields that carry a source (CAT-64). The place is not one: it is where the
@@ -136,6 +137,7 @@ def to_vehicle(
     notices: list[Notice] | None = None,
     picture: PictureLinks | None = None,
     prototype: VehiclePrototype | None = None,
+    trip: VehicleTrip | None = None,
 ) -> Vehicle:
     lending = None
     if row["state"] == VehicleState.LENT and row["lent_to"] and row["lent_since"]:
@@ -159,6 +161,7 @@ def to_vehicle(
         place_name=row["place_name"],
         state=row["state"],
         lending=lending,
+        trip=trip,
         evn=_evn(row["number"]),
         field_sources={k: FieldSource(v) for k, v in row["field_sources"].items()},
         tags=tags or [],
@@ -323,6 +326,27 @@ class Fleet:
             )
         return found
 
+    def _trips(self, conn: Connection[DictRow], rows: list[DictRow]) -> dict[UUID, VehicleTrip]:
+        """The meet each packed vehicle, or one at the meet, is out on, from its latest step
+        (CAT-177). A vehicle is out on at most one meet (catalog/trips.py)."""
+        out = [r["id"] for r in rows if r["state"] in (VehicleState.PACKED, VehicleState.AT_MEET)]
+        if not out:
+            return {}
+        return {
+            r["vehicle_id"]: VehicleTrip(
+                meet=r["id"], name=r["name"], spot=r["spot"], at=r["at"], tapped=r["by"] == "tap"
+            )
+            for r in conn.execute(
+                "SELECT DISTINCT ON (t.vehicle_id) t.vehicle_id, m.id, m.name, t.spot, t.at, t.by "
+                "FROM meet_tick t JOIN meet m ON m.id = t.meet_id "
+                "WHERE t.vehicle_id = ANY(%s) AND m.archived_at IS NULL "
+                "AND NOT EXISTS (SELECT 1 FROM meet_tick h WHERE h.meet_id = t.meet_id "
+                "AND h.vehicle_id = t.vehicle_id AND h.step = 'home') "
+                "ORDER BY t.vehicle_id, (t.step = 'arrive') DESC, t.at DESC",
+                (out,),
+            ).fetchall()
+        }
+
     def _with_tags(self, conn: Connection[DictRow], rows: list[DictRow]) -> list[Vehicle]:
         ids = [r["id"] for r in rows]
         tags = self._tags(conn, ids)
@@ -338,6 +362,7 @@ class Fleet:
                 )
         pictures = self.main_pictures(conn, ids) if self.main_pictures and ids else {}
         linked = self.prototypes(conn, ids) if self.prototypes and ids else {}
+        trips = self._trips(conn, rows)
         return [
             to_vehicle(
                 r,
@@ -345,6 +370,7 @@ class Fleet:
                 notices.get(r["id"]),
                 pictures.get(r["id"]),
                 linked.get(r["id"]),
+                trips.get(r["id"]),
             )
             for r in rows
         ]
@@ -805,14 +831,19 @@ class Fleet:
 
     def settings(self, owner: UUID) -> OwnerSettings:
         with self.db.transaction() as conn:
-            row = conn.execute("SELECT show_name FROM owner WHERE id = %s", (owner,)).fetchone()
-        return OwnerSettings(show_name=bool(row and row["show_name"]))
+            row = conn.execute(
+                "SELECT show_name, default_scale, label_mark FROM owner WHERE id = %s", (owner,)
+            ).fetchone()
+        return OwnerSettings.model_validate(row) if row is not None else OwnerSettings()
 
     def change_settings(self, owner: UUID, settings: OwnerSettings) -> OwnerSettings:
-        """Visa mitt namn när någon blippar mina fordon (CAT-101)."""
+        """Visa mitt namn när någon blippar mina fordon (CAT-101), the scale for new vehicles and
+        the mark on the QR label."""
         with self.db.owner_transaction(owner) as conn:
             conn.execute(
-                "UPDATE owner SET show_name = %s WHERE id = %s", (settings.show_name, owner)
+                "UPDATE owner SET show_name = %s, default_scale = %s, label_mark = %s "
+                "WHERE id = %s",
+                (settings.show_name, settings.default_scale, settings.label_mark, owner),
             )
         return self.settings(owner)
 
