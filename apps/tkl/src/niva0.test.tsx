@@ -5,7 +5,7 @@ import { FirstStart, shortId } from "./Forsta";
 import { happenings } from "./handelser";
 import { Molnet } from "./Installningar";
 import { Linjer } from "./Linjer";
-import { readSounds, saveSounds, soundKey } from "./ljud";
+import { play, readSounds, saveSounds, soundKey } from "./ljud";
 import { blocks, clockAt, driverSaid, revisionOf, trackChoices, trackLabel, trains } from "./niva0";
 import { StallverketSida } from "./Stallverk12";
 import { Klarering, Stallverket } from "./Stallverket";
@@ -327,6 +327,43 @@ describe("Händelser (KLAR-05) and the sounds (TKL33)", () => {
     expect(readSounds(soundKey("asen", 2), storage)).toEqual(previous);
     expect(readSounds(soundKey("mellana", 1), storage)).toEqual(previous);
     expect(() => saveSounds(key, changed, { setItem: () => { throw new Error("quota"); } })).not.toThrow();
+  });
+
+  it("plays only the sounds that are on for this screen (KLAR-07)", () => {
+    const started: number[] = [];
+    class FakeContext {
+      currentTime = 0;
+      createGain() {
+        return { gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} };
+      }
+      createOscillator() {
+        const tone = {
+          frequency: { value: 0 },
+          connect() {
+            return tone;
+          },
+          start() {
+            started.push(tone.frequency.value);
+          },
+          stop() {},
+        };
+        return tone;
+      }
+    }
+    const previous = globalThis.AudioContext;
+    globalThis.AudioContext = FakeContext as unknown as typeof AudioContext;
+    try {
+      play("coming", { request: true, coming: false, alarm: true });
+      expect(started).toEqual([]);
+      play("request", { request: true, coming: false, alarm: true });
+      expect(started).toEqual([660, 880]);
+      play("alarm", { request: false, coming: false, alarm: false });
+      expect(started).toEqual([660, 880]);
+      play("alarm", { request: true, coming: true, alarm: true });
+      expect(started).toEqual([660, 880, 540, 540, 540]);
+    } finally {
+      globalThis.AudioContext = previous;
+    }
   });
 });
 

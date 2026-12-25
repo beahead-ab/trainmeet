@@ -147,6 +147,87 @@ def test_steg_2_with_tkl_as_b(hub: TestClient, tkl: TestClient) -> None:
     assert a.seen().have_left == []
 
 
+def test_two_tkl_stations_clear_and_arrive(hub: TestClient, tmp_path: Path) -> None:
+    """KLAR-26, KLAR-17: two TKL stations on the same meet. B at Åsen sees 102 on track 2,
+    gives clearance and presses Ankommit; A at Mellanå sees the train leave and then gone."""
+    code = started(hub)
+
+    def station_tkl(folder: str, name: str, station_id: str) -> TestClient:
+        made = create_tkl(
+            tmp_path / folder, mode=TklMode.LOCAL, http=lambda: hub, discover=lambda: [HUB]
+        )
+        client = TestClient(made)
+        answer = client.post(
+            API + "/setup", json={"name": name, "station_id": station_id, "pin": "4711"}
+        )
+        assert answer.status_code == 201, answer.text
+        waiting = client.post(API + "/connection", json={"address": HUB, "code": code})
+        assert waiting.status_code == 200, waiting.text
+        return client
+
+    a = station_tkl("mellana", "Mellanå", "mellana")
+    b = station_tkl("asen", "Åsen", "asen")
+    listed = hub.get("/api/provbanan/clients").json()["clients"]
+    by_name = {c["name"]: c for c in listed if c["kind"] == "tkl"}
+    hub.post(
+        "/api/provbanan/clients/approve",
+        json={"client_id": by_name["TKL Mellanå"]["client_id"], "places": ["mla"]},
+    ).raise_for_status()
+    hub.post(
+        "/api/provbanan/clients/approve",
+        json={"client_id": by_name["TKL Åsen"]["client_id"], "places": ["asn"]},
+    ).raise_for_status()
+
+    def seen(client: TestClient, place: str) -> station.Snapshot:
+        view = client.get(API + f"/places/{place}")
+        assert view.status_code == 200, view.text
+        assert view.json()["stale"] is False
+        return station.Snapshot.model_validate(view.json()["snapshot"])
+
+    def send(
+        client: TestClient, place: str, action: station.Action, **payload: Any
+    ) -> station.Reply:
+        snapshot = seen(client, place)
+        body = {
+            "message_id": uuid4().hex,
+            "place": place,
+            "context": snapshot.context.model_dump(mode="json"),
+            "action": action.value,
+            "payload": payload,
+        }
+        answer = client.post(API + "/commands", json=body)
+        assert answer.status_code == 200, answer.text
+        return station.Reply.model_validate(answer.json())
+
+    asked = send(
+        a,
+        "mla",
+        station.Action.CLEARANCE_REQUEST,
+        call="t102-mla",
+        section="s-asn-mla",
+        clearance_id="c-102-tkl",
+    )
+    assert asked.status == station.ReplyStatus.ACCEPTED
+    [request] = [c for c in seen(b, "asn").clearances if c.to_place == "asn"]
+    given = send(
+        b,
+        "asn",
+        station.Action.CLEARANCE_RESPONSE,
+        clearance_id=request.clearance_id,
+        approved=True,
+    )
+    assert given.status == station.ReplyStatus.ACCEPTED
+    assert send(a, "mla", station.Action.TRAIN_DEPARTED, call="t102-mla").status == "accepted"
+    assert [t.train_number for t in seen(a, "mla").have_left] == ["102"]
+    [coming] = seen(b, "asn").on_the_way
+    assert (coming.train_number, coming.other_place, coming.planned_track) == ("102", "mla", "2")
+    arrived = send(b, "asn", station.Action.TRAIN_ARRIVED, call=coming.call)
+    assert arrived.status == station.ReplyStatus.ACCEPTED, arrived.message
+    here = next(c for c in arrived.snapshot.calls if c.call == coming.call)
+    assert here.arrival_state == station.ArrivalState.ARRIVED
+    assert seen(a, "mla").have_left == []
+
+
 def test_slow_read_does_not_restore_a_request_during_an_outage(
     hub: TestClient, tkl: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
