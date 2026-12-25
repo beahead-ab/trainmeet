@@ -52,6 +52,14 @@ describe("the header", () => {
     expect(html).toContain("TrainMeet CAD · Version 0.1.0");
   });
 
+  it("links to Lokföraren on the Hub only with the role from ID (KONTO-38)", () => {
+    const driver = (apps: ReturnType<typeof switcherApps>) => apps.find((a) => a.product === "LOKFÖRAREN");
+    expect(driver(switcherApps("cad.trainmeet.se", ["driver"]))?.href).toBe("https://hub.trainmeet.se/lokforaren/");
+    expect(driver(switcherApps("cad.trainmeet.se", ["catalog", "id"]))).toBeUndefined();
+    expect(driver(switcherApps("cad.trainmeet.se", null))?.href).toBeUndefined();
+    expect(driver(switcherApps("private.example.org", ["driver"]))?.href).toBeUndefined();
+  });
+
   it("puts CAD in the app switcher, with the public addresses", () => {
     const apps = switcherApps("cad.trainmeet.se", ["hub", "catalog", "id"]);
     expect(apps.map((a) => a.product)).toEqual(["HUB", "CAD", "CATALOG", "ID"]);
