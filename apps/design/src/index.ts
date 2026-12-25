@@ -9,3 +9,7 @@ export { ProductName } from "./ProductName";
 export { Skylt } from "./Skylt";
 export { OutOfTokens, ownAiUrl, TokensUrl } from "./tokens";
 export { TrackQuestions } from "./TrackQuestions";
+export {
+  checkTranslations, chooseLanguage, dictionary, initLanguage, language, LanguageChoice,
+  locale, setLanguage, startLanguage, useLanguage, type Language,
+} from "./language";

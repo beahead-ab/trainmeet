@@ -1,3 +1,4 @@
+import { tr } from "./sharedText";
 import { useId, useState } from "react";
 
 // TKL and Klienter show the same H27 question. Never preselect a previous
@@ -22,8 +23,8 @@ type Props = {
 export function TrackQuestions({ questions, ...props }: Props) {
   if (!questions?.length) return null;
   return (
-    <section className="tm-track-questions" data-many={questions.length > 2 || undefined} aria-label="Koppla planens spår">
-      <p>Det första svaret i TKL eller Klienter gäller hela träffen.</p>
+    <section className="tm-track-questions" data-many={questions.length > 2 || undefined} aria-label={tr("Koppla planens spår")}>
+      <p>{tr("Det första svaret i TKL eller Klienter gäller hela träffen.")}</p>
       {questions.map((question) => <Row key={question.reference} question={question} {...props} />)}
     </section>
   );
@@ -33,13 +34,12 @@ function Row({ question, busy, onAnswer, placeName }: Omit<Props, "questions"> &
   const id = useId();
   const [choice, setChoice] = useState("");
   const { station_id, place, track, reference, alternatives, suggested } = question;
-  const title = placeName(place) + " · planens spår " + track;
+  const title = tr("{0} · planens spår {1}", placeName(place), track);
   if (question.missing_track) return (
     <div className="tm-track-question">
       <strong>{title}</strong>
       <span role="status">
-        Kopplat till {question.missing_track} i träffen. Spåret saknas i den här stationen.
-        Anslut med den stationsversion som har spåret.
+        {tr("Kopplat till {0} i träffen. Spåret saknas i den här stationen. Anslut med den stationsversion som har spåret.", question.missing_track)}
       </span>
     </div>
   );
@@ -49,14 +49,14 @@ function Row({ question, busy, onAnswer, placeName }: Omit<Props, "questions"> &
     <div className="tm-track-question">
       <label htmlFor={id}>
         <strong>{title}</strong>
-        {prior ? <small id={id + "-prior"}>Förra gången valdes {display(prior)}</small> : null}
+        {prior ? <small id={id + "-prior"}>{tr("Förra gången valdes {0}", display(prior))}</small> : null}
       </label>
       <select
         id={id} disabled={busy} value={choice}
         onChange={(event) => setChoice(event.currentTarget.value)}
         aria-describedby={prior ? id + "-prior" : undefined}
       >
-        <option value="">Välj spår i stationen</option>
+        <option value="">{tr("Välj spår i stationen")}</option>
         {alternatives.map((t) => (
           <option value={t.id} key={t.id}>
             {display(t)}
@@ -64,10 +64,10 @@ function Row({ question, busy, onAnswer, placeName }: Omit<Props, "questions"> &
         ))}
       </select>
       <button
-        type="button" disabled={busy || !choice} aria-label={"Koppla " + title}
+        type="button" disabled={busy || !choice} aria-label={tr("Koppla {0}", title)}
         onClick={() => onAnswer(place, { station_id, track, reference, track_id: choice })}
       >
-        Koppla
+        {tr("Koppla")}
       </button>
     </div>
   );
