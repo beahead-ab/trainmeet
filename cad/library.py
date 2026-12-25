@@ -28,6 +28,7 @@ import json
 import uuid
 from collections import Counter
 from collections.abc import Sequence
+from contextlib import suppress
 from dataclasses import dataclass, field
 from enum import IntEnum
 from typing import Any, Protocol
@@ -39,7 +40,7 @@ from pydantic import TypeAdapter
 
 from cad import checks, editor, geometry, graph, profiles, views
 from cad.db import Database
-from cad.errors import Refused, forbidden, invalid, not_found
+from cad.errors import Refused, forbidden, invalid, not_found, unavailable
 from cad.id_roles import IdRoles
 from contracts.cad import (
     NORM_NAMES,
@@ -69,6 +70,7 @@ from contracts.cad import (
     ModuleList,
     ModulePhoto,
     ModuleRemoved,
+    ModuleShare,
     ModuleStatus,
     NewModule,
     NewProfile,
@@ -111,6 +113,28 @@ class Access:
     def module_roles(self, person: UUID, module: UUID) -> set[str]:
         return self.roles.module_roles(person, module) if self.roles is not None else set()
 
+    def shared(self, person: UUID) -> dict[UUID, str]:
+        return self.roles.shared(person) if self.roles is not None else {}
+
+    def share(self, module: UUID, title: str, owner: Owner) -> str:
+        """ID's page where the module is shared (KONTO-36)."""
+        if self.roles is None:
+            raise unavailable()
+        return self.roles.keep(module, title, owner)
+
+    def tell(self, module: UUID, title: str, owner: Owner) -> None:
+        """ID hears of a new module or a new name, for the app switcher and the sharing
+        (KONTO-38). It is no part of the save: the page Dela says it again."""
+        if self.roles is not None:
+            with suppress(Refused):
+                self.roles.keep(module, title, owner)
+
+    def forget(self, module: UUID) -> None:
+        """The module is gone: its roles in ID give nothing, and go when ID hears it."""
+        if self.roles is not None:
+            with suppress(Refused):
+                self.roles.drop(module)
+
 
 @dataclass
 class Who:
@@ -120,11 +144,18 @@ class Who:
     name: str
     access: Access
     _clubs: list[ClubChoice] | None = field(default=None, repr=False)
+    _shared: dict[UUID, str] | None = field(default=None, repr=False)
 
     def clubs(self) -> list[ClubChoice]:
         if self._clubs is None:
             self._clubs = self.access.clubs(self.person)
         return self._clubs
+
+    def shared(self) -> dict[UUID, str]:
+        """The modules others have shared with the person in ID, with viewer or editor."""
+        if self._shared is None:
+            self._shared = self.access.shared(self.person)
+        return self._shared
 
     def club(self, club: UUID) -> ClubChoice | None:
         return next((c for c in self.clubs() if c.id == club), None)
@@ -219,16 +250,18 @@ class Modules:
 
     # --- Rights -------------------------------------------------------------------------------
 
+    @staticmethod
+    def _owns(who: Who, row: dict[str, Any]) -> bool:
+        """The owner, or the administrator of the club that owns it, who also shares it."""
+        if row["owner_kind"] == OwnerKind.PERSON:
+            return bool(row["owner_id"] == who.person)
+        mine = who.club(row["owner_id"])
+        return mine is not None and mine.admin
+
     def _right(self, who: Who, row: dict[str, Any], *, ask_id: bool = True) -> Right | None:
         """The person's right to the module (CAD-21), or None when it is not seen."""
-        owner = row["owner_id"]
-        if row["owner_kind"] == OwnerKind.PERSON and owner == who.person:
+        if self._owns(who, row):
             return Right.EDIT
-        club_owned = row["owner_kind"] == OwnerKind.CLUB
-        if club_owned:
-            mine = who.club(owner)
-            if mine is not None and mine.admin:
-                return Right.EDIT
         roles = self.access.module_roles(who.person, row["id"]) if ask_id else set()
         if "editor" in roles:
             return Right.EDIT
@@ -357,9 +390,22 @@ class Modules:
             row = self._row(conn, module, version)
             known = self._profiles_for(conn, [row["gables"]])
         made = self._module(row, right, known)
+        made = made.model_copy(update={"may_share": self._owns(who, row)})
         if self.uses is not None:
             made = made.model_copy(update={"used_in": self.uses.used_in(who, module)})
         return made
+
+    def share(self, who: Who, module: UUID) -> ModuleShare:
+        """Dela (KONTO-36): ID hears whose the module is, and its page there hands out titta
+        and redigera."""
+        row, _ = self._work(who, module, Right.SEE)
+        if not self._owns(who, row):
+            raise forbidden("Bara ägaren, eller klubbens administratör, delar modulen.")
+        return ModuleShare(page=self.access.share(module, row["name"], self._owner(row)))
+
+    @staticmethod
+    def _owner(row: dict[str, Any]) -> Owner:
+        return Owner(kind=OwnerKind(row["owner_kind"]), id=row["owner_id"], name=row["owner_name"])
 
     # --- Checking the measures ----------------------------------------------------------------
 
@@ -448,6 +494,8 @@ class Modules:
                     may_add=club.admin,
                 )
             )
+        if who.shared():
+            found.append(Library(id="shared", name="Delade med mig", kind="shared", may_add=False))
         found.append(Library(id="all", name="Alla moduler jag ser", kind="all", may_add=False))
         return found
 
@@ -470,13 +518,16 @@ class Modules:
         elif library.kind == "club":
             where = "(m.owner_id = %s OR (m.visibility = 'club' AND m.club_id = %s))"
             params = [library.club, library.club]
+        elif library.kind == "shared":
+            where = "m.id = ANY(%s)"
+            params = [list(who.shared())]
         else:
             clubs = [c.id for c in who.clubs()]
             where = (
                 "((m.owner_kind = 'person' AND m.owner_id = %s) OR m.visibility = 'all' "
-                "OR m.club_id = ANY(%s) OR m.owner_id = ANY(%s))"
+                "OR m.club_id = ANY(%s) OR m.owner_id = ANY(%s) OR m.id = ANY(%s))"
             )
-            params = [who.person, clubs, clubs]
+            params = [who.person, clubs, clubs, list(who.shared())]
         if scale is not None:
             where += " AND v.scale = %s"
             params.append(scale.value)
@@ -487,7 +538,12 @@ class Modules:
                 f"WHERE m.removed_at IS NULL AND {where}",
                 params,
             ).fetchall()
-        seen = [dict(r) for r in rows if self._right(who, dict(r), ask_id=False) is not None]
+        shared = who.shared() if library.kind in ("shared", "all") else {}
+        seen = [
+            dict(r)
+            for r in rows
+            if r["id"] in shared or self._right(who, dict(r), ask_id=False) is not None
+        ]
         mine_first = lambda r: (  # noqa: E731
             not (r["owner_kind"] == OwnerKind.PERSON and r["owner_id"] == who.person),
             str(r["owner_name"]).lower(),
@@ -588,6 +644,7 @@ class Modules:
                 drawn[1] if drawn is not None else None,
             )
             self._event(conn, who, module, ModuleEventKind.CREATED, 1, made_from)
+        self.access.tell(module, new.name, owner)
         return self._answer(who, module, Right.EDIT)
 
     def _insert_version(
@@ -701,6 +758,8 @@ class Modules:
             self._event(
                 conn, who, module, ModuleEventKind.SAVED, version, f"Version {version}: {what}"
             )
+        if before["name"] != change.name:
+            self.access.tell(module, change.name, self._owner(before))
         return self._answer(who, module, Right.EDIT)
 
     @staticmethod
@@ -802,6 +861,7 @@ class Modules:
             self._event(
                 conn, who, module, ModuleEventKind.REMOVED, int(row["latest"]), "Modulen borttagen"
             )
+        self.access.forget(module)
         return ModuleRemoved(id=module)
 
     # --- Ritningen (part b) ------------------------------------------------------------------

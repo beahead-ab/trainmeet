@@ -28,6 +28,7 @@
 // (#87 del d, läget Bangård) och trycker Ände till höger, 52, som lägger gatan, och 3, som begär
 // vägen ut. TKL godkänner i rutan överst i Ställverket, rangeraren anmäler tåg 3795 klart att
 // skicka, och det står under Klara att skicka hos TKL. Rangeraren lämnar sedan tillbaka vägen.
+// Sist lägger rangeraren en snabbväg inom sitt område med ett tryck och löser ut den med Lämna.
 // Fjärrstyrning (#36 del b): före anslutningen väljs alla Gårdsjös tågvägar in och ut i Studio ›
 // Inställningar › Fjärrstyrning, som följer med en ny version av utsidan. Efter godkännandet ansluter
 // ett låtsat fjärrställverk till hubben och godkänns för Åsen; TKL lämnar stationen till det med
@@ -453,6 +454,17 @@ async function rangerbangarden(browser, page) {
   await yard.getByRole("group", { name: "Delens knappar" }).getByRole("button", { name: "Lämna", exact: true }).click();
   await yard.locator(".stv-svar.ja", { hasText: "lämnade tillbaka 52 → 3" }).waitFor();
   check((await state()).routes.length === 0, "Vägen ligger kvar efter Lämna.");
+  // Snabbvägarna inom området (RANG-01): ett tryck lägger 6/6 → 6/10 utan att fråga TKL, och
+  // Lämna löser ut den.
+  const quick = yard.locator('[data-way="6/6 → 6/10"]');
+  await quick.click();
+  await yard.locator('[data-way="6/6 → 6/10"].ligger').waitFor({ timeout: 20_000 });
+  const own = (await state()).routes.map((r) => `${r.start}→${r.end}:${r.part}`);
+  check(own.join(" ") === "6/6→6/10:rangerbangarden", `Snabbvägen lades inte: ${own}`);
+  await screenshot(yard, "rangerbangarden-snabbvag");
+  await yard.getByRole("group", { name: "Delens knappar" }).getByRole("button", { name: "Lämna", exact: true }).click();
+  await yard.locator('[data-way="6/6 → 6/10"].ledig').waitFor({ timeout: 20_000 });
+  check((await state()).routes.length === 0, "Snabbvägen ligger kvar efter Lämna.");
   await page.locator(".del-klara li", { hasText: "3795" }).getByRole("button", { name: "Skickat" }).click();
   await page.locator(".del-klara li", { hasText: "3795" }).waitFor({ state: "detached" });
   await yardContext.close();

@@ -5,9 +5,9 @@
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { api, type Interlocking, type InterlockingAnswer, type Panel, type PartShown, type PartTrains } from "./api";
+import { api, type Interlocking, type InterlockingAnswer, type Panel, type PartShown, type PartTrains, type PartWay } from "./api";
 import { DelKnappar, PartBoxView } from "./Delar.tsx";
-import { areaOf, atEnd, attention, boxOf, givePress, outPress, pointedAt, rings, shownNow, stepTo } from "./delar";
+import { areaOf, atEnd, attention, boxOf, givePress, outPress, pointedAt, rings, shownNow, stepTo, wayName, wayPress, waysAt } from "./delar";
 import { Panelen } from "./Panelen";
 import { skinOf } from "./skal";
 import { drawing, filled } from "./stallverk";
@@ -29,6 +29,11 @@ const part: PartShown = {
     { id: "V51", name: "V 51", side: "left", track: "51", positions: { "3": "-", "4": "+" }, laid: true, possible: true, reason: null },
     { id: "V52", name: "V 52", side: "left", track: "52", positions: { "3": "-", "4": "-" }, laid: false, possible: false, reason: "Växel 4 är låst i vägen U1 → Stopp51." },
     { id: "H51", name: "H 51", side: "right", track: "51", positions: { "5": "+" }, laid: false, possible: true, reason: null },
+  ],
+  ways: [
+    { start: "Ut", end: "U1", from_track: null, to_track: "51", possible: true, reason: null, route: null },
+    { start: "U1", end: "Ut", from_track: "51", to_track: null, possible: false, reason: "Spårdelen u är belagd.", route: null },
+    { start: "U2", end: "Ut2", from_track: "51", to_track: "6", possible: false, reason: null, route: 7 },
   ],
   routes_out: [
     { id: "V3", name: "V 3", side: "left", track: "3", start: "U1", end: "Ut", possible: true, reason: null, request: null, state: null },
@@ -186,6 +191,7 @@ describe("the part's own screen", () => {
   const handlers = () => ({
     onSide: vi.fn(),
     onStreet: vi.fn(),
+    onWay: vi.fn(),
     onOut: vi.fn(),
     onGive: vi.fn(),
     onDone: vi.fn(),
@@ -199,7 +205,7 @@ describe("the part's own screen", () => {
   });
   const screen = (more: Partial<Parameters<typeof DelKnappar>[0]> = {}) => {
     const on = handlers();
-    const props = { part, side: "left" as const, giving: false, working: false, trains, number: "", ready: new Set<string>(), ...on, ...more };
+    const props = { part, ways: part.ways ?? [], side: "left" as const, giving: false, working: false, trains, number: "", ready: new Set<string>(), ...on, ...more };
     return { on, props, found: elements(DelKnappar(props)), markup: renderToStaticMarkup(<DelKnappar {...props} />) };
   };
 
@@ -218,6 +224,44 @@ describe("the part's own screen", () => {
     expect(right).toContain('data-street="H51"');
     expect(right).toMatch(/class="del-knapp ut vantar"[^>]*data-route-out="H3"/);
     expect(atEnd(part.routes_out ?? [], "right").map((r) => r.id)).toEqual(["H3", "S6"]);
+  });
+
+  it("lays each way inside the area with one press, and gives a laid one back with Lämna", () => {
+    const { on, found, markup } = screen();
+    expect(markup).toContain("Växlingsvägar");
+    const [into, out, laid] = part.ways as [PartWay, PartWay, PartWay];
+    expect([into, out, laid, { ...into, to_track: null }].map(wayName)).toEqual(["In 51", "51 ut", "51 → 6", "Ut → U1"]);
+    expect(markup).toMatch(/class="del-knapp vag ledig"[^>]*data-way="Ut → U1"/);
+    expect(markup).toMatch(/class="del-knapp vag hindrad"[^>]*data-way="U1 → Ut"/);
+    expect(markup).toContain("Spårdelen u är belagd.");
+    expect(markup).toMatch(/class="del-knapp vag ligger"[^>]*data-way="U2 → Ut2"/);
+    (found.find((e) => e.props["data-way"] === "Ut → U1") as ReactElement<{ onClick: () => void }>).props.onClick();
+    expect(on.onWay).toHaveBeenCalledWith(into);
+    expect(wayPress(into, false)).toEqual({ kind: "lay", start: "Ut", end: "U1" });
+    expect(wayPress(laid, false)).toEqual({ kind: "say", text: "51 → 6 ligger. Tryck Lämna för att lösa ut den." });
+    expect(wayPress(laid, true)).toEqual({ kind: "release", route: 7 });
+    expect(givePress(part)).toEqual({ kind: "release", route: 7 });
+    const both = { ...part, requests: [{ ...(part.requests?.[0] as object), state: "approved" }] } as PartShown;
+    expect(givePress(both)).toEqual({ kind: "choose" });
+    expect(renderToStaticMarkup(<DelKnappar {...screen({ ways: [] }).props} />)).not.toContain("Växlingsvägar");
+  });
+
+  it("puts a way at the end of the yard's tracks where it goes in or out", () => {
+    // The yard's tracks have a switch street at each end, as 51. A load track has one at its only
+    // end, though it is drawn over the yard. The depot lies to the right, past the track 6.
+    const street = (id: string, side: "left" | "right", track: string) => ({ id, name: id, side, track, positions: {}, laid: false, possible: true, reason: null });
+    const streets = [street("V51", "left", "51"), street("H51", "right", "51"), street("Load", "left", "Load")];
+    const at = (name: string, x: number, toward: number) => ({ name, cell: [x, 2], toward: [toward, 0] });
+    const panel = {
+      signals: [at("In", 2, -1), at("West", 6, -1), at("East", 14, 1), at("Six", 20, 1), at("Back", 22, -1)],
+      nodes: [{ id: "Shed", cell: [70, 4] }, { id: "Table", cell: [90, 4] }, { id: "Load", cell: [8, 4] }],
+      lines: [{ piece: "u", track: "51", cells: [[6, 2], [14, 2]] }, { piece: "v", track: "6", cells: [[14, 2], [90, 2]] }],
+    } as unknown as Panel;
+    const way = (start: string, end: string, from_track: string | null, to_track: string | null) => ({ start, end, from_track, to_track }) as PartWay;
+    const ways = [way("Enter", "East", null, "51"), way("Back", "West", "6", "51"), way("West", "In", "51", null), way("East", "Six", "51", "6"), way("Load", "East", "Load", "51"), way("West", "Load", "51", "Load"), way("Table", "Shed", "Table", "Shed"), way("?", "??", null, null)];
+    const names = (side: "left" | "right") => waysAt({ ...part, streets, ways }, panel, side).map((w) => `${w.start} → ${w.end}`);
+    expect(names("left")).toEqual(["Enter → East", "Load → East", "West → In", "West → Load", "? → ??"]);
+    expect(names("right")).toEqual(["Back → West", "East → Six", "Table → Shed", "? → ??"]);
   });
 
   it("requests a route out, and a press on a waiting one takes it back", () => {
@@ -243,8 +287,9 @@ describe("the part's own screen", () => {
     button(found, "Fika").props.onClick();
     button(found, "Klocka").props.onClick();
     for (const name of ["onGive", "onDone", "onRing", "onGates", "onHorn", "onFika", "onClock"] as const) expect(on[name], name).toHaveBeenCalledOnce();
-    expect(givePress(part)).toEqual({ kind: "none" });
-    const one = { ...part, requests: [{ ...(part.requests?.[0] as object), state: "approved" }] } as PartShown;
+    const none: PartShown = { ...part, ways: [] };
+    expect(givePress(none)).toEqual({ kind: "none" });
+    const one = { ...none, requests: [{ ...(part.requests?.[0] as object), state: "approved" }] } as PartShown;
     expect(givePress(one)).toEqual({ kind: "return", request: 12 });
     const two = { ...one, requests: [...(one.requests ?? []), { ...(one.requests?.[0] as object), id: 13 }] } as PartShown;
     expect(givePress(two)).toEqual({ kind: "choose" });

@@ -857,6 +857,73 @@
         ]
       }
     },
+    "/api/cad/1/modules/{module}/share": {
+      "post": {
+        "operationId": "cadShareModule",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.cad-1.module-share"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "CAD säger nej",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.cad-1.problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CAD säger nej",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.cad-1.problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "CAD säger nej",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.cad-1.problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "CAD säger nej",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.cad-1.problem"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "module",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
     "/api/cad/1/modules/{module}/drawing": {
       "post": {
         "operationId": "cadDrawing",
@@ -5840,10 +5907,10 @@
       },
       "trainmeet.cad-1.library": {
         "additionalProperties": true,
-        "description": "Ett modulbibliotek: the person's own, a club's, or everything the person sees.",
+        "description": "Ett modulbibliotek: the person's own, a club's, what others have shared with the person,\nor everything the person sees.",
         "properties": {
           "id": {
-            "pattern": "^(mine|all|club:[0-9a-f-]{36})$",
+            "pattern": "^(mine|shared|all|club:[0-9a-f-]{36})$",
             "title": "Id",
             "type": "string"
           },
@@ -5857,6 +5924,7 @@
             "enum": [
               "mine",
               "club",
+              "shared",
               "all"
             ],
             "title": "Kind",
@@ -6790,10 +6858,10 @@
       },
       "trainmeet.cad-1.module-list.Library": {
         "additionalProperties": true,
-        "description": "Ett modulbibliotek: the person's own, a club's, or everything the person sees.",
+        "description": "Ett modulbibliotek: the person's own, a club's, what others have shared with the person,\nor everything the person sees.",
         "properties": {
           "id": {
-            "pattern": "^(mine|all|club:[0-9a-f-]{36})$",
+            "pattern": "^(mine|shared|all|club:[0-9a-f-]{36})$",
             "title": "Id",
             "type": "string"
           },
@@ -6807,6 +6875,7 @@
             "enum": [
               "mine",
               "club",
+              "shared",
               "all"
             ],
             "title": "Kind",
@@ -7445,6 +7514,12 @@
           "may_edit": {
             "description": "The person may change it (CAD-21).",
             "title": "May Edit",
+            "type": "boolean"
+          },
+          "may_share": {
+            "default": false,
+            "description": "The person hands out its roles in TrainMeet ID: the owner, or the administrator of the club that owns it (KONTO-36).",
+            "title": "May Share",
             "type": "boolean"
           },
           "latest": {
@@ -10004,6 +10079,21 @@
         ],
         "title": "Visibility",
         "type": "string"
+      },
+      "trainmeet.cad-1.module-share": {
+        "additionalProperties": true,
+        "description": "Where the module is shared with a person: its page in TrainMeet ID (KONTO-36).",
+        "properties": {
+          "page": {
+            "title": "Page",
+            "type": "string"
+          }
+        },
+        "required": [
+          "page"
+        ],
+        "title": "ModuleShare",
+        "type": "object"
       },
       "trainmeet.cad-1.module-event": {
         "additionalProperties": true,

@@ -4,7 +4,7 @@
   "title": "trainmeet.id-1.fleet-access",
   "$defs": {
     "FleetAccessRole": {
-      "description": "How a person may work in a fleet that is not their own.",
+      "description": "How a person may work in a fleet that is not their own, or in a module or a station.",
       "enum": [
         "viewer",
         "editor",

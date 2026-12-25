@@ -78,11 +78,14 @@ export async function stationCards(context, tkl, screenshot) {
   const list = api + "/konto/stationer";
   const all = Array.from({ length: 13 }, (_, i) => ({
     station_id: "s" + i, name: i === 12 ? "Övre Åsen" : "Övningsstation " + i,
-    version: i + 1, saved: "2026-12-10T09:30:00Z",
+    version: i + 1, saved: "2026-12-10T09:30:00Z", owner: null, may_edit: true,
   }));
+  Object.assign(all[2], { owner: "Kim Ek", may_edit: false });
   let stations = [];
   let account = { instance: "a", person: "Övningskonto", revision: "start" };
   const requests = [];
+  const shares = [];
+  const ID_PAGE = "https://id.prov.invalid/dela/station/s12";
   const button = name => page.getByRole("button", { name, exact: true });
   const enter = async target => {
     await target.focus();
@@ -111,6 +114,13 @@ export async function stationCards(context, tkl, screenshot) {
       await route.fulfill({ json: { station_id, version, level: 2, switches: 5, tracks: 3, exits: 2, instance,
         lines: [[[0, 0], [120, 0]], [[0, 0], [20, 20], [90, 20]]] } });
     });
+    await page.route(list + "/*/dela", route => {
+      shares.push(new URL(route.request().url()).pathname.split("/").at(-2));
+      return shares.length === 1
+        ? route.fulfill({ status: 502, json: { detail: "TrainMeet ID svarar inte." } })
+        : route.fulfill({ json: { page: ID_PAGE } });
+    });
+    await page.route(ID_PAGE, route => route.fulfill({ contentType: "text/html", body: "<!doctype html><title>ID</title>" }));
     await page.goto(tkl + "/stationer");
     await page.getByText("Du har inga stationer i molnet än.", { exact: false }).waitFor();
     assert.ok(await page.locator("#ny-station-namn").isVisible());
@@ -125,6 +135,14 @@ export async function stationCards(context, tkl, screenshot) {
     await enter(cards.first().getByRole("button", { name: "Försök igen" }));
     await ready(4);
     assert.equal(requests.length, 7);
+    // Dela med en person (KONTO-36): the page in ID, and back. The third one is someone else's.
+    const share = "Dela med en person";
+    assert.equal(await cards.nth(2).getByRole("button", { name: share }).count(), 0);
+    await cards.nth(2).getByText("Delad av Kim Ek. Du får titta, men inte spara i molnet.").waitFor();
+    await screenshot(page, "mina-stationer-delad");
+    await enter(cards.nth(3).getByRole("button", { name: share }));
+    await page.waitForFunction(() => document.querySelector(".fel")?.textContent === "TrainMeet ID svarar inte.");
+    assert.deepEqual(shares, ["s3"]);
     await enter(button("Nästa"));
     await ready(6);
     release();
@@ -138,6 +156,11 @@ export async function stationCards(context, tkl, screenshot) {
     assert.deepEqual(requests.at(-1), ["s12", 13]);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await screenshot(page, "mina-stationer");
+    await enter(cards.first().getByRole("button", { name: share }));
+    await page.waitForURL(ID_PAGE);
+    assert.deepEqual(shares, ["s3", "s12"]);
+    await page.goto(tkl + "/stationer");
+    await ready(6);
     await enter(button("Ny station"));
     await page.waitForFunction(() => document.activeElement?.id === "ny-station-namn");
     account = null; // Signed out in the other tab.

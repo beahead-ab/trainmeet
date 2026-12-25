@@ -9,6 +9,7 @@ export type Account = Schemas["trainmeet.cad-1.account"];
 export type ClubChoice = NonNullable<Session["clubs"]>[number];
 export type AppKey = NonNullable<Session["apps"]>[number];
 export type Problem = Schemas["trainmeet.cad-1.problem"];
+export type ModuleShare = Schemas["trainmeet.cad-1.module-share"];
 export type Library = Schemas["trainmeet.cad-1.library"];
 export type ModuleList = Schemas["trainmeet.cad-1.module-list"];
 export type ModuleBrief = ModuleList["modules"][number];
@@ -153,6 +154,7 @@ export const api = {
   save: (id: string, body: ModuleChange) => call<Module>("PUT", `${API}/modules/${id}`, body),
   approve: (id: string, version: number) => call<Module>("POST", `${API}/modules/${id}/approve`, { version }),
   visibility: (id: string, body: VisibilityChange) => call<Module>("PUT", `${API}/modules/${id}/visibility`, body),
+  share: (id: string) => call<ModuleShare>("POST", `${API}/modules/${id}/share`),
   remove: (id: string) => call<{ id: string }>("DELETE", `${API}/modules/${id}`),
   profiles: (scale: Scale) => call<ProfileList>("GET", `${API}/profiles?scale=${encodeURIComponent(scale)}`),
   newProfile: (body: NewProfile) => call<GableProfile>("POST", `${API}/profiles`, body),

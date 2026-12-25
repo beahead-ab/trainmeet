@@ -20,6 +20,7 @@ from contracts.sync import (
     RelayMeets,
     StationList,
     StationPackage,
+    StationShare,
     StationVersionInfo,
     StationVersions,
 )
@@ -90,11 +91,20 @@ class Synk:
             raise SynkError(status, _said(answer) or "Molnhubben sa nej.")
         return answer
 
-    def stations(self) -> list[StationVersionInfo]:
-        """Dina stationer: the latest version of each station the person owns."""
+    def stations(self) -> StationList:
+        """Dina stationer: the latest version of each station the person owns, and of those
+        others have shared with them."""
         answer = self._call("GET", STATIONS)
         try:
-            return StationList.model_validate(answer.json()).stations
+            return StationList.model_validate(answer.json())
+        except (ValidationError, ValueError) as error:
+            raise SynkError(502, "Molnhubben svarade inte som väntat.") from error
+
+    def share(self, station_id: str) -> str:
+        """ID's page where the owner shares the station with a person (KONTO-36)."""
+        answer = self._call("POST", f"{STATIONS}/{station_id}/share")
+        try:
+            return StationShare.model_validate(answer.json()).page
         except (ValidationError, ValueError) as error:
             raise SynkError(502, "Molnhubben svarade inte som väntat.") from error
 

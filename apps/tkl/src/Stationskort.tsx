@@ -18,6 +18,7 @@ type CardProps = {
   currentLevel?: number | null;
   onOpen: (station: CloudStation, path?: string) => void;
   onContinue: (path: string) => void;
+  onShare: (station: CloudStation) => void;
 };
 
 function Miniatyr({ card }: { card: StationCard }) {
@@ -40,7 +41,7 @@ function Miniatyr({ card }: { card: StationCard }) {
 }
 
 export function StationskortVy({
-  station: s, busy, here, currentLevel, onOpen, onContinue, card, failed, onRetry,
+  station: s, busy, here, currentLevel, onOpen, onContinue, onShare, card, failed, onRetry,
 }: CardProps & { card: StationCard | null; failed: boolean; onRetry: () => void }) {
   const follow = (path: string) => here ? onContinue(path) : onOpen(s, path);
   const level = here ? currentLevel : card?.level;
@@ -67,6 +68,11 @@ export function StationskortVy({
           <div><dt>Lokalt</dt><dd>{!card ? "Uppgift saknas" : card.level === 3 ? "LocoNet kräver lokal TKL"
             : card.level ? "Spårplan för lokal TKL" : "Klarering med grannarna"}</dd></div>
         </dl>
+        {s.owner ? (
+          <p className="delad">Delad av {s.owner}. {s.may_edit ? "Du får ändra." : "Du får titta, men inte spara i molnet."}</p>
+        ) : (
+          <button type="button" className="lank dela" disabled={busy} onClick={() => onShare(s)}>Dela med en person</button>
+        )}
         {here ? <p className="har">Öppen här · genvägarna behåller arbetskopian.</p> : null}
         <div className="kortval" role="group" aria-label={`Val för ${s.name} (${s.station_id})`}>
           <button type="button" disabled={busy} onClick={() => follow("/studio")}>{here ? "Fortsätt i Studio" : "Öppna i Studio"}</button>

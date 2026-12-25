@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.cad-1.module-share.schema.json",
+  "title": "trainmeet.cad-1.module-share",
+  "additionalProperties": true,
+  "description": "Where the module is shared with a person: its page in TrainMeet ID (KONTO-36).",
+  "properties": {
+    "page": {
+      "title": "Page",
+      "type": "string"
+    }
+  },
+  "required": [
+    "page"
+  ],
+  "type": "object"
+}

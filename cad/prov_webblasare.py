@@ -215,6 +215,9 @@ class PretendMeter:
         return httpx.Response(404)
 
 
+ID_PAGE = "https://id.prov.invalid"
+
+
 class PretendId:
     """Just enough of TrainMeet ID's API for CAD's pages, with its meter."""
 
@@ -234,6 +237,11 @@ class PretendId:
             what == "tokens" and request.url.params.get("owner")
         ):
             return self.meter.meter_answer(request, what)
+        if what.startswith("resources/module/"):
+            # Dela med en person: the test meets ID's page itself (apps/cad/e2e/bibliotek.mjs).
+            page = None if request.method == "DELETE" else f"{ID_PAGE}/dela/{what[10:]}"
+            resource = {"kind": "module", "id": what.rsplit("/", 1)[1]}
+            return httpx.Response(200, json={"resource": resource, "page": page})
         person = request.url.params.get("person", "")
         try:
             who = UUID(person)
@@ -241,6 +249,8 @@ class PretendId:
             return httpx.Response(422)
         if what == "clubs":
             return httpx.Response(200, json=self.clubs.get(who, []))
+        if what == "resources":
+            return httpx.Response(200, json=[])
         if what == "access":
             resource = request.url.params.get("resource", "")
             kind, _, ident = resource.partition(":")

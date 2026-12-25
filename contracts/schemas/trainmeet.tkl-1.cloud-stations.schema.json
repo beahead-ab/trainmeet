@@ -5,7 +5,7 @@
   "$defs": {
     "TklCloudStation": {
       "additionalProperties": true,
-      "description": "En station i Dina stationer: den senaste versionen i Synk.",
+      "description": "En station i Dina stationer: den senaste versionen i Synk. Den som någon annan har delat\nmed personen (KONTO-36) har ägarens namn.",
       "properties": {
         "station_id": {
           "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
@@ -27,6 +27,27 @@
           "format": "date-time",
           "title": "Saved",
           "type": "string"
+        },
+        "owner": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Den som äger och har delat stationen; null för personens egen.",
+          "title": "Owner"
+        },
+        "may_edit": {
+          "default": true,
+          "description": "Får spara en ny version i molnet.",
+          "title": "May Edit",
+          "type": "boolean"
         }
       },
       "required": [
@@ -40,7 +61,7 @@
     }
   },
   "additionalProperties": true,
-  "description": "Dina stationer (TKLMOLN-02): stationspaketen som kontot äger i Hubbens Synk.",
+  "description": "Dina stationer (TKLMOLN-02): stationspaketen som kontot äger i Hubbens Synk, och de som\nandra har delat med det i TrainMeet ID.",
   "properties": {
     "instance": {
       "anyOf": [
@@ -76,6 +97,12 @@
       "default": null,
       "description": "Stationen som är öppen i den här webbläsaren.",
       "title": "Open"
+    },
+    "shared_unknown": {
+      "default": false,
+      "description": "TrainMeet ID svarade inte om de delade stationerna.",
+      "title": "Shared Unknown",
+      "type": "boolean"
     }
   },
   "type": "object"

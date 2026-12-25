@@ -50,6 +50,7 @@ from hub import (
     update_api,
     web,
 )
+from hub.id_shares import IdShares
 from hub.local import LocalLogin
 from hub.pin import take_pin_file
 from hub.push import Pusher, Senders
@@ -416,6 +417,7 @@ def create_app(
             owners,
             roles_from_id.meets if roles_from_id is not None else None,
             may,
+            IdShares(roles_from_id) if roles_from_id is not None else None,
         )
     )
     # Koppla Pi:n genom inloggning och val av träff (F16, SYNK-02): in the cloud the person
