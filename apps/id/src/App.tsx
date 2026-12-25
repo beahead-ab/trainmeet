@@ -10,6 +10,8 @@ import {
   type FleetAccess,
   type FleetPage,
   type FleetRole,
+  type ResourceAccess,
+  type ResourcePage,
   type Grant,
   type Invitation,
   type Meet,
@@ -30,8 +32,8 @@ import {
   type TokenUse,
 } from "./api";
 import { storeLanguage, text, type Language, type TextKey } from "./i18n";
-import { AccountIcon, ClubsIcon, FleetIcon, MeetsIcon, TokensIcon } from "./icons";
-import { clubPath, fleetPath, meetPath, PATHS, routeFor, tabOf, type Page, type Route } from "./routes";
+import { AccountIcon, ClubsIcon, FleetIcon, MeetsIcon, ThingIcon, TokensIcon } from "./icons";
+import { clubPath, fleetPath, meetPath, PATHS, routeFor, sharedPath, tabOf, type Page, type Route, type SharedKind } from "./routes";
 
 export type T = (key: TextKey, vars?: Record<string, string | number>) => string;
 
@@ -70,6 +72,7 @@ const TITLES: Record<Page, TextKey> = {
   owner: "ownerTitle",
   invitations: "invitations",
   fleet: "fleetTitle",
+  shared: "share",
   help: "help",
   remove: "removeAccount",
   missing: "notFound",
@@ -82,6 +85,9 @@ export type Data = {
   club?: ClubPage;
   fleets?: FleetAccess[] | null;
   fleet?: FleetPage;
+  /** The modules and stations that are the person's or shared with them (KONTO-03). */
+  resources?: ResourceAccess[] | null;
+  shared?: ResourcePage;
   meets?: Meet[];
   meet?: MeetPage;
   /** ID's own version, for Hjälp och fel from ID itself. */
@@ -107,6 +113,7 @@ export type Actions = {
   withdraw?: (invitation: string) => Promise<string | null>;
   answer?: (invitation: string, accept: boolean) => Promise<string | null>;
   shareFleet?: (owner: string, email: string, role: FleetRole) => Promise<string | null>;
+  shareResource?: (kind: SharedKind, id: string, email: string, role: FleetRole) => Promise<string | null>;
   stopSharing?: (grant: string) => Promise<string | null>;
   createMeet?: (club: string, meet: NewMeet) => Promise<string | null>;
   changeMeet?: (meet: string, change: NewMeet) => Promise<string | null>;
@@ -335,6 +342,8 @@ function Content(props: ShellProps & { t: T }) {
       return data.club && data.club.club.id === route.id ? <ClubView t={t} page={data.club} balance={data.tokens?.find(({ owner }) => owner.kind === "club" && owner.id === route.id)} me={props.session?.account?.id ?? ""} actions={actions} language={language} navigate={navigate} /> : null;
     case "fleet":
       return data.fleet && data.fleet.owner.id === route.id ? <FleetView t={t} page={data.fleet} actions={actions} language={language} /> : null;
+    case "shared":
+      return data.shared && data.shared.resource.id === route.id && data.shared.resource.kind === route.kind ? <SharedView t={t} page={data.shared} actions={actions} language={language} /> : null;
     case "meets":
       return (
         <div className="id-raster">
@@ -406,16 +415,22 @@ function RoleChip({ t, role }: { t: T; role: string }) {
   return <span className={`id-chip id-chip-${role}`}>{t(key)}</span>;
 }
 
+const SHARED_APP: Record<SharedKind, string> = { module: "CAD", station: "TKL" };
+
+/** ID names a fleet, a module and a station in Swedish, for the mail; the page's own words say
+ * what kind it is. */
+const thingName = (title: string) => title.replace(/^(Vagnparken ·|Modulen|Stationen) /, "");
+
 /** Only roles returned for this person, not every meet in a club's calendar. */
 function AccountRoles({ t, data, navigate }: { t: T; data: Data; navigate?: Navigate }) {
-  const { clubs, meets, fleets } = data;
+  const { clubs, meets, fleets, resources } = data;
   const assigned = meets?.filter(meet => meet.roles.length > 0) ?? [];
   if (!clubs && !meets && fleets === undefined) return null;
   return (
     <section className="tm-kort id-roller" aria-labelledby="mina-roller">
       <h2 id="mina-roller">{t("myRoles")}</h2>
       {fleets === null && <p role="status" className="id-detalj">{t("fleetsUnavailable")}</p>}
-      {clubs?.length === 0 && assigned.length === 0 && !fleets?.length ? <p className="id-detalj">{t("noClubs")}</p> : (
+      {clubs?.length === 0 && assigned.length === 0 && !fleets?.length && !resources?.length ? <p className="id-detalj">{t("noClubs")}</p> : (
         <ul className="id-lista">
           {clubs?.map(club => (
             <li key={`club-${club.id}`}>
@@ -440,8 +455,7 @@ function AccountRoles({ t, data, navigate }: { t: T; data: Data; navigate?: Navi
             </li>
           ))}
           {fleets?.map(({ owner, title, club, role }) => {
-            // ID prefixes fleet titles in Swedish. The caption already describes the resource.
-            const name = title.replace(/^Vagnparken · /, "");
+            const name = thingName(title);
             const share = club && role === "owner" ? fleetPath(owner.id) : null;
             return (
               <li key={`fleet-${owner.id}`}>
@@ -451,6 +465,21 @@ function AccountRoles({ t, data, navigate }: { t: T; data: Data; navigate?: Navi
                   <p className="id-detalj">{t(club ? "clubFleet" : "sharedFleet")} · Catalog</p>
                 </div>
                 {role === "owner" ? <span className="id-chip id-chip-admin">{t("fleetOwner")}</span> : <RoleChip t={t} role={role} />}
+              </li>
+            );
+          })}
+          {resources?.map(({ resource, title, role, owner_name, link }) => {
+            const kind = resource.kind as SharedKind;
+            const own = role === "owner";
+            const page = sharedPath(kind, resource.id);
+            return (
+              <li key={`${kind}-${resource.id}`}>
+                <span className="id-symbol"><ThingIcon /></span>
+                <div>
+                  {own ? <a href={page} onClick={linkClick(navigate, page)}>{thingName(title)}</a> : <a href={link}>{thingName(title)}</a>}
+                  <p className="id-detalj">{t(kind)}{own ? "" : ` ${t("from", { name: owner_name })}`} · {SHARED_APP[kind]}</p>
+                </div>
+                {own ? <span className="id-chip id-chip-admin">{t("fleetOwner")}</span> : <RoleChip t={t} role={role} />}
               </li>
             );
           })}
@@ -907,6 +936,11 @@ function Problem({ text: said }: { text: string | null }) {
   ) : null;
 }
 
+function invitationTo(t: T, { resource, title }: Invitation): string {
+  if (resource.kind === "module" || resource.kind === "station") return `${t(resource.kind)}: ${thingName(title)}`;
+  return `${resource.kind === "club" ? t("toClub") : t("toFleet")}: ${title}`;
+}
+
 function InvitationsCard({ t, invitations, answer, heading = 2 }: { t: T; invitations?: Invitation[]; answer?: Actions["answer"]; heading?: 1 | 2 }) {
   const [busy, problem, run] = useAction();
   if (invitations === undefined || (heading === 2 && invitations.length === 0)) return null;
@@ -919,7 +953,7 @@ function InvitationsCard({ t, invitations, answer, heading = 2 }: { t: T; invita
           <li key={invitation.id}>
             <div>
               <p className="id-namn">
-                {invitation.resource.kind === "club" ? t("toClub") : t("toFleet")}: {invitation.title}
+                {invitationTo(t, invitation)}
               </p>
               <p className="id-detalj">
                 {t("invitedBy", { name: invitation.sent_by.name })} · {t("asRole", { role: t((["viewer", "editor"].includes(invitation.role) ? invitation.role : "member") as TextKey).toLowerCase() })}
@@ -1561,20 +1595,41 @@ function ClubView({ t, page, balance, me, actions, language, navigate }: { t: T;
 }
 
 function FleetView({ t, page, actions, language }: { t: T; page: FleetPage; actions: Actions; language: Language }) {
+  return (
+    <SharingView t={t} title="fleetTitle" name={page.title} intro="fleetIntro" none="notShared" grants={page.grants} invitations={page.invitations} actions={actions} language={language}
+      share={(email, role) => actions.shareFleet?.(page.owner.id, email, role) ?? Promise.resolve(null)} />
+  );
+}
+
+/** Dela modulen and Dela stationen (KONTO-36): the owner's, or the admin's of the club that owns
+ * it. The app sent the person here, and the page leads back. */
+function SharedView({ t, page, actions, language }: { t: T; page: ResourcePage; actions: Actions; language: Language }) {
+  const kind = page.resource.kind as SharedKind;
+  return (
+    <SharingView t={t} title={`${kind}Title`} name={thingName(page.title)} intro={`${kind}Intro`} none={`${kind}NotShared`} grants={page.grants} invitations={page.invitations} actions={actions} language={language}
+      share={(email, role) => actions.shareResource?.(kind, page.resource.id, email, role) ?? Promise.resolve(null)}
+      back={<a className="tm-knapp" href={page.link}>{t("backTo", { app: SHARED_APP[kind] })}</a>} />
+  );
+}
+
+type SharingProps = { t: T; title: TextKey; name: string; intro: TextKey; none: TextKey; grants: Grant[]; invitations: Invitation[]; actions: Actions; language: Language; share: (email: string, role: FleetRole) => Promise<string | null>; back?: ReactNode };
+
+function SharingView({ t, title, name, intro, none, grants, invitations, actions, language, share, back }: SharingProps) {
   const [role, setRole] = useState<FleetRole>("viewer");
   const [busy, problem, run] = useAction();
   return (
     <div className="id-kolumn">
       <div>
-        <p className="id-overrubrik">{page.title}</p>
-        <h1>{t("fleetTitle")}</h1>
-        <p>{t("fleetIntro")}</p>
+        <p className="id-overrubrik">{name}</p>
+        <h1>{t(title)}</h1>
+        <p>{t(intro)}</p>
+        {back}
       </div>
       <section className="tm-kort" aria-labelledby="delad-med">
         <h2 id="delad-med">{t("sharedWith")}</h2>
-        {page.grants.length === 0 && page.invitations.length === 0 ? <p className="id-detalj">{t("notShared")}</p> : null}
+        {grants.length === 0 && invitations.length === 0 ? <p className="id-detalj">{t(none)}</p> : null}
         <ul className="id-lista">
-          {page.grants.map((grant) => (
+          {grants.map((grant) => (
             <li key={grant.id}>
               <p className="id-namn">{grant.person.name}</p>
               <div className="id-knappar">
@@ -1585,7 +1640,7 @@ function FleetView({ t, page, actions, language }: { t: T; page: FleetPage; acti
               </div>
             </li>
           ))}
-          {page.invitations.map((invitation) => (
+          {invitations.map((invitation) => (
             <li key={invitation.id}>
               <div>
                 <p className="id-namn">{t("sentTo", { address: invitation.sent_to })}</p>
@@ -1604,7 +1659,7 @@ function FleetView({ t, page, actions, language }: { t: T; page: FleetPage; acti
       </section>
       <section className="tm-kort" aria-labelledby="dela">
         <h2 id="dela">{t("share")}</h2>
-        <InviteForm t={t} submitLabel="send" onSend={(email) => actions.shareFleet?.(page.owner.id, email, role) ?? Promise.resolve(null)}>
+        <InviteForm t={t} submitLabel="send" onSend={(email) => share(email, role)}>
           <fieldset className="id-val">
             <legend>{t("right")}</legend>
             {(["viewer", "editor"] as const).map((choice) => (
@@ -1629,10 +1684,10 @@ const orNull = <R,>(asked: Promise<R>): Promise<R | null> =>
 async function readPage(route: Route): Promise<Data> {
   switch (route.page) {
     case "account": {
-      const [clubs, meets, invitations, tokens, fleets] = await Promise.all([
-        api.clubs(), api.meets(), api.invitations(), api.tokens(), orNull(api.fleets()),
+      const [clubs, meets, invitations, tokens, fleets, resources] = await Promise.all([
+        api.clubs(), api.meets(), api.invitations(), api.tokens(), orNull(api.fleets()), orNull(api.resources()),
       ]);
-      return { clubs, meets, invitations, tokens, fleets };
+      return { clubs, meets, invitations, tokens, fleets, resources };
     }
     case "invitations":
       return { invitations: await api.invitations() };
@@ -1650,6 +1705,8 @@ async function readPage(route: Route): Promise<Data> {
       const [club, tokens] = await Promise.all([api.club(route.id ?? ""), orNull(api.tokens())]);
       return { club, tokens };
     }
+    case "shared":
+      return { shared: await api.resource(route.kind ?? "module", route.id ?? "") };
     case "fleet":
       return { fleet: await api.fleet(route.id ?? "") };
     case "meets":
@@ -1765,6 +1822,7 @@ export function App({ initialLanguage }: { initialLanguage: Language }) {
     withdraw: (invitation) => act(() => api.withdraw(invitation))(),
     answer: (invitation, accept) => act(() => api.answer(invitation, accept))(),
     shareFleet: (owner, email, role) => act(() => api.inviteToFleet(owner, email, role))(),
+    shareResource: (kind, id, email, role) => act(() => api.inviteToResource(kind, id, email, role))(),
     stopSharing: (grant) => act(() => api.removeGrant(grant))(),
     createMeet: (club, meet) => act(() => api.createMeet(club, meet), (made) => navigate(meetPath(made.id)))(),
     changeMeet: (meet, change) => act(() => api.changeMeet(meet, change))(),

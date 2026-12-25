@@ -426,6 +426,10 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     "trainmeet.id-1.answer": id_api.Answer,
     "trainmeet.id-1.fleet-invite": id_api.FleetInvite,
     "trainmeet.id-1.fleet-page": id_api.FleetPage,
+    "trainmeet.id-1.owned-resource": id_api.OwnedResource,
+    "trainmeet.id-1.resource-kept": id_api.ResourceKept,
+    "trainmeet.id-1.resource-access": id_api.ResourceAccess,
+    "trainmeet.id-1.resource-page": id_api.ResourcePage,
     "trainmeet.id-1.grant": id_api.Grant,
     "trainmeet.id-1.resource": id_api.Resource,
     "trainmeet.id-1.removed": id_api.Removed,
@@ -2303,6 +2307,23 @@ def id_openapi() -> str:
         created=True,
         problems=(*write, 503),
     )
+    route("get", a + "/resources", "myResources", "resource-access", many=True, problems=(401,))
+    route(
+        "get",
+        a + "/resources/{kind}/{resource}",
+        "resourcePage",
+        "resource-page",
+        problems=(401, 403, 404, 422),
+    )
+    route(
+        "post",
+        a + "/resources/{kind}/{resource}/invitations",
+        "inviteToResource",
+        "invitation",
+        "fleet-invite",
+        created=True,
+        problems=(*write, 503),
+    )
     route("delete", a + "/grants/{grant}", "removeGrant", "removed", problems=write)
     route(
         "post",
@@ -2397,6 +2418,34 @@ def id_openapi() -> str:
         "fleet-access",
         many=True,
         query=("person",),
+        problems=(401, 422),
+        app=True,
+    )
+    # The app that owns a module or a station says who owns it, and asks what is shared.
+    route(
+        "put",
+        a + "/apps/resources/{kind}/{resource}",
+        "keepResource",
+        "resource-kept",
+        "owned-resource",
+        problems=(401, 403, 422),
+        app=True,
+    )
+    route(
+        "delete",
+        a + "/apps/resources/{kind}/{resource}",
+        "dropResource",
+        "resource-kept",
+        problems=(401, 403, 422),
+        app=True,
+    )
+    route(
+        "get",
+        a + "/apps/resources",
+        "appResources",
+        "resource-access",
+        many=True,
+        query=("person", "kind"),
         problems=(401, 422),
         app=True,
     )

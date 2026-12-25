@@ -1,9 +1,9 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { ClubPage, FleetPage, Invitation, Meet, MeetPage, Session, TokenBalance } from "./api";
+import type { ClubPage, FleetPage, Invitation, Meet, MeetPage, ResourceAccess, ResourcePage, Session, TokenBalance } from "./api";
 import { days, helpAbout, helpHref, Shell, switcherApps, type ShellProps } from "./App";
 import { TEXTS } from "./i18n";
-import { routeFor } from "./routes";
+import { routeFor, tabOf } from "./routes";
 
 const kim = { id: "8a3e1f0c-1111-4222-8333-944455556666", name: "Kim Ek", initials: "KE", email: "kim@example.com" };
 const sara = { id: "1b2c3d4e-2222-4333-8444-955566667777", name: "Sara Holm", initials: "SH" };
@@ -311,6 +311,59 @@ describe("TrainMeet ID's web app", () => {
     expect(viewer).toContain("checked"); // to look at is the default
     expect(html.match(/<input[^>]*value="editor"[^>]*>/)?.[0]).not.toContain("checked");
     expect(html).toContain(">Redigera<");
+  });
+
+  it("lists the modules and stations that are the person's or shared with them", () => {
+    const module = "dddddddd-5555-4666-8777-988899990000";
+    const resources: ResourceAccess[] = [
+      { resource: { kind: "module", id: module }, title: "Modulen Kurvan", role: "owner", owner_name: "Kim Ek", link: "https://cad.test/m" },
+      { resource: { kind: "station", id: "asn" }, title: "Stationen Åsen", role: "editor", owner_name: "Sara Holm", link: "https://tkl.test/" },
+    ];
+    const html = render({ data: { clubs: [], resources } });
+    expect(html).toContain(`href="/dela/module/${module}"`);
+    expect(html).toContain(">Kurvan</a>");
+    expect(html).toContain("Modul · CAD");
+    expect(html).toContain('href="https://tkl.test/"');
+    expect(html).toContain("Station från Sara Holm · TKL");
+    expect(html).not.toContain("Du är inte med i någon klubb än.");
+    const english = render({ language: "en", data: { clubs: [], resources } });
+    expect(english).toContain("Station from Sara Holm · TKL");
+    expect(english).not.toMatch(/Modulen|Stationen/);
+  });
+
+  it("shares a module, shows who has it and leads back to CAD", () => {
+    const id = "dddddddd-5555-4666-8777-988899990000";
+    const resource = { kind: "module" as const, id };
+    const shared: ResourcePage = {
+      resource,
+      title: "Modulen Kurvan",
+      link: "https://cad.test/moduler/7",
+      grants: [{ id: "bbbbbbbb-5555-4666-8777-988899990000", person: sara, role: "editor", resource, at }],
+      invitations: [],
+    };
+    const route = routeFor(`/dela/module/${id}`);
+    expect(route).toEqual({ page: "shared", kind: "module", id });
+    expect(routeFor("/dela/station/Asn-1/")).toEqual({ page: "shared", kind: "station", id: "Asn-1" });
+    expect(routeFor("/dela/vagn/1").page).toBe("missing");
+    expect(tabOf("shared")).toBe("account");
+    const html = render({ route, data: { shared } });
+    expect(html).toContain("Dela modulen");
+    expect(html).toContain("Kurvan");
+    expect(html).toContain('href="https://cad.test/moduler/7"');
+    expect(html).toContain("Tillbaka till CAD");
+    expect(html).toContain('aria-label="Sluta dela med Sara Holm"');
+    expect(html.match(/<input[^>]*value="viewer"[^>]*>/)?.[0]).toContain("checked");
+    const alone = render({ route, data: { shared: { ...shared, grants: [] } } });
+    expect(alone).toContain("Modulen är inte delad med någon.");
+    expect(render({ language: "en", route, data: { shared } })).toContain("Share the module");
+  });
+
+  it("says what an invitation is to", () => {
+    const invitation = (kind: "module" | "station", title: string): Invitation => ({
+      id: "eeeeeeee-5555-4666-8777-988899990000", resource: { kind, id: "asn" }, role: "editor", title, sent_to: "kim@example.com", sent_by: sara, state: "waiting", at,
+    });
+    expect(render({ route: { page: "invitations" }, data: { invitations: [invitation("module", "Modulen Kurvan")] } })).toContain("Modul: Kurvan");
+    expect(render({ route: { page: "invitations" }, data: { invitations: [invitation("station", "Stationen Åsen")] } })).toContain("Station: Åsen");
   });
 
   it("speaks English too", () => {

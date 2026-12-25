@@ -51,6 +51,7 @@ from contracts.id import (
     MeetGrant,
     MeetPage,
     NewMeet,
+    OwnedResource,
     Problem,
     ProblemCode,
     RemovalPlan,
@@ -58,9 +59,14 @@ from contracts.id import (
     Removed,
     RemovedSession,
     Resource,
+    ResourceAccess,
+    ResourceId,
+    ResourceKept,
     ResourceKind,
+    ResourcePage,
     ReviewerGrant,
     Session,
+    SharedKind,
     Switcher,
     Ticket,
     TicketKeys,
@@ -359,6 +365,20 @@ def create_app(
     def invite_to_fleet(owner: UUID, body: FleetInvite, person: Person) -> Invitation:
         return roles.invite_to_fleet(person, owner, body.email, body.role)
 
+    @app.get(API + "/resources")
+    def my_resources(person: Person) -> list[ResourceAccess]:
+        return roles.resources_for(person.id)
+
+    @app.get(API + "/resources/{kind}/{resource}")
+    def resource_page(kind: SharedKind, resource: ResourceId, person: Person) -> ResourcePage:
+        return roles.resource_page(person, kind, resource)
+
+    @app.post(API + "/resources/{kind}/{resource}/invitations", status_code=201)
+    def invite_to_resource(
+        kind: SharedKind, resource: ResourceId, body: FleetInvite, person: Person
+    ) -> Invitation:
+        return roles.invite_to_resource(person, kind, resource, body.email, body.role)
+
     @app.delete(API + "/grants/{grant}")
     def remove_grant(grant: UUID, person: Person) -> Removed:
         return roles.remove_grant(person, grant)
@@ -487,6 +507,22 @@ def create_app(
     @app.get(API + "/apps/fleets")
     def fleets(person: UUID, _: App) -> list[FleetAccess]:
         return roles.fleets_for(person)
+
+    @app.put(API + "/apps/resources/{kind}/{resource}")
+    def keep_resource(
+        kind: SharedKind, resource: ResourceId, body: OwnedResource, app_name: App
+    ) -> ResourceKept:
+        """The app says who owns its module or station (KONTO-36)."""
+        return roles.keep_resource(app_name, kind, resource, body)
+
+    @app.delete(API + "/apps/resources/{kind}/{resource}")
+    def drop_resource(kind: SharedKind, resource: ResourceId, app_name: App) -> ResourceKept:
+        return roles.drop_resource(app_name, kind, resource)
+
+    @app.get(API + "/apps/resources")
+    def app_resources(person: UUID, kind: SharedKind, _: App) -> list[ResourceAccess]:
+        """The modules or the stations the person owns or that are shared with them."""
+        return roles.resources_for(person, kind)
 
     @app.get(API + "/apps/clubs")
     def app_clubs(person: UUID, _: App) -> list[Club]:
