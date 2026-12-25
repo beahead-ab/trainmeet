@@ -14,7 +14,7 @@
 // tomma fotot, som pekas ut (CAT-150); det fylls i, alla fyra godkänns och står bland fordonen
 // med sina bilder.
 //
-// Sist Utskrift och filer (#56): två filer i Tellurians format importeras som utkast och godkänns
+// Sist Utskrift och filer (#56): två filer i kortappens format importeras som utkast och godkänns
 // (CAT-186), ett fordon går ut som en fil med EVN delat (CAT-185), kontoexporten är en ZIP
 // (CAT-188), och arket med QR-etiketter skrivs ut med littera, nummer och ägarens märkning under
 // koden (CAT-184).
@@ -330,11 +330,11 @@ async function batch(page) {
 }
 
 async function files(page) {
-  // 1. Importera från Tellurian: two files, each a draft (CAT-186).
+  // 1. Importera från kortappen: two files, each a draft (CAT-186).
   await page.goto(`${BASE}/fordon`);
   await heading(page, "Fordon");
-  await add(page, "Importera från Tellurian");
-  await heading(page, "Filer i Tellurians format");
+  await add(page, "Importera från kortappen");
+  await heading(page, "Filer i kortappens format");
   await page.locator('input[type="file"]').setInputFiles([
     tellurianFile("Rps.json", {}),
     tellurianFile("B7.json", { OperatorSignature: "SJ", VehicleClass: "B7", InteroperatbilityNumber: 50, CountryRegistrationNumber: 74, VehicleNumber: "20-35 123", IsPassengerWagon: true, Scale: 1 }),
@@ -349,7 +349,7 @@ async function files(page) {
 
   // 2. The drafts in the batch's page, with the EVN joined again, and Godkänn alla (CAT-150).
   await outcome.getByRole("link", { name: "Granska och godkänn", exact: true }).click();
-  await heading(page, "Importen från Tellurian");
+  await heading(page, "Importen från kortappen");
   const rows = page.locator(".cat-omgangskort");
   await rows.nth(1).waitFor();
   const names = await rows.locator("b").allInnerTexts();
@@ -421,7 +421,7 @@ async function files(page) {
   check(paper.zoom === "1" && paper.code === 30 && paper.other === 0, `Pappret är ${JSON.stringify(paper)}.`);
   await screenshot(page, "etiketterna");
   await fleetWithTags(page);
-  console.log("Utskrift och filer: två filer från Tellurian godkända, filen ut, kontoexporten och QR-etiketten.");
+  console.log("Utskrift och filer: två filer från kortappen godkända, filen ut, kontoexporten och QR-etiketten.");
 }
 
 async function fleetWithTags(page) {
