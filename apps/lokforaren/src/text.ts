@@ -142,6 +142,7 @@ const sv = {
   trains: (numbers: string) => `tåg ${numbers}`,
   readInstructions: "Allmänna instruktioner · läs först",
   originalPdf: "Hämta tjänstens original som PDF",
+  originalAfterClaim: "Du kan hämta originalet som PDF när du har tagit tjänsten.",
   taken: "Tjänsten är tagen. Någon annan hann före.",
   // Körplan (LOK-03, LOK-20, LOK-21, LOK-22, LOK-24).
   noService: "Ingen tjänst ännu",
@@ -518,6 +519,7 @@ const en: Text = {
   trains: (numbers: string) => `train ${numbers}`,
   readInstructions: "General instructions · read first",
   originalPdf: "Download the original duty PDF",
+  originalAfterClaim: "You can download the original PDF once you have taken the duty.",
   taken: "The service is taken. Someone else was first.",
   noService: "No service yet",
   noServiceNote: "Choose your service under Trains, or wait for traffic control to hand one out.",
