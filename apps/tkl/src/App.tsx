@@ -34,6 +34,7 @@ import { StallverketSida } from "./Stallverk12";
 import { StudioInstallningar } from "./StreamDeckStudio";
 import { Stallverket } from "./Stallverket";
 import { Studio } from "./Studio";
+import { LanguageButton, t } from "./i18n";
 
 type Page = "stallverket" | "studio" | "installningar" | "fjarr";
 const PAGES: Record<Page, string> = { stallverket: "/", studio: "/studio", installningar: "/installningar", fjarr: "/fjarr" };
@@ -74,14 +75,14 @@ export function App() {
     unsaved.current = dirty ? location.href : null;
   }, []);
   const mayLeave = useCallback((next: string) => !unsaved.current || unsaved.current === next ||
-    window.confirm("Du har ändrat listan i Utsidan. Vill du lämna sidan utan att spara?"), []);
+    window.confirm(t("Du har ändrat listan i Utsidan. Vill du lämna sidan utan att spara?")), []);
   // A working copy read in anew from the cloud (#88): every page starts over with it.
   const [copy, setCopy] = useState(0);
   useEffect(() => {
     api
       .state()
       .then(setState)
-      .catch((error: unknown) => setMessage(error instanceof Error ? error.message : "TKL svarar inte."));
+      .catch((error: unknown) => setMessage(error instanceof Error ? error.message : t("TKL svarar inte.")));
     const back = () => {
       // Unlike a tab, Back and Forward move through history before the event.
       // Return to the draft on cancel without losing entries in either direction.
@@ -106,7 +107,7 @@ export function App() {
     setPage(pageOf(location.pathname));
     setPath(location.pathname);
   };
-  if (!state) return <p className="tom">{message || "Startar TKL …"}</p>;
+  if (!state) return <p className="tom">{message || t("Startar TKL …")}</p>;
   // TKL in the cloud with TrainMeet ID (#88): the login first, one for everything (TKLMOLN-10).
   if (state.login && (!state.account || (state.set_up && !state.unlocked))) {
     return (
@@ -195,14 +196,14 @@ function Frame({ state, page, navigate, connection, clock, onLock, onUpdate, rem
   const person = stations ? state.account?.person : null;
   const initials = person?.trim().split(/\s+/).slice(0, 2).map(part => [...part][0]).join("").toLocaleUpperCase("sv");
   const place = stations ? (
-    <span className="molnplats">Mina stationer {!open ? <span>{location.host}</span> : null}</span>
-  ) : first ? <span className="startplats">Första start</span> : state.station?.name ?? "Ny station";
+    <span className="molnplats">{t("Mina stationer")} {!open ? <span>{location.host}</span> : null}</span>
+  ) : first ? <span className="startplats">{t("Första start")}</span> : state.station?.name ?? t("Ny station");
   const tabs: NavItem[] = open
     ? [
-        { href: PAGES.stallverket, label: "Ställverket", current: !stations && page === "stallverket" },
-        ...(remote || page === "fjarr" ? [{ href: PAGES.fjarr, label: "Fjärr", current: page === "fjarr" }] : []),
+        { href: PAGES.stallverket, label: t("Ställverket"), current: !stations && page === "stallverket" },
+        ...(remote || page === "fjarr" ? [{ href: PAGES.fjarr, label: t("Fjärr"), current: page === "fjarr" }] : []),
         { href: PAGES.studio, label: "Studio", current: page === "studio" },
-        { href: PAGES.installningar, label: "Inställningar", current: page === "installningar" },
+        { href: PAGES.installningar, label: t("Inställningar"), current: page === "installningar" },
       ]
     : [];
   const links = tabs.map((tab) => ({ ...tab, href: onScreen(tab.href) }));
@@ -210,23 +211,23 @@ function Frame({ state, page, navigate, connection, clock, onLock, onUpdate, rem
   return (
     <>
       <Header product="TKL" productLabel="TKL" place={place} home={onScreen("/")} navLabel="TKL" tabs={links} navigate={navigate}>
-        {first ? <span className="startdator">{state.mode === "cloud" ? "Den här webbläsaren" : "Den här datorn"}</span> : null}
+        {first ? <span className="startdator">{state.mode === "cloud" ? t("Den här webbläsaren") : t("Den här datorn")}</span> : null}
         {person ? <span className="molnagare"><span>{person}</span><b aria-hidden="true">{initials}</b></span> : null}
-        {onUpdate ? <button type="button" className="tm-chip gul" onClick={onUpdate}>Ny version finns</button> : null}
+        {onUpdate ? <button type="button" className="tm-chip gul" onClick={onUpdate}>{t("Ny version finns")}</button> : null}
         {connection?.connected ? (
           <span className={`tm-chip ${approved ? "gron" : "gul"}`}>
-            {connection.hub_name ?? "Hubben"} · {approved ? "godkänd" : connection.status === "waiting" ? "väntar" : "inte godkänd"}
+            {connection.hub_name ?? t("Hubben")} · {approved ? t("godkänd") : connection.status === "waiting" ? t("väntar") : t("inte godkänd")}
           </span>
         ) : null}
         {connection?.connected && connection.preview ? <ProvChip /> : null}
         {clock ? <span className="klocka tm-mono">{clock}</span> : null}
         {onLock ? (
           <button type="button" className="lank ljus" onClick={onLock}>
-            Lås
+            {t("Lås")}
           </button>
         ) : null}
       </Header>
-      <main className="tkl">{children}</main>
+      <main className="tkl">{children}{!open || stations ? <p className="tkl-sprak"><LanguageButton /></p> : null}</main>
       {open ? <BottomNav items={links} label="TKL" navigate={navigate} /> : null}
     </>
   );
@@ -272,12 +273,12 @@ function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOp
       void api.state().then(onLocked);
       return;
     }
-    setNotice(error instanceof Error ? error.message : "Något gick fel.");
+    setNotice(error instanceof Error ? error.message : t("Något gick fel."));
   };
 
   // The clock above ticks every second. It must not restart Studio's reads.
   const testChanged = useCallback(() => {
-    void api.state().then(onLocked).catch(() => setNotice("Kunde inte läsa stationens läge."));
+    void api.state().then(onLocked).catch(() => setNotice(t("Kunde inte läsa stationens läge.")));
   }, [onLocked]);
 
   const show = useCallback((_at: string, next: View) => {
@@ -325,7 +326,7 @@ function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOp
   // Keep the guard above the settings tabs. Switching tabs and returning must
   // not send a second request while the first one is still being processed.
   const changeConnection = async (send: () => Promise<Connection>) => {
-    if (changingConnection.current) throw new Error("Vänta på svar från TKL.");
+    if (changingConnection.current) throw new Error(t("Vänta på svar från TKL."));
     changingConnection.current = true;
     setNotice("");
     try {
@@ -372,27 +373,27 @@ function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOp
   const snapshot = view?.snapshot ?? null;
   const clock = snapshot && !view?.stale ? clockAt(snapshot, heardAt, Date.now()) : undefined;
   const unavailable = !connection
-    ? "Kontrollerar anslutningen …"
+    ? t("Kontrollerar anslutningen …")
     : !connection.connected
-      ? "TKL är inte ansluten till en träff."
+      ? t("TKL är inte ansluten till en träff.")
       : connection.status === "waiting"
-        ? "Väntar på att trafikledningen godkänner TKL i Klienter."
+        ? t("Väntar på att trafikledningen godkänner TKL i Klienter.")
         : connection.status !== "approved"
-          ? connection.message ?? "TKL är inte godkänd. Anslut igen."
-          : !place ? "TKL saknar godkännande för stationens egen driftplats. Kontrollera platserna i Anslutning." : null;
+          ? connection.message ?? t("TKL är inte godkänd. Anslut igen.")
+          : !place ? t("TKL saknar godkännande för stationens egen driftplats. Kontrollera platserna i Anslutning.") : null;
   let body;
   if (page === "fjarr") {
     const klarering = path.startsWith(FJARR_KLARERING);
     body = !place ? (
-      <NotConnected onGo={() => navigate(PAGES.installningar)} text="TKL är inte ansluten och godkänd för en träff." />
+      <NotConnected onGo={() => navigate(PAGES.installningar)} text={t("TKL är inte ansluten och godkänd för en träff.")} />
     ) : (
       <>
-        <nav className="studio-flikar" aria-label="Fjärr">
+        <nav className="studio-flikar" aria-label={t("Fjärr")}>
           <button type="button" aria-current={klarering ? undefined : "page"} onClick={() => navigate(PAGES.fjarr)}>
-            Fjärrbild
+            {t("Fjärrbild")}
           </button>
           <button type="button" aria-current={klarering ? "page" : undefined} onClick={() => navigate(FJARR_KLARERING)}>
-            Tåg och klarering
+            {t("Tåg och klarering")}
           </button>
         </nav>
         <FjarrSida part={klarering ? "klarering" : "bild"} onProblem={fail} />
@@ -412,20 +413,20 @@ function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOp
       void refreshStudio().catch(fail);
     };
     const links = [
-      { title: "Utsidan", to: PAGES.studio, here: outside },
-      { title: "Spårplan", to: SPARPLAN, here: plan },
-      { title: "Rita", to: RITA, here: rita, step: 1 },
-      { title: "Dela stationen", to: DELA, here: dela },
-      { title: "Koppla in", to: KOPPLA_IN, here: koppla, step: 2 },
-      { title: "Prova", to: PROVA, here: prova, step: 3 },
-      { title: "Inställningar", to: STUDIO_INSTALLNINGAR + "/stream-deck", here: installningar },
+      { title: t("Utsidan"), to: PAGES.studio, here: outside },
+      { title: t("Spårplan"), to: SPARPLAN, here: plan },
+      { title: t("Rita"), to: RITA, here: rita, step: 1 },
+      { title: t("Dela stationen"), to: DELA, here: dela },
+      { title: t("Koppla in"), to: KOPPLA_IN, here: koppla, step: 2 },
+      { title: t("Prova"), to: PROVA, here: prova, step: 3 },
+      { title: t("Inställningar"), to: STUDIO_INSTALLNINGAR + "/stream-deck", here: installningar },
     ];
     const tab = ({ title, to, here, step }: typeof links[number]) => (
       <button key={to} type="button" aria-current={here ? "page" : undefined} onClick={() => navigate(to)}>
         {steps && step ? <span aria-hidden="true">{step}</span> : null}{title}
-        {outside && here && studio && !studio.station_model ? <span className="steg-antal" aria-hidden="true">nivå 0</span> : null}
-        {outside && step ? <span className="steg-antal" aria-hidden="true">nivå {["", "1–2", "3", "1–3"][step]}</span> : null}
-        {koppla && here && progress ? <span className="steg-antal" title="Gröna objekt av alla" aria-hidden="true">{progress}</span> : null}
+        {outside && here && studio && !studio.station_model ? <span className="steg-antal" aria-hidden="true">{t("nivå 0")}</span> : null}
+        {outside && step ? <span className="steg-antal" aria-hidden="true">{t("nivå")} {["", "1–2", "3", "1–3"][step]}</span> : null}
+        {koppla && here && progress ? <span className="steg-antal" title={t("Gröna objekt av alla")} aria-hidden="true">{progress}</span> : null}
       </button>
     );
     body = (
@@ -433,7 +434,7 @@ function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOp
         <nav className="studio-flikar" aria-label="Studio">
           {steps ? (
             <>
-              <span className="overrad">Stationen</span>
+              <span className="overrad">{t("Stationen")}</span>
               {links.filter(link => !link.step && link.to === PAGES.studio).map(tab)}
               {outside && studio?.versions?.length ? (
                 <button type="button" onClick={() => {
@@ -443,13 +444,13 @@ function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOp
                     list.querySelector("summary")?.focus();
                     list.scrollIntoView({ block: "center" });
                   }
-                }}>Versioner <span className="steg-antal" aria-hidden="true">{studio.versions.length}</span></button>
+                }}>{t("Versioner")} <span className="steg-antal" aria-hidden="true">{studio.versions.length}</span></button>
               ) : null}
               {links.filter(link => !link.step && link.to !== PAGES.studio).map(tab)}
-              <span className="overrad">Stegen</span>
+              <span className="overrad">{t("Stegen")}</span>
               {links.filter(link => link.step).map(tab)}
               <strong className="studio-station">{state.station?.name}
-                {outside ? <small>{state.software} · {state.mode === "local" ? "lokal" : "i molnet"}</small> : null}
+                {outside ? <small>{state.software} · {state.mode === "local" ? t("lokal") : t("i molnet")}</small> : null}
               </strong>
             </>
           ) : links.map(tab)}
@@ -505,8 +506,8 @@ function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOp
     // Level 1–2 (#84): the panel works on the station's own computer with or without the meet;
     // Tåg and Klarering need the hub, and say so when it is not there.
     const hubNote = connection && !connection.connected
-      ? "TKL är inte ansluten till en träff. Anslut i Inställningar › Anslutning."
-      : unavailable ?? (view ? null : `Hämtar ${place} från hubben …`);
+      ? t("TKL är inte ansluten till en träff. Anslut i Inställningar › Anslutning.")
+      : unavailable ?? (view ? null : t("Hämtar {place} från hubben …", { place: place ?? "" }));
     body = (
       <StallverketSida
         display={{ settings, change: patch => screens.change(screen, { screen: patch }) }}
@@ -527,7 +528,7 @@ function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOp
   } else if (view) {
     body = <Stallverket view={view} outside={studio?.draft ?? null} journal={journal} screen={screen} sounds={sounds} busy={busy} onSend={(a, p, c, cl) => void send(a, p, c, cl)} onExit={(s, e) => void answerExit(s, e)} />;
   } else {
-    body = <p className="tom">Hämtar {place} från hubben …</p>;
+    body = <p className="tom">{t("Hämtar")} {place} {t("från hubben …")}</p>;
   }
   return (
     <Frame state={state} page={page} navigate={navigate} connection={connection} clock={clock} onLock={() => void api.lock().then(onLocked)} remote={remoteTab(snapshot)}
@@ -537,11 +538,11 @@ function Unlocked({ state, screen, page, path, navigate, onDirty, onLocked, onOp
         <p className="notis" role="alert">
           {notice}{" "}
           <button type="button" className="lank" onClick={() => setNotice("")}>
-            Stäng
+            {t("Stäng")}
           </button>
         </p>
       ) : null}
-      {screens.identified ? <div className="skarmnummer" role="status">Skärm {screen}</div> : null}
+      {screens.identified ? <div className="skarmnummer" role="status">{t("Skärm {screen}", { screen })}</div> : null}
       {snapshot && place === snapshot.place.place && page === "stallverket" && settings.view !== "clock" ? (
         <TrackQuestions
           questions={snapshot.track_questions}
@@ -566,9 +567,9 @@ export function remoteTab(snapshot: Snapshot | null): boolean {
 function Untried({ onGo }: { onGo: () => void }) {
   return (
     <p className="notis" role="note">
-      Stationen är inte provad i Studio › Prova.{" "}
+      {t("Stationen är inte provad i Studio › Prova.")}{" "}
       <button type="button" className="lank" onClick={onGo}>
-        Prova
+        {t("Prova")}
       </button>
     </p>
   );
@@ -579,7 +580,7 @@ function NotConnected({ text, onGo }: { text: string; onGo: () => void }) {
     <div className="tom-sida">
       <p>{text}</p>
       <button type="button" className="primar" onClick={onGo}>
-        Inställningar › Anslutning
+        {t("Inställningar › Anslutning")}
       </button>
     </div>
   );

@@ -36,6 +36,7 @@
 import { chromium } from "playwright-core";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { engelska } from "./engelska.mjs";
 
 const HUB = (process.env.PROV_HUBB ?? "http://127.0.0.1:8080").replace(/\/+$/, "");
 const TKL = (process.env.PROV_TKL_FJARR ?? "http://127.0.0.1:8093").replace(/\/+$/, "");
@@ -63,7 +64,7 @@ async function screenshot(page, name) {
 
 /** Provbanan in the hub, as a browser has it: the run and its code for clients over the internet. */
 async function provbanan(browser) {
-  const context = await browser.newContext();
+  const context = await browser.newContext({ locale: "sv-SE" });
   const hub = context.request;
   const started = await hub.post(`${HUB}/api/provbanan/start`, { data: { version: 1 } });
   check(started.ok(), `Provbanan startade inte (${started.status()}).`);
@@ -196,7 +197,7 @@ async function connectRemote(page, code) {
 
 /** Norrby's own TKL at level 0, connected and approved for its place: the neighbour (FR3). */
 async function neighbourTkl(browser, hub, code) {
-  const context = await browser.newContext({ viewport: { width: 1600, height: 1000 } });
+  const context = await browser.newContext({ locale: "sv-SE", viewport: { width: 1600, height: 1000 } });
   const page = await context.newPage();
   await page.goto(`${NEIGHBOUR}/`);
   await page.getByText("Första start · tre rutor").waitFor();
@@ -425,6 +426,9 @@ async function main() {
     }
     // The parts of a remote-controlled station (#36 del d, FR50, FR51).
     const part = await parts(a, page);
+    // Fjärrställverket och den fjärrstyrda stationen på engelska (ST10).
+    await engelska(page.context(), { base: TKL, screenshot, name: "fjarr", paths: ["/", "/klarering", "/installningar"] });
+    await engelska(a.page.context(), { base: STATION, screenshot, name: "station", paths: ["/", "/studio/installningar/fjarrstyrning"] });
     const neighbourDone = NEIGHBOUR ? ", också från grannens TKL" : "";
     console.log(`Fjärrstyrningen fungerar med en riktig station: Åsens katalog har ${a.count} tågvägar; erbjuden, tagen, låst, nekad med skäl, borttagen, lagd från Stream Deck och tagen tillbaka${neighbourDone}.`);
     console.log(`Delarna: ${part} begärde sin väg ut, fjärrställverket godkände och tryckte Skickat, på ${Math.round((Date.now() - started) / 1000)} s.`);

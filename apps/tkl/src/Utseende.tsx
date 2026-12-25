@@ -9,25 +9,26 @@ import { drawing, filled, routeEnds } from "./stallverk";
 import { text, type Say } from "./texter";
 import { ownerChoices, SKIN_NAMES, skinOf, type MenuTheme, type SkinId } from "./skal";
 import type { Screens } from "./useScreens";
+import { LANGUAGE, t } from "./i18n";
 
 const skins: [SkinId, string][] = [
-  ["59", "SJ:s signalställverk modell 59."],
-  ["85", "Följer TDOK 2014:0693. Referensställverken öppnas i 85."],
-  ["95", "Följer TDOK 2021:0552."],
-  ["manover", "Ägarens panel med egna etiketter och val av vad som visas."],
-  ["foto", "Räls och landskap från stationens geometri i CAD."],
+  ["59", t("SJ:s signalställverk modell 59.")],
+  ["85", t("Följer TDOK 2014:0693. Referensställverken öppnas i 85.")],
+  ["95", t("Följer TDOK 2021:0552.")],
+  ["manover", t("Ägarens panel med egna etiketter och val av vad som visas.")],
+  ["foto", t("Räls och landskap från stationens geometri i CAD.")],
 ];
-const themes: [MenuTheme, string][] = [["system", "Följ datorn"], ["light", "Ljust"], ["dark", "Mörkt"]];
-const say: Say = (key, vars) => text("sv", key, vars);
+const themes: [MenuTheme, string][] = [["system", t("Följ datorn")], ["light", t("Ljust")], ["dark", t("Mörkt")]];
+const say: Say = (key, vars) => text(LANGUAGE, key, vars);
 type Sample = { plan: TrackPlan; state: Interlocking | null; owner: Manover | null };
 
 // Keep the five drawings out of the one-second clock updates. Pass no
 // handlers, and remove all controls in the thumbnail from keyboard focus.
 const Miniature = memo(function Miniature({ sample, id }: { sample: Sample; id: SkinId }) {
   const panel = sample.plan.panel;
-  if (!panel || !sample.state) return <span>Ingen förhandsbild</span>;
-  if (id === "foto" && !hasRealForm(panel)) return <span>Ingen CAD-geometri</span>;
-  if (id === "manover" && !sample.owner) return <span>Ingen ägarinställning</span>;
+  if (!panel || !sample.state) return <span>{t("Ingen förhandsbild")}</span>;
+  if (id === "foto" && !hasRealForm(panel)) return <span>{t("Ingen CAD-geometri")}</span>;
+  if (id === "manover" && !sample.owner) return <span>{t("Ingen ägarinställning")}</span>;
   const skin = skinOf(id, sample.owner?.symbols ?? "85");
   const state = filled(sample.state);
   const ends = routeEnds(sample.plan.route_list ?? []);
@@ -62,16 +63,16 @@ export function Utseende({ screens, level, onPlan }: Props) {
         if (!active) return;
         if (!plan?.panel) {
           setSample(null);
-          setMessage("Ingen spårplan att visa. Kontrollera stationen i Studio.");
+          setMessage(t("Ingen spårplan att visa. Kontrollera stationen i Studio."));
         } else {
           setSample({ plan, state, owner });
-          if (!state || !owner) setMessage("Alla förhandsbilder kunde inte hämtas.");
+          if (!state || !owner) setMessage(t("Alla förhandsbilder kunde inte hämtas."));
         }
       })
       .catch(() => {
         if (!active) return;
         setSample(null);
-        setMessage("Kunde inte hämta stationens spårplan.");
+        setMessage(t("Kunde inte hämta stationens spårplan."));
       })
       .finally(() => {
         window.clearTimeout(timer);
@@ -135,39 +136,39 @@ export function Utseende({ screens, level, onPlan }: Props) {
       if (!ok) failed.push(n);
     }
     setDraft(null);
-    setResult(failed.length ? "Kunde inte spara för skärm " + failed.join(", ") + "." :
-      "Sparat för skärm " + [...numbers].sort().join(", ") + ".");
+    setResult(failed.length ? t("Kunde inte spara för skärm ") + failed.join(", ") + "." :
+      t("Sparat för skärm ") + [...numbers].sort().join(", ") + ".");
   }
 
   return (
     <div className="utseende">
       <header>
-        <p className="overrad">Inställningar · Den här webbläsaren</p>
-        <h1>Utseende</h1>
-        <p>Samma spår och samma logik i alla skal. Ett skalbyte skickar aldrig några order.</p>
+        <p className="overrad">{t("Inställningar · Den här webbläsaren")}</p>
+        <h1>{t("Utseende")}</h1>
+        <p>{t("Samma spår och samma logik i alla skal. Ett skalbyte skickar aldrig några order.")}</p>
       </header>
       <section className="ruta skalruta" aria-labelledby="skaltitel">
         <div className="utseende-rubrik">
-          <h2 id="skaltitel">Skal</h2>
+          <h2 id="skaltitel">{t("Skal")}</h2>
           {sample ? (
-            <div className="utseende-val" role="group" aria-label="Skärmar för skalet">
+            <div className="utseende-val" role="group" aria-label={t("Skärmar för skalet")}>
               <button type="button" aria-pressed={!all} disabled={!!changed} onClick={() => scope(false)}>
-                Skärm {current}{plans.includes(current) ? here.view === "all" ? " · Ställverket" : " · Spårplanen" : ""}
+                {t("Skärm {current}{v}", { current, v: plans.includes(current) ? here.view === "all" ? t(" · Ställverket") : t(" · Spårplanen") : "" })}
               </button>
               <button type="button" aria-pressed={all} disabled={!!changed || !plans.length} onClick={() => scope(true)}>
-                Alla skärmar med spårplan ({plans.length})
+                {t("Alla skärmar med spårplan ({plans})", { plans: plans.length })}
               </button>
             </div>
           ) : null}
         </div>
-        {level < 1 ? <p>Den här stationen har ingen spårplan. Du kan välja färgtema för menyerna och klareringen.</p> : null}
-        {loading ? <p role="status">Hämtar spårplanen …</p> : null}
-        {message ? <p role="status">{message} <button type="button" onClick={() => setRetry(n => n + 1)}>Läs om</button></p> : null}
+        {level < 1 ? <p>{t("Den här stationen har ingen spårplan. Du kan välja färgtema för menyerna och klareringen.")}</p> : null}
+        {loading ? <p role="status">{t("Hämtar spårplanen …")}</p> : null}
+        {message ? <p role="status">{message} <button type="button" onClick={() => setRetry(n => n + 1)}>{t("Läs om")}</button></p> : null}
         {sample ? (
           <>
-            <p>{sample.plan.summary.name} · Bilderna visar ett utsnitt från när du öppnade sidan. Se aktuellt läge i Ställverket.</p>
-            {all ? <p>Skal för öppna skärmar med spårplan på den här stationen. Skärm {plans.join(", ")}.</p> :
-              !plans.includes(current) ? <p>Du ser skalet nästa gång den här skärmen visar spårplanen.</p> : null}
+            <p>{t("{name} · Bilderna visar ett utsnitt från när du öppnade sidan. Se aktuellt läge i Ställverket.", { name: sample.plan.summary.name })}</p>
+            {all ? <p>{t("Skal för öppna skärmar med spårplan på den här stationen. Skärm {v}.", { v: plans.join(", ") })}</p> :
+              !plans.includes(current) ? <p>{t("Du ser skalet nästa gång den här skärmen visar spårplanen.")}</p> : null}
             <div className="skalprov" role="radiogroup" aria-labelledby="skaltitel">
               {skins.map(([id, description]) => (
                 <div className="skalprov-kort" key={id} data-selected={skin === id}>
@@ -180,14 +181,14 @@ export function Utseende({ screens, level, onPlan }: Props) {
                         disabled={!!changed || (id === "foto" && !canPhoto)} aria-label={SKIN_NAMES[id]}
                         aria-describedby={"skalinfo-" + id} onChange={() => choose({ skin: id })} />
                       <b>{SKIN_NAMES[id]}</b>
-                      {skin === id ? <strong aria-hidden="true">Valt</strong> : null}
+                      {skin === id ? <strong aria-hidden="true">{t("Valt")}</strong> : null}
                     </span>
                     <span className="skalprov-text" id={"skalinfo-" + id}>{description}
-                      {id === "foto" && !canPhoto ? <span>Foto kräver geometri från CAD.</span> : null}
-                      {id === "manover" && sample.owner ? <span>Symboler och färger från {sample.owner.symbols}.</span> : null}
+                      {id === "foto" && !canPhoto ? <span>{t("Foto kräver geometri från CAD.")}</span> : null}
+                      {id === "manover" && sample.owner ? <span>{t("Symboler och färger från {symbols}.", { symbols: sample.owner.symbols })}</span> : null}
                     </span>
                   </label>
-                  {id === "manover" ? <button type="button" className="lank" disabled={!!pending} onClick={onPlan}>Öppna Spårplan i Studio</button> : null}
+                  {id === "manover" ? <button type="button" className="lank" disabled={!!pending} onClick={onPlan}>{t("Öppna Spårplan i Studio")}</button> : null}
                 </div>
               ))}
             </div>
@@ -196,8 +197,8 @@ export function Utseende({ screens, level, onPlan }: Props) {
       </section>
       <section className="ruta fargetema">
         <div>
-          <h2 id="tematitel">Färgtema för menyerna</h2>
-          <p>Gäller Studio, Inställningar och nederraden på skärm {current}. Skalen har egna färger.</p>
+          <h2 id="tematitel">{t("Färgtema för menyerna")}</h2>
+          <p>{t("Gäller Studio, Inställningar och nederraden på skärm {current}. Skalen har egna färger.", { current })}</p>
         </div>
         <div className="utseende-val" role="group" aria-labelledby="tematitel">
           {themes.map(([id, name]) => (
@@ -207,13 +208,13 @@ export function Utseende({ screens, level, onPlan }: Props) {
       </section>
       <footer>
         <div>
-          {changed ? <p role="alert">Skärmvalen har ändrats i ett annat fönster. Välj Avbryt och granska de nya valen.</p> :
-            unavailable ? <p role="alert">Det valda skalet kan inte visas. Välj Avbryt och granska spårplanen.</p> :
-            <p role="status">{result || (pending ? "Ändringarna är inte sparade." : "Utseendet sparas i webbläsaren per skärm.")}</p>}
+          {changed ? <p role="alert">{t("Skärmvalen har ändrats i ett annat fönster. Välj Avbryt och granska de nya valen.")}</p> :
+            unavailable ? <p role="alert">{t("Det valda skalet kan inte visas. Välj Avbryt och granska spårplanen.")}</p> :
+            <p role="status">{result || (pending ? t("Ändringarna är inte sparade.") : t("Utseendet sparas i webbläsaren per skärm."))}</p>}
           {screens.message ? <p role="alert">{screens.message}</p> : null}
         </div>
-        <button type="button" onClick={reset}>Avbryt</button>
-        <button type="button" className="primar" disabled={!pending || !!changed || !!unavailable || loading} onClick={save}>Spara</button>
+        <button type="button" onClick={reset}>{t("Avbryt")}</button>
+        <button type="button" className="primar" disabled={!pending || !!changed || !!unavailable || loading} onClick={save}>{t("Spara")}</button>
       </footer>
     </div>
   );

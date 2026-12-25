@@ -67,6 +67,8 @@ sudo sh install.sh --inga-skarmar
 
 Omstarten efter installationen görs som ett eget steg (`sudo reboot`), inte i samma kommando. Installationen loggar in användaren `trainmeet-skarm` på tty1, startar labwc och öppnar Chromium i kioskläge på `/skarm?utgang=1` och `/skarm?utgang=2`. Webbläsarna väntar på hubben och startar om om de stängs. Varje utgång sitter fast på hubben och ansluter själv, utan träffens kod, när den når hubben på `127.0.0.1`. Det är undantaget från SKARM-09. De hamnar under Väntar som Pi:ns skärm 1 och Pi:ns skärm 2. Skärmlåset är hubbens PIN. En skärm på en annan dator ansluter fortfarande med träffens kod.
 
+Pi:ns webbläsare ber om svenska, eftersom Raspberry Pi OS annars ger engelska sidor (ST10). Ett ställverk eller ett fjärrställverk byter till engelska med knappen English under Inställningar, och valet står kvar på Pi:n.
+
 Utgångarna ligger på `HDMI-A-1` och `HDMI-A-2`. Namnen står i `/etc/trainmeet/skarmar` och kan bytas där; kör sedan installationen igen så labwc får dem. De kontrolleras vid hemmaprovet. `--inga-skarmar` stänger av skärmarna vid nästa omstart och skriver `/etc/trainmeet/inga-skarmar`, så en uppdatering inte slår på dem igen. `--skarmar` slår på igen. Paketen labwc och Chromium lämnas kvar när skärmarna stängs av.
 
 ### Från klockan till telefonen

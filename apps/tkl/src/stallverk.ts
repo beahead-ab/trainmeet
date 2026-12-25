@@ -7,6 +7,7 @@
 import type { FunctionAsk, FunctionShown, Interlocking, InterlockingAnswer, Panel, PanelSignal, RouteKind, Snapshot, Targets, TrainPut } from "./api";
 import { Problem } from "./api";
 import type { Say } from "./texter";
+import { t } from "./i18n";
 
 export type Cell = [number, number];
 export type TrackState = "free" | "train" | "shunting" | "occupied" | "local" | "out_of_service" | "programming";
@@ -647,7 +648,7 @@ export const NOTHING: Valet = { choice: null, route: null, confirm: null, said: 
 const said = (text: string, ok: boolean, now: () => Date): Said => ({ text, ok, at: now().toISOString() });
 
 function heard(error: unknown): string {
-  return error instanceof Problem ? error.message : error instanceof Error ? error.message : "Något gick fel.";
+  return error instanceof Problem ? error.message : error instanceof Error ? error.message : t("Något gick fel.");
 }
 
 /** An answer from the interlocking: the new state, and its words as yes or no. */

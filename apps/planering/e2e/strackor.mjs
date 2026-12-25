@@ -6,7 +6,7 @@ import { join } from "node:path";
 export async function routes(browser, root) {
   const errors = [];
   for (const [width,height] of [[1920,1281], [390,844], [320,640], [740,360]]) {
-    const page = await browser.newPage({ viewport: {width,height} });
+    const page = await browser.newPage({ locale: "sv-SE", viewport: {width,height} });
     page.setDefaultTimeout(7000);
     page.setDefaultNavigationTimeout(30000);
     page.on("pageerror", error => errors.push(error.message));

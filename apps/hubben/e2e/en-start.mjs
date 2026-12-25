@@ -13,7 +13,7 @@ const matches = request => new URL(request.url()).pathname === start;
 const errors = [];
 try {
   const page = async width => {
-    const context = await browser.newContext({ baseURL, viewport: { width, height: 900 } });
+    const context = await browser.newContext({ locale: "sv-SE", baseURL, viewport: { width, height: 900 } });
     const result = await context.request.post("/api/hub/login", { data: { pin: process.env.PROV_PIN } });
     assert.equal(result.status(), 200);
     const tab = await context.newPage();

@@ -10,7 +10,7 @@ let browser;
 try {
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
   for (const width of [1920, 390]) {
-    const page = await browser.newPage({ viewport: { width, height: width === 390 ? 844 : 2711 } });
+    const page = await browser.newPage({ locale: "sv-SE", viewport: { width, height: width === 390 ? 844 : 2711 } });
     const writes = [];
     page.on("request", (req) => { if (req.method() !== "GET") writes.push(req.method()); });
     await page.goto(server.resolvedUrls.local[0] + "apps/trafikledning/e2e/paminnelser.html");
@@ -101,7 +101,7 @@ try {
     await page.close();
   }
   for (const width of [1920, 390, 320]) {
-    const page = await browser.newPage({ viewport: { width, height: width === 1920 ? 1080 : 844 } });
+    const page = await browser.newPage({ locale: "sv-SE", viewport: { width, height: width === 1920 ? 1080 : 844 } });
     page.setDefaultTimeout(5000);
     for (const screen of [false, true]) {
       await page.goto(server.resolvedUrls.local[0] + "apps/trafikledning/e2e/paminnelser.html?lang" + (screen ? "&skarm" : ""));

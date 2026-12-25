@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 
 export async function testClockCodes(browser, base) {
-  const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+  const page = await browser.newPage({ locale: "sv-SE", viewport: { width: 1366, height: 768 } });
   page.setDefaultTimeout(7500);
   const errors = [];
   page.on("pageerror", e => errors.push(e.message));

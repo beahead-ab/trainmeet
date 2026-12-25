@@ -10,6 +10,7 @@ import { PhotoImage } from "./Foto";
 import { arcThrough, furthestFromChord, gableLine, mmText, onGable, projectPath, fromA, type Point, type Seg } from "./geometry";
 import { hasLandscape, LandscapeUnderlay } from "./Landskap";
 import type { Landscape } from "./landskapapi";
+import { LOCALE, t } from "./i18n";
 
 export type Layers = { tracks: boolean; numbers: boolean; gables: boolean; photo: boolean; landscape: boolean };
 export type Selection = { kind: "switch" | "piece" | "node" | "label"; id: string } | null;
@@ -245,26 +246,26 @@ export function Canvas({ view, tool, layers, selected, checks, zoom = 1, onOps, 
   return (
     <div className="cad-duk">
       <div className="cad-duk-topp">
-        <div className="cad-vaxel" role="tablist" aria-label="Lager under ritningen">
+        <div className="cad-vaxel" role="tablist" aria-label={t("Lager under ritningen")}>
           <button type="button" role="tab" aria-selected={plain} onClick={() => onLayers?.({ ...layers, photo: false, landscape: false })}>
-            Ritning
+            {t("Ritning")}
           </button>
           {view.photo ? (
             <button type="button" role="tab" aria-selected={under} onClick={() => onLayers?.({ ...layers, photo: true, landscape: false })}>
-              Fotot under
+              {t("Fotot under")}
             </button>
           ) : (
-            <button type="button" role="tab" aria-selected="false" disabled title="Fota modulen under Foto på modulens sida">
-              Fotot under <span className="cad-kommer-text">inget foto</span>
+            <button type="button" role="tab" aria-selected="false" disabled title={t("Fota modulen under Foto på modulens sida")}>
+              {t("Fotot under")} <span className="cad-kommer-text">{t("inget foto")}</span>
             </button>
           )}
           {hasLandscape(landscape) ? (
             <button type="button" role="tab" aria-selected={landscapeOn} onClick={() => onLayers?.({ ...layers, photo: false, landscape: true })}>
-              Landskap
+              {t("Landskap")}
             </button>
           ) : (
-            <button type="button" role="tab" aria-selected="false" disabled title="Gör landskapet under Landskap på modulens sida">
-              Landskap <span className="cad-kommer-text">inget landskap</span>
+            <button type="button" role="tab" aria-selected="false" disabled title={t("Gör landskapet under Landskap på modulens sida")}>
+              {t("Landskap")} <span className="cad-kommer-text">{t("inget landskap")}</span>
             </button>
           )}
         </div>
@@ -273,11 +274,11 @@ export function Canvas({ view, tool, layers, selected, checks, zoom = 1, onOps, 
           {pointer ? `x ${mmText(pointer[0])} · y ${mmText(pointer[1])} mm` : "x – · y – mm"}
         </span>
         <span className="cad-zoom">
-          <button type="button" className="tm-knapp liten" aria-label="Zooma ut" onClick={() => onZoom?.(Math.max(1, zoom / 1.5))} disabled={zoom <= 1}>
+          <button type="button" className="tm-knapp liten" aria-label={t("Zooma ut")} onClick={() => onZoom?.(Math.max(1, zoom / 1.5))} disabled={zoom <= 1}>
             −
           </button>
           <span className="tm-mono">{Math.round(zoom * 100)} %</span>
-          <button type="button" className="tm-knapp liten" aria-label="Zooma in" onClick={() => onZoom?.(Math.min(6, zoom * 1.5))}>
+          <button type="button" className="tm-knapp liten" aria-label={t("Zooma in")} onClick={() => onZoom?.(Math.min(6, zoom * 1.5))}>
             +
           </button>
         </span>
@@ -286,7 +287,7 @@ export function Canvas({ view, tool, layers, selected, checks, zoom = 1, onOps, 
         className={`cad-ritning cad-duk-yta verktyg-${tool}`}
         viewBox={viewBox}
         role="application"
-        aria-label="Ritningen i millimeter"
+        aria-label={t("Ritningen i millimeter")}
         preserveAspectRatio="xMidYMid meet"
         onPointerDown={down}
         onPointerMove={move}
@@ -415,22 +416,22 @@ export function Canvas({ view, tool, layers, selected, checks, zoom = 1, onOps, 
         </g>
         <g className="cad-texter" fontSize={unit * 2.6}>
           <text x={corner([0, 0])[0]} y={minY - pad * 0.62} textAnchor="start" className="cad-gavel-text">
-            GAVEL A
+            {t("GAVEL A")}
           </text>
           <text x={Math.max(...xs)} y={minY - pad * 0.62} textAnchor="end" className="cad-gavel-text">
-            GAVEL B
+            {t("GAVEL B")}
           </text>
           <text x={corner([0, 0])[0] + unit * 8} y={minY - pad * 0.18} textAnchor="start" className="cad-kant1-text">
-            KANT 1
+            {t("KANT 1")}
           </text>
         </g>
       </svg>
       <p className="cad-duk-fot">
-        <span>Spår totalt {(view.stats.track_length / 1000).toLocaleString("sv-SE", { maximumFractionDigits: 1 })} m</span>
-        <span>{view.stats.switches === 1 ? "1 växel" : `${view.stats.switches} växlar`}</span>
+        <span>{t("Spår totalt {v} m", { v: (view.stats.track_length / 1000).toLocaleString(LOCALE, { maximumFractionDigits: 1 }) })}</span>
+        <span>{view.stats.switches === 1 ? t("1 växel") : t("{switches} växlar", { switches: view.stats.switches })}</span>
         {(view.drawing.source === "photo" || view.drawing.source === "sketch") && view.stats.deviation ? (
           <span>
-            Avviker från {view.drawing.source === "sketch" ? "skissen" : "fotot"}: median {view.stats.deviation.median.toLocaleString("sv-SE")} mm, högst {view.stats.deviation.max.toLocaleString("sv-SE")} mm
+            {t("Avviker från {v}: median {v2} mm, högst {v3} mm", { v: view.drawing.source === "sketch" ? t("skissen") : t("fotot"), v2: view.stats.deviation.median.toLocaleString(LOCALE), v3: view.stats.deviation.max.toLocaleString(LOCALE) })}
           </span>
         ) : null}
       </p>

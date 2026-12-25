@@ -16,7 +16,7 @@ try {
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
   for (const width of [390, 320, 1440]) {
     screenWidth = width;
-    const page = await browser.newPage({ viewport: { width, height: 844 }, colorScheme: width === 320 ? "dark" : "light" });
+    const page = await browser.newPage({ locale: "sv-SE", viewport: { width, height: 844 }, colorScheme: width === 320 ? "dark" : "light" });
     const errors = [];
     page.on("pageerror", e => errors.push(e.message));
     page.on("console", e => { if (e.text().includes("ResizeObserver loop")) errors.push(e.text()); });

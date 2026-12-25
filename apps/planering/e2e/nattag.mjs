@@ -71,7 +71,7 @@ export async function nightTrain({ page, reader, open, get, path }) {
   assert.deepEqual(JSON.parse(await file(reader, "Paketets JSON", "-v1-paket.json")), version);
   assert.deepEqual(version.clock.stop_reasons, ["Trafikstopp", "Rast", "Tekniskt stopp"]);
   const stations = await file(reader, "Stationstidtabeller", "-v1-stationstidtabeller.html");
-  const sheet = await reader.context().browser().newPage({ javaScriptEnabled: false, viewport: { width: 1160, height: 840 } });
+  const sheet = await reader.context().browser().newPage({ locale: "sv-SE", javaScriptEnabled: false, viewport: { width: 1160, height: 840 } });
   await sheet.setContent(stations);
   const station = sheet.locator("section").filter({ has: sheet.getByRole("heading", { name: "Munkerød" }) });
   assert.equal(await sheet.locator("thead .utgava").count(), 28);

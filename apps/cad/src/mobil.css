@@ -820,3 +820,7 @@
 .mob-valkort .cad-tagg {
   align-self: flex-start;
 }
+.mob-sprak {
+  margin: 0;
+  text-align: center;
+}

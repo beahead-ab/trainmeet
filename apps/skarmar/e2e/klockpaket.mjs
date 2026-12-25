@@ -8,7 +8,7 @@ await server.listen();
 let browser;
 try {
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
-  const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, colorScheme: "dark" });
+  const page = await browser.newPage({ locale: "sv-SE", viewport: { width: 1920, height: 1080 }, colorScheme: "dark" });
   page.setDefaultTimeout(12000);
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));

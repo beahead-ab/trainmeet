@@ -82,6 +82,18 @@ a {
 .tm-hoppa:focus {
   top: 12px;
 }
+/* The other language, in the page's foot. */
+.tm-sprak {
+  min-height: 28px;
+  padding: 2px 4px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
 
 /* The header: always dark. */
 .tm-sidhuvud {

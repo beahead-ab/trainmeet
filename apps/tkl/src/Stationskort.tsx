@@ -2,12 +2,13 @@
 // for the open station stay in the browser's working copy, even with unapplied drafts.
 import { useEffect, useState } from "react";
 import { api, type CloudStation, type StationCard } from "./api";
+import { LOCALE, t } from "./i18n";
 
-const LEVELS = ["Klarering", "Växlar", "Signaler", "LocoNet"];
+const LEVELS = [t("Klarering"), t("Växlar"), t("Signaler"), "LocoNet"];
 
 /** When a station was saved, as the owner reads it. */
 export function savedAt(iso: string): string {
-  return new Date(iso).toLocaleString("sv-SE", { dateStyle: "medium", timeStyle: "short" });
+  return new Date(iso).toLocaleString(LOCALE, { dateStyle: "medium", timeStyle: "short" });
 }
 
 type CardProps = {
@@ -22,18 +23,18 @@ type CardProps = {
 };
 
 function Miniatyr({ card }: { card: StationCard }) {
-  if (!card.level) return <p>Nivå 0 · ingen spårplan<br />Klarering med grannarna</p>;
+  if (!card.level) return <p>{t("Nivå 0 · ingen spårplan")}<br />{t("Klarering med grannarna")}</p>;
   const lines = card.lines ?? [];
   const cells = lines.flat();
   if (!cells.length) return (
-    <p><b>{card.switches}</b>{card.switches === 1 ? "växel" : "växlar"} · ingen miniatyr än</p>
+    <p><b>{card.switches}</b>{t("{v} · ingen miniatyr än", { v: card.switches === 1 ? t("växel") : t("växlar") })}</p>
   );
   const x = cells.map(([x]) => x);
   const y = cells.map(([, y]) => y);
   const left = Math.min(...x), top = Math.min(...y);
   const width = Math.max(...x) - left, height = Math.max(...y) - top;
   return (
-    <svg role="img" aria-label={`Sparad spårplan med ${card.switches} ${card.switches === 1 ? "växel" : "växlar"}`}
+    <svg role="img" aria-label={t("Sparad spårplan med {switches} {v}", { switches: card.switches, v: card.switches === 1 ? t("växel") : t("växlar") })}
       viewBox={`${left - 1} ${top - 1} ${width + 2} ${height + 2}`}>
       {lines.map((line, i) => <polyline key={i} points={line.join(" ")} vectorEffect="non-scaling-stroke" />)}
     </svg>
@@ -50,40 +51,40 @@ export function StationskortVy({
       <div className="miniatyr">
         {card ? <Miniatyr card={card} /> : failed ? (
           <div role="status">
-            <p>Spårplan och nivå gick inte att hämta.</p>
-            <button type="button" disabled={busy} onClick={onRetry}>Försök igen</button>
+            <p>{t("Spårplan och nivå gick inte att hämta.")}</p>
+            <button type="button" disabled={busy} onClick={onRetry}>{t("Försök igen")}</button>
           </div>
-        ) : <p role="status">Hämtar spårplan och nivå …</p>}
+        ) : <p role="status">{t("Hämtar spårplan och nivå …")}</p>}
       </div>
       <div className="korttext">
         <div className="kortnamn">
           <h2>{s.name} <small className="tm-mono">{s.station_id}</small></h2>
-          {card ? <span className={`niva niva-${card.level}`}>Nivå {card.level} · {LEVELS[card.level]}</span> : null}
+          {card ? <span className={`niva niva-${card.level}`}>{t("Nivå {level} ·", { level: card.level })} {LEVELS[card.level]}</span> : null}
         </div>
         <dl>
-          <div><dt>I Synk</dt><dd>Version {s.version} · sparad <time dateTime={s.saved}>{savedAt(s.saved)}</time></dd></div>
-          <div><dt>Till träffen</dt><dd>{card
-            ? `Utsidan · ${card.tracks} spår · ${card.exits} ${card.exits === 1 ? "utfart" : "utfarter"}`
-            : "Bara utsidan"}</dd></div>
-          <div><dt>Lokalt</dt><dd>{!card ? "Uppgift saknas" : card.level === 3 ? "LocoNet kräver lokal TKL"
-            : card.level ? "Spårplan för lokal TKL" : "Klarering med grannarna"}</dd></div>
+          <div><dt>{t("I Synk")}</dt><dd>{t("Version {version} · sparad", { version: s.version })} <time dateTime={s.saved}>{savedAt(s.saved)}</time></dd></div>
+          <div><dt>{t("Till träffen")}</dt><dd>{card
+            ? t("Utsidan · {tracks} spår · {exits} {v}", { tracks: card.tracks, exits: card.exits, v: card.exits === 1 ? t("utfart") : t("utfarter") })
+            : t("Bara utsidan")}</dd></div>
+          <div><dt>{t("Lokalt")}</dt><dd>{!card ? t("Uppgift saknas") : card.level === 3 ? t("LocoNet kräver lokal TKL")
+            : card.level ? t("Spårplan för lokal TKL") : t("Klarering med grannarna")}</dd></div>
         </dl>
         {s.owner ? (
-          <p className="delad">Delad av {s.owner}. {s.may_edit ? "Du får ändra." : "Du får titta, men inte spara i molnet."}</p>
+          <p className="delad">{t("Delad av {owner}. {v}", { owner: s.owner, v: s.may_edit ? t("Du får ändra.") : t("Du får titta, men inte spara i molnet.") })}</p>
         ) : (
-          <button type="button" className="lank dela" disabled={busy} onClick={() => onShare(s)}>Dela med en person</button>
+          <button type="button" className="lank dela" disabled={busy} onClick={() => onShare(s)}>{t("Dela med en person")}</button>
         )}
-        {here ? <p className="har">Öppen här · genvägarna behåller arbetskopian.</p> : null}
-        <div className="kortval" role="group" aria-label={`Val för ${s.name} (${s.station_id})`}>
-          <button type="button" disabled={busy} onClick={() => follow("/studio")}>{here ? "Fortsätt i Studio" : "Öppna i Studio"}</button>
+        {here ? <p className="har">{t("Öppen här · genvägarna behåller arbetskopian.")}</p> : null}
+        <div className="kortval" role="group" aria-label={t("Val för {name} ({station_id})", { name: s.name, station_id: s.station_id })}>
+          <button type="button" disabled={busy} onClick={() => follow("/studio")}>{here ? t("Fortsätt i Studio") : t("Öppna i Studio")}</button>
           {level != null ? (
             <button type="button" disabled={busy} onClick={() => follow(level ? "/studio/prova" : "/studio/rita")}>
-              {level ? "Prova" : "Lägg till spårplan"}
+              {level ? t("Prova") : t("Lägg till spårplan")}
             </button>
           ) : null}
-          <button type="button" className="lank" title={here ? "Ersätt arbetskopian med den sparade versionen" : "Öppna Ställverket"}
+          <button type="button" className="lank" title={here ? t("Ersätt arbetskopian med den sparade versionen") : t("Öppna Ställverket")}
             disabled={busy} onClick={() => onOpen(s)}>
-            {here ? "Läs in igen" : "Ställverket"}
+            {here ? t("Läs in igen") : t("Ställverket")}
           </button>
         </div>
       </div>
@@ -135,13 +136,13 @@ export function Stationslista({ stations, open, ...props }: Omit<CardProps, "sta
     <>
       {stations.length > PAGE_SIZE ? (
         <div className="kortfilter">
-          <label>Sök station
+          <label>{t("Sök station")}
             <input type="search" value={search} onChange={e => { setSearch(e.target.value); setPage(0); }} />
           </label>
-          <p role="status">{total ? `Visar ${from + 1}–${from + visible.length} av ${total}` : "Inga stationer hittades."}</p>
+          <p role="status">{total ? t("Visar {v}–{v2} av {total}", { v: from + 1, v2: from + visible.length, total }) : t("Inga stationer hittades.")}</p>
           {last > 0 ? <>
-            <button type="button" disabled={!index} onClick={() => setPage(index - 1)}>Föregående</button>
-            <button type="button" disabled={index >= last} onClick={() => setPage(index + 1)}>Nästa</button>
+            <button type="button" disabled={!index} onClick={() => setPage(index - 1)}>{t("Föregående")}</button>
+            <button type="button" disabled={index >= last} onClick={() => setPage(index + 1)}>{t("Nästa")}</button>
           </> : null}
         </div>
       ) : null}
