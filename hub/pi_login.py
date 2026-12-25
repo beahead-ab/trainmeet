@@ -154,10 +154,12 @@ class PiTickets:
         self.login.keep_pi_ticket(attempt, ticket)
         return found.back + "?" + urlencode({"attempt": attempt})
 
-    def gone(self, issuer: str, people: list[UUID]) -> list[UUID]:
+    def gone(self, keys: list[str], people: list[UUID]) -> list[UUID]:
         """Those of a Pi's people whose account is gone in ID (KONTO-31, #345), if it is this
-        hub's ID they came from: another ID's accounts are not known here."""
-        if issuer.rstrip("/") != self.roles.settings.id_public:
+        hub's ID they came from: another ID's accounts are not known here. The keys say which
+        ID it is; ID never drops one, and its addresses may differ (web app and Keycloak)."""
+        ours = {key.get("kid") for key in self.roles.keys().get("keys", [])}
+        if ours.isdisjoint(keys):
             return []
         return self.roles.gone(people)
 
@@ -177,7 +179,7 @@ class PiTickets:
         id_meet = self.id_meet_of(meet)
         held = self.roles.at_meet(checked.person.id, id_meet) if id_meet else set()
         # Someone with a role has an account: ID is asked about the account only without one.
-        gone = not held and bool(self.gone(issuer, [UUID(checked.person.id)]))
+        gone = not held and bool(self.roles.gone([UUID(checked.person.id)]))
         return PiRoles(roles={str(id_meet): sorted(held)} if id_meet else {}, gone=gone)
 
 
@@ -256,7 +258,7 @@ def cloud_router(
         (KONTO-31, #345). Asked with the Pi's key; ID's ids go in and out, never a name."""
         response.headers["Cache-Control"] = "no-store"
         follower_of(meet, authorization)
-        found = tickets.gone(asked.issuer, asked.people)
+        found = tickets.gone(asked.keys, asked.people)
         return PiPeopleGone(gone=found).model_dump(mode="json")
 
     return routes

@@ -5,11 +5,15 @@
   "additionalProperties": true,
   "description": "Pi:n frågar molnhubben om någon den har uppgifter om har tagit bort sitt konto medan den\nvar utan internet (KONTO-31, #345). Bara Pi:n med sin nyckel frågar.",
   "properties": {
-    "issuer": {
-      "description": "Det TrainMeet ID som personernas biljetter kom ifrån.",
-      "maxLength": 300,
-      "title": "Issuer",
-      "type": "string"
+    "keys": {
+      "description": "Namnen på nycklarna (kid) som Pi:n har från det TrainMeet ID biljetterna kom ifrån. Molnhubben svarar bara för sitt eget ID.",
+      "items": {
+        "maxLength": 100,
+        "type": "string"
+      },
+      "maxItems": 100,
+      "title": "Keys",
+      "type": "array"
     },
     "people": {
       "items": {
@@ -22,7 +26,7 @@
     }
   },
   "required": [
-    "issuer",
+    "keys",
     "people"
   ],
   "type": "object"

@@ -52,12 +52,12 @@ class PiAccounts:
         people = sorted(self._people()) if keys else []
         if not keys or not people:
             return True
-        issuer = str(json.loads(keys).get("issuer", ""))
+        names = [str(key["kid"]) for key in json.loads(keys).get("keys", []) if "kid" in key]
         headers = {"Content-Type": "application/json", HEADER: PROTOCOL}
         headers["Authorization"] = f"Bearer {reach.key}"
         url = f"{reach.address}/api/sync/1/meets/{quote(reach.meet, safe='')}/id-people"
         for start in range(0, len(people), AT_ONCE):
-            asked = PiPeopleAsk(issuer=issuer, people=people[start : start + AT_ONCE])
+            asked = PiPeopleAsk(keys=names, people=people[start : start + AT_ONCE])
             body = asked.model_dump_json().encode()
             status, answer = self.call("POST", url, headers, body, 5.0)
             if status in (404, 405):

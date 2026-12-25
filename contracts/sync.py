@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from enum import StrEnum
-from typing import Any, Final
+from typing import Annotated, Any, Final
 from uuid import UUID
 
 from pydantic import Field, model_validator
@@ -510,8 +510,10 @@ class PiPeopleAsk(Contract):
     """Pi:n frågar molnhubben om någon den har uppgifter om har tagit bort sitt konto medan den
     var utan internet (KONTO-31, #345). Bara Pi:n med sin nyckel frågar."""
 
-    issuer: str = Field(
-        max_length=300, description="Det TrainMeet ID som personernas biljetter kom ifrån."
+    keys: list[Annotated[str, Field(max_length=100)]] = Field(
+        max_length=100,
+        description="Namnen på nycklarna (kid) som Pi:n har från det TrainMeet ID biljetterna kom "
+        "ifrån. Molnhubben svarar bara för sitt eget ID.",
     )
     people: list[UUID] = Field(max_length=500)
 

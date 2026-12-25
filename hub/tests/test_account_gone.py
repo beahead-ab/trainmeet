@@ -28,7 +28,6 @@ from hub.local import LocalLogin, Person
 from hub.pi_login import RolesFromId
 from hub.tests.test_id_roles import AUTUMN
 from hub.tests.test_pi_ticket import (  # noqa: F401 (fixtures)
-    ID_PUBLIC,
     PI,
     Internet,
     PretendIdTickets,
@@ -236,7 +235,7 @@ def test_only_the_pi_with_its_key_asks_who_is_gone(
     pretend: PretendIdTickets,  # noqa: F811
 ) -> None:
     asked = f"/api/sync/1/meets/{MEET}/id-people"
-    body = {"issuer": ID_PUBLIC, "people": [pretend.subject]}
+    body = {"keys": ["b1"], "people": [pretend.subject]}
     assert cloud.post(asked, json=body).status_code == 401
     key = follower(pi).links.reaches()[0].key
     as_pi = {"Authorization": f"Bearer {key}", "TrainMeet-Sync": "trainmeet.sync/1"}
@@ -244,7 +243,7 @@ def test_only_the_pi_with_its_key_asks_who_is_gone(
     pretend.account_gone = True
     assert cloud.post(asked, json=body, headers=as_pi).json() == {"gone": [pretend.subject]}
     # The accounts of another TrainMeet ID, such as the test environment's, are not this one's.
-    another = {**body, "issuer": "https://ett-annat.example.test"}
+    another = {**body, "keys": ["ett-annat"]}
     assert cloud.post(asked, json=another, headers=as_pi).json() == {"gone": []}
     too_many = {**body, "people": [pretend.subject] * 501}
     assert cloud.post(asked, json=too_many, headers=as_pi).status_code == 422

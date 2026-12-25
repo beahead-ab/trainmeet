@@ -37,7 +37,8 @@ from hub.tests.test_synk import SYNC, follow, link, set_up, wire
 from synk.follower import Unreachable
 
 ID_API = "http://id-api:8080"
-ID_PUBLIC = "https://id.example.test"
+ID_PUBLIC = "https://id-appen.example.test"
+"""Who the tickets are from: ID's web app, which need not have Keycloak's address (ISSUER)."""
 PI = "http://pi.local"
 
 

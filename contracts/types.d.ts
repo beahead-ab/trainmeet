@@ -36568,10 +36568,10 @@ export interface components {
          */
         "trainmeet.sync-1.pi-people-ask": {
             /**
-             * Issuer
-             * @description Det TrainMeet ID som personernas biljetter kom ifrån.
+             * Keys
+             * @description Namnen på nycklarna (kid) som Pi:n har från det TrainMeet ID biljetterna kom ifrån. Molnhubben svarar bara för sitt eget ID.
              */
-            issuer: string;
+            keys: string[];
             /** People */
             people: string[];
         } & {
