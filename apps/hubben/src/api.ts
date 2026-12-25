@@ -134,6 +134,8 @@ export const hub = {
   logInAgain: () => call<unknown>("/api/hub/id/again", {}, {}, changedLogin),
   // På den här hubben (SYNK-07): the hub's name, and a new PIN with the current one first.
   rename: (name: string) => call<HubInfo>("/api/hub/name", { name }),
+  defaultLanguage: (language: Schemas["trainmeet.hub-1.language"]["language"]) =>
+    call<HubInfo>("/api/hub/language", { language }),
   changePin: (pin: string, newPin: string) => call<unknown>("/api/hub/pin", { pin, new_pin: newPin }),
   /** Logga ut; after a login with ID the browser goes to ID to log out there too (KONTO-01). */
   logOut: () => call<LoggedOut>("/api/hub/logout", {}, {}, changedLogin),

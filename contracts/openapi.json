@@ -3373,6 +3373,38 @@
         ]
       }
     },
+    "/api/hub/language": {
+      "post": {
+        "operationId": "setHubLanguage",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.hub-1.info"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/trainmeet.hub-1.language"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "clientKey": []
+          }
+        ]
+      }
+    },
     "/api/hub/pin": {
       "post": {
         "operationId": "changePin",
@@ -45575,6 +45607,22 @@
             "title": "Name",
             "type": "string"
           },
+          "default_language": {
+            "anyOf": [
+              {
+                "enum": [
+                  "sv",
+                  "en"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Hubbens grundspråk, om ett har valts. Annars används webbläsarens språk.",
+            "title": "Default Language"
+          },
           "set_up": {
             "description": "Har hubben fått namn och PIN vid första start?",
             "title": "Set Up",
@@ -45777,6 +45825,32 @@
           "name"
         ],
         "title": "Rename",
+        "type": "object"
+      },
+      "trainmeet.hub-1.language": {
+        "additionalProperties": false,
+        "description": "Grundspråk på den här hubben (SYNK-07, ST10). Tomt värde återgår till webbläsarens språk.",
+        "properties": {
+          "language": {
+            "anyOf": [
+              {
+                "enum": [
+                  "sv",
+                  "en"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          }
+        },
+        "required": [
+          "language"
+        ],
+        "title": "LanguageChange",
         "type": "object"
       },
       "trainmeet.hub-1.pin-change": {

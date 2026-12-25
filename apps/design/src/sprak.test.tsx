@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { changeLanguage, decimal, LANGUAGE, LanguageButton, LOCALE, otherLanguage, startLanguage, texts, uncovered } from "./sprak";
+import { applyHubLanguage, changeLanguage, followHubLanguage, decimal, LANGUAGE, LanguageButton, LOCALE, otherLanguage, startLanguage, texts, uncovered } from "./sprak";
 
 const en = { "Modul {number}": "Module {number}", Spara: "Save" } as const;
 
@@ -11,6 +11,22 @@ describe("the language of the apps (ST10)", () => {
     expect(startLanguage(null, ["sv-SE", "en"])).toBe("sv");
     expect(startLanguage(null, ["nb-NO", "sv"])).toBe("sv");
     expect(startLanguage("nl", ["de-DE"])).toBe("en");
+  });
+
+  it("applies the local Hub default only in the absence of an explicit choice", () => {
+    try {
+      followHubLanguage("en");
+      expect(LANGUAGE).toBe("en");
+      changeLanguage("sv");
+      applyHubLanguage("en");
+      expect(LANGUAGE).toBe("sv");
+      followHubLanguage("en");
+      expect(LANGUAGE).toBe("en");
+      applyHubLanguage(null);
+      expect(LANGUAGE).toBe("sv");
+    } finally {
+      followHubLanguage();
+    }
   });
 
   it("is Swedish without a browser, as in the tests", () => {

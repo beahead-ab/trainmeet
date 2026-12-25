@@ -15,6 +15,9 @@ export function startLanguage(stored: string | null, browser: readonly string[])
   return browser.some((tag) => tag.toLowerCase().startsWith("sv")) ? "sv" : "en";
 }
 
+let preference: Language | undefined;
+let browserLanguage: Language = "sv";
+
 function readLanguage(): Language {
   // Without a browser, as in the unit tests, the language is the source's own.
   if (typeof window === "undefined") return "sv";
@@ -24,7 +27,9 @@ function readLanguage(): Language {
   } catch {
     stored = null;
   }
-  return startLanguage(stored, navigator.languages ?? [navigator.language]);
+  browserLanguage = startLanguage(null, navigator.languages ?? [navigator.language]);
+  preference = stored === "sv" || stored === "en" ? stored : undefined;
+  return preference ?? browserLanguage;
 }
 
 export let LANGUAGE: Language = readLanguage();
@@ -77,7 +82,23 @@ export const decimal = (number: string, language: Language = LANGUAGE) => (langu
 
 export const otherLanguage = (language: Language = LANGUAGE): Language => (language === "sv" ? "en" : "sv");
 
+/** Used on a Hub, with an explicit browser choice taking precedence (SYNK-07). */
+export function applyHubLanguage(defaultLanguage?: Language | null): void {
+  setLanguage(preference ?? defaultLanguage ?? browserLanguage);
+}
+
+export function followHubLanguage(defaultLanguage?: Language | null): void {
+  preference = undefined;
+  try {
+    if (typeof window !== "undefined") window.localStorage.removeItem(STORED);
+  } catch {
+    // Following the Hub also works when storage is disabled.
+  }
+  applyHubLanguage(defaultLanguage);
+}
+
 export function changeLanguage(language: Language): void {
+  preference = language;
   try {
     if (typeof window !== "undefined") window.localStorage.setItem(STORED, language);
   } catch {
