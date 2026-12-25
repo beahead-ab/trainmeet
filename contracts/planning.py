@@ -19,7 +19,7 @@ from uuid import UUID
 
 from pydantic import Discriminator, Field, Tag, TypeAdapter, model_validator
 
-from contracts.common import Contract, Id, Language, Text, Weekday
+from contracts.common import Contract, Id, Language, Text, TimeOfDay, Weekday
 from contracts.drift import ChangeNames, DriftChange, Leader, ProposalStatus, StationProposed
 from contracts.meet import (
     Attachment,
@@ -121,10 +121,23 @@ class Rulebook(Contract):
 # --- Questions and the report --------------------------------------------------------------
 
 
+class ListedCall(Contract):
+    """What one station list says about a train's visit, when the lists disagree (IMPORT-16)."""
+
+    track: Text | None = None
+    arrival: TimeOfDay | None = None
+    departure: TimeOfDay | None = None
+    stops: bool = True
+
+
 class Alternative(Contract):
     value: Text
     label: Text
     origins: list[Origin] = Field(default_factory=list)
+    gives: ListedCall | None = Field(
+        default=None,
+        description="Tågbesöket som svaret ger, när två listor säger olika om det (IMPORT-16).",
+    )
 
 
 class Question(Contract):

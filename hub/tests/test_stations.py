@@ -113,6 +113,13 @@ def test_a_station_is_coupled_and_the_version_carries_its_outside(planned: TestC
     [asked] = [q for q in draft.questions if q.cause == "station_track"]
     assert "planens spår L i Lekby" in asked.message
     assert [a.value for a in asked.alternatives] == ["1", "2", "lok"]
+    # Each alternative says its source: the station's outside, and the track in it (IMPORT-02).
+    [source] = [s for s in draft.sources if s.kind == planning.SourceKind.STATION_OUTSIDE]
+    assert [(o.source, o.at) for a in asked.alternatives for o in a.origins] == [
+        (source.id, "Spår 1"),
+        (source.id, "Spår 2"),
+        (source.id, "Spår lok"),
+    ]
     answered = planned.post(
         f"{API}/meets/{MEET}/answers",
         json={"revision": draft.revision, "question": asked.id, "value": "lok"},

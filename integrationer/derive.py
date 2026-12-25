@@ -65,6 +65,7 @@ from contracts.planning import (
     Fact,
     ImportReport,
     ImportResult,
+    ListedCall,
     Origin,
     Question,
     Rulebook,
@@ -102,15 +103,22 @@ class _Place:
     code_note: str | None = None  # how the signature was found, when a rule decided it
 
 
+def _at(row: Row) -> str:
+    page = f", sida {row.page}" if row.page else ""
+    return f"{row.document}{page}, rad {row.row}"
+
+
 @dataclass
 class _Stop:
     place: str
     row: Row
+    agreed: list[Row] = field(default_factory=list)  # the same visit in the station's other lists
+    against: list[Row] = field(default_factory=list)  # the visit there, with other times or track
+    missing: list[str] = field(default_factory=list)  # the station's lists without the visit
 
     @property
     def at(self) -> str:
-        page = f", sida {self.row.page}" if self.row.page else ""
-        return f"{self.row.document}{page}, rad {self.row.row}"
+        return _at(self.row)
 
     @property
     def time(self) -> int:
@@ -167,6 +175,56 @@ def _slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", plain).strip("-") or "x"
 
 
+def _said(row: Row) -> str:
+    """The visit as the question names it: "Spår 1, ankomst 06:00, avgång 06:05"."""
+    parts = [f"spår {row.track}"] if row.track else []
+    parts += [f"ankomst {row.arrival}"] if row.arrival else []
+    parts += [f"avgång {row.departure}"] if row.departure else []
+    if not row.stops:
+        parts.append("passerar")
+    text = ", ".join(parts) or "utan tid"
+    return text[0].upper() + text[1:]
+
+
+def _compared(lists: list[list[Row]]) -> list[_Stop]:
+    """The visits of a station with one or more lists. A visit in several lists is one: the same
+    times and track agree, and the others are the train's visits in the order of their times."""
+    stops = [_Stop("", row) for row in lists[0]]
+    documents = [lists[0][0].document]
+
+    def train(row: Row) -> tuple[object, ...]:
+        return (row.number, frozenset(row.days), row.origin, row.destination, row.remote)
+
+    def when(row: Row) -> str:
+        return row.arrival or row.departure or ""
+
+    for rows in lists[1:]:
+        document = rows[0].document
+        open_stops: dict[tuple[object, ...], list[_Stop]] = defaultdict(list)
+        for stop in stops:
+            open_stops[train(stop.row)].append(stop)
+        left: list[Row] = []
+        for row in rows:
+            same = next((s for s in open_stops[train(row)] if _said(s.row) == _said(row)), None)
+            if same is None:
+                left.append(row)
+            else:
+                same.agreed.append(row)
+                open_stops[train(row)].remove(same)
+        for visits in open_stops.values():
+            visits.sort(key=lambda stop: when(stop.row))
+        for row in sorted(left, key=when):
+            if visits := open_stops[train(row)]:
+                visits.pop(0).against.append(row)
+            else:
+                stops.append(_Stop("", row, missing=list(documents)))
+        for visits in open_stops.values():
+            for stop in visits:
+                stop.missing.append(document)
+        documents.append(document)
+    return stops
+
+
 def _natural(name: str) -> tuple[int, str]:
     digits = re.match(r"\d+", name)
     return (int(digits[0]) if digits else 1 << 30, name)
@@ -214,6 +272,7 @@ class _Derivation:
         # Read with code from text: trolig. Written down by AI: osäker until confirmed (I2).
         self.read = Certainty.UNSURE if found.transcribed else Certainty.LIKELY
         self.confirmed: set[str] = set()
+        self.asked: list[Question] = []  # where a station's lists disagree
 
     def origin(self, at: str) -> Origin:
         return Origin(source=self.source.id, at=at)
@@ -293,7 +352,7 @@ class _Derivation:
             package=package,
             facts=self.facts,
             rulebook=rules,
-            questions=questions,
+            questions=[*questions, *self.asked],
             report=report,
         )
 
@@ -356,7 +415,7 @@ class _Derivation:
     def _stops(self) -> list[_Stop]:
         """Every row as a stop at its place: the list's own station, or the place it runs from
         afar, by the code before the track."""
-        homes: list[tuple[_Place, list[Row]]] = []
+        homes: dict[str, tuple[_Place, list[list[Row]]]] = {}
         for document, rows in sorted(self.found.rows.items()):
             first = rows[0]
             place = self.by_code.get((first.code or first.station).casefold()) or self.by_name.get(
@@ -369,16 +428,17 @@ class _Derivation:
                         f"{document} har ingen signatur; namnet {first.station} används."
                     )
             place.listed = True
-            homes.append((place, rows))
+            homes.setdefault(place.id, (place, []))[1].append(merged(rows))
         stops: list[_Stop] = []
-        for home, rows in homes:
-            for row in merged(rows):
-                place = home
+        for home, lists in homes.values():
+            for stop in _compared(lists):
+                row, place = stop.row, home
                 if row.remote:
                     place = self.by_code.get(row.remote.casefold()) or self._remote(home, row)
                 if row.track:
                     place.tracks.add(row.track)
-                stops.append(_Stop(place.id, row))
+                stop.place = place.id
+                stops.append(stop)
         return stops
 
     def _remote(self, home: _Place, row: Row) -> _Place:
@@ -636,7 +696,7 @@ class _Derivation:
             calls.append(self._untimed(train_id, len(calls), run.origin, run.stops[0], "börjar"))
         for stop in run.stops:
             call_id = f"{train_id}.{len(calls) + 1}"
-            self.fact(f"call:{call_id}", self.read, [stop.at])
+            self._visit(call_id, run.number, stop)
             calls.append(
                 Call(
                     id=call_id,
@@ -664,6 +724,48 @@ class _Derivation:
             days=[WEEK[d] for d in sorted(run.days)],
             calls=calls,
         )
+
+    def _visit(self, call_id: str, number: str, stop: _Stop) -> None:
+        """How sure a visit is when its station has more than one list: säker when they say the
+        same, and a question when they do not (IMPORT-16)."""
+        ref, name = f"call:{call_id}", self.places[stop.place].name
+        at = [stop.at, *(_at(row) for row in stop.agreed)]
+        if stop.against:
+            said = {_said(row): row for row in reversed([stop.row, *stop.agreed, *stop.against])}
+            self.asked.append(
+                Question(
+                    id=f"list-{call_id}",
+                    cause="list_row",
+                    message=f"Listorna för {name} säger olika om tåg {number}. Vilken gäller?",
+                    refs=[ref],
+                    alternatives=[
+                        Alternative(
+                            value=words,
+                            label=words,
+                            origins=[
+                                self.origin(_at(row))
+                                for row in [stop.row, *stop.agreed, *stop.against]
+                                if _said(row) == words
+                            ],
+                            gives=ListedCall(
+                                track=row.track or None,
+                                arrival=row.arrival,
+                                departure=row.departure,
+                                stops=row.stops,
+                            ),
+                        )
+                        for words, row in reversed(said.items())
+                    ],
+                )
+            )
+            self.fact(ref, Certainty.UNSURE, at, f"Listorna för {name} säger olika.")
+        elif stop.missing:
+            missing = f"{_joined(stop.missing)} har inte tåget."
+            self.fact(ref, Certainty.UNSURE, at, missing)
+        elif stop.agreed and self.read != Certainty.UNSURE:
+            self.fact(ref, Certainty.SURE, at)
+        else:
+            self.fact(ref, self.read, at)
 
     def _untimed(self, train_id: str, index: int, name: str, near: _Stop, verb: str) -> Call:
         place = self._named(name, near.at)
