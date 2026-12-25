@@ -74,7 +74,7 @@ try {
     await choose(old);
     await choose(current);
     assert.equal(await page.locator("#files .kalla").innerText(), "FIL");
-    assert.doesNotMatch(await page.locator("#files").innerText(), /Tellurians plan/);
+    assert.doesNotMatch(await page.locator("#files").innerText(), /Planeringsfil ·/);
     await reply(current);
     await page.locator("#changes").waitFor();
     await page.evaluate(() => document.fonts.ready.then(() => true));

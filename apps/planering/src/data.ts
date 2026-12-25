@@ -141,7 +141,7 @@ export class Facts {
 
 /** A filename cannot distinguish e.g. a JSON plan from a station or an assembly. */
 export const SOURCE_KINDS = {
-  planning_json: { tag: "JSON", name: t("Tellurians planeringsfil") },
+  planning_json: { tag: "JSON", name: t("Planeringsfilen") },
   station_lists: { tag: "ST", name: t("Stationslistor") },
   track_picture: { tag: t("BILD"), name: t("Banbild") },
   graph_picture: { tag: t("GRAF"), name: t("Graf") },
