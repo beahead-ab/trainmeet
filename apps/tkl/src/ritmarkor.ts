@@ -55,8 +55,8 @@ export function objectsAt(model: FullModel, geometry: Geometry, at: Cell): Ref[]
 }
 
 const kinds: Record<Ref["kind"], string> = {
-  node: t("punkt"), piece: t("spår"), switch: t("växel"), signal: "signal", derailer: t("spårspärr"),
-  circuit: t("spårledning"), lever: t("spak"), exit: t("utfart"), line_place: t("linjeplats"),
+  get node() { return t("punkt"); }, get piece() { return t("spår"); }, get switch() { return t("växel"); }, signal: "signal", get derailer() { return t("spårspärr"); },
+  get circuit() { return t("spårledning"); }, get lever() { return t("spak"); }, get exit() { return t("utfart"); }, get line_place() { return t("linjeplats"); },
 };
 
 export function objectLabel(ref: Ref) {

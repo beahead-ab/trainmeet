@@ -29,6 +29,28 @@ export async function engelska(page, { base, shot, check }) {
     await english.locator('main a[href^="/anlaggningar/"]').first().waitFor();
     const assemblies = (await own('main a[href^="/anlaggningar/"]')).slice(0, 1);
 
+    // Byt åt båda håll med osparade värden, utan att skicka eller öppna om sidan.
+    await english.goto(`${base}/moduler/ny/rak`);
+    const moduleName = english.locator('input[name="namn"]');
+    const profile = english.locator('select[name="profil-A"]');
+    await moduleName.fill("Prov på två språk");
+    await profile.selectOption("h0-mmm-enkelspar");
+    const writes = [];
+    const record = (request) => { if (!["GET", "HEAD", "OPTIONS"].includes(request.method())) writes.push(request.method()); };
+    const reloaded = () => writes.push("load");
+    english.on("request", record);
+    english.on("load", reloaded);
+    for (const [button, lang, name] of [["Svenska", "sv", "Ny rak modul"], ["English", "en", "New straight module"]]) {
+      await english.getByRole("button", { name: button }).click();
+      await english.getByRole("heading", { name, exact: true }).waitFor();
+      check(await english.locator("html").getAttribute("lang") === lang, "Dokumentets språk följde inte valet.");
+      check(await moduleName.inputValue() === "Prov på två språk", "Modulens namn försvann vid språkbytet.");
+      check(await profile.inputValue() === "h0-mmm-enkelspar", "Vald profil försvann vid språkbytet.");
+    }
+    english.off("request", record);
+    english.off("load", reloaded);
+    check(!writes.length, "Språkbytet skickade formuläret eller öppnade om sidan.");
+
     const only = (process.env.PROV_SIDOR ?? "").split(",").filter(Boolean);
     const pagesOf = (modules) => only.length ? only : [
       "/moduler", "/moduler/ny", "/moduler/ny/rak", "/moduler/ny/kurva", "/moduler/ny/trapets", "/moduler/ny/foto",

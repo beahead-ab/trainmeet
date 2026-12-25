@@ -62,23 +62,27 @@ export const kopplaIn: Calls = {
 
 /** The four states (STUDIO-17), as the page names them. */
 export const STATE_LABEL: Record<AddressState, string> = {
-  grey: t("Grå · ej kopplad"),
-  yellow: t("Gul · adress angiven"),
-  green: t("Grön · bekräftad på banan"),
-  without: t("Utan adress"),
+  get grey() { return t("Grå · ej kopplad"); },
+  get yellow() { return t("Gul · adress angiven"); },
+  get green() { return t("Grön · bekräftad på banan"); },
+  get without() { return t("Utan adress"); },
 };
 export const STATE_CLASS: Record<AddressState, string> = { grey: "gra", yellow: "gul", green: "gron", without: "utan" };
-export const KIND_TITLE: Record<ObjectKind, string> = { switch: t("Växlar"), signal: t("Signaler"), track_circuit: t("Spårledningar") };
+export const KIND_TITLE: Record<ObjectKind, string> = {
+  get switch() { return t("Växlar"); },
+  get signal() { return t("Signaler"); },
+  get track_circuit() { return t("Spårledningar"); },
+};
 export const TYPE_LABEL: Record<LoconetType, string> = {
   locobuffer: "LocoBuffer USB",
   btlocobridge: "BTLocoBridge",
-  pretend: t("Låtsas-LocoNet (LocoNet ej ansluten)"),
+  get pretend() { return t("Låtsas-LocoNet (LocoNet ej ansluten)"); },
 };
 export const FEEDBACK_LABEL: Record<FeedbackType, string> = {
-  card: t("Från kortet"),
-  sensors: t("Två givare"),
-  none: t("Ingen"),
-  manual: t("Manuell"),
+  get card() { return t("Från kortet"); },
+  get sensors() { return t("Två givare"); },
+  get none() { return t("Ingen"); },
+  get manual() { return t("Manuell"); },
 };
 export const KINDS: ObjectKind[] = ["switch", "signal", "track_circuit"];
 

@@ -20,7 +20,12 @@ export type ConnectionProps = {
   onTrack: (place: string, answer: TrackAnswer) => void;
 };
 
-const statusName = { waiting: t("Väntar"), approved: t("Godkänd"), refused: t("Nekad"), revoked: t("Återkallad") };
+const statusName = {
+  get waiting() { return t("Väntar"); },
+  get approved() { return t("Godkänd"); },
+  get refused() { return t("Nekad"); },
+  get revoked() { return t("Återkallad"); },
+};
 
 function Step({ n, children, done = false, current = false }: {
   n: number; children: ReactNode; done?: boolean; current?: boolean;

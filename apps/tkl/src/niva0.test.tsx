@@ -10,7 +10,7 @@ import { blocks, clockAt, driverSaid, revisionOf, trackChoices, trackLabel, trai
 import { StallverketSida } from "./Stallverk12";
 import { Klarering, Stallverket } from "./Stallverket";
 import { text } from "./texter";
-import { EarlierList, FROM_MODEL, problems, Studio, withTrack } from "./Studio";
+import { EarlierList, modelDescription, problems, Studio, withTrack } from "./Studio";
 import { anyrailHref } from "./LaggTillPlan";
 
 // Åsen in Provbanan, as the hub's snapshot has it: Norrby to the west, Mellanå to the east.
@@ -440,7 +440,7 @@ describe("Studio with a station model (STD-08, TKL92)", () => {
   it("shows the outside derived from the model, read-only, with the line saying where it comes from", () => {
     const html = draw(true);
     expect(html).toContain("Åsen – utsidan ur spårplanen");
-    expect(html).toContain(FROM_MODEL);
+    expect(html).toContain(modelDescription());
     expect(html).not.toContain("<input");
     expect(html).not.toContain("<select");
     expect(html).not.toContain("+ Lägg till");
@@ -453,7 +453,7 @@ describe("Studio with a station model (STD-08, TKL92)", () => {
 
   it("is an editable list again without the model", () => {
     const html = draw(false);
-    expect(html).not.toContain(FROM_MODEL);
+    expect(html).not.toContain(modelDescription());
     expect(html).toContain("Åsen på nivå 0");
     expect(html).toContain("Bara klarering");
     expect(html).toContain('aria-label="Spår 1, id"');
