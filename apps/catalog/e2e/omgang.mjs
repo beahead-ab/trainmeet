@@ -258,7 +258,7 @@ async function batch(page) {
   const out = page.getByRole("status").filter({ hasText: "Tokens tog slut. Fotona som är kvar fyller du i för hand, eller köper tokens i TrainMeet ID och läser av dem igen." });
   await out.getByRole("link", { name: "Köp tokens i TrainMeet ID", exact: true }).waitFor();
   await out.getByRole("link", { name: "Använd egen AI", exact: true }).waitFor();
-  await page.getByRole("button", { name: "Läs av foto 4 igen", exact: true }).click();
+  await page.getByRole("button", { name: "Läs av igen, foto 4", exact: true }).click();
   await dialog.getByText("12 tokens", { exact: true }).waitFor();
   await dialog.getByRole("button", { name: "Avbryt", exact: true }).click();
   await dialog.waitFor({ state: "hidden" });
