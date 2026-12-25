@@ -157,3 +157,23 @@ describe("Lås skärmen on the Pi's output (S4)", () => {
   });
 });
 
+
+describe("the planning and operations menus (ST10)", () => {
+  const account = { language: "en", owner: true, admin: true, nowStatus: "ready" } as const;
+
+  it("explains how to change the meet without changing names, days, or the value sent", () => {
+    const html = header({ ...account, menu: "byt" });
+    for (const word of ["Change meet", "All meets", "Provbanan", "Monday", 'value="mon"',
+      "Restart the same meet", "Running"]) expect(html).toContain(word);
+    expect(html).not.toMatch(/Byt träff|Trafikdag|Måndag|Börja om/);
+    const unavailable = header({ ...account, menu: "byt", retryMeets: go, choices: [] });
+    expect(unavailable).toContain("Reload meets");
+  });
+
+  it("distinguishes the meet network from an internet connection in English", () => {
+    const html = header({ ...account, menu: "anslut", waiting: 2 });
+    for (const word of ["Connect to Provbanan", "On the meet network", "Online and on phones",
+      "Hubben &lt;i&gt;Väst&lt;/i&gt;", "Physical TMBox", "TKL and TMBox iPhone", "Lokföraren", "Waiting 2", 'aria-label="Close"']) expect(html).toContain(word);
+    expect(html).not.toMatch(/På träffnätet|Anslut till|Förare|Väntar/);
+  });
+});

@@ -1,3 +1,4 @@
+import { language } from "@trainmeet/design";
 // The hub's API behind the header: Den här hubben (contracts/hub.py), Nu and the clients from
 // Driftens API (contracts/drift.py), and the meets from Planering, with the types generated
 // from the contracts. Nothing here is typed by hand. The session is an HttpOnly cookie the
@@ -66,9 +67,9 @@ export async function call<T>(path: string, body?: unknown, extra: Record<string
     cache: "no-store",
     signal,
   }).catch(() => null);
-  if (!response) throw new Problem("Kontakten med Hubben bröts. Försöker igen …", 0);
+  if (!response) throw new Problem(language() === "en" ? "Lost contact with the Hub. Retrying …" : "Kontakten med Hubben bröts. Försöker igen …", 0);
   const answer: unknown = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Problem(detail(answer, "Det gick inte."), response.status);
+  if (!response.ok) throw new Problem(detail(answer, language() === "en" ? "Could not complete the request." : "Det gick inte."), response.status);
   onHeaders?.(response.headers);
   return answer as T;
 }
@@ -187,7 +188,7 @@ export const hub = {
     const answer = await call<Joining>(`${DRIFT}/connect`, undefined, {}, (headers) => {
       run = headers.get("X-TrainMeet-Run") ?? "";
     });
-    if (!/^[a-f0-9]{64}$/.test(run)) throw new Problem("Hubben kunde inte bekräfta körningen. Öppna Anslut igen.", 409);
+    if (!/^[a-f0-9]{64}$/.test(run)) throw new Problem(language() === "en" ? "The Hub could not confirm the session. Open Connect again." : "Hubben kunde inte bekräfta körningen. Öppna Anslut igen.", 409);
     return { ...answer, run };
   },
   // A missing list is different from a confirmed Hub with only Provbanan.

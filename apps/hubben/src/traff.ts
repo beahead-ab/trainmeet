@@ -1,5 +1,6 @@
 // The meet as the header shows it, without React: the clock, the meet's name and the meets
 // Byt träff offers. The same words as the old pages (hub/static/drift.js).
+import { language, type Language } from "@trainmeet/design";
 import type { Client, MeetSummary, Now, Weekday } from "./api";
 
 export const WEEKDAYS: [Weekday, string][] = [
@@ -35,7 +36,11 @@ export function clockText(now: Now | null, elapsedMs: number): string {
 export const clockNote = (now: Now, language: "sv" | "en" = "sv") =>
   `${(language === "en" ? SHORT_DAYS_EN : SHORT_DAYS)[now.traffic_day]} · ×${now.clock.speed}`;
 
-export const dayName = (day: Weekday) => (WEEKDAYS.find(([key]) => key === day)?.[1] ?? day).toLowerCase();
+const ENGLISH_DAYS: Record<Weekday, string> = {
+  mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday", sun: "Sunday",
+};
+export const dayName = (day: Weekday, lang: Language = language()) => lang === "en"
+  ? ENGLISH_DAYS[day] ?? day : (WEEKDAYS.find(([key]) => key === day)?.[1] ?? day).toLowerCase();
 
 /** The meet's name in the header: Provbanan as it is, a meet from Planering with its version. */
 export const meetVersion = (now: Now) => now.meet_id === "provbanan" ? null : `version ${now.version}`;

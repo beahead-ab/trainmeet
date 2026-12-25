@@ -1,3 +1,4 @@
+import { language as currentLanguage, LanguageChoice, type Language } from "@trainmeet/design";
 import { BottomNav, linkClick, ProductName, Skylt, type NavItem } from "@trainmeet/design";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { connectPicture, hub, type Joining, type Now, type Weekday } from "./api";
@@ -42,6 +43,11 @@ const ENGLISH_TABS: Record<string, string> = {
   Förarna: "For drivers", Klockan: "Clock", Nu: "Now", Klienter: "Clients", Logg: "Log", Förare: "Drivers",
 };
 
+// Both strings are required. The header can also be embedded with an explicit
+// language, e.g. on the participant page.
+const words = (language: Language = currentLanguage()) =>
+  (sv: string, en: string) => language === "en" ? en : sv;
+
 export type HeaderProps = {
   /** The address of the page shown, which marks its tab and the gear. */
   current: string;
@@ -73,7 +79,8 @@ export type HeaderProps = {
   startNotice?: string;
   dismissStartNotice?: () => void;
   clockMessages?: { loading: string; reconnecting: string };
-  language?: "sv" | "en";
+  language?: Language;
+  selectLanguage?: boolean;
   /** On the participant page the login belongs to the current view (DELT-05). */
   showLogin?: () => void;
   /** On first start there is no local login yet (H52). */
@@ -150,7 +157,9 @@ export function Sidhuvud(props: HeaderProps) {
   const tabs = useVisibleTab(current, viewed === undefined ? now?.meet_id : viewed);
   const lockOutput = useOutputLock(props.leave ?? goTo);
   const loginHref = (current === "/deltagare" ? current : "/") + LOGIN_FRAGMENT;
-  const en = props.language === "en";
+  const language = props.language ?? currentLanguage();
+  const say = words(language);
+  const en = language === "en";
   const settings = en ? "Settings" : "Inställningar";
   const tabLabel = (label: string) => en ? ENGLISH_TABS[label] ?? label : label;
   const version = now && meetVersion(now);
@@ -183,7 +192,7 @@ export function Sidhuvud(props: HeaderProps) {
           <ProductName name="HUB" label="TrainMeet Hub" />
         </a>
         <span className="tm-streck" aria-hidden="true" />
-        {props.archive ? <span className="traffval">Loggarkiv</span> : owner ? (
+        {props.archive ? <span className="traffval">{say("Loggarkiv", "Log archive")}</span> : owner ? (
           <div className="tm-meny-ankare">
             <button id="change-meet" type="button" className="traffval" title={now ? meetTitle(now) : hubName} aria-expanded={menu === "byt"} aria-controls="byt-traff" onClick={() => toggle("byt")}>
               <span className="osynlig">{en ? "Change meet: " : "Byt träff: "}</span>
@@ -214,13 +223,14 @@ export function Sidhuvud(props: HeaderProps) {
           {!props.archive && <span id="clock" className={"klocka" + (stale ? " avbrott" : now?.clock.running ? " gar" : "")} title={progress ?? (en ? "Meet clock" : "Träffklockan")}>
             <span className="lampa" aria-hidden="true" />
             <b>{clockText(now, stale ? 0 : elapsedMs)}</b>
-            {stale ? <span className="not" aria-hidden="true">{progress}</span> : now && <span className="not">{clockNote(now, props.language)}</span>}
+            {stale ? <span className="not" aria-hidden="true">{progress}</span> : now && <span className="not">{clockNote(now, language)}</span>}
             <span className="osynlig">{progress ?? clockState}</span>
           </span>}
           <div className="hubbknappar">
+            {props.selectLanguage && <LanguageChoice compact className="hknapp" />}
             {lockOutput && (
-              <button id="lock-output" type="button" className="hknapp" title="Pi:ns skärm visar sin vy igen, och tangentbordet och musen låses." onClick={lockOutput}>
-                Lås skärmen
+              <button id="lock-output" type="button" className="hknapp" title={say("Pi:ns skärm visar sin vy igen, och tangentbordet och musen låses.", "Return to the Pi display and lock the keyboard and mouse.")} onClick={lockOutput}>
+                {say("Lås skärmen", "Lock screen")}
               </button>
             )}
             {admin && !props.archive && (
@@ -239,7 +249,7 @@ export function Sidhuvud(props: HeaderProps) {
             </a>
             {loggedIn && tokens != null && tokensUrl ? (
               <a id="tokens" className="hknapp" href={tokensUrl} title={en ? "Check your balance or buy more tokens in TrainMeet ID." : "Saldot i TrainMeet ID. Där köper du fler."}>
-                {tokens.toLocaleString("sv-SE")} tokens
+                {tokens.toLocaleString(en ? "en-GB" : "sv-SE")} tokens
               </a>
             ) : null}
             {helpUrl ? (
@@ -261,8 +271,8 @@ export function Sidhuvud(props: HeaderProps) {
       </header>
       {owner && props.startNotice && (
         <div className="startbesked" role="alert">
-          <div>{props.startNotice} <strong>{progress ?? (now ? runningSince(now) : "Ingen träff körs.")}</strong></div>
-          <button type="button" className="tm-knapp" onClick={props.dismissStartNotice}>Stäng</button>
+          <div>{props.startNotice} <strong>{progress ?? (now ? runningSince(now, language) : say("Ingen träff körs.", "No meet running."))}</strong></div>
+          <button type="button" className="tm-knapp" onClick={props.dismissStartNotice}>{say("Stäng", "Close")}</button>
         </div>
       )}
       {admin && !props.archive && menu === "anslut" && <Anslut {...props} />}
@@ -280,26 +290,29 @@ function Gear() {
   );
 }
 
-function runningSince(now: Now) {
-  const started = now.run_started && new Date(now.run_started).toLocaleString("sv-SE");
-  return `Drift kör ${meetTitle(now)}, ${dayName(now.traffic_day)}, dag ${now.game_day}.${started ? " Startad " + started + "." : ""}`;
+function runningSince(now: Now, language: Language) {
+  const started = now.run_started && new Date(now.run_started).toLocaleString(language === "en" ? "en-GB" : "sv-SE");
+  if (language === "en") return `Running ${meetTitle(now)}, ${dayName(now.traffic_day, language)}, day ${now.game_day}.${started ? " Started " + started + "." : ""}`;
+  return `Drift kör ${meetTitle(now)}, ${dayName(now.traffic_day, language)}, dag ${now.game_day}.${started ? " Startad " + started + "." : ""}`;
 }
 
 /** A broken read must not suggest starting an unrelated meet. */
-export function LoadingMeets({ retryMeets }: Pick<HeaderProps, "retryMeets">) {
+export function LoadingMeets({ retryMeets, language }: Pick<HeaderProps, "retryMeets" | "language">) {
+  const say = words(language);
   return (
     <p role="status" className="hamta-traffar">
       {retryMeets ? <>
-        Träfflistan kunde inte hämtas.
-        <button type="button" className="tm-knapp primar" onClick={retryMeets}>Hämta träffarna igen</button>
+        {say("Träfflistan kunde inte hämtas.", "Could not load the list of meets.")}
+        <button type="button" className="tm-knapp primar" onClick={retryMeets}>{say("Hämta träffarna igen", "Reload meets")}</button>
       </>
-        : "Hämtar träffar och versioner …"}
+        : say("Hämtar träffar och versioner …", "Loading meets and versions …")}
     </p>
   );
 }
 
 /** Byt träff (TRAFIK-29): one click changes the meet, and Drift runs the one chosen (H40). */
-function BytTraff({ now, nowStatus = "ready", choices, retryMeets, asked, onStart }: HeaderProps) {
+function BytTraff({ now, nowStatus = "ready", choices, retryMeets, asked, onStart, language = currentLanguage() }: HeaderProps) {
+  const say = words(language);
   const running = now ? `${now.meet_id}:${now.version}` : null;
   const [day, setDay] = useState<Weekday | "">("");
   const planned = choices.some(choice => choice.startDay);
@@ -308,13 +321,13 @@ function BytTraff({ now, nowStatus = "ready", choices, retryMeets, asked, onStar
   const [armed, setArmed] = useState(false);
   const current = choices.find((choice) => choice.value === running);
   return (
-    <div id="byt-traff" className="tm-panel bytpanel" role="dialog" aria-label="Byt träff">
+    <div id="byt-traff" className="tm-panel bytpanel" role="dialog" aria-label={say("Byt träff", "Change meet")}>
       <div className="tm-panel-rubrik">
-        <h2>Byt träff</h2>
+        <h2>{say("Byt träff", "Change meet")}</h2>
       </div>
-      {nowStatus !== "ready" ? <p role="status">Hämtar pågående körning …</p> :
-        now?.run_started && <p className="liten" role="status">{runningSince(now)}</p>}
-      {!choices.length ? <LoadingMeets retryMeets={retryMeets} /> : <>
+      {nowStatus !== "ready" ? <p role="status">{say("Hämtar pågående körning …", "Loading current session …")}</p> :
+        now?.run_started && <p className="liten" role="status">{runningSince(now, language)}</p>}
+      {!choices.length ? <LoadingMeets retryMeets={retryMeets} language={language} /> : <>
         <ul className="traffar">
           {choices.map((choice) => {
             const runs = choice.value === running;
@@ -323,30 +336,30 @@ function BytTraff({ now, nowStatus = "ready", choices, retryMeets, asked, onStar
                 <button type="button" className={"traff" + (choice.value === asked ? " vald" : "")} aria-current={runs ? "true" : undefined} disabled={runs || nowStatus !== "ready"} onClick={() => onStart(choice, firstDay(choice))}>
                   <span className="vad">
                     <b>{choice.name}</b>
-                    <span>{choice.note}{choice.startDay && <> · {runs ? "omstart" : "start"} {dayName(firstDay(choice))}</>}</span>
+                    <span>{choice === PROVBANAN ? say("för prov", "for practice") : choice.note}{choice.startDay && <> · {runs ? say("omstart", "restart") : "start"} {dayName(firstDay(choice), language)}</>}</span>
                   </span>
-                  {runs && <span className="kor">Drift kör</span>}
-                  {!runs && choice === PROVBANAN && <span className="prov">Prov</span>}
+                  {runs && <span className="kor">{say("Drift kör", "Running")}</span>}
+                  {!runs && choice === PROVBANAN && <span className="prov">{say("Prov", "Practice")}</span>}
                 </button>
               </li>
             );
           })}
         </ul>
         <label className="dag">
-          Trafikdag{" "}
+          {say("Trafikdag", "Operating day")}{" "}
           <select id="new-day" value={day || (planned ? "" : fallback)} onChange={(event) => { setArmed(false); setDay(event.target.value as Weekday | ""); }}>
-            {planned && <option value="">Enligt planen</option>}
+            {planned && <option value="">{say("Enligt planen", "As planned")}</option>}
             {WEEKDAYS.map(([key, name]) => (
               <option key={key} value={key}>
-                {name}
+                {language === "en" ? dayName(key, language) : name}
               </option>
             ))}
           </select>
         </label>
-        <p className="liten">Ett klick byter träff, och Drift kör den du väljer. Den gamla arkiveras, och boxar och klienter ansluter med den nya koden. Versionerna publiceras i Planering.</p>
+        <p className="liten">{say("Ett klick byter träff, och Drift kör den du väljer. Den gamla arkiveras, och boxar och klienter ansluter med den nya koden. Versionerna publiceras i Planering.", "Select a meet to start it immediately in Operations. The previous session is archived. Boxes and clients reconnect with the new code. Publish versions in Planning.")}</p>
       </>}
       <div className="panelfot">
-        <a href="/planering">Alla träffar</a>
+        <a href="/planering">{say("Alla träffar", "All meets")}</a>
         {current && !now?.withdrawn && (
           // Two presses to start the running meet over: the old run is archived and its
           // clients let go.
@@ -361,7 +374,7 @@ function BytTraff({ now, nowStatus = "ready", choices, retryMeets, asked, onStar
               onStart(current, firstDay(current));
             }}
           >
-            {armed ? "Tryck igen för att börja om" : "Börja om med samma träff"}
+            {armed ? say("Tryck igen för att börja om", "Press again to restart") : say("Börja om med samma träff", "Restart the same meet")}
           </button>
         )}
       </div>
@@ -387,7 +400,8 @@ function Device({ kind }: { kind: "box" | "tkl" | "phone" | "screen" }) {
 }
 
 /** Anslut (S2): open above the current place in the list, even after scrolling (#704). */
-function Anslut({ joining, joinedAt, now, hubName, waiting, navigate, onMenu }: HeaderProps) {
+function Anslut({ joining, joinedAt, now, hubName, waiting, navigate, onMenu, language }: HeaderProps) {
+  const say = words(language);
   const layer = useRef<HTMLDivElement>(null);
   const dismiss = useRef<HTMLButtonElement>(null);
   const close = () => {
@@ -431,28 +445,28 @@ function Anslut({ joining, joinedAt, now, hubName, waiting, navigate, onMenu }: 
         }
       }}>
         <div className="anslut-rubrik">
-          <h2 id="connect-title">Anslut till {now?.name || "träffen"}</h2>
+          <h2 id="connect-title">{say("Anslut till", "Connect to")} {now?.name || say("träffen", "the meet")}</h2>
           <span>{hubName}</span>
-          <button type="button" ref={dismiss} aria-label="Stäng" onClick={close}>×</button>
+          <button type="button" ref={dismiss} aria-label={say("Stäng", "Close")} onClick={close}>×</button>
         </div>
         <div className="anslut-val">
           <div className="anslut-sida">
-            <h3>På träffnätet</h3>
+            <h3>{say("På träffnätet", "On the meet network")}</h3>
             <dl className="anslut-lokalt">
-              <dt>Nätet</dt><dd>Anslut enheten till samma nät som Hubben.</dd>
-              <dt>Kod</dt><dd>Behövs inte när enheten själv hittar Hubben.</dd>
+              <dt>{say("Nätet", "Network")}</dt><dd>{say("Anslut enheten till samma nät som Hubben.", "Connect the device to the same network as the Hub.")}</dd>
+              <dt>{say("Kod", "Code")}</dt><dd>{say("Behövs inte när enheten själv hittar Hubben.", "No code needed when the device finds the Hub automatically.")}</dd>
             </dl>
             <div className="anslut-lista">
-              <p><Device kind="box" /><b>Fysisk TMBox</b> Söker efter Hubben på nätet. Tilldela driftplats och sida i Klienter.</p>
-              <p><Device kind="tkl" /><b>TKL och TMBox iPhone</b> Om Hubben saknas, kontrollera nätet eller ange adressen. Godkänn driftplatsen i <a href="/drift/klienter" onClick={follow("/drift/klienter")}>Klienter</a>.</p>
-              <p><Device kind="phone" /><b>Lokföraren</b> Förarna har en egen QR-kod under <a href="/drift/forare" onClick={follow("/drift/forare")}>Förare</a>.</p>
+              <p><Device kind="box" /><b>{say("Fysisk TMBox", "Physical TMBox")}</b> {say("Söker efter Hubben på nätet. Tilldela driftplats och sida i Klienter.", "Finds the Hub on the network. Assign an operating point and side in Clients.")}</p>
+              <p><Device kind="tkl" /><b>{say("TKL och TMBox iPhone", "TKL and TMBox iPhone")}</b> {say("Om Hubben saknas, kontrollera nätet eller ange adressen. Godkänn driftplatsen i", "If the Hub is missing, check the network or enter the address. Approve the operating point in")} <a href="/drift/klienter" onClick={follow("/drift/klienter")}>{say("Klienter", "Clients")}</a>.</p>
+              <p><Device kind="phone" /><b>Lokföraren</b> {say("Förarna har en egen QR-kod under", "Drivers have their own QR code under")} <a href="/drift/forare" onClick={follow("/drift/forare")}>{say("Förare", "Drivers")}</a>.</p>
             </div>
           </div>
-          <JoiningCode key={joining?.run ?? "loading"} joining={joining} joinedAt={joinedAt} />
+          <JoiningCode key={joining?.run ?? "loading"} joining={joining} joinedAt={joinedAt} language={language} />
         </div>
         <div className="anslut-fot">
-          <span>Godkänn eller tilldela nya klienter i Klienter.</span>
-          <span className={waiting ? "anslut-antal har" : "anslut-antal"}>Väntar {waiting}</span>
+          <span>{say("Godkänn eller tilldela nya klienter i Klienter.", "Approve or assign new clients in Clients.")}</span>
+          <span className={waiting ? "anslut-antal har" : "anslut-antal"}>{say("Väntar", "Waiting")} {waiting}</span>
         </div>
       </section>
     </div>
@@ -460,24 +474,25 @@ function Anslut({ joining, joinedAt, now, hubName, waiting, navigate, onMenu }: 
 }
 
 // Only the code is replaced by a late answer. Keep focus and scroll in the dialog.
-function JoiningCode({ joining, joinedAt }: Pick<HeaderProps, "joining" | "joinedAt">) {
+function JoiningCode({ joining, joinedAt, language }: Pick<HeaderProps, "joining" | "joinedAt" | "language">) {
+  const say = words(language);
   const [image, setImage] = useState<"loading" | "ready" | "failed">("loading");
   return (
     <div className="anslut-sida">
-      <h3>Över internet och för telefoner</h3>
-      {image === "loading" && <p role="status">Hämtar kod och QR …</p>}
-      {image === "failed" && <p role="alert">Koden kunde inte bekräftas. Stäng Anslut och öppna igen.</p>}
+      <h3>{say("Över internet och för telefoner", "Online and on phones")}</h3>
+      {image === "loading" && <p role="status">{say("Hämtar kod och QR …", "Loading code and QR …")}</p>}
+      {image === "failed" && <p role="alert">{say("Koden kunde inte bekräftas. Stäng Anslut och öppna igen.", "Could not confirm the code. Close Connect and open it again.")}</p>}
       <div className="anslut-bild" hidden={image !== "ready"}>
-        {joining && image !== "failed" && <img id="connect-qr" onLoad={() => setImage("ready")} onError={() => setImage("failed")} src={connectPicture(joinedAt, joining.run)} alt="QR-kod som öppnar webbläsarboxen" width={228} height={228} />}
+        {joining && image !== "failed" && <img id="connect-qr" onLoad={() => setImage("ready")} onError={() => setImage("failed")} src={connectPicture(joinedAt, joining.run)} alt={say("QR-kod som öppnar webbläsarboxen", "QR code to open the browser box")} width={228} height={228} />}
         {image === "ready" && joining && <div>
-          <span>Kod</span>
+          <span>{say("Kod", "Code")}</span>
           <p id="connect-code" className="anslutkod">{joining.code}</p>
-          <p>Över internet anger TKL och TMBox iPhone koden. QR-koden öppnar webbläsarboxen.</p>
+          <p>{say("Över internet anger TKL och TMBox iPhone koden. QR-koden öppnar webbläsarboxen.", "When online, enter the code in TKL or TMBox iPhone. The QR code opens the browser box.")}</p>
         </div>}
       </div>
       {image === "ready" && joining && <div className="anslut-lista">
-        <p><Device kind="box" /><b>Webbläsarbox</b><span id="connect-url" className="tm-mono">{address(joining.url)}</span></p>
-        <p><Device kind="screen" /><b>Skärm</b><span id="connect-screen" className="tm-mono">{address(joining.url.replace("/box#", "/skarm#"))}</span></p>
+        <p><Device kind="box" /><b>{say("Webbläsarbox", "Browser box")}</b><span id="connect-url" className="tm-mono">{address(joining.url)}</span></p>
+        <p><Device kind="screen" /><b>{say("Skärm", "Display")}</b><span id="connect-screen" className="tm-mono">{address(joining.url.replace("/box#", "/skarm#"))}</span></p>
       </div>}
     </div>
   );

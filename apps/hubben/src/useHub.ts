@@ -1,3 +1,4 @@
+import { language, useLanguage } from "@trainmeet/design";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { hub, Problem, type Client, type HubInfo, type Joining, type MeetSummary, type Now, type Version, type Weekday } from "./api";
 import type { HeaderProps, Menu } from "./Sidhuvud";
@@ -39,6 +40,7 @@ export type Hub = {
 };
 
 export function useHub(): Hub {
+  const lang = useLanguage();
   const [info, setInfo] = useState<HubInfo | null>(null);
   const [version, setVersion] = useState<Version | null>(null);
   const [now, setNow] = useState<Now | null>(null);
@@ -181,8 +183,8 @@ export function useHub(): Hub {
   }, [starts]);
 
   useEffect(() => {
-    document.title = `TrainMeet Hub · ${info?.name ?? "Hubben"}`;
-  }, [info]);
+    document.title = `TrainMeet Hub · ${info?.name ?? (lang === "en" ? "Hub" : "Hubben")}`;
+  }, [info, lang]);
 
   const act = useCallback(
     async (action: () => Promise<unknown>) => {
@@ -239,7 +241,8 @@ export function useHub(): Hub {
     try {
       // H82: never reinterpret an old choice as a fresh start after reading Nu.
       if (nowStatus !== "ready" || (now && !now.run_key)) {
-        notice = "Körningen kunde inte bekräftas. Kontrollera läget och välj på nytt.";
+        notice = language() === "en" ? "Could not confirm the session. Check what is running and choose again."
+          : "Körningen kunde inte bekräftas. Kontrollera läget och välj på nytt.";
       } else {
         await hub.start({
           meet: choice.meet, version: choice.version, traffic_day: day, game_day: 1,
@@ -249,7 +252,8 @@ export function useHub(): Hub {
     } catch (error) {
       if (error instanceof Problem && error.status === 412) notice = error.message;
       else if (error instanceof Problem && error.status > 0 && error.status < 500) fail(error);
-      else notice = "Svaret på starten saknas. Kontrollera körningen innan du väljer igen.";
+      else notice = language() === "en" ? "No reply to the start request. Check the session before choosing again."
+        : "Svaret på starten saknas. Kontrollera körningen innan du väljer igen.";
     } finally {
       // Re-read on a lost response too. Do not retry the POST, even on timeout.
       void readInfo();
@@ -312,7 +316,7 @@ export function useHub(): Hub {
       current,
       viewed,
       bottom,
-      hubName: info?.name ?? "Hubben",
+      hubName: info?.name ?? (lang === "en" ? "Hub" : "Hubben"),
       admin,
       owner: starts,
       loggedIn: info?.logged_in ?? false,
