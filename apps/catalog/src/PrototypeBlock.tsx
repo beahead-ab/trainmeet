@@ -4,9 +4,10 @@
 // prototype after a reading (CAT-141), which is linked only when the owner says so (CAT-136).
 import { linkClick } from "@trainmeet/design";
 import { useEffect, useId, useState } from "react";
-import { api, type FieldRegister, type Prototype, type PrototypeSummary, type TypeData, type Vehicle } from "./api";
-import { Dialog, ErrorLine, mayEdit, problemText, type Ctx } from "./common";
-import { profileFields, profileName, TypeDataInputs, TypeDataTable, typeSummary, useRegister } from "./PrototypesPage";
+import { api, type FieldRegister, type Prototype, type PrototypeSummary, type TypeData, type Vehicle, type VehiclePrototype } from "./api";
+import { Dialog, ErrorLine, mayEdit, numberText, problemText, type Ctx } from "./common";
+import type { Language } from "./i18n";
+import { profileFields, profileName, speedText, StatusPill, TypeDataInputs, TypeDataTable, typeSummary, useRegister } from "./PrototypesPage";
 import { prototypePath } from "./routes";
 
 export type PrototypeBlockProps = {
@@ -24,21 +25,24 @@ export type PrototypeBlockProps = {
   onSave?: () => void;
 };
 
+/** "Hbis, täckt godsvagn med skjutväggar". */
+function typeName(linked: VehiclePrototype, language: Language): string {
+  const about = linked.fields["description"] ?? "";
+  return [linked.name, about ? about.charAt(0).toLocaleLowerCase(language) + about.slice(1) : ""].filter(Boolean).join(", ");
+}
+
 /** Förebilden on the card: what is shown, from the state. Rendered in the tests without fetching. */
 export function PrototypeBlockView({ ctx, vehicle, register, editing, busy, error, onChoose, onUpdate, onUnlink, onEdit, onSave }: PrototypeBlockProps) {
   const { t, navigate, language } = ctx;
   const id = useId();
   const linked = vehicle.prototype ?? null;
   const edit = mayEdit(ctx);
+  const own = Object.keys(linked?.overrides ?? {}).length;
   return (
     <section className="tm-kort cat-forebild" aria-labelledby={`${id}-rubrik`}>
       <div className="cat-kortrubrik">
-        <h2 id={`${id}-rubrik`}>{linked ? t("protoOnCard", { name: linked.name }) : t("protoOnCardNone")}</h2>
-        {linked ? (
-          <a className="cat-under" href={prototypePath(linked.id)} onClick={linkClick(navigate, prototypePath(linked.id))}>
-            {t("protoVersion", { n: linked.revision })} · {profileName(register, linked.profile, language)}
-          </a>
-        ) : null}
+        <h2 id={`${id}-rubrik`}>{t("protoOnCard")}</h2>
+        {linked ? <StatusPill t={t} status="reviewed" /> : null}
       </div>
       {!linked ? (
         <>
@@ -84,18 +88,46 @@ export function PrototypeBlockView({ ctx, vehicle, register, editing, busy, erro
               ) : null}
             </div>
           ) : null}
-          <TypeDataTable ctx={ctx} fields={linked.fields} register={register} profile={linked.profile} own={linked.overrides} snapshot={linked.snapshot} />
+          <table className="cat-falttabell cat-kortforebild">
+            <tbody>
+              {(
+                [
+                  ["protoType", typeName(linked, language)],
+                  ["protoSpeed", speedText(linked.fields)],
+                  ["protoAxleCount", linked.fields["axles"]],
+                ] as const
+              ).map(([label, value]) =>
+                value ? (
+                  <tr key={label}>
+                    <th scope="row">{t(label)}</th>
+                    <td>{value}</td>
+                  </tr>
+                ) : null,
+              )}
+            </tbody>
+          </table>
           <ErrorLine text={error} />
-          {edit ? (
-            <div className="cat-knappar">
-              <button type="button" className="tm-knapp" disabled={busy} onClick={() => onEdit?.({ ...linked.fields, ...linked.overrides })}>
-                {t("protoEditOwn")}
-              </button>
-              <button type="button" className="tm-knapp" disabled={busy} onClick={onUnlink}>
-                {t("protoUnlink")}
-              </button>
-            </div>
-          ) : null}
+          <details className="cat-vik">
+            <summary>
+              {[t("protoAll"), own > 0 ? t(own === 1 ? "protoOwnCount_one" : "protoOwnCount_many", { n: numberText(language, own) }) : ""].filter(Boolean).join(" · ")}
+            </summary>
+            <p>
+              <a href={prototypePath(linked.id)} onClick={linkClick(navigate, prototypePath(linked.id))}>
+                {t("protoVersion", { n: linked.revision })} · {profileName(register, linked.profile, language)}
+              </a>
+            </p>
+            <TypeDataTable ctx={ctx} fields={linked.fields} register={register} profile={linked.profile} own={linked.overrides} snapshot={linked.snapshot} />
+            {edit ? (
+              <div className="cat-knappar">
+                <button type="button" className="tm-knapp" disabled={busy} onClick={() => onEdit?.({ ...linked.fields, ...linked.overrides })}>
+                  {t("protoEditOwn")}
+                </button>
+                <button type="button" className="tm-knapp" disabled={busy} onClick={onUnlink}>
+                  {t("protoUnlink")}
+                </button>
+              </div>
+            ) : null}
+          </details>
         </>
       )}
     </section>

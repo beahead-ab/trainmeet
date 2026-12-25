@@ -3,6 +3,7 @@
 // label gets one when it is printed (Skapa QR-etikett, CAT-121); one that has a label keeps it,
 // unless the owner says yes to replacing it. LabelsPage.tsx shows it.
 import { api, type Vehicle, type VehicleTag } from "./api";
+import { vehicleName } from "./names";
 
 export type LabelSize = "small" | "large";
 export const LABEL_SIZES: LabelSize[] = ["small", "large"];
@@ -11,8 +12,8 @@ export const LABEL_SIZES: LabelSize[] = ["small", "large"];
 export const LABEL_MM: Record<LabelSize, number> = { small: 30, large: 50 };
 
 /** The sheet, in millimetres: A4 within 10 mm margins, the gap between the labels, and the
- * height of the text under each code. As in catalog.css. */
-export const SHEET_MM = { width: 190, height: 277, gap: 4, text: 8 } as const;
+ * height of the text under each code: the name, and the owner's mark. As in catalog.css. */
+export const SHEET_MM = { width: 190, height: 277, gap: 4, text: 10 } as const;
 
 /** How many labels of the size an A4 sheet holds. */
 export function perSheet(size: LabelSize): number {
@@ -25,8 +26,8 @@ export function perSheet(size: LabelSize): number {
 /** The vehicle's QR label, if it has one (CAT-121). */
 export const qrLabel = (vehicle: Vehicle): VehicleTag | null => (vehicle.tags ?? []).find((tag) => tag.kind === "qr") ?? null;
 
-/** What stands under the code: the litt and the number, as on the vehicle. */
-export const labelText = (vehicle: Pick<Vehicle, "litt" | "number">): string => `${vehicle.litt ?? ""} ${vehicle.number ?? ""}`.trim();
+/** What stands under the code: the litt and the running number (CAT-184). */
+export const labelText = vehicleName;
 
 /** The vehicles chosen in the address: ?fordon=<id>,<id> from Fordon or the vehicle's card. */
 export function chosenFromAddress(search: string): Set<string> {

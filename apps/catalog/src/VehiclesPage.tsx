@@ -4,10 +4,11 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, STATES, type Account, type BatchSummary, type Place, type Vehicle, type VehicleKind, type VehicleList, type VehicleState } from "./api";
 import { BatchesSection } from "./BatchPage";
 import { OffersPanel } from "./Transfer";
-import { Dialog, ErrorLine, isOwner, mayEdit, problemText, StatePill, subtitle, title, type Ctx } from "./common";
+import { Dialog, ErrorLine, fleetSummary, isOwner, mayEdit, Menu, oneMeet, problemText, StatePill, subtitle, title, type Ctx } from "./common";
+import type { TextKey } from "./i18n";
 import { labelsPath, PATHS, vehiclePath } from "./routes";
+import { SCALES } from "./VehicleForm";
 
-const SCALES = ["H0", "N", "TT", "0", "Z", "1", "G"];
 type TagFilter = "all" | "yes" | "no";
 type KindGroup = "all" | "engines" | "wagons";
 const GROUPS: Record<KindGroup, VehicleKind[]> = {
@@ -19,7 +20,8 @@ const GROUPS: Record<KindGroup, VehicleKind[]> = {
 export function whereText(vehicle: Vehicle): string {
   if (vehicle.state === "lent") return vehicle.lending?.to ?? "";
   if (vehicle.state === "home") return vehicle.place_name ?? "";
-  return "";
+  // At the meet: where it stands when the owner has said so, otherwise which meet.
+  return vehicle.trip?.spot || vehicle.trip?.name || "";
 }
 
 // Keep just the identifying text when a filter hides the row. Tag details,
@@ -40,6 +42,8 @@ export type VehiclesViewProps = {
   places?: Place[];
   selected: Selection;
   error: string | null;
+  /** The meet the vehicles are at, remembered from the whole list when a filter hides them. */
+  meet?: string | null;
   /** The batches with photos still to approve (CAT-147, CAT-153). */
   batches?: BatchSummary[] | null;
   /** Offers waiting for the person, on their own fleet (CAT-216). */
@@ -73,7 +77,8 @@ export function VehiclesView(props: VehiclesViewProps) {
   const place = props.place ?? "";
   const tagged = props.tagged ?? "all";
   const places = props.places ?? [];
-  const { t, navigate } = ctx;
+  const { t, language, navigate } = ctx;
+  const [more, setMore] = useState(scale !== "" || place !== "" || tagged !== "all");
   const total = list?.total ?? 0;
   const searching = q.trim() !== "" || group !== "all" || state !== null || scale !== "" || place !== "" || tagged !== "all";
   // The thumbnails get a column only when some vehicle in the list has a picture (CAT-125).
@@ -83,61 +88,51 @@ export function VehiclesView(props: VehiclesViewProps) {
   const visible = new Set(list?.vehicles.map(vehicle => vehicle.id));
   const hidden = [...selected].filter(([id]) => !visible.has(id));
   const labels = labelsPath([...selected.keys()]);
+  // The ways to add. Med foto is the owner's own (CAT-46), and Lägg till flera reads up to 30
+  // photos in a queue (CAT-147); someone who edits leaves photos for the owner, without AI
+  // (CAT-153). Each file is a draft that the owner approves, as the photos (CAT-186).
+  const ways: [string, TextKey][] = owner
+    ? [
+        [PATHS.newPhoto, "addWithPhoto"],
+        [PATHS.newBatch, "addSeveral"],
+        [PATHS.newVehicle, "addByHand"],
+        [PATHS.importFiles, "importTitle"],
+      ]
+    : [
+        [PATHS.newVehicle, "addByHand"],
+        [PATHS.newBatch, "leaveToOwner"],
+        [PATHS.importFiles, "importTitle"],
+      ];
   return (
     <>
       <div className="cat-rubrikrad">
         <div>
           <p className="tm-overrubrik">{ctx.fleetTitle ?? t("fleetOf", { name: account.name })}</p>
           <h1>{t("vehicles")}</h1>
-          {list ? <p className="cat-ingress">{total === 1 ? t("fleetSummaryOne") : t("fleetSummary", { n: total })}</p> : null}
+          {list ? <p className="cat-ingress">{fleetSummary(t, language, list, props.meet ?? oneMeet(list.vehicles))}</p> : null}
         </div>
         <div className="cat-knappar">
-          {isOwner(ctx) && ctx.shareUrl ? (
-            <a className="tm-knapp" href={ctx.shareUrl}>
-              {t("shareFleet")}
-            </a>
-          ) : null}
-          {isOwner(ctx) ? (
+          {owner ? (
             <a className="tm-knapp" href={PATHS.places} onClick={linkClick(navigate, PATHS.places)}>
               {t("places")}
             </a>
           ) : null}
-          {isOwner(ctx) ? (
+          {owner ? (
             // The QR labels are the owner's, as the tags are (CAT-46, CAT-184).
             <a className="tm-knapp" href={PATHS.labels} onClick={linkClick(navigate, PATHS.labels)}>
-              {t("labelsTitle")}
+              {t("printLabels")}
             </a>
           ) : null}
           {mayEdit(ctx) ? (
-            // Each file a draft that the owner approves, as the photos (CAT-186).
-            <a className="tm-knapp" href={PATHS.importFiles} onClick={linkClick(navigate, PATHS.importFiles)}>
-              {t("importTitle")}
-            </a>
-          ) : null}
-          {isOwner(ctx) ? (
-            // Lägg till med foto is the owner's own (CAT-46), and the phone's main button (CAT-134).
-            // Lägg till flera reads up to 30 photos in a queue (CAT-147).
-            <>
-              <a className="tm-knapp" href={PATHS.newVehicle} onClick={linkClick(navigate, PATHS.newVehicle)}>
-                {t("addByHand")}
-              </a>
-              <a className="tm-knapp" href={PATHS.newBatch} onClick={linkClick(navigate, PATHS.newBatch)}>
-                {t("addSeveral")}
-              </a>
-              <a className="tm-knapp primar cat-huvudknapp" href={PATHS.newPhoto} onClick={linkClick(navigate, PATHS.newPhoto)}>
-                {t("addWithPhoto")}
-              </a>
-            </>
-          ) : mayEdit(ctx) ? (
-            // Someone who edits leaves photos for the owner, without AI (CAT-153).
-            <>
-              <a className="tm-knapp" href={PATHS.newBatch} onClick={linkClick(navigate, PATHS.newBatch)}>
-                {t("leaveToOwner")}
-              </a>
-              <a className="tm-knapp primar cat-huvudknapp" href={PATHS.newVehicle} onClick={linkClick(navigate, PATHS.newVehicle)}>
-                {t("addByHand")}
-              </a>
-            </>
+            <Menu label={t("addVehicle")} className="tm-knapp primar cat-huvudknapp">
+              {ways.map(([path, label]) => (
+                <li key={path}>
+                  <a href={path} onClick={linkClick(navigate, path)}>
+                    {t(label)}
+                  </a>
+                </li>
+              ))}
+            </Menu>
           ) : null}
         </div>
       </div>
@@ -153,7 +148,7 @@ export function VehiclesView(props: VehiclesViewProps) {
             type="search"
             value={q}
             aria-label={t("search")}
-            placeholder={t("search")}
+            placeholder={t("searchHint")}
             onChange={(event) => props.onQ?.(event.target.value)}
           />
           <div className="cat-chips" role="group" aria-label={t("stateFilter")}>
@@ -173,27 +168,32 @@ export function VehiclesView(props: VehiclesViewProps) {
               </button>
             ))}
           </div>
-          <label className="cat-dold" htmlFor="filter-skala">{t("scaleFilter")}</label>
-          <select id="filter-skala" className="cat-filter" aria-label={t("scaleFilter")} value={scale} onChange={(event) => props.onScale?.(event.target.value)}>
-            <option value="">{t("scaleAll")}</option>
-            {SCALES.map((value) => (
-              <option key={value} value={value}>{value}</option>
-            ))}
-          </select>
-          <label className="cat-dold" htmlFor="filter-plats">{t("placeFilter")}</label>
-          <select id="filter-plats" className="cat-filter" aria-label={t("placeFilter")} value={place} onChange={(event) => props.onPlace?.(event.target.value)}>
-            <option value="">{t("placeAll")}</option>
-            <option value="none">{t("noPlace")}</option>
-            {places.map((item) => (
-              <option key={item.id} value={item.id}>{item.name}</option>
-            ))}
-          </select>
-          <label className="cat-dold" htmlFor="filter-tagg">{t("tagFilter")}</label>
-          <select id="filter-tagg" className="cat-filter" aria-label={t("tagFilter")} value={tagged} onChange={(event) => props.onTagged?.(event.target.value as TagFilter)}>
-            <option value="all">{t("tagAll")}</option>
-            <option value="yes">{t("tagYes")}</option>
-            <option value="no">{t("tagNo")}</option>
-          </select>
+          <button type="button" className="cat-chip cat-fler" aria-expanded={more} aria-controls="fler-filter" onClick={() => setMore(!more)}>
+            {t("moreFilters")}
+          </button>
+          <div id="fler-filter" className="cat-filterrad" hidden={!more}>
+            <label className="cat-dold" htmlFor="filter-skala">{t("scaleFilter")}</label>
+            <select id="filter-skala" className="cat-filter" aria-label={t("scaleFilter")} value={scale} onChange={(event) => props.onScale?.(event.target.value)}>
+              <option value="">{t("scaleAll")}</option>
+              {SCALES.map((value) => (
+                <option key={value} value={value}>{value}</option>
+              ))}
+            </select>
+            <label className="cat-dold" htmlFor="filter-plats">{t("placeFilter")}</label>
+            <select id="filter-plats" className="cat-filter" aria-label={t("placeFilter")} value={place} onChange={(event) => props.onPlace?.(event.target.value)}>
+              <option value="">{t("placeAll")}</option>
+              <option value="none">{t("noPlace")}</option>
+              {places.map((item) => (
+                <option key={item.id} value={item.id}>{item.name}</option>
+              ))}
+            </select>
+            <label className="cat-dold" htmlFor="filter-tagg">{t("tagFilter")}</label>
+            <select id="filter-tagg" className="cat-filter" aria-label={t("tagFilter")} value={tagged} onChange={(event) => props.onTagged?.(event.target.value as TagFilter)}>
+              <option value="all">{t("tagAll")}</option>
+              <option value="yes">{t("tagYes")}</option>
+              <option value="no">{t("tagNo")}</option>
+            </select>
+          </div>
         </div>
 
         {owner && selected.size > 0 ? (
@@ -273,10 +273,17 @@ export function VehiclesView(props: VehiclesViewProps) {
                   </td>
                   <td className="cat-evn tm-mono">{vehicle.evn?.text ?? ""}</td>
                   <td className="cat-platscell">
-                    <div className="cat-var">
-                      {vehicle.state !== "home" ? <StatePill t={t} state={vehicle.state} /> : t("state_home")}
-                      <span>{whereText(vehicle)}</span>
-                    </div>
+                    {vehicle.state === "home" ? (
+                      <span className="cat-hemma">
+                        {vehicle.place_name ? <span className="cat-hemmaord">{t("state_home")} · </span> : t("state_home")}
+                        {vehicle.place_name}
+                      </span>
+                    ) : (
+                      <div className="cat-var">
+                        <StatePill t={t} state={vehicle.state} />
+                        <span>{whereText(vehicle)}</span>
+                      </div>
+                    )}
                   </td>
                   <td className="cat-taggcell">
                     <div className="cat-var"><VehicleTags ctx={ctx} vehicle={vehicle} /></div>
@@ -389,6 +396,7 @@ export function VehiclesPage({ ctx, account }: { ctx: Ctx; account: Account }) {
   const [error, setError] = useState<string | null>(null);
   const [round, setRound] = useState(0);
   const [batches, setBatches] = useState<BatchSummary[] | null>(null);
+  const [meet, setMeet] = useState<string | null>(null);
   const editing = mayEdit(ctx);
 
   useEffect(() => {
@@ -411,7 +419,13 @@ export function VehiclesPage({ ctx, account }: { ctx: Ctx; account: Account }) {
         place,
         tagged: tagged === "all" ? null : tagged === "yes",
       }).then(
-        (found) => current && (setList(found), setError(null)),
+        (found) => {
+          if (!current) return;
+          setList(found);
+          setError(null);
+          // A filter hides vehicles, not where they are.
+          if (found.vehicles.length === found.total) setMeet(oneMeet(found.vehicles));
+        },
         (failure) => current && setError(problemText(ctx.t, failure)),
       );
     }, 200);
@@ -437,6 +451,7 @@ export function VehiclesPage({ ctx, account }: { ctx: Ctx; account: Account }) {
         selected={selected}
         error={error}
         batches={batches}
+        meet={meet}
         offers={ctx.fleetTitle ? null : <OffersPanel ctx={ctx} onChanged={() => setRound((n) => n + 1)} />}
         onQ={setQ}
         onState={setState}

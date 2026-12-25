@@ -22,6 +22,7 @@ from contracts.catalog import (
     Account,
     NewTrip,
     PackList,
+    SpotChange,
     TickChange,
     Trip,
     TripSummary,
@@ -55,6 +56,10 @@ def router(trips: Trips, logged_in: Callable[..., Account | None], access: Acces
     @routes.post("/meets/{meet}/ticks")
     def tick(meet: UUID, body: TickChange, work: Own) -> Trip:
         return trips.tick(work.owner, meet, body)
+
+    @routes.post("/meets/{meet}/spot")
+    def spot(meet: UUID, body: SpotChange, work: Own) -> Trip:
+        return trips.spot(work.owner, meet, body)
 
     @routes.post("/meets/{meet}/tap")
     def tap(meet: UUID, body: TripTap, work: Own) -> TripTapped:

@@ -42,6 +42,7 @@ function vehicle(change: Partial<Vehicle> = {}): Vehicle {
     tagged: false,
     picture: { thumb_url: "https://bilder.example/m2.jpg", display_url: "https://bilder.example/d2.jpg" },
     prototype: null,
+    trip: null,
     created_at: NOW,
     updated_at: NOW,
     ...change,
@@ -101,8 +102,11 @@ describe("the pictures on the card (CAT-05, CAT-125)", () => {
     const html = renderToStaticMarkup(
       <CardView ctx={editor} vehicle={vehicle()} events={[]} error={null} pictures={<PicturesView ctx={editor} vehicle={vehicle()} pictures={three} storage={storage()} work={null} error={null} />} />,
     );
-    expect(html).toContain('<h2 id="bilder-rubrik">Bilder</h2>');
+    expect(html).toContain('<h2 id="bilder-rubrik" class="cat-dold">Bilder</h2>');
     expect(html).toContain("3 av 10");
+    // The picture, the thumbnails and the way to add one; the choices are folded away.
+    expect(html.indexOf(">Lägg till bild<")).toBeLessThan(html.indexOf("<summary>Bildval och lagring</summary>"));
+    for (const choice of ["Spara original", ">Byt bakgrund<", ">Ta bort<", "Ägarens lagring"]) expect(html.indexOf(choice)).toBeGreaterThan(html.indexOf("<summary>Bildval"));
     expect(html).toMatch(/<input class="cat-dold" type="file" accept="image\/jpeg,image\/png,image\/webp"/);
     expect(html).toContain(">Lägg till bild<");
     expect(html).toContain("Spara original");
@@ -153,7 +157,7 @@ describe("the pictures on the card (CAT-05, CAT-125)", () => {
     const html = view({ pictures: ten });
     expect(html).toContain("10 av 10");
     expect(html).toMatch(/<input class="cat-dold" type="file"[^>]*disabled=""/);
-    expect(html).toContain("tm-knapp cat-bildknapp cat-av");
+    expect(html).toContain("cat-bildknapp cat-av");
     expect(html).toContain("Fordonet har 10 bilder, så många som går. Ta bort en för att lägga till en ny.");
     expect(view()).not.toMatch(/type="file"[^>]*disabled=""/);
   });
@@ -167,6 +171,11 @@ describe("the pictures on the card (CAT-05, CAT-125)", () => {
     expect(html).toContain("Friläggningen är inte på just nu, så bilden behåller sin egen bakgrund.");
     // A picture that already has another background can still go back to the original.
     expect(view({ storage: off })).toContain(">Byt bakgrund<");
+  });
+
+  it("says without unfolding that the storage is not paid (CAT-132)", () => {
+    const html = view({ storage: storage({ unpaid: true, over_free: true, used: 200 * MB }) });
+    expect(html.indexOf("cat-obetald")).toBeLessThan(html.indexOf("<summary>"));
   });
 
   it("shows how far the upload has come, and stops the buttons meanwhile", () => {

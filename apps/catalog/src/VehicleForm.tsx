@@ -2,7 +2,7 @@
 // till med foto reviews the AI's suggestions in the same form (PhotoFlow.tsx, CAT-136).
 import { linkClick } from "@trainmeet/design";
 import { useEffect, useId, useState, type ReactNode } from "react";
-import { api, ApiError, ENGINES, fieldsOf, KINDS, statusFor, type Place, type SuggestedField, type Suggestion, type Vehicle, type VehicleFields } from "./api";
+import { api, ApiError, ENGINES, fieldsOf, KINDS, statusFor, type OwnerSettings, type Place, type SuggestedField, type Suggestion, type Vehicle, type VehicleFields } from "./api";
 import { Crumbs, Dialog, ErrorLine, isOwner, kindText, problemText, title, type Ctx } from "./common";
 import { PATHS, vehiclePath } from "./routes";
 import { afterLinking } from "./TagPage";
@@ -22,8 +22,10 @@ export const EMPTY: VehicleFields = {
   functions: [],
   place: null,
 };
+/** A new vehicle starts in the owner's own scale (Platser och inställningar). */
+export const startFields = (settings: OwnerSettings | null): VehicleFields => ({ ...EMPTY, scale: settings?.default_scale ?? "" });
 const EPOCHS = ["I", "II", "III", "IV", "V", "VI"];
-const SCALES = ["H0", "N", "TT", "0", "Z", "1", "G"];
+export const SCALES = ["H0", "N", "TT", "0", "Z", "1", "G"];
 
 function Field({ label, help, mark, children }: { label: string; help?: string; mark?: ReactNode; children: (id: string, helpId?: string) => ReactNode }) {
   const id = useId();
@@ -354,6 +356,8 @@ export function VehicleFormPage({ ctx, id }: { ctx: Ctx; id?: string }) {
 
   useEffect(() => {
     if (isOwner(ctx)) api.places().then(setPlaces, () => setPlaces([]));
+    // Only into an untouched form: what the person has begun to write stays.
+    if (!id) api.settings().then((settings) => setFields((now) => (now === EMPTY ? startFields(settings) : now)), () => undefined);
     if (id) {
       api.vehicle(id).then(
         (found) => {

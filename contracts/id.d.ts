@@ -500,6 +500,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/id/1/apps/clubmates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["appClubmates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/id/1/tokens": {
         parameters: {
             query?: never;
@@ -2918,6 +2934,19 @@ export interface components {
          */
         "trainmeet.id-1.fleet-access.ResourceKind": "club" | "fleet" | "meet" | "station" | "module" | "hub" | "catalog";
         /**
+         * Clubmate
+         * @description Someone else in one of the person's clubs, for an app's list of people: the name and the
+         *     club, never an e-mail address or an id.
+         */
+        "trainmeet.id-1.clubmate": {
+            /** Name */
+            name: string;
+            /** Club */
+            club: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * ClubRoleChange
          * @description The admin gives a member the admin's role, or takes it back. A club always keeps an
          *     admin (KONTO-02, KONTO-35).
@@ -3489,7 +3518,8 @@ export interface components {
         };
         /**
          * OwnerSettings
-         * @description Visa mitt namn när någon blippar mina fordon: off from the start (CAT-101).
+         * @description The owner's own settings, on Platser. Visa mitt namn när någon blippar mina fordon is
+         *     off from the start (CAT-101).
          */
         "trainmeet.id-1.account-export.OwnerSettings": {
             /**
@@ -3497,6 +3527,18 @@ export interface components {
              * @default false
              */
             show_name: boolean;
+            /**
+             * Default Scale
+             * @description The scale a new vehicle starts with. Empty: none.
+             * @default
+             */
+            default_scale: string;
+            /**
+             * Label Mark
+             * @description The owner's mark under the number on the QR label, such as KE · Västby MJK.
+             * @default
+             */
+            label_mark: string;
         } & {
             [key: string]: unknown;
         };
@@ -3717,6 +3759,12 @@ export interface components {
              */
             at: string;
             by: components["schemas"]["trainmeet.id-1.account-export.TickBy"];
+            /**
+             * Spot
+             * @description På plats: where the vehicle stands, in the owner's words, such as the station and the track. Empty when the owner left it out.
+             * @default
+             */
+            spot: string;
         } & {
             [key: string]: unknown;
         };
@@ -3975,6 +4023,11 @@ export interface components {
             place_name: string | null;
             /** @default null */
             lending: components["schemas"]["trainmeet.id-1.account-export.Lending"] | null;
+            /**
+             * @description The meet it is out on, packed or at the meet. Only the owner sees it.
+             * @default null
+             */
+            trip: components["schemas"]["trainmeet.id-1.account-export.VehicleTrip"] | null;
             /** @default null */
             evn: components["schemas"]["trainmeet.id-1.account-export.EvnParts"] | null;
             /** Field Sources */
@@ -4178,6 +4231,38 @@ export interface components {
              * Format: date-time
              */
             linked_at: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * VehicleTrip
+         * @description The meet a packed vehicle, or one at the meet, is out on: the owner's own (CAT-72).
+         */
+        "trainmeet.id-1.account-export.VehicleTrip": {
+            /**
+             * Meet
+             * Format: uuid
+             */
+            meet: string;
+            /** Name */
+            name: string;
+            /**
+             * Spot
+             * @description Where it stands, in the owner's words.
+             * @default
+             */
+            spot: string;
+            /**
+             * At
+             * Format: date-time
+             * @description When it was packed, or came to the layout.
+             */
+            at: string;
+            /**
+             * Tapped
+             * @description The tag was tapped, and not the row pressed.
+             */
+            tapped: boolean;
         } & {
             [key: string]: unknown;
         };
@@ -6268,6 +6353,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["trainmeet.id-1.club"][];
+                };
+            };
+            /** @description ID säger nej */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.id-1.problem"];
+                };
+            };
+            /** @description ID säger nej */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.id-1.problem"];
+                };
+            };
+        };
+    };
+    appClubmates: {
+        parameters: {
+            query: {
+                person: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.id-1.clubmate"][];
                 };
             };
             /** @description ID säger nej */

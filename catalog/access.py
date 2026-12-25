@@ -23,7 +23,7 @@ from uuid import UUID
 
 from catalog.fleet import Refused, not_found
 from catalog.id_roles import IdRoles
-from contracts.catalog import ProblemCode, Vehicle, VehicleList
+from contracts.catalog import Clubmate, ProblemCode, Vehicle, VehicleList
 
 
 class Right(IntEnum):
@@ -78,6 +78,10 @@ class Access:
         with 503 when ID does not answer."""
         return self.roles is not None and self.roles.reviewer(person)
 
+    def clubmates(self, person: UUID) -> list[Clubmate]:
+        """The people in the person's clubs, from ID (CAT-74). Without ID there are none."""
+        return self.roles.clubmates(person) if self.roles is not None else []
+
     def is_club(self, person: UUID, owner: UUID) -> bool:
         """Is the fleet's owner a club, as ID says to the person working in it (TOKEN-29)? A
         person's own fleet never is."""
@@ -103,7 +107,7 @@ def shown(vehicle: Vehicle, work: Work) -> Vehicle:
     tagged = bool(vehicle.tags)
     if work.own:
         return vehicle.model_copy(update={"tagged": tagged})
-    return vehicle.model_copy(update={"tagged": tagged, "tags": [], "notices": []})
+    return vehicle.model_copy(update={"tagged": tagged, "tags": [], "notices": [], "trip": None})
 
 
 def shown_list(found: VehicleList, work: Work) -> VehicleList:
