@@ -953,6 +953,17 @@ class VehicleHistory(Contract):
     events: list[VehicleEvent]
 
 
+class PrivacyEvent(Contract):
+    """Integritetshändelse (CAT-192): a consent the person gave, an export they made or a vehicle
+    they removed, and when. It never says which vehicle."""
+
+    kind: Literal["ai_reading_consent", "web_search_consent", "account_export", "vehicle_removed"]
+    at: datetime
+    version: str | None = Field(
+        default=None, description="The version of what was shown when a consent was given."
+    )
+
+
 class CatalogExport(Contract):
     """Everything Catalog holds for one owner: for the file the person fetches in TrainMeet ID
     before removing the account (KONTO-31, ID7), which only ID asks for, with a token of its
@@ -978,6 +989,11 @@ class CatalogExport(Contract):
         default_factory=list,
         description="Only in the account export: the pictures, whose files are in the same ZIP "
         "(CAT-188). Empty in the file for TrainMeet ID.",
+    )
+    privacy: list[PrivacyEvent] = Field(
+        default_factory=list,
+        description="The person's consents, exports and removals before this file (CAT-192). "
+        "Empty in a club's export: they are the person's.",
     )
 
 

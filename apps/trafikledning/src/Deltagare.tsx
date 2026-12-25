@@ -617,13 +617,13 @@ function TrainCounts({ counts, traffic, pkg, t, language, canFind, enlarge }: {
       <ul className="chips" id="deltagare-tal">
         {counts.map(([count, label], index) => {
           const text = <><b>{count}</b> {shortLabels[index] ? (
-            <><span className="tal-hela">{label}</span><span className="tal-kort" title={label}>{shortLabels[index]}</span></>
+            <><span className="tal-hela">{label}</span><span className="tal-kort" title={label}>{shortLabels[index]}{index === 1 && <span className="osynlig"> på driftplatserna</span>}</span></>
           ) : label}</>;
           return (
             <li key={index} className="chip" data-active={count > 0}>
               {index === 1 && canFind ? (
                 <button type="button" aria-expanded={open} aria-controls="deltagare-inne"
-                  aria-label={`${count} ${label}`} onClick={() => setOpen(!open)}>{text}</button>
+                  onClick={() => setOpen(!open)}>{text}</button>
               ) : text}
             </li>
           );

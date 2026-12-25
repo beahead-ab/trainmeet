@@ -115,6 +115,11 @@ describe("TrainMeet ID's web app", () => {
     const admin = render({ route: { page: "tokens" }, data: { tokens, clubs: [club] }, actions: { connectOwnAi: async () => null, removeOwnAi: async () => null } });
     expect(admin).toContain("Koppla in egen AI");
     expect(admin).toContain("Claudes eget API");
+    // Använd egen AI from another app opens the person's own form (TOKEN-04), not the club's.
+    expect(admin).not.toContain("<details open");
+    const asked = render({ route: { page: "tokens" }, search: "?egen-ai=1", data: { tokens, clubs: [club] }, actions: { connectOwnAi: async () => null, removeOwnAi: async () => null } });
+    expect(asked.match(/<details open=""/g)).toHaveLength(1);
+    expect(asked).toMatch(/<details open=""><summary>Ändra egen AI/);
   });
 
   it("shows the owner the budget, the cost and the revenue, and the settings to change (TOKEN-05)", () => {

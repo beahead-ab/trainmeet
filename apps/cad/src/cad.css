@@ -335,8 +335,10 @@
   margin-bottom: 16px;
   color: var(--tm-mute);
 }
+/* Understrukna: länken syns som länk också utan färg (WCAG 1.4.1). */
 .cad-brodsmulor a {
-  text-decoration: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 /* Modulerna. */
@@ -423,7 +425,7 @@
   font: inherit;
   cursor: pointer;
 }
-.cad-vaxel button[aria-pressed="true"],
+.cad-vaxel button:is([aria-pressed="true"], [aria-selected="true"]),
 .cad-segment button[aria-checked="true"] {
   background: var(--tm-panel);
   color: var(--tm-text);

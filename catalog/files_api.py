@@ -120,7 +120,7 @@ def router(
     @routes.get("/export", response_class=StreamingResponse)
     def account_export(work: Own) -> StreamingResponse:
         """Everything the owner has, as one ZIP, written while it is sent (CAT-188)."""
-        made = exports.read(work.owner)
+        made = exports.read(work.owner, work.person)
         return StreamingResponse(
             exports.zip(made),
             media_type="application/zip",

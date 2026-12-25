@@ -19,7 +19,7 @@ body.kontrollrummet {
 :root {
   --gron: #15803d;
   --rod: #b42318;
-  --gul: #a16207;
+  --gul: #925905;
   /* Text in amber on the light page needs to be darker than the marks (WCAG AA). */
   --gul-text: #854d0e;
 }
@@ -882,6 +882,7 @@ main.deltagare {
 .deltagarsida [data-running="true"] { color: var(--gron); }
 .deltagarsida #deltagare-tal { margin: 10px 0 0; }
 #deltagare-tal .tal-kort { display: none; }
+#deltagare-tal .osynlig { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 #deltagare-tal li:has(button) { padding: 0; }
 #deltagare-tal button {
   font: inherit;
@@ -1503,7 +1504,12 @@ ul.chips {
   align-items: center;
   gap: 8px;
 }
+/* 24 px, the smallest target in WCAG 2.2 AA (2.5.8). */
 .formular label.kryss input {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
   padding: 0;
 }
 
@@ -1774,6 +1780,7 @@ main:has(> #forare) {
   width: 2rem;
   height: 2rem;
   font-size: 12px;
+  color: #fff;
   background: #26537c;
   justify-content: center;
   font-weight: 700;

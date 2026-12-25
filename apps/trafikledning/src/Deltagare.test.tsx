@@ -26,8 +26,12 @@ const page = (participant: Participant, language: "sv" | "en" = "sv") =>
 
 describe("Deltagarna: what everyone sees without logging in (DELT-01, S1)", () => {
   it("can open the count of trains at stations, only on a current picture with trains inside", () => {
-    expect(page(outside)).toContain('aria-label="1 tåg inne på driftplatserna"');
-    expect(page(outside, "en")).toContain('aria-label="1 train at a station"');
+    // The button is named by what it shows, wide and in the phone (WCAG 2.5.3, label in name).
+    const button = (html: string) => /<button[^>]*aria-controls="deltagare-inne"[^>]*>.*?<\/button>/.exec(html)?.[0] ?? "";
+    expect(button(page(outside))).not.toContain("aria-label");
+    expect(button(page(outside))).toContain('<span class="tal-hela">tåg inne på driftplatserna</span>');
+    expect(button(page(outside))).toContain('inne<span class="osynlig"> på driftplatserna</span></span>');
+    expect(button(page(outside, "en"))).toContain("<b>1</b> train at a station");
     const show = (data: Now, stale = false) => renderToStaticMarkup(
       <DeltagarePage now={data} elapsedMs={0} message="" language="sv" initial={{ participant: outside, pkg }}
         nowStatus={stale ? "stale" : "ready"} onLogIn={() => undefined} />);

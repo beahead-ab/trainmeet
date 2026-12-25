@@ -264,7 +264,7 @@ describe("the körplan after the paper (LOK-13, LOK-29, papper.jpg)", () => {
     expect(from).toMatch(/lok-nu-tid.*06:31.*Tjänsten börjar.*06:41/);
     expect(until).toMatch(/06:31.*Tjänsten börjar.*lok-nu-tid.*G 4521.*06:41/);
     expect(until).toContain("<summary");
-    expect(until).toContain('aria-label="Dina foton (2)"');
+    expect(until).toContain('aria-label="Dina foton, 2"');
     expect(until).not.toContain("<details open");
   });
 

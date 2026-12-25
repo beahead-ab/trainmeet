@@ -18,6 +18,12 @@
 // (CAT-186), ett fordon går ut som en fil med EVN delat (CAT-185), kontoexporten är en ZIP
 // (CAT-188), och arket med QR-etiketter skrivs ut med littera och nummer under koden (CAT-184).
 //
+// Sedan de två andra flödena i CAT-211. En simulerad tagg skapas under Blippa och kopplas till
+// Hbis 2253 efter frågan (CAT-83, CAT-96); den som blippar någon annans fordon ser minikortet
+// utan plats och säger till ägaren (CAT-100, CAT-113). Och resan: en träff, packlistan, Packa,
+// På plats och Hem, med blipp och med tryck, där det som saknas står först med vad någon sa till
+// (CAT-174–CAT-181), tills allt är hemma och packlistan arkiveras.
+//
 // Allra sist Sök på webben (#53 del b), med en låtsad sökning hos mätaren: Provkonto B söker på
 // litteran Hbis, ser priset, saldot och samtycket, och får AI:ns förslag med källor per fält,
 // där en påhittad källa och ett värde utan belägg är bortsållade (CAT-167, CAT-169). Förslaget
@@ -251,7 +257,8 @@ async function batch(page) {
   check(JSON.stringify(statuses) === JSON.stringify(["Klar", "Att kolla", "Klar", "Fyll i själv"]), `Lägena är ${statuses.join(", ")}.`);
   const out = page.getByRole("status").filter({ hasText: "Tokens tog slut. Fotona som är kvar fyller du i för hand, eller köper tokens i TrainMeet ID och läser av dem igen." });
   await out.getByRole("link", { name: "Köp tokens i TrainMeet ID", exact: true }).waitFor();
-  await page.getByRole("button", { name: "Läs av foto 4 igen", exact: true }).click();
+  await out.getByRole("link", { name: "Använd egen AI", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Läs av igen, foto 4", exact: true }).click();
   await dialog.getByText("12 tokens", { exact: true }).waitFor();
   await dialog.getByRole("button", { name: "Avbryt", exact: true }).click();
   await dialog.waitFor({ state: "hidden" });
@@ -530,6 +537,137 @@ async function fleetWithTags(page) {
   console.log("Fordonslistan: QR-etikett, fordon utan tagg och dolt urval efter sökning.");
 }
 
+/** A simulated tag, from Blippa to a vehicle that has none (CAT-211). Its address is returned. */
+async function simulatedTag(page) {
+  // Blippa is a tab in the phone (CAT-114).
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${BASE}/fordon`);
+  await page.getByRole("link", { name: "Blippa", exact: true }).first().click();
+  await heading(page, "Blippa");
+  await page.getByRole("button", { name: "Skapa en simulerad tagg", exact: true }).click();
+  await page.waitForURL(/\/t\/[0-9a-f-]{36}$/);
+  await heading(page, "Taggen");
+  const uid = page.url().split("/").at(-1);
+  await page.getByText("Taggen är inte kopplad till något fordon.", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Koppla till ett fordon jag redan har", exact: true }).click();
+  await page.getByRole("button", { name: "Hbis 2253", exact: true }).click();
+  // Nothing is linked before the question is answered (CAT-83).
+  const dialog = page.getByRole("dialog", { name: "Koppla tagg" });
+  await dialog.getByText("Koppla taggen till Hbis 2253?", { exact: true }).waitFor();
+  await screenshot(page, "taggen-fragan");
+  await dialog.getByRole("button", { name: "Avbryt", exact: true }).click();
+  check((await fromCatalog(page, `/api/catalog/1/tags/${uid}`)).outcome === "unknown", "Taggen kopplades utan ett ja.");
+  await page.getByRole("button", { name: "Hbis 2253", exact: true }).click();
+  await dialog.getByRole("button", { name: "Ja, koppla", exact: true }).click();
+  await page.waitForURL(/\/fordon\/[0-9a-f-]{36}/);
+  await page.getByText("Simulerad tagg", { exact: false }).first().waitFor();
+  await screenshot(page, "taggen-kopplad");
+  // Tapped again: the card opens directly (CAT-99).
+  const card = new URL(page.url()).pathname;
+  await page.goto(`${BASE}/t/${uid}`);
+  await page.waitForURL(`${BASE}${card}`);
+  await heading(page, "Hbis 2253");
+  await page.setViewportSize(size);
+  console.log("Taggen: en simulerad tagg kopplad efter frågan, och den öppnar kortet.");
+  return uid;
+}
+
+/** The trip to the meet, from the pack list until everything is home (CAT-211). */
+async function trip(page, uid) {
+  // 1. The meet and its pack list (CAT-174, CAT-175).
+  await page.getByRole("link", { name: "Träffar", exact: true }).first().click();
+  await heading(page, "Träffar");
+  await page.getByRole("button", { name: "Ny träff", exact: true }).click();
+  await page.getByLabel("Träffens namn", { exact: true }).fill("Provträffen");
+  await page.getByLabel("Datum", { exact: true }).fill("2027-01-16");
+  await page.getByRole("button", { name: "Skapa träffen", exact: true }).click();
+  await heading(page, "Packlistan");
+  const address = page.url();
+  await page.getByRole("button", { name: "Lägg till från vagnparken", exact: true }).click();
+  const pack = page.getByRole("dialog", { name: "Packlistan" });
+  await pack.getByRole("checkbox", { name: /^Hbis 2253/ }).check();
+  await pack.getByRole("checkbox", { name: /^Gbs 3087/ }).check();
+  await pack.getByRole("button", { name: "Spara packlistan", exact: true }).click();
+
+  const count = (text) => page.locator(".cat-framstegstext").getByText(text, { exact: true }).waitFor();
+  const step = (name) => page.getByRole("group", { name: "Stegen" }).getByRole("button", { name }).click();
+  const tap = () => page.locator(".cat-simulerade").getByRole("button", { name: /Hbis 2253$/ }).click();
+  const row = (name) => page.locator(".cat-resrad", { hasText: name });
+  await count("0 av 2 packade");
+
+  // 2. Packa: one by its tag, one by a press, and a vehicle not on the list by its QR label
+  // (CAT-176, CAT-181).
+  await tap();
+  await page.getByRole("status").filter({ hasText: "Hbis 2253 är bockad i Packa." }).waitFor();
+  await row("Gbs 3087").click();
+  await count("2 av 2 packade");
+  const rps = (await fromCatalog(page, "/api/catalog/1/vehicles")).vehicles.find((vehicle) => vehicle.litt === "Rps");
+  const label = (await fromCatalog(page, `/api/catalog/1/vehicles/${rps.id}`)).tags[0].uid;
+  await page.getByLabel("Taggens adress eller serienummer", { exact: true }).fill(label);
+  await page.locator(".cat-blippa").getByRole("button", { name: "Blippa", exact: true }).click();
+  const asking = page.getByRole("alert").filter({ hasText: "står inte på packlistan. Lägga till det?" });
+  await asking.waitFor();
+  await screenshot(page, "resan-inte-pa-listan");
+  await asking.getByRole("button", { name: "Lägg till", exact: true }).click();
+  await count("3 av 3 packade");
+  await screenshot(page, "resan-packad");
+
+  // 3. På plats.
+  await step(/På plats/);
+  await heading(page, "På plats");
+  await count("0 av 3 på banan");
+  await tap();
+  await row("Gbs 3087").click();
+  await row("Rps").click();
+  await count("3 av 3 på banan");
+  await screenshot(page, "resan-pa-plats");
+
+  // 4. Someone else taps the wagon: the mini card without its place, and Säg till ägaren.
+  await logIn(page, "Provkonto B");
+  await page.goto(`${BASE}/t/${uid}`);
+  await heading(page, "Hbis 2253");
+  const mini = await fromCatalog(page, `/api/catalog/1/tags/${uid}`);
+  check(mini.outcome === "private" && !JSON.stringify(mini).includes("Låda"), `Minikortet är ${JSON.stringify(mini)}.`);
+  await page.getByLabel("Var står fordonet?", { exact: true }).fill("Den står på bangården");
+  await page.getByRole("button", { name: "Skicka", exact: true }).click();
+  await page.getByRole("status").filter({ hasText: "Ägaren har fått beskedet." }).waitFor();
+  await screenshot(page, "resan-sag-till");
+
+  // 5. Hem: what is missing stands first, with its last tick and what someone said (CAT-179,
+  // CAT-180). Then everything is home.
+  await logIn(page, "Provkonto A");
+  await page.goto(address);
+  await step(/Hem/);
+  await heading(page, "Dags att åka hem");
+  await row("Gbs 3087").click();
+  await row("Rps").click();
+  await count("2 av 3 i lådan");
+  const missing = page.locator(".cat-saknas");
+  await missing.getByRole("heading", { name: "Saknas · 1 fordon", exact: true }).waitFor();
+  await missing.getByText("Hbis 2253", { exact: true }).waitFor();
+  await missing.getByText(/^Senast blippad i På plats/).waitFor();
+  await missing.getByText(/^Någon sa till .*: Den står på bangården$/).waitFor();
+  await screenshot(page, "resan-saknas");
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Resan är för bred i telefonen.");
+  await screenshot(page, "resan-saknas-telefon");
+  await page.setViewportSize(size);
+  await tap();
+  await count("3 av 3 i lådan");
+  check((await missing.count()) === 0, "Det saknas fortfarande något när allt är hemma.");
+  await screenshot(page, "resan-hemma");
+
+  // 6. Archived: the meet stands among the earlier ones, and everything came home (CAT-182).
+  await page.getByRole("button", { name: "Arkivera packlistan", exact: true }).click();
+  await page.getByRole("dialog", { name: "Arkivera packlistan" }).getByRole("button", { name: "Arkivera packlistan", exact: true }).click();
+  await page.getByText(/^Arkiverad .*Packlistan ändras inte längre/).waitFor();
+  await page.getByRole("link", { name: "Träffar", exact: true }).first().click();
+  await page.locator(".cat-traffar li", { hasText: "Provträffen" }).getByText(/alla kom hem$/).waitFor();
+  console.log("Resan: packad, på plats och hemma, med det som saknades överst och vad någon sa till.");
+}
+
 /** The person's balance, as Catalog's consent for the web search says it. */
 const balanceOf = async (page) => (await fromCatalog(page, "/api/catalog/1/prototypes/search")).balance;
 
@@ -669,6 +807,7 @@ async function main() {
     await singlePhoto(page);
     await batch(page);
     await files(page);
+    await trip(page, await simulatedTag(page));
     await webSearch(page);
     check(problems.length === 0, problems.join("\n"));
     console.log("Webbläsarprovet gick igenom.");
