@@ -13,8 +13,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 
-#: The apps whose texts are all in both languages; the rest are on their way (#1098).
-APPS = ("design", "cad", "tkl")
+#: The apps whose texts are in both languages. Lokföraren and TMBox have texts of their own.
+APPS = ("design", "cad", "tkl", "hubben", "planering", "skarmar", "trafikledning")
 
 #: Not texts to translate: the driver's app is called Lokföraren in both languages. The rest is what
 #: the source compares with or looks up by: the names the station's file and the server use.
@@ -37,12 +37,50 @@ DATA: dict[str, tuple[str, ...]] = {
         'kind: "Ank" | "Avg"',
         'arriving ? "Ank" : "Avg"',
     ),
+    "hubben": (
+        # The tabs and the places' kinds are named in Swedish; tabLabel and KIND_ENGLISH follow.
+        *(f'["{tab}", ' for tab in ("Klienter", "Logg", "Förare", "Träffar", "Bana", "Graf")),
+        *(f'["{tab}", ' for tab in ("Versioner", "Förarna", "Klockan")),
+        'remote: "fjärrstyrd"',
+        'shadow_yard: "skuggbangård"',
+        'halt: "hållplats"',
+        '"direkt" : "begärd"',
+        'wed: "ons", thu: "tor", fri: "fre", sat: "lör", sun: "sön"',
+        'mon: "mån"',
+        'Träffar: "Meets", Data: "Data", Bana: "Layout", Graf: "Graph", Versioner: "Versions"',
+        'Förarna: "For drivers", Klockan: "Clock", Nu: "Now", Klienter: "Clients", Logg: "Log", '
+        'Förare: "Drivers"',
+        "`${stations} driftplatser och ${sections} sträckor`",
+    ),
+    # Two of the planner's messages that the page says in its own words.
+    "planering": (
+        '"1 fråga från importen är obesvarade."',
+        '"1 uppgift är osäkra, inte bekräftade."',
+    ),
+    # The window's title, which the Pi's window manager looks for.
+    "skarmar": ("`Pi:ns skärm ${output}`",),
+    "trafikledning": (
+        "Spärrad",
+        "Följer",
+        'new Set(["Väntar på föregående ankomst", "På väg"])',
+    ),
+}
+#: Pages with both languages side by side in the file, chosen by the meet's or the page's language.
+BOTH = {
+    "hubben": {"bantext.ts", "happenings.ts"},
+    "planering": {"Forarna.tsx", "Klockan.tsx", "Originals.tsx"},
+    "trafikledning": {"Deltagare.tsx", "Forare.tsx", "Tidtabell.tsx"},
 }
 
 #: The made-up stations that TKL's tests start from.
 STATIONS = {"provby.ts", "ritaprov.ts"}
 
 TEXT = r'"(?:[^"\\\n]|\\.)*"'
+#: A text in both languages where it stands: en ? "Track layout" : "Banöversikt".
+ONE = rf"(?:{TEXT}|`[^`\n]*`|\{{[^{{}}\n]*\}})"
+PAIR = re.compile(
+    rf'(?:\ben|(?:\blanguage|\bLANGUAGE|LANGUAGE\)) === "en") \? \(?{ONE}\)? : \(?{ONE}\)?'
+)
 #: A text on a page: a string or what stands between two tags, with a capital first.
 WRITTEN = re.compile(r'"([A-ZÅÄÖ][^"\n]*)"|`([A-ZÅÄÖ][^`\n]*)`|>\s*([A-ZÅÄÖ][^<>{}\n]*)[<{]')
 
@@ -70,6 +108,7 @@ def outside(
     source = re.sub(r"/\*.*?\*/", lambda found: "\n" * found[0].count("\n"), source, flags=re.S)
     source = re.sub(r"(?m)(^|\s)//.*$", "", source)
     source = re.sub(rf"\bt\(\s*{TEXT}", "t(", source)
+    source = PAIR.sub("", source)
     for name in (*NAMES, *data):
         source = source.replace(name, "")
     return [
@@ -89,6 +128,8 @@ def test_every_swedish_text_on_a_page_goes_through_t(app: str) -> None:
         if ".test." in path.name or path.name.startswith("test"):
             continue
         if path.name in {"engelska.ts", "texter.ts", "glyphs.ts", "sprak.tsx", *STATIONS}:
+            continue
+        if path.name in BOTH.get(app, set()):
             continue
         if lines := outside(path.read_text(encoding="utf-8"), DATA.get(app, ()), swedish):
             found[path.name] = lines

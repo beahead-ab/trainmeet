@@ -3,6 +3,7 @@ import { InstructionText } from "@trainmeet/hubben";
 import { planning, reviewWrite, type Draft, type InstructionLanguage, type PaperReadingPayer, type PaperReadingSettings } from "./api";
 import type { Duty, Package } from "./data";
 import { Originals } from "./Originals";
+import { LANGUAGE } from "./i18n";
 
 // Förarna (PLAN-40, LOK-34, LF21): the duties per driver level, as the papers' fronts say it,
 // and the general instructions the duties refer to, as text or as a PDF. They are kept in the
@@ -246,7 +247,7 @@ function PayerChoice({ meet, admin, onFail, onTell, paperReading, text }: Pick<F
   return <PaperReading reading={{ ...reading, may_change: admin && reading.may_change }} busy={choosing} text={text} onChoose={(payer) => void choose(payer)} />;
 }
 
-export function ForarnaPage({ admin, onPending, onUnavailable, stale, meet, draft, language = "sv", onDraft, onTell, onFail, paperReading = null }: ForarnaProps) {
+export function ForarnaPage({ admin, onPending, onUnavailable, stale, meet, draft, language = LANGUAGE, onDraft, onTell, onFail, paperReading = null }: ForarnaProps) {
   const text: Text = TEXT[language];
   const pkg = draft?.package ?? null;
   const [lang, setLang] = useState<InstructionLanguage>("sv");

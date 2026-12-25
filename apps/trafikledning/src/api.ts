@@ -3,6 +3,7 @@
 // clients and the meets the header needs come from @trainmeet/hubben.
 import { call, DRIFT, Problem, runHeaders, type Client, type DriftEvent, type Joining } from "@trainmeet/hubben";
 import type { components } from "../../../contracts/types";
+import { t } from "./i18n";
 
 type Schemas = components["schemas"];
 export { call, cloudLoginAddress, DRIFT, hub, idLoginAddress, Problem, type AiService, type AiServiceChange, type Client, type CloudLink, type DriftEvent, type HubInfo, type Joining, type LetIn, type OneTimeCode, type MeetSummary, type Now, type Version, type Weekday, type UpdateStatus, type MeetWifi, type ClockSource, type ClockSourceChange, type TellurianSettings, type TellurianLogEntry, type WifiProfile, type WifiStatus } from "@trainmeet/hubben";
@@ -67,7 +68,7 @@ export const api = {
     // Older hubs sent no revision. The meet id is checked in either case.
     const revision = headers.get("X-TrainMeet-Revision");
     if (expected && revision !== null && expected !== revision) {
-      throw new Problem("Banan har ändrats. Hämtar på nytt.", 409);
+      throw new Problem(t("Banan har ändrats. Hämtar på nytt."), 409);
     }
   }, signal),
   // Versionsbyte (TRAFIK-03) and Lås upp (DRIFT-47).
@@ -139,14 +140,14 @@ async function preview(path: string, body?: unknown): Promise<Preview> {
   if (!next?.context || !next.places || !next.sections || !Array.isArray(next.legs) ||
       !Array.isArray(next.cases) || !Array.isArray(next.stations) ||
       !Number.isFinite(next.clock?.seconds) || !Number.isFinite(next.clock?.speed) ||
-      typeof next.clock?.running !== "boolean") throw new Problem("Hubbens svar om provkörningen kunde inte läsas.", 0);
+      typeof next.clock?.running !== "boolean") throw new Problem(t("Hubbens svar om provkörningen kunde inte läsas."), 0);
   return next;
 }
 
 async function previewClients(path: string, body?: unknown): Promise<PreviewClients> {
   const next = await call<PreviewClients>(path, body, {}, undefined, AbortSignal.timeout(PREVIEW_TIMEOUT));
   if (!Array.isArray(next?.clients) || typeof next.code !== "string" || !next.code) {
-    throw new Problem("Hubbens svar om boxarna kunde inte läsas.", 0);
+    throw new Problem(t("Hubbens svar om boxarna kunde inte läsas."), 0);
   }
   return next;
 }

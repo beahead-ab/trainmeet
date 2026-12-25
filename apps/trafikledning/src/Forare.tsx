@@ -1,7 +1,7 @@
 import { useOneTimeCode } from "./useOneTimeCode";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, Problem, type DriverAlarm, type DriverOverview, type DriverRow, type DriverSettings, type Joining, type Now, type PaperRow, type PaperService, type ServiceOffer, type ServiceRef } from "./api";
-import { languageOf, type Language } from "./Deltagare";
+import { LANGUAGE, type Language } from "@trainmeet/design";
 import { placeName } from "./drift";
 import { LoginLink } from "./ui";
 
@@ -116,14 +116,14 @@ export const TEXT = {
     count: (n: number, all: number) => `${n} of ${all} assigned`,
     awaiting: (n: number) => `${n} awaiting approval`,
     route: "Route", start: "Starts", driver: "Driver", status: "Status",
-    duty: "Duty", noDriver: "No driver", without: "Drivers without a service",
+    duty: "Service", noDriver: "No driver", without: "Drivers without a service",
     overdue: (t: string) => `Due to start at ${t}`,
     empty: "No services to show.", details: "Details and changes", change: "Change service",
     otherPapers: "Choose a paper", missingPaper: "This paper is no longer listed. Choose another.",
     moreStops: (n: number) => `Show full timetable · ${n} rows`,
     moreOffers: "More alternatives", missing: "Image unavailable", close: "Close", zoom: "Zoom in", fit: "Fit image",
-    unconfirmed: "Waiting for dispatcher",
-    logIn: "Log in as dispatcher or loco lead to see the drivers.",
+    unconfirmed: "Waiting for traffic control",
+    logIn: "Log in as traffic controller or loco lead to see the drivers.",
     toLogIn: "To the login",
     noMeet: "No meet is running.",
     alarms: "Trains without a driver",
@@ -131,7 +131,7 @@ export const TEXT = {
     clear: "Acknowledge",
     settings: "Options for this game",
     choices: { reality: "Train positions and delays", clearances: "Clearance messages", arrival: "Counting a driver’s arrival" },
-    settingsNote: "All are off to begin with. Only the dispatcher changes them.",
+    settingsNote: "All are off to begin with. Only traffic control changes them.",
     reality: "The drivers see reality: where the train is according to the stations, the delay and late oncoming trains",
     clearances: "The drivers see the clearances: the section is clear, the track and that the station waits",
     arrival: "Arrived counts as arrival at unstaffed locations and on remotely controlled tracks without detection",
@@ -155,7 +155,7 @@ export const TEXT = {
     qrNote: "Put it up at the meet. The driver scans it, writes a name and chooses a level. No account is needed.",
     code: (code: string) => `Code ${code.slice(0, 3)} ${code.slice(3)}`,
     letIn: "Let in a loco lead",
-    letInNote: "The loco lead sees drivers and assigns duties without controlling traffic. The code works once within 15 minutes. Sign-in lasts up to seven days and ends sooner if the meet ends or access is revoked.",
+    letInNote: "The loco lead sees drivers and assigns services without controlling traffic. The code works once within 15 minutes. Sign-in lasts up to seven days and ends sooner if the meet ends or access is revoked.",
     give: "Give a code",
     leadRole: "Loco lead",
     codeFailed: "Could not issue a code. Try again.",
@@ -232,7 +232,7 @@ export function whereText(row: DriverRow, now: Now | null, text: Text): string {
 }
 
 /** The alarm in words: which train, where, which service and since when (LOK-35). */
-export function alarmText(alarm: DriverAlarm, now: Now | null, text: Text = TEXT.sv): string {
+export function alarmText(alarm: DriverAlarm, now: Now | null, text: Text = TEXT[LANGUAGE]): string {
   return text.alarm(alarm.train_number ?? alarm.train ?? "?", placeName(now, alarm.from_place ?? ""), placeName(now, alarm.to_place ?? ""), alarm.number, alarm.since);
 }
 
@@ -289,7 +289,7 @@ export function ForarePage(props: ForareProps) {
   return <DriverSession key={key} {...props} />;
 }
 
-function DriverSession({ loggedIn, now, navigate, onMessage, language = languageOf(typeof navigator === "undefined" ? ["sv"] : (navigator.languages ?? [navigator.language])), initial }: ForareProps) {
+function DriverSession({ loggedIn, now, navigate, onMessage, language = LANGUAGE, initial }: ForareProps) {
   const text = TEXT[language];
   const [overview, setOverview] = useState<DriverOverview | null>(initial?.overview ?? null);
   const [joining, setJoining] = useState<Joining | null>(initial?.joining ?? null);

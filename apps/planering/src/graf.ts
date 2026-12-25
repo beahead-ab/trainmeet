@@ -1,9 +1,10 @@
 // Tågdiagrammet's rules live in apps/hubben, shared with the screens (SKARM-18).
 import { clock, DAY, onLine, type Line, type Mark } from "@trainmeet/hubben";
+import { t } from "./i18n";
 
 export { clock, DAY, KIND, lines, marksOf, minutes, onLine, runTimes, runs, times, trafficDays, WEEK, type Line, type Mark, type Point } from "@trainmeet/hubben";
 
-export const DAY_FULL: Record<string, string> = { mon: "Måndag", tue: "Tisdag", wed: "Onsdag", thu: "Torsdag", fri: "Fredag", sat: "Lördag", sun: "Söndag" };
+export const DAY_FULL: Record<string, string> = { mon: t("Måndag"), tue: t("Tisdag"), wed: t("Onsdag"), thu: t("Torsdag"), fri: t("Fredag"), sat: t("Lördag"), sun: t("Söndag") };
 export const endTime = (minute: number) => minute >= DAY ? "24:00" : clock(minute);
 
 // Versioner and Graf use the same first occurrence in the meet's week and

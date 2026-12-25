@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { CERTAINTY, sourceKind, type Facts } from "./data";
 import type { Draft } from "./api";
+import { t } from "./i18n";
 
 // S5. Values belong to one block, including when two tables both have Från.
 export type ColumnValues = Record<string, string>;
@@ -22,8 +23,10 @@ const normal = (s: string) => s.trim().normalize().toLowerCase().replace(/\s+/gu
 /** Match the displayed value, including pending edits. The column for certainty
  * shows one badge, while the global filter also looks at individual fields. */
 export function matchesColumns(table: Table, row: unknown, fields: ColumnValues, facts: Facts, sources: Draft["sources"]) {
-  if (fields["Säkerhet"] && (facts.certainty(table.ref(row)) ?? "–") !== fields["Säkerhet"]) return false;
-  if (fields["Källa"] && !sourcesOf(facts, sources, table.ref(row)).includes(fields["Källa"])) return false;
+  const certainty = fields[t("Säkerhet")];
+  const source = fields[t("Källa")];
+  if (certainty && (facts.certainty(table.ref(row)) ?? "–") !== certainty) return false;
+  if (source && !sourcesOf(facts, sources, table.ref(row)).includes(source)) return false;
   return table.columns.every(column => {
     const term = fields[column.name || "Text"];
     return !term || normal(column.text(row)).includes(normal(term));
@@ -50,7 +53,8 @@ export function Kolumnfilter({ table, fields, facts, sources, onChange, children
   }
   const badges = new Set<string>();
   if (open) {
-    if (fields["Källa"]) badges.add(fields["Källa"]);
+    const source = fields[t("Källa")];
+    if (source) badges.add(source);
     for (const row of table.rows) {
       for (const label of sourcesOf(facts, sources, table.ref(row))) badges.add(label);
     }
@@ -61,12 +65,12 @@ export function Kolumnfilter({ table, fields, facts, sources, onChange, children
       <div className="blockhuvud">
         {children}
         <button type="button" className="lank kolumnval" aria-controls={id} aria-expanded={open}
-          aria-label={`Kolumnfilter${count ? ` · ${count} aktiva` : ""} för ${table.label}`}
+          aria-label={t("Kolumnfilter{v} för {label}", { v: count ? t(" · {count} aktiva", { count }) : "", label: table.label })}
           onClick={() => setOpen(!open)}>
-          Kolumnfilter{count > 0 && <b> · {count}</b>}
+          {t("Kolumnfilter")}{count > 0 && <b> · {count}</b>}
         </button>
       </div>
-      <div id={id} className="kolumnfilter" role="group" aria-label={`Filtrera ${table.label}`} hidden={!open}>
+      <div id={id} className="kolumnfilter" role="group" aria-label={t("Filtrera {label}", { label: table.label })} hidden={!open}>
         {open && <>
           {table.columns.map(column => {
             const label = column.name || "Text";
@@ -79,21 +83,21 @@ export function Kolumnfilter({ table, fields, facts, sources, onChange, children
             );
           })}
           <label>
-            Källa
-            <select value={fields["Källa"] ?? ""} onChange={event => update("Källa", event.target.value)}>
-              <option value="">Alla</option>
+            {t("Källa")}
+            <select value={fields[t("Källa")] ?? ""} onChange={event => update(t("Källa"), event.target.value)}>
+              <option value="">{t("Alla")}</option>
               {[...badges].sort().map(label => <option key={label}>{label}</option>)}
             </select>
           </label>
           <label>
-            Säkerhet
-            <select value={fields["Säkerhet"] ?? ""} onChange={event => update("Säkerhet", event.target.value)}>
-              <option value="">Alla</option>
+            {t("Säkerhet")}
+            <select value={fields[t("Säkerhet")] ?? ""} onChange={event => update(t("Säkerhet"), event.target.value)}>
+              <option value="">{t("Alla")}</option>
               {Object.entries(CERTAINTY).map(([key, label]) => <option value={key} key={key}>{label}</option>)}
               <option value="–">–</option>
             </select>
           </label>
-          <button type="button" className="lank" onClick={() => onChange({})}>Rensa kolumnfilter</button>
+          <button type="button" className="lank" onClick={() => onChange({})}>{t("Rensa kolumnfilter")}</button>
         </>}
       </div>
     </>

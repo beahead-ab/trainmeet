@@ -1,8 +1,9 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { Now, Package, Participant } from "@trainmeet/hubben";
+import { startLanguage } from "@trainmeet/design";
 import provbanan from "../../../contracts/examples/provbanan.meet.json";
-import { Connect, DeltagarePage, languageOf, ParticipantReads, Share, TEXT } from "./Deltagare";
+import { Connect, DeltagarePage, ParticipantReads, Share, TEXT } from "./Deltagare";
 
 const now = {
   meet_id: "provbanan",
@@ -169,9 +170,9 @@ describe("Dela träffen: QR 1 · Wi-Fi and 2 · Träffen (DELT-02)", () => {
 
 describe("Swedish and English first (DELT-14)", () => {
   it("speaks Swedish to a Swedish browser and English to the rest", () => {
-    expect(languageOf(["sv-SE", "en"])).toBe("sv");
-    expect(languageOf(["en-GB", "sv"])).toBe("sv");
-    expect(languageOf(["de-DE"])).toBe("en");
+    expect(startLanguage(null, ["sv-SE", "en"])).toBe("sv");
+    expect(startLanguage(null, ["en-GB", "sv"])).toBe("sv");
+    expect(startLanguage(null, ["de-DE"])).toBe("en");
     const html = page(outside, "en");
     expect(html).toContain('data-running="true">Running · ×4</span> Saturday · day 2');
     expect(html).toContain("You see the traffic.");
