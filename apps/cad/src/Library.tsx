@@ -135,6 +135,7 @@ export function LibraryPage({ list, navigate, search = "", onSearch, now, onBala
                       <a className="cad-namn" href={href} onClick={linkClick(navigate, href)}>
                         {m.name}
                       </a>
+                      {list.library.kind === "shared" ? <span className="cad-dampad cad-delad">delad av {m.owner.name}</span> : null}
                     </td>
                     <td>{shapeText(m.shape)}</td>
                     <td>{m.gables[0]?.label}</td>

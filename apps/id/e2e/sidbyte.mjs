@@ -44,6 +44,9 @@ try {
   // A club with members to show, where Kim is the administrator.
   let members = [];
   const sent = [];
+  // A module and a station others have shared with Kim, or that Kim shares (KONTO-36).
+  let things = [];
+  const thing = (kind, id, title, role) => ({ resource: { kind, id }, title, role, owner_name: role === "owner" ? kim.name : sara.name, link: "https://app.example.org/" });
   const reply = (path, method) => {
     const [resource, id] = path.split("/");
     const letter = id === A ? "A" : "B";
@@ -57,6 +60,9 @@ try {
           { id: A, name: autumn.club_name, role: members.length || fleets[0]?.role === "owner" ? "admin" : "member" },
         ];
       case "fleets": return id ? { title: "Ägare " + letter, owner: { kind: "fleet", id }, invitations: [], grants: [] } : fleets;
+      case "resources": return id ? { ...thing(id, path.split("/")[2], "Stationen Åsen", "owner"), invitations: sent.length
+        ? [{ id: C, resource: { kind: id, id: "asn" }, title: "Stationen Åsen", role: "editor", sent_to: "m***@example.org", from_name: kim.name, at: "2026-11-09T10:00:00Z" }] : [],
+        grants: [{ id: B, person: sara, role: "viewer", resource: { kind: id, id: "asn" }, at: "2026-10-02T10:00:00Z" }] } : things;
       case "meets": return !id ? [autumn, { ...autumn, id: A, name: "Utan roll", roles: [] }] : {
         meet: { id, name: "Träff " + letter, club: A, club_name: "MJK", starts_on: "2026-11-13", ends_on: "2026-11-15", roles: [] },
         grants: members.map(({ person }, i) => ({ id: "5555555" + i + B.slice(8), person, role: ["organizer", "loco_lead"][i], resource: { kind: "meet", id }, at: "2026-10-02T10:00:00Z" })),
@@ -242,6 +248,21 @@ try {
   await main.getByText("85 % använt").waitFor();
   await picture("agarsidan");
   members = [];
+  // Dela en station (KONTO-36): from the person's roles to its page, and an invitation from there.
+  things = [thing("station", "asn", "Stationen Åsen", "owner"), thing("module", A, "Modulen Kurvan", "editor")];
+  await visit("/");
+  await roles.locator("li").filter({ hasText: "Kurvan" }).getByText("Redigera", { exact: true }).waitFor();
+  await picture("konto-delade");
+  await roles.locator('a[href="/dela/station/asn"]').press("Enter");
+  await main.getByRole("heading", { level: 1 }).waitFor();
+  await main.getByText("Sara Holm", { exact: true }).waitFor();
+  await main.getByLabel("E-post").fill("maja@example.org");
+  await main.getByRole("radio", { name: "Redigera" }).press("Space");
+  await main.getByLabel("E-post").press("Enter");
+  await main.getByText("m***@example.org").first().waitFor();
+  assert.deepEqual(sent.at(-1), ["POST resources/station/asn/invitations", { email: "maja@example.org", role: "editor" }]);
+  await picture("dela-station");
+  things = [];
   await visit("/");
   await main.getByRole("link", { name: "Visa tokens" }).press("Enter");
   await main.getByText("310 tokens", { exact: true }).waitFor();

@@ -181,7 +181,7 @@ export async function contactLoss(browser, url, picture) {
 /** Connected but not placed: the name and the three steps, no keys (bild web-vantar). The box
  * opens by itself when the place comes, and nothing typed while it waited is kept. */
 export async function untilPlaced(browser, url, picture) {
-  const lines = ["   TMBOX-W4P9   ", "  TILLDELNING   "];
+  const lines = ["  KOPPLA BOXEN  ", "   TMBOX-W4P9   "];
   const unplaced = { ...picture, device_id: "box1", station: "TMBOX-W4P9", station_code: "-", rows: 2, cols: 16, lines, keys: {},
     entry: { context: "e:box1::0", lines, labels: {} }, requests: undefined, web: undefined, web_time: undefined, waiting: true, revision: 1, view_revision: 1 };
   for (const width of [320, 390]) {
@@ -200,7 +200,7 @@ export async function untilPlaced(browser, url, picture) {
     await page.goto(url);
     await page.getByText("Väntar på station", { exact: true }).waitFor();
     assert.equal(await page.locator("#box-name").innerText(), "TMBOX-W4P9");
-    assert.match(await page.locator("#lcd").getAttribute("aria-label"), /TILLDELNING/);
+    assert.match(await page.locator("#lcd").getAttribute("aria-label"), /KOPPLA BOXEN.*TMBOX-W4P9/s);
     assert.equal(await page.locator(".key").count(), 0);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector("#logout").getBoundingClientRect().bottom <= innerHeight));
     if (process.env.PROV_BILDER) await page.screenshot({ path: process.env.PROV_BILDER + "/box-vantar-" + width + ".png", fullPage: true });

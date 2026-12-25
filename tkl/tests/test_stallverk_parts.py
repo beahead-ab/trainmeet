@@ -237,6 +237,38 @@ def test_the_yards_fast_shunting_routes_stay_inside_and_the_part_sets_them(
         assert all(r.part == part.id and r.request is None for r in routes(made))
 
 
+def test_the_part_shows_its_shunting_routes_for_one_press_each(reference: Plant) -> None:
+    """RANG-01: every way the part sets itself is a button, with whether it can go now. A way it
+    may never set, a move inside a dead end and the turntable's own stalls are not."""
+    [part] = reference.parts.values()
+    made = Interlocking(reference)
+    ways = {(w.start, w.end): w for w in made.view().parts[0].ways}
+    for start, end, before, after in (
+        ("3/1", "6/5", None, "51"),
+        ("3/1", "9/5", None, "54"),
+        ("6/10", "IIIev", "51", None),
+        ("6/6", "7/10", "6", "52"),
+        ("8/5", "6/7", "53", "6"),
+        ("9/10", "Lastspår 1", "54", "Lastspår 1"),
+        ("Lokstall", "Vändskivan", "Lokstall", "Vändskivan"),
+        ("Vändskivan", "Lokstall", "Vändskivan", "Lokstall"),
+    ):
+        way = ways[(start, end)]
+        assert (way.from_track, way.to_track) == (before, after), (start, end)
+        assert way.possible and way.reason is None and way.route is None
+    assert ("6/6", "6/8") not in ways, "out over a border switch is a request (RANG-12)"
+    assert ("6/7", "Lokstall") not in ways, "it lays 164 out, which the part never may"
+    assert ("Lastspår 3", "Stopp 4") not in ways, "a move inside a dead end"
+    assert not any("Stall" in name.replace("Lokstall", "") for pair in ways for name in pair)
+
+    assert made.part_route(part.id, "3/1", "7/5").accepted
+    ways = {(w.start, w.end): w for w in made.view().parts[0].ways}
+    laid = ways[("3/1", "7/5")]
+    assert laid.route == routes(made)[0].id and not laid.possible and laid.reason is None
+    met = ways[("8/10", "IIIev")]
+    assert not met.possible and met.reason and met.route is None
+
+
 def test_the_yard_requests_52_to_3_and_the_station_approves(reference: Plant) -> None:
     """The issue's test (#87): the street to 52, the request out to 3 from the right end, the
     station's approval, and Klart att skicka."""

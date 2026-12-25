@@ -7,6 +7,8 @@ The rules (KONTO-03, KONTO-29, KONTO-35, KONTO-36, CAT-44, CAT-45):
   an admin.
 - A fleet is shared by its owner, or by the admin of the club that owns it, with one person to
   look at or to edit. The sharing applies when that person has said yes.
+- A module in CAD or a station in Synk is shared the same way (KONTO-36). The app that owns it
+  says its name and who owns it, each app only for its own kind; ID keeps nothing else of it.
 - An invitation gives nothing until it is answered by someone logged in with the very address
   it was sent to, verified by ID (KONTO-10).
 - A meet is a reference with name, dates and club (ID10); the Hub owns the meet itself. The
@@ -50,18 +52,31 @@ from contracts.id import (
     MeetRole,
     Member,
     NewMeet,
+    OwnedResource,
     Person,
     ProblemCode,
     RemovalPlan,
     Removed,
     Resource,
+    ResourceAccess,
+    ResourceKept,
     ResourceKind,
+    ResourceOwnerKind,
+    ResourcePage,
     Role,
+    SharedKind,
     Switcher,
 )
 from id.db import Database
 
 LOGGER = logging.getLogger("id.roles")
+
+
+SPEAKS_FOR = {"cad": SharedKind.MODULE, "hub": SharedKind.STATION}
+"""The app each kind of thing belongs to: the station's package is in the Hub's Synk, not in TKL
+(TKLMOLN-05)."""
+
+CALLED = {SharedKind.MODULE: "Modulen", SharedKind.STATION: "Stationen"}
 
 
 class Refused(Exception):
@@ -354,6 +369,146 @@ class Roles:
                 )
             return self._invite(conn, asker, resource, Role(role.value), title, email)
 
+    # --- Modules and stations (KONTO-03, KONTO-36, CAD-21) --------------------------------------
+
+    def shared_page(self, kind: SharedKind, ident: str) -> str:
+        """The page in ID where the thing is shared."""
+        return f"{self.public_url}/dela/{kind.value}/{ident}"
+
+    def keep_resource(
+        self, app: str, kind: SharedKind, ident: str, said: OwnedResource
+    ) -> ResourceKept:
+        """The app says what its thing is called and who owns it."""
+        self._speaks_for(app, kind)
+        resource = Resource(kind=ResourceKind(kind.value), id=ident)
+        with self.db.transaction() as conn:
+            if said.owner.kind == ResourceOwnerKind.CLUB:
+                club = conn.execute("SELECT 1 FROM club WHERE id = %s", (said.owner.id,)).fetchone()
+                if club is None:
+                    raise Refused(422, ProblemCode.INVALID, "Klubben finns inte i TrainMeet ID.")
+            conn.execute(
+                "INSERT INTO owned_resource (kind, id, title, owner_kind, owner_id, link) "
+                "VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (kind, id) DO UPDATE SET "
+                "title = excluded.title, owner_kind = excluded.owner_kind, "
+                "owner_id = excluded.owner_id, link = excluded.link, kept_at = now()",
+                (kind.value, ident, said.title, said.owner.kind.value, said.owner.id, said.link),
+            )
+        return ResourceKept(resource=resource, page=self.shared_page(kind, ident))
+
+    def drop_resource(self, app: str, kind: SharedKind, ident: str) -> ResourceKept:
+        """The thing is gone in its app: its roles and waiting invitations go with it."""
+        self._speaks_for(app, kind)
+        with self.db.transaction() as conn:
+            self._drop(conn, kind.value, [ident])
+        return ResourceKept(resource=Resource(kind=ResourceKind(kind.value), id=ident))
+
+    @staticmethod
+    def _speaks_for(app: str, kind: SharedKind) -> None:
+        if SPEAKS_FOR.get(app) != kind:
+            raise forbidden("Appen äger inte den sortens resurs.")
+
+    @staticmethod
+    def _drop(conn: Connection[DictRow], kind: str, idents: list[str]) -> None:
+        for table, columns in (
+            ("role_grant", ("resource_kind", "resource_id")),
+            ("invitation", ("resource_kind", "resource_id")),
+            ("owned_resource", ("kind", "id")),
+        ):
+            conn.execute(
+                f"DELETE FROM {table} WHERE {columns[0]} = %s AND {columns[1]} = ANY(%s)",
+                (kind, idents),
+            )
+
+    def _shared_thing(
+        self, conn: Connection[DictRow], asker: Asker, resource: Resource
+    ) -> dict[str, Any]:
+        """The module or the station, if the asker may share it; otherwise 404, or 403 for a
+        member of the club that owns it (KONTO-36)."""
+        row = conn.execute(
+            "SELECT kind, title, owner_kind, owner_id, link FROM owned_resource "
+            "WHERE kind = %s AND id = %s",
+            (resource.kind.value, resource.id),
+        ).fetchone()
+        if row is None:
+            raise not_found()
+        if row["owner_kind"] == ResourceOwnerKind.PERSON.value:
+            if row["owner_id"] != asker.id:
+                raise not_found()
+        elif self._club_role(conn, asker, row["owner_id"]) != Role.ADMIN:
+            raise forbidden("Bara klubbens administratör delar det som klubben äger.")
+        return {**row, "title": f"{CALLED[SharedKind(row['kind'])]} {row['title']}"}
+
+    def resource_page(self, asker: Asker, kind: SharedKind, ident: str) -> ResourcePage:
+        resource = Resource(kind=ResourceKind(kind.value), id=ident)
+        with self.db.transaction() as conn:
+            row = self._shared_thing(conn, asker, resource)
+            return ResourcePage(
+                resource=resource,
+                title=row["title"],
+                link=row["link"],
+                grants=self._grants(conn, resource),
+                invitations=self._invitations(conn, resource),
+            )
+
+    def invite_to_resource(
+        self, asker: Asker, kind: SharedKind, ident: str, email: str, role: FleetRole
+    ) -> Invitation:
+        resource = Resource(kind=ResourceKind(kind.value), id=ident)
+        with self.db.transaction() as conn:
+            title = self._shared_thing(conn, asker, resource)["title"]
+            if email == asker.email:
+                raise Refused(422, ProblemCode.INVALID, "Det är din egen adress.")
+            if self._has_person_with(conn, resource, email, (Role.VIEWER, Role.EDITOR)):
+                raise Refused(
+                    409, ProblemCode.CONFLICT, f"{title} är redan delad med den adressen."
+                )
+            return self._invite(conn, asker, resource, Role(role.value), title, email)
+
+    def resources_for(self, person: UUID, kind: SharedKind | None = None) -> list[ResourceAccess]:
+        """The modules and the stations the person owns, those of the clubs they administer, and
+        those shared with them, by name. The strongest right counts."""
+        with self.db.transaction() as conn:
+            rows = conn.execute(
+                "SELECT r.kind, r.id, r.title, r.link, coalesce(c.name, p.name) AS owner_name, "
+                "CASE WHEN (r.owner_kind = 'person' AND r.owner_id = %(person)s) "
+                "OR a.id IS NOT NULL THEN 'owner' ELSE g.role END AS role "
+                "FROM owned_resource r "
+                "LEFT JOIN club c ON r.owner_kind = 'club' AND c.id = r.owner_id "
+                "LEFT JOIN person p ON r.owner_kind = 'person' AND p.id = r.owner_id "
+                "LEFT JOIN role_grant a ON r.owner_kind = 'club' AND a.resource_kind = 'club' "
+                "AND a.resource_id = r.owner_id::text AND a.role = 'admin' "
+                "AND a.person_id = %(person)s "
+                "LEFT JOIN role_grant g ON g.resource_kind = r.kind AND g.resource_id = r.id "
+                "AND g.person_id = %(person)s AND g.role IN ('viewer', 'editor') "
+                "WHERE (%(kind)s::text IS NULL OR r.kind = %(kind)s) "
+                "AND ((r.owner_kind = 'person' AND r.owner_id = %(person)s) "
+                "OR a.id IS NOT NULL OR g.id IS NOT NULL) "
+                "ORDER BY r.kind, lower(r.title), r.id, g.role",
+                {"person": person, "kind": kind.value if kind is not None else None},
+            ).fetchall()
+        found: dict[tuple[str, str], ResourceAccess] = {}
+        for row in rows:  # editor before viewer
+            found.setdefault(
+                (row["kind"], row["id"]),
+                ResourceAccess(
+                    resource=Resource(kind=ResourceKind(row["kind"]), id=row["id"]),
+                    title=f"{CALLED[SharedKind(row['kind'])]} {row['title']}",
+                    role=FleetAccessRole(row["role"]),
+                    owner_name=row["owner_name"] or "okänd",
+                    link=row["link"],
+                ),
+            )
+        return list(found.values())
+
+    # --- Taking a role back -------------------------------------------------------------------
+
+    def _may_share(self, conn: Connection[DictRow], asker: Asker, kind: str, ident: str) -> None:
+        """May the asker hand out, and take back, the roles on the fleet, module or station?"""
+        if kind == ResourceKind.FLEET.value:
+            self._fleet_title(conn, asker, UUID(ident))
+        else:
+            self._shared_thing(conn, asker, Resource(kind=ResourceKind(kind), id=ident))
+
     def remove_grant(self, asker: Asker, grant: UUID) -> Removed:
         """Stop sharing: the owner or the club's admin takes the role, or its holder drops it.
         It applies at once, since the apps ask ID at every call (CAT-48)."""
@@ -364,11 +519,11 @@ class Roles:
             ).fetchone()
             if row is None:
                 raise not_found()
-            if row["resource_kind"] not in ("fleet", "meet"):
+            if row["resource_kind"] not in ("fleet", "meet", "module", "station"):
                 raise forbidden("Den här rollen tas bort där den delades ut.")
             if row["person_id"] != asker.id:
-                if row["resource_kind"] == "fleet":
-                    self._fleet_title(conn, asker, UUID(row["resource_id"]))
+                if row["resource_kind"] != "meet":
+                    self._may_share(conn, asker, row["resource_kind"], row["resource_id"])
                 else:
                     meet = self._meet_row(conn, UUID(row["resource_id"]))
                     if MeetRole(row["role"]) not in self._may_give(conn, asker, meet):
@@ -680,12 +835,11 @@ class Roles:
             if row is None or row["state"] != "waiting":
                 raise not_found()
             if row["sent_by"] != asker.id:
-                resource_id = UUID(row["resource_id"])
                 if row["resource_kind"] == "club":
-                    if self._club_role(conn, asker, resource_id) != Role.ADMIN:
+                    if self._club_role(conn, asker, UUID(row["resource_id"])) != Role.ADMIN:
                         raise forbidden("Bara klubbens administratör tar tillbaka inbjudningar.")
                 else:
-                    self._fleet_title(conn, asker, resource_id)
+                    self._may_share(conn, asker, row["resource_kind"], row["resource_id"])
             conn.execute("DELETE FROM invitation WHERE id = %s", (invitation,))
         return Removed(id=invitation)
 
@@ -799,6 +953,12 @@ class Roles:
                 ).fetchall()
             ]
             fleets = [str(person), *club_ids]
+            for row in conn.execute(
+                "SELECT kind, array_agg(id) AS ids FROM owned_resource "
+                "WHERE owner_id::text = ANY(%s) GROUP BY kind",
+                (fleets,),
+            ).fetchall():
+                self._drop(conn, row["kind"], row["ids"])
             conn.execute(
                 "DELETE FROM role_grant WHERE (resource_kind = 'club' AND resource_id = ANY(%s)) "
                 "OR (resource_kind = 'fleet' AND resource_id = ANY(%s)) "
@@ -858,6 +1018,7 @@ class Roles:
             ).fetchall()
         held = {(row["resource_kind"], row["role"]) for row in rows}
         kinds = {kind for kind, _ in held}
+        kinds |= {access.resource.kind.value for access in self.resources_for(person)}
         apps = []
         if kinds & {"meet", "hub"} or ("club", "admin") in held:
             apps.append(AppKey.HUB)

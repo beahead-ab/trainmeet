@@ -178,6 +178,8 @@ main.tkl:has(.dina-stationer) {
   padding: .58em 0;
 }
 .stationskort dl > div + div { border-top: 1px solid var(--tm-line); }
+.stationskort .delad { font-size: .86em; }
+.stationskort .dela { align-self: flex-start; font-size: .86em; min-height: 40px; }
 .kortval { margin-top: auto; }
 .kortval button:not(.lank) { background: var(--tm-panel-2); }
 .kortval button.lank { font-size: .84em; margin-inline-start: auto; min-height: 40px; }

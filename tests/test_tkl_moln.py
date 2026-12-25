@@ -39,6 +39,7 @@ from contracts.tkl import (
 from hub import id_login as hub_id
 from hub.app import create_app as create_hub
 from hub.build_info import BuildInfo
+from hub.tests.test_id_shares import SharedInId
 from hub.tests.test_planering import API as PLANERING
 from hub.tests.test_planering import DRIFT, MEET, PIN, publish_draft, upload
 from hub.tests.test_relay import relaying
@@ -65,6 +66,7 @@ class PretendIdWithApi(PretendId):
     person's clubs (ID10). Each login names the person a test chooses."""
 
     names: dict[str, str] = field(default_factory=dict)
+    shares: SharedInId = field(default_factory=SharedInId)
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         if request.url.path.endswith("/token") and b"client_credentials" in request.content:
@@ -74,7 +76,7 @@ class PretendIdWithApi(PretendId):
             if request.url.path == "/api/id/1/apps/meets":
                 person = request.url.params["person"]
                 return httpx.Response(200, json=[self.meet(person)])
-            return httpx.Response(404)
+            return self.shares.answer(request)
         return super().handle(request)
 
     def meet(self, person: str) -> dict[str, Any]:
@@ -327,6 +329,39 @@ def test_dina_stationer_lists_the_account_s_packages_and_not_others(
         "/api/sync/1/stations", headers={"Authorization": "Bearer " + pretend.token()}
     ).json()
     assert [s["station_id"] for s in listed["stations"]] == ["oby"]
+
+
+def test_the_owner_shares_a_station_and_the_other_opens_it(
+    made: Any, cloud: TestClient, pretend: PretendIdWithApi
+) -> None:
+    """KONTO-36, TKLMOLN-05: the owner goes to ID's page; titta opens, redigera also saves."""
+    mine, theirs = browser(made), browser(made)
+    me, someone = str(uuid.uuid4()), str(uuid.uuid4())
+    log_in(mine, pretend, me)
+    new_station(mine, "Exempelby", "exb")
+    listed = stations_of(mine)
+    assert [(s.owner, s.may_edit) for s in listed.stations] == [(None, True)]
+    assert listed.shared_unknown is False
+    page = mine.post(TKL_API + "/konto/stationer/exb/dela")
+    assert page.status_code == 200, page.text
+    assert page.json() == {"page": "https://id.example.test/dela/station/exb"}
+
+    log_in(theirs, pretend, someone)
+    assert stations_of(theirs).stations == []
+    refused = theirs.post(TKL_API + "/konto/stationer/exb/dela")
+    assert (refused.status_code, refused.json()["detail"]) == (403, "Bara ägaren delar stationen.")
+    pretend.shares.roles[someone, "exb"] = "viewer"
+    [shared] = stations_of(theirs).stations
+    assert (shared.station_id, shared.owner, shared.may_edit) == ("exb", "Kim Ek", False)
+    assert theirs.get(TKL_API + "/konto/stationer/exb/kort?version=1").status_code == 200
+    assert open_station(theirs).station is not None
+    a_track_more(theirs)
+    said = theirs.post(TKL_API + "/id/save", json={})
+    assert said.status_code == 403 and "delad med dig för att titta" in said.json()["detail"]
+    pretend.shares.roles[someone, "exb"] = "editor"
+    assert save(theirs).version == 2
+    pretend.subject = me
+    assert [s.version for s in stations_of(mine).stations] == [2]
 
 
 def test_station_cards_show_one_saved_version_without_opening_it(

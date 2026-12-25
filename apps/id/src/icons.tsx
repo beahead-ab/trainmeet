@@ -10,6 +10,16 @@ export function FleetIcon() {
   );
 }
 
+/** A module or a station: a track with a switch. */
+export function ThingIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <rect x="2" y="5" width="20" height="14" rx="2" />
+      <path d="M2 14h20M8 14l6-5h8" />
+    </svg>
+  );
+}
+
 export function AccountIcon() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">

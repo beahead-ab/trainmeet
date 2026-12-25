@@ -6855,7 +6855,8 @@ export interface components {
         };
         /**
          * TklCloudStations
-         * @description Dina stationer (TKLMOLN-02): stationspaketen som kontot äger i Hubbens Synk.
+         * @description Dina stationer (TKLMOLN-02): stationspaketen som kontot äger i Hubbens Synk, och de som
+         *     andra har delat med det i TrainMeet ID.
          */
         "trainmeet.tkl-1.cloud-stations": {
             /**
@@ -6872,12 +6873,19 @@ export interface components {
              * @default null
              */
             open: string | null;
+            /**
+             * Shared Unknown
+             * @description TrainMeet ID svarade inte om de delade stationerna.
+             * @default false
+             */
+            shared_unknown: boolean;
         } & {
             [key: string]: unknown;
         };
         /**
          * TklCloudStation
-         * @description En station i Dina stationer: den senaste versionen i Synk.
+         * @description En station i Dina stationer: den senaste versionen i Synk. Den som någon annan har delat
+         *     med personen (KONTO-36) har ägarens namn.
          */
         "trainmeet.tkl-1.cloud-stations.TklCloudStation": {
             /** Station Id */
@@ -6891,6 +6899,18 @@ export interface components {
              * Format: date-time
              */
             saved: string;
+            /**
+             * Owner
+             * @description Den som äger och har delat stationen; null för personens egen.
+             * @default null
+             */
+            owner: string | null;
+            /**
+             * May Edit
+             * @description Får spara en ny version i molnet.
+             * @default true
+             */
+            may_edit: boolean;
         } & {
             [key: string]: unknown;
         };
@@ -6924,6 +6944,16 @@ export interface components {
                 number,
                 number
             ][][];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * TklStationShare
+         * @description Sidan i TrainMeet ID där ägaren delar stationen med en person (KONTO-36).
+         */
+        "trainmeet.tkl-1.station-share": {
+            /** Page */
+            page: string;
         } & {
             [key: string]: unknown;
         };
@@ -14891,7 +14921,8 @@ export interface components {
         /**
          * TklPartShown
          * @description Ett delställverk (TKL97–TKL103) as both screens show it: the area, the border, the
-         *     switch streets and the routes out, with the requests, the ring and Fika.
+         *     switch streets, the ways inside it and the routes out, with the requests, the ring and
+         *     Fika.
          */
         "trainmeet.tkl-1.interlocking.TklPartShown": {
             /** Id */
@@ -14925,6 +14956,11 @@ export interface components {
             rules?: components["schemas"]["trainmeet.tkl-1.interlocking.PartRules"];
             /** Streets */
             streets?: components["schemas"]["trainmeet.tkl-1.interlocking.TklPartStreet"][];
+            /**
+             * Ways
+             * @description Växlingsvägarna inne i området (RANG-01).
+             */
+            ways?: components["schemas"]["trainmeet.tkl-1.interlocking.TklPartWay"][];
             /** Routes Out */
             routes_out?: components["schemas"]["trainmeet.tkl-1.interlocking.TklPartRouteOut"][];
             /** Requests */
@@ -14982,6 +15018,47 @@ export interface components {
              * @default null
              */
             reason: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * TklPartWay
+         * @description A shunting route inside the area, which the part sets itself with one press (RANG-01).
+         */
+        "trainmeet.tkl-1.interlocking.TklPartWay": {
+            /** Start */
+            start: string;
+            /** End */
+            end: string;
+            /**
+             * From Track
+             * @description Spåret eller platsen vägen går från, när den har ett namn.
+             * @default null
+             */
+            from_track: string | null;
+            /**
+             * To Track
+             * @description Spåret eller platsen vägen går till, när den har ett namn.
+             * @default null
+             */
+            to_track: string | null;
+            /**
+             * Possible
+             * @default true
+             */
+            possible: boolean;
+            /**
+             * Reason
+             * @description Varför vägen inte kan läggas nu.
+             * @default null
+             */
+            reason: string | null;
+            /**
+             * Route
+             * @description Den lagda vägen, när den ligger.
+             * @default null
+             */
+            route: number | null;
         } & {
             [key: string]: unknown;
         };
@@ -16038,7 +16115,8 @@ export interface components {
         /**
          * TklPartShown
          * @description Ett delställverk (TKL97–TKL103) as both screens show it: the area, the border, the
-         *     switch streets and the routes out, with the requests, the ring and Fika.
+         *     switch streets, the ways inside it and the routes out, with the requests, the ring and
+         *     Fika.
          */
         "trainmeet.tkl-1.interlocking-answer.TklPartShown": {
             /** Id */
@@ -16072,6 +16150,11 @@ export interface components {
             rules?: components["schemas"]["trainmeet.tkl-1.interlocking-answer.PartRules"];
             /** Streets */
             streets?: components["schemas"]["trainmeet.tkl-1.interlocking-answer.TklPartStreet"][];
+            /**
+             * Ways
+             * @description Växlingsvägarna inne i området (RANG-01).
+             */
+            ways?: components["schemas"]["trainmeet.tkl-1.interlocking-answer.TklPartWay"][];
             /** Routes Out */
             routes_out?: components["schemas"]["trainmeet.tkl-1.interlocking-answer.TklPartRouteOut"][];
             /** Requests */
@@ -16129,6 +16212,47 @@ export interface components {
              * @default null
              */
             reason: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * TklPartWay
+         * @description A shunting route inside the area, which the part sets itself with one press (RANG-01).
+         */
+        "trainmeet.tkl-1.interlocking-answer.TklPartWay": {
+            /** Start */
+            start: string;
+            /** End */
+            end: string;
+            /**
+             * From Track
+             * @description Spåret eller platsen vägen går från, när den har ett namn.
+             * @default null
+             */
+            from_track: string | null;
+            /**
+             * To Track
+             * @description Spåret eller platsen vägen går till, när den har ett namn.
+             * @default null
+             */
+            to_track: string | null;
+            /**
+             * Possible
+             * @default true
+             */
+            possible: boolean;
+            /**
+             * Reason
+             * @description Varför vägen inte kan läggas nu.
+             * @default null
+             */
+            reason: string | null;
+            /**
+             * Route
+             * @description Den lagda vägen, när den ligger.
+             * @default null
+             */
+            route: number | null;
         } & {
             [key: string]: unknown;
         };

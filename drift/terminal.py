@@ -217,14 +217,18 @@ def _entry(epoch: str, box: Box, last: str) -> dict[str, Any]:
 
 
 def waiting_frame(epoch: str, box: Box, clock: str, revision: int) -> dict[str, Any]:
-    """A box nobody has assigned yet: it says so and waits (Väntar in Klienter)."""
+    """A box nobody has assigned yet: it shows its code and waits (Väntar in Klienter)."""
     language = box.language
     width = box.cols
-    lines = [
-        lcd.centered(terminal_text.text(language, "VÄNTAR PÅ"), width),
-        lcd.centered(terminal_text.text(language, "TILLDELNING"), width),
-    ]
-    lines += [" " * width] * (box.rows - 2)
+    # The code the dispatcher looks for in Klienter (BOX-04, tmbox/box-lagen). It is never cut:
+    # a name the box cannot draw whole is only in Klienter.
+    code = box.name if lcd.fits([box.name]) and len(lcd.cells(box.name)) <= width else ""
+    waits = [terminal_text.text(language, key) for key in ("VÄNTAR PÅ", "TILLDELNING")]
+    if box.rows == 4:
+        texts = [*waits, "", code]
+    else:
+        texts = [terminal_text.text(language, "KOPPLA BOXEN"), code] if code else waits
+    lines = [lcd.centered(each, width) for each in texts]
     # ServerTerminal treats any entry object as permission to type and requires
     # its exact coordinates. Like the old server, leave it null until assigned.
     # Existing web clients expect an entry even under Väntar.

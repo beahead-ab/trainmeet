@@ -19,10 +19,10 @@ def not_found() -> Refused:
     return Refused(404, ProblemCode.NOT_FOUND, "Modulen finns inte, eller så ser du den inte.")
 
 
-def forbidden() -> Refused:
-    return Refused(
-        403, ProblemCode.FORBIDDEN, "Bara ägaren och de med rollen redigera ändrar modulen."
-    )
+def forbidden(
+    message: str = "Bara ägaren och de med rollen redigera ändrar modulen.",
+) -> Refused:
+    return Refused(403, ProblemCode.FORBIDDEN, message)
 
 
 def invalid(message: str) -> Refused:
