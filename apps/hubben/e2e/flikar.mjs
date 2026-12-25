@@ -13,10 +13,11 @@ try {
   const dir = process.env.PROV_BILDER;
   if (dir) await mkdir(dir, { recursive: true });
   const page = await browser.newPage({ locale: "sv-SE", viewport: { width: 1440, height: 900 } });
-  page.setDefaultTimeout(5000);
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(server.resolvedUrls.local[0] + "apps/hubben/e2e/byt-traff.html");
+  // Vite can take longer to start cold. The controls still have five seconds.
+  page.setDefaultTimeout(5000);
   const tabs = page.locator(".tm-flikar");
   await tabs.waitFor();
   const settle = () =>
@@ -255,6 +256,41 @@ try {
     await visible("Förarna", "uppdaterad version");
   }
   assert.deepEqual(failed, []);
+  // ST13. At double text size a two-line skip link can cover the logo
+  // even after focus has moved on. Keep the link in the tab order.
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.reload();
+  await page.locator(".tm-marke").waitFor();
+  await page.locator("#innehall").evaluate(async (main) => {
+    document.documentElement.style.fontSize = "200%";
+    document.body.style.fontSize = "30px";
+    main.style.minHeight = "150vh";
+    main.appendChild(document.createElement("button")).textContent = "Öppna träff";
+    await document.fonts.ready;
+  });
+  const skip = page.locator(".tm-hoppa");
+  await page.keyboard.press("Tab");
+  assert.ok(await skip.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return el === document.activeElement && r.top >= 5 && r.right <= innerWidth - 5 && r.bottom <= innerHeight - 5;
+  }), "Hoppa till innehållet och fokusramen ska få plats");
+  await page.keyboard.press("Tab");
+  assert.ok(await page.locator(".tm-marke").evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return el === document.activeElement && el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+  }), "Märket ska gå att välja när fokus lämnar hopplänken");
+  assert.ok(await skip.evaluate((el) => el.getBoundingClientRect().bottom <= 0));
+  await page.keyboard.press("Shift+Tab");
+  assert.ok(await skip.evaluate((el) => el === document.activeElement && el.getBoundingClientRect().top >= 5));
+  await page.keyboard.press("Enter");
+  await settle();
+  assert.ok(await page.locator("#innehall h1").evaluate((h) => {
+    const header = document.querySelector(".tm-sidhuvud").getBoundingClientRect();
+    const title = h.getBoundingClientRect();
+    return location.hash === "#innehall" && title.top >= header.bottom && title.bottom <= innerHeight;
+  }), "Rubriken ska synas under sidhuvudet efter hoppet");
+  await page.keyboard.press("Tab");
+  assert.ok(await page.locator("#innehall button").evaluate((el) => el === document.activeElement));
   assert.deepEqual(errors, []);
   console.log("Tio flikar, fördröjd läsning av träff, sidbyte, bredd och tangentbord.");
 } finally {

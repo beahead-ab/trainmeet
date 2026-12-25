@@ -3,6 +3,8 @@
 //
 //   PROV_ID=http://127.0.0.1:8080 PROV_MEJL=mejl.txt PROV_TILLBAKA=http://localhost:8001 \
 //     node apps/id/e2e/inloggning.mjs
+// Sätt också PROV_MED_CATALOG=1 när Catalog är igång mot samma ID. Då börjar provet i
+// Catalog, följer konto och återgång hela vägen och öppnar vagnparken en gång till (KONTO-27).
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
@@ -14,6 +16,9 @@ const ID = new URL(process.env.PROV_ID ?? "http://127.0.0.1:8080");
 assert.ok(["localhost", "127.0.0.1"].includes(ID.hostname), "Bara mot ett lokalt ID.");
 const MAILS = process.env.PROV_MEJL;
 const BACK = `${process.env.PROV_TILLBAKA ?? "http://localhost:8001"}/api/catalog/1/id/callback`;
+const CATALOG = new URL(BACK).origin;
+assert.ok(["localhost", "127.0.0.1"].includes(new URL(BACK).hostname), "Bara mot en lokal Catalog.");
+const THROUGH_CATALOG = process.env.PROV_MED_CATALOG === "1";
 const PICTURES = process.env.PROV_BILDER;
 if (PICTURES) mkdirSync(PICTURES, { recursive: true });
 
@@ -52,8 +57,10 @@ try {
     const context = await browser.newContext({ locale: "sv-SE", ...options });
     const page = await context.newPage();
     page.setDefaultTimeout(10_000);
-    // Appen som personen loggar in i svarar inte här: provet slutar när ID skickar tillbaka.
-    await page.route(`${new URL(BACK).origin}/**`, (route) => route.fulfill({ contentType: "text/html", body: "<title>Inne</title>" }));
+    // ID kan också provas för sig. Då slutar provet vid återgången till appen.
+    if (!THROUGH_CATALOG) {
+      await page.route(`${CATALOG}/**`, (route) => route.fulfill({ contentType: "text/html", body: "<title>Inne</title>" }));
+    }
     const shot = async (step) => {
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${step} går utanför skärmen.`);
       await page.screenshot({ path: PICTURES && join(PICTURES, `${name}-${step}.png`), fullPage: true });
@@ -61,7 +68,8 @@ try {
     const button = (label) => page.getByRole("button", { name: label, exact: true });
     const address = `prov-${randomBytes(4).toString("hex")}@example.com`;
 
-    await page.goto(start());
+    const login = (next) => `${CATALOG}/api/catalog/1/id/login?next=${encodeURIComponent(next)}&lang=sv`;
+    await page.goto(THROUGH_CATALOG ? login("/platser") : start());
     await shot("1-logga-in");
     await page.getByLabel("E-post", { exact: true }).fill("kim");
     await button("Skicka en kod").press("Enter");
@@ -86,8 +94,23 @@ try {
     await button("Inte nu").waitFor();
     await shot("6-passkey");
     await button("Inte nu").press("Enter");
-    await page.waitForURL((url) => url.href.startsWith(BACK));
-    assert.ok(new URL(page.url()).searchParams.get("code"), "ID skickade inte tillbaka någon inloggning.");
+    if (THROUGH_CATALOG) {
+      await page.waitForURL(`${CATALOG}/platser`);
+      await page.getByRole("heading", { name: "Var fordonen bor", level: 1, exact: true }).waitFor();
+      const session = () => page.evaluate(async () => (await fetch("/api/catalog/1/session")).json());
+      const first = await session();
+      assert.equal(first.login, "id");
+      assert.equal(first.account?.name, "Provare Ett");
+      assert.ok(first.account.id);
+      await shot("8-tillbaka-i-catalog");
+      await page.goto(login("/fordon"));
+      await page.waitForURL(`${CATALOG}/fordon`);
+      assert.equal((await session()).account?.id, first.account.id, "Samma konto ska följa med.");
+      assert.equal((await page.request.get(`${CATALOG}/api/catalog/1/vehicles`)).status(), 200);
+    } else {
+      await page.waitForURL((url) => url.href.startsWith(BACK));
+      assert.ok(new URL(page.url()).searchParams.get("code"), "ID skickade inte tillbaka någon inloggning.");
+    }
     await context.close();
 
     // Första gången utan att ha valt Skapa konto: namnet frågas efter koden.

@@ -255,6 +255,70 @@ describe("the fjärrbild in the skin 95", () => {
     expect(states(on)["vby:t2"]).toBe("local");
   });
 
+  it("draws just the off legs of known switches, even without locked routes (FR48)", () => {
+    const route_state = { gaps: { t1: "both", lv: "left", lo: "right", missing: "left" } } as const;
+    const fjarr = picture({ route_state });
+    const west = drawnAt(fjarr, "vby")!;
+    const tracks = elements(<FjarrbildView drawn={drawPicture(fjarr)} onHit={() => undefined} />)
+      .filter(el => el.props["data-gap"]);
+    expect(tracks).toHaveLength(3);
+    const line = (id: string) => tracks.find(el => el.props["data-piece"] === id)!.props;
+    const t1 = west.tracks.find(track => track.id === "t1")!;
+    expect(line("t1")).toMatchObject({ x1: t1.x1 + SKIN.gap, x2: t1.x2 - SKIN.gap, "data-state": "free" });
+    for (const link of west.links) {
+      const shown = line(link.id);
+      const left = Math.hypot(Number(shown.x1) - link.x1, Number(shown.y1) - link.y1);
+      const right = Math.hypot(Number(shown.x2) - link.x2, Number(shown.y2) - link.y2);
+      expect(left).toBeCloseTo(link.id === "lv" ? SKIN.gap : 0);
+      expect(right).toBeCloseTo(link.id === "lo" ? SKIN.gap : 0);
+    }
+    expect(markup(picture())).not.toContain("data-gap");
+    expect(markup(picture({ route_state, mode: "no_contact" }))).not.toContain("data-gap");
+    expect(markup(picture({ route_state }, {}, { stale: true }))).not.toContain("data-gap");
+    expect(renderToStaticMarkup(<FjarrbildView drawn={drawPicture(fjarr)} onHit={() => undefined} stale />)).not.toContain("data-gap");
+  });
+
+  it("keeps the track and both train numbers apart when a second train is approaching", () => {
+    const fjarr = picture({
+      trains: [
+        { track: "1", train_number: "47111", call: "c1", expected: false },
+        { track: "1", train_number: "91033", call: "c2", expected: true },
+      ],
+    });
+    const station = drawnAt(fjarr, "vby")!;
+    const track = station.tracks.find((t) => t.id === "t1")!;
+    const [right, left] = station.numbers;
+    expect(station.numbers.map((n) => n.text)).toEqual(["47111", "91033"]);
+    expect(left!.x - 5 * SKIN.numbers.size * 0.62).toBeGreaterThan(track.labelX + 0.28);
+    expect(right!.x - 5 * SKIN.numbers.size * 0.62).toBeGreaterThan(left!.x + 0.1);
+    expect(right!.x).toBeLessThan(track.x2);
+    expect(track.labelX).toBeGreaterThan(track.x1 + 0.8);
+  });
+
+  it("puts the current train first and keeps every other number with its station and track", () => {
+    const fjarr = picture({
+      trains: [
+        { track: "1", train_number: "91033", call: "c2", expected: true },
+        { track: "1", train_number: "47111", call: "c1", expected: false },
+        { track: "1", train_number: "61720", call: "c3", expected: true },
+        { track: "2", train_number: "123456789012345", call: "c4", expected: false },
+      ],
+    });
+    const station = drawnAt(fjarr, "vby")!;
+    expect(station.numbers.map((n) => n.text)).toEqual(["47111", "91033"]);
+    expect(station.numbers.every((n) => n.size >= SKIN.numbers.size)).toBe(true);
+    expect(station.below).toEqual([
+      { track: "1", text: "61720", expected: true },
+      { track: "2", text: "123456789012345", expected: false },
+    ]);
+    const html = markup(fjarr);
+    expect(html).toContain("Västby · spår 1 · På väg hit");
+    expect(html).toContain("Västby · spår 2 · På spåret");
+    expect(html).toContain(">61720</b>");
+    expect(html).toContain(">123456789012345</b>");
+    expect(markup(picture())).not.toContain("fj-fler-tag");
+  });
+
   it("draws a locked route green, occupied red and free grey, and the train number red where the train is and green ahead (FR35)", () => {
     const fjarr = picture({
       route_state: { locked: [{ route: "11-1", by: "remote", request_id: "fj-1", automat: null }], automats: [], local_areas: [], occupied: [], part_requests: [], ready_to_send: [] },

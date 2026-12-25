@@ -56,6 +56,8 @@ En förhandsvisning i Planering innehåller `review` med utkastets revision och 
 
 Om utkastet ändras under läsningen eller före Lägg in får klienten HTTP 412. Visa det nya utkastet och låt planeraren granska på nytt. Även om filens id stämmer kan en annan läsning ha ersatt förhandsvisningen. När utkastet är oförändrat ger saknat eller ersatt underlag HTTP 409. Vid ändrat utkast gäller HTTP 412 även om en annan planerare redan har lagt in filen. Läs inte om en fil och beställ inte en ny avskrift automatiskt. Äldre klienter som utelämnar `review` får HTTP 422 och behöver uppdateras.
 
+Vid import av en planeringsfil, stationslistor, en avskrift eller en anläggning från CAD omfattar avtrycket även resultatet efter att Hubben lagt tillbaka planerarens egna ändringar. En annan Hubbversion kan få ett annat resultat av samma underlag. Då får klienten HTTP 409 även om revisionen är densamma. Det gäller också en förhandsvisning som gjorts före införandet av den här kontrollen. Låt planeraren lägga till underlaget igen och granska resultatet före det nya valet. För stationens utsida granskas som tidigare själva utsidan.
+
 ## Anläggningens moduler (K3, CAD9, PLAN-06, CAD-12)
 
 I `trainmeet.cad-assembly/1` ska varje placering ha en modul med samma id och version. Varje modul förekommer en gång och har anläggningens skala. Ordningen på modulerna kan variera. Hubben kontrollerar detta innan den sparar jämförelsen.

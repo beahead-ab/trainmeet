@@ -1,6 +1,6 @@
 export { call, runHeaders, cloudLoginAddress, connectPicture, idLoginAddress, DRIFT, hub, Problem, type AiService, type AiServiceChange, type Client, type CloudLink, type CloudLinkChange, type DriftEvent, type HubInfo, type Joining, type LetIn, type LoggedOut, type OneTimeCode, type MeetSummary, type Now, type StartMeet, type Version, type Weekday, type UpdateStatus, type MeetWifi, type MeetWifiChange, type ClockSource, type ClockSourceChange, type TellurianSettings, type TellurianChange, type TellurianLogEntry, type Participant, type WifiProfile, type WifiStatus } from "./api";
 export { DRIFT_TABS, LOGIN_FRAGMENT, LoadingMeets, planningTabs, Sidhuvud, tabLabel, type HeaderProps, type Menu } from "./Sidhuvud";
-export { askedChoice, clockNote, clockText, dayName, leaderSilent, meetChoices, meetTitle, PROVBANAN, runningChoice, waitingCount, waits, WEEKDAYS, type MeetChoice } from "./traff";
+export { askedChoice, clockNote, clockText, dayName, leaderSilent, meetChoices, meetTitle, PROVBANAN, runningChoice, waitingCount, waits, weekdayLabels, type MeetChoice } from "./traff";
 export { instructionParts } from "./instruktioner";
 export { ClockLayers, handAngles, handRotation, type HandMotion } from "./ClockLayers";
 export { InstructionText } from "./InstructionText";

@@ -492,6 +492,14 @@ describe("Hjälp och fel and the app switcher (KONTO-06, KONTO-38)", () => {
     expect(helpHref("/klubbar")).toBe("/hjalp?app=id&sida=%2Fklubbar");
   });
 
+  it("links to Lokföraren on the Hub only with the role from ID (KONTO-38)", () => {
+    const driver = (apps: ReturnType<typeof switcherApps>) => apps.find((a) => a.product === "LOKFÖRAREN");
+    expect(driver(switcherApps(t, "id.trainmeet.se", ["driver"]))?.href).toBe("https://hub.trainmeet.se/lokforaren/");
+    expect(driver(switcherApps(t, "id.trainmeet.se", ["catalog", "id"]))).toBeUndefined();
+    expect(driver(switcherApps(t, "id.trainmeet.se", null))?.href).toBeUndefined();
+    expect(driver(switcherApps(t, "private.example.org", ["driver"]))?.href).toBeUndefined();
+  });
+
   it("shows only the apps the person has something in", () => {
     const shown = switcherApps(t, "id.trainmeet.se", ["catalog", "driver", "id"]).map((app) => app.product);
     expect(shown).toEqual(["CATALOG", "LOKFÖRAREN", "ID"]);

@@ -435,7 +435,7 @@ def test_shadow_over_http_shows_a_clearance_only_tellurian_has(
         "s-nby-asn",
     )
     assert (row.state, row.drift, row.differs) == (TellurianState.REQUESTED, None, True)
-    assert row.note == "Tellurian: begärd, Drift: ingen klarering."
+    assert row.note == "Annan trafikledning: begärd, Drift: ingen klarering."
     assert (result.simulated, result.contact, result.unmatched) == (True, TellurianContact.OK, [])
     # The shadow never writes, and Drift's own clearances are untouched.
     assert {method for method, _ in sim.requests} == {"GET"}
@@ -457,7 +457,7 @@ def test_shadow_shows_differences_against_drifts_own_clearance() -> None:
     result = compare(sim, now)
     rows = by_train(result)
     assert (rows["Pt 101"].drift, rows["Pt 101"].differs) == (APPROVED, True)
-    assert rows["Pt 101"].note == "Tellurian: begärd, Drift: klar."
+    assert rows["Pt 101"].note == "Annan trafikledning: begärd, Drift: klar."
     assert (rows["Gt 4501"].drift, rows["Gt 4501"].differs) == (None, True)
     # 101 differs, 4501 is only in Tellurian and 102 only in Drift.
     assert result.differences == 3
@@ -482,7 +482,7 @@ def test_states_are_compared_per_station_pair_and_train() -> None:
     assert result.differences == 1
     assert (rows["Pt 102"].differs, rows["Pt 102"].note) == (
         True,
-        "Tellurian: begärd, Drift: klar.",
+        "Annan trafikledning: begärd, Drift: klar.",
     )
     assert (rows["Pt 101"].drift, rows["Pt 101"].differs, rows["Pt 101"].note) == (
         APPROVED,
@@ -536,7 +536,7 @@ def test_sections_match_drifts_section_by_the_station_pair() -> None:
         "Pt 103": "s-mla-sjv",
         "Pt 105": None,
     }
-    assert rows["Pt 105"].note == "Tellurian: begärd, Drift: sträckan finns inte."
+    assert rows["Pt 105"].note == "Annan trafikledning: begärd, Drift: sträckan finns inte."
     # The direction counts: Drift's clearance from Norrby is not Tellurian's from Åsen.
     sim.set_sections([SimSection("Pt 101", "Ån", "Nby", state="Requested")])
     result = compare(sim, drift_now(clearance("101", "nby", "asn", "s-nby-asn")))
@@ -587,7 +587,7 @@ def test_trains_match_by_number_only_when_unambiguous() -> None:
     for train in ("Pt 0103", "Pt 106"):
         assert (rows[train].drift, rows[train].differs) == (WAITING, False)
     for train in ("Pt 555", "Rangering"):
-        assert rows[train].note == "Tellurian: begärd, Drift: tåget finns inte."
+        assert rows[train].note == "Annan trafikledning: begärd, Drift: tåget finns inte."
     assert rows["Rangering"].train_number is None
     assert result.differences == 2
 
@@ -605,7 +605,7 @@ def test_contact_problem_and_simulated() -> None:
     assert contact(HEARD + timedelta(seconds=15)) == TellurianContact.OK
     assert contact(HEARD + timedelta(seconds=16)) == TellurianContact.LOST
     lost = shadow(PACKAGE, drift_now(), [], simulated=False, heard=HEARD, problem="http_503")
-    assert lost.problem == "Tellurian Dispatch svarade med fel (HTTP 503)."
+    assert lost.problem == "Den andra trafikledningen svarade med fel (HTTP 503)."
     # No dispatcher read: every place is unmatched once Tellurian has answered.
     assert lost.unmatched == ["Nby", "Ån", "Mlå", "Sjv"]
-    assert problem_text("secret stack trace") == "Tellurian Dispatch gick inte att läsa."
+    assert problem_text("secret stack trace") == "Den andra trafikledningen gick inte att läsa."

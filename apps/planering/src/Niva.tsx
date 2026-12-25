@@ -1,11 +1,11 @@
 import type { Draft } from "./api";
-import { Facts, LEVELS, plural } from "./data";
+import { Facts, levelLabels, plural } from "./data";
 import { t } from "./i18n";
 
 // Importrapporten i Data › Underlag (IMPORT-01, import 7): the level the meet's sources reach,
 // what each source gave, what more than one source says, and what would raise the level.
 
-const THINGS = [
+const thingLabels = () => [
   ["place", t("driftplats"), t("driftplatser")],
   ["section", t("sträcka"), t("sträckor")],
   ["train", t("tåg"), t("tåg")],
@@ -20,7 +20,7 @@ const together = (parts: string[]): string | null =>
 
 /** The draft's rows that pass, counted by kind: "31 driftplatser, 17 sträckor och 228 tåg". */
 function counted(pkg: Draft["package"], passes: (ref: string) => boolean): string | null {
-  const ids: Record<(typeof THINGS)[number][0], string[]> = {
+  const ids: Record<ReturnType<typeof thingLabels>[number][0], string[]> = {
     place: (pkg?.places ?? []).map((place) => place.id),
     section: (pkg?.sections ?? []).map((section) => section.id),
     train: (pkg?.trains ?? []).map((train) => train.id),
@@ -29,7 +29,7 @@ function counted(pkg: Draft["package"], passes: (ref: string) => boolean): strin
     turn: (pkg?.turns ?? []).map((turn) => turn.id),
     shunting: (pkg?.shunting ?? []).map((task) => task.id),
   };
-  return together(THINGS.flatMap(([kind, one, many]) => {
+  return together(thingLabels().flatMap(([kind, one, many]) => {
     const count = ids[kind].filter((id) => passes(`${kind}:${id}`)).length;
     return count ? [plural(count, one, many)] : [];
   }));
@@ -49,9 +49,9 @@ export function agreedByMany(draft: Pick<Draft, "package" | "sources">, facts: F
 }
 
 const NEXT: Record<number, string> = {
-  1: t("Lägg till banbilden: den visar sträckorna och platserna emellan."),
-  2: t("Lägg till grafen: den ger stationernas följd på varje linje, kilometer och gångtider."),
-  3: t("Lägg till planeringsfilen: den är facit och ger också köruppdrag, omlopp och växling."),
+  get 1() { return t("Lägg till banbilden: den visar sträckorna och platserna emellan."); },
+  get 2() { return t("Lägg till grafen: den ger stationernas följd på varje linje, kilometer och gångtider."); },
+  get 3() { return t("Lägg till planeringsfilen: den är facit och ger också köruppdrag, omlopp och växling."); },
 };
 
 /** What would raise the level, and what is derived and not yet confirmed. Null at the top. */
@@ -71,7 +71,7 @@ export function raises(draft: Pick<Draft, "facts">, level: number): string | nul
 /** The level's four steps, filled up to the one reached. */
 export const Steg = ({ level, id }: { level: number; id?: string }) => (
   <div id={id} className="nivaer">
-    {LEVELS.map(([step, name]) => (
+    {levelLabels().map(([step, name]) => (
       <div key={step} className={step <= level ? "fylld" : undefined}>
         <i />
         {`${step} ${name}`}
@@ -88,7 +88,7 @@ export function Underlagsniva({ draft, facts }: { draft: Draft; facts: Facts }) 
   const agreed = agreedByMany(draft, facts);
   return (
     <div id="plan-level" className="underlagsniva">
-      <p className="overrubrik">{t("Underlagsnivå {level} av {levels}", { level, levels: LEVELS.length })}</p>
+      <p className="overrubrik">{t("Underlagsnivå {level} av {levels}", { level, levels: levelLabels().length })}</p>
       <Steg level={level} />
       <p>{raises(draft, level) ?? t("Planeringsfilen är facit. Högre nivå finns inte.")}</p>
       {agreed && <p className="liten">{t("Sägs av flera underlag: {agreed}.", { agreed })}</p>}

@@ -594,6 +594,7 @@ svg.panel .signal.planerad {
   gap: 6px 10px;
   font-size: 13px;
 }
+.stv-skarm > button.lank { min-height: 24px; }
 .stv-skarm .spar-val button {
   padding: 2px 7px;
   font-size: 12px;
@@ -684,7 +685,7 @@ svg.panel .signal.planerad {
   white-space: nowrap;
 }
 .stv-falt button[aria-current="location"] {
-  color: var(--tm-blue);
+  color: var(--tm-blue-text);
   border-color: currentColor;
   box-shadow: inset 0 -2px currentColor;
 }

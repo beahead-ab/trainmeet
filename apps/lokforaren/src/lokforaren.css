@@ -292,7 +292,8 @@ body {
   text-decoration: none;
   cursor: pointer;
 }
-.lok-knapp:disabled {
+.lok-knapp:disabled,
+.lok-min-sida :is(.lok-knapp, .lok-vaxel input)[aria-disabled="true"] {
   opacity: 0.55;
   cursor: default;
 }

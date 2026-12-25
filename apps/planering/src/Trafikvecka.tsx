@@ -1,4 +1,4 @@
-import { dayName, WEEKDAYS } from "@trainmeet/hubben";
+import { dayName, weekdayLabels } from "@trainmeet/hubben";
 import type { Changes, Draft } from "./api";
 import { t } from "./i18n";
 
@@ -43,7 +43,7 @@ export function Trafikvecka({ draft, value, onChange, pending, saving, onSave }:
         <div className="rad">
           <label>{t("Första trafikdag")}
             <select value={value.start_weekday} disabled={saving} onChange={e => onChange({ ...value, start_weekday: e.target.value as Week["start_weekday"] })}>
-              {WEEKDAYS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+              {weekdayLabels().map(([key, label]) => <option key={key} value={key}>{label}</option>)}
             </select>
           </label>
           <label>{t("Antal speldygn")}

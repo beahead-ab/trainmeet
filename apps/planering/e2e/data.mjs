@@ -12,6 +12,22 @@ try {
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
   await visits(browser, server.resolvedUrls.local[0]);
   await filterColumns(browser, server.resolvedUrls.local[0]);
+  // At 520 px the header scrolls out of the way. Above it the header sticks.
+  for (const height of [520, 521]) {
+    const page = await browser.newPage({ viewport: { width: 844, height } });
+    page.setDefaultTimeout(5000);
+    await page.goto(server.resolvedUrls.local[0] + "apps/planering/e2e/data.html");
+    await page.locator("tr").first().waitFor();
+    await page.evaluate(() => document.fonts.ready.then(() => true));
+    await page.locator(".tm-hoppa").press("Enter");
+    await page.waitForURL("**#innehall");
+    await page.waitForFunction(() => {
+      const header = document.querySelector(".tm-sidhuvud").getBoundingClientRect();
+      const main = document.querySelector("#innehall").getBoundingClientRect();
+      return Math.abs(main.top - (innerHeight <= 520 ? 0 : header.bottom)) <= 1;
+    });
+    await page.close();
+  }
   for (const width of [320, 390, 1440]) {
     const page = await browser.newPage({ locale: "sv-SE", viewport: { width, height:844 } });
     page.setDefaultTimeout(5000);

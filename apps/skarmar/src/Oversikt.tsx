@@ -10,7 +10,7 @@ import { t } from "./i18n";
 // things that happen and the trains on the line just now.
 
 type Now = NonNullable<ScreenPicture["now"]>;
-const DAYS: Record<string, string> = { mon: t("Måndag"), tue: t("Tisdag"), wed: t("Onsdag"), thu: t("Torsdag"), fri: t("Fredag"), sat: t("Lördag"), sun: t("Söndag") };
+const DAYS: Record<string, string> = { get mon() { return t("Måndag"); }, get tue() { return t("Tisdag"); }, get wed() { return t("Onsdag"); }, get thu() { return t("Torsdag"); }, get fri() { return t("Fredag"); }, get sat() { return t("Lördag"); }, get sun() { return t("Söndag"); } };
 
 export function OversiktView(props: ClockReading & { pkg: Package | null }) {
   const { picture, pkg, fetchedAt, now, notice } = props;

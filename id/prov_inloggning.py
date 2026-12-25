@@ -22,7 +22,8 @@ bjuds in med mejl och svarar ja, och klubben får en träff där medlemmen blir 
 administratören gör ägarens saker, medlemmen tittar (CAT-51, C39). Sist hämtas uppgifterna som en
 fil och kontot tas bort i Catalog, Keycloak och ID (KONTO-31, CAT-193). Med --cad körs också CAD
 på den adressen med klienten cad: samma konto sparar en modul, som följer med i filen och är borta
-efteråt.
+efteråt. Med --tkl-moln samtidigt sparar samma konto två versioner av en station i den hubb som
+ID hämtar kontots uppgifter från. Den senaste följer med i filen och tas bort med kontot.
 
 Med --hub körs Hubben på den adressen med klienten hub (#78), och provet loggar in där som en
 webbläsare: genom ID med en kod till e-posten och tillbaka in i Hubben, som visar namnet men inte
@@ -910,7 +911,14 @@ MODULE = {
 }
 
 
-def run_removal(base: str, mails: Path, catalog: str, id_app: str, cad: str | None = None) -> None:
+def run_removal(
+    base: str,
+    mails: Path,
+    catalog: str,
+    id_app: str,
+    cad: str | None = None,
+    tkl: str | None = None,
+) -> None:
     """KONTO-31, CAT-193, ID13: the file first, then the account goes in Catalog, Keycloak and
     ID, with the club the person was alone in. The same address later gets a new account."""
     address = f"prov-{secrets.token_hex(4)}@example.com"
@@ -934,6 +942,22 @@ def run_removal(base: str, mails: Path, catalog: str, id_app: str, cad: str | No
         made = in_cad.app.post("/api/cad/1/modules", json=MODULE)
         check(made.status_code == 201, f"Ingen modul i CAD: {made.status_code} {made.text[:200]}")
 
+    in_tkl = Browser(base, tkl, "/api/tkl/1/state") if tkl else None
+    station = f"prov-{secrets.token_hex(3)}"
+    if in_tkl:
+        in_tkl.id.client.cookies = in_catalog.id.client.cookies
+        in_tkl.open("/api/tkl/1/id/login")
+        made = in_tkl.app.post(
+            "/api/tkl/1/konto/stationer", json={"name": "Provstation", "station_id": station}
+        )
+        check(made.status_code == 201, f"Ingen station i molnet: {made.status_code}.")
+        draft = in_tkl.app.get("/api/tkl/1/studio").json()["draft"]
+        draft["tracks"].append({"id": "3", "label": "Spår 3"})
+        changed = in_tkl.app.put("/api/tkl/1/studio", json=draft)
+        check(changed.status_code == 200, "Ingen ändring av spårplanen.")
+        saved = in_tkl.app.post("/api/tkl/1/id/save", json={})
+        check(saved.json().get("version") == 2, "Ingen andra version av stationen.")
+
     file = in_id.app.get("/api/id/1/account/export")
     check(file.status_code == 200, f"Filen svarade {file.status_code}: {file.text[:200]}")
     body = file.json()
@@ -945,7 +969,19 @@ def run_removal(base: str, mails: Path, catalog: str, id_app: str, cad: str | No
     if in_cad:
         names = [m["name"] for m in body["cad"]["modules"]]
         check(names == [MODULE["name"]], f"Modulerna i filen: {names}")
-    print("Ta bort kontot: filen med ID:s, Catalogs och CAD:s uppgifter: ok")
+    if in_tkl:
+        stations = [s for hub in body["hubs"] for s in hub["stations"]]
+        check(
+            [(s["station_id"], s["version"]) for s in stations] == [(station, 2)],
+            "Filen ska innehålla bara kontots egen station och bara den senaste versionen.",
+        )
+        package = stations[0]["package"]
+        check(
+            package["station_id"] == station
+            and {"id": "3", "label": "Spår 3"} in package["outside"]["tracks"],
+            "Stationspaketet i filen saknar ändringen i Studio.",
+        )
+    print("Ta bort kontot: filen innehåller kontots uppgifter från apparna: ok")
 
     plan = in_id.app.get("/api/id/1/account/removal").json()
     check([c["name"] for c in plan["clubs_removed"]] == ["Ensam klubb"], f"Planen: {plan}")
@@ -958,8 +994,25 @@ def run_removal(base: str, mails: Path, catalog: str, id_app: str, cad: str | No
     new = again.session()["account"]
     check(isinstance(new, dict) and new.get("id") != account["id"], "Samma konto finns kvar.")
     check(again.app.get("/api/catalog/1/vehicles").json()["total"] == 0, "Fordonet finns kvar.")
+    if in_tkl or in_cad:
+        check(gone.json()["hub_removal_pending"] is False, "Alla appar har inte bekräftat.")
+    if in_tkl:
+        listed = in_tkl.app.get("/api/tkl/1/konto/stationer")
+        check(
+            listed.status_code == 401, f"Den gamla inloggningen i TKL svarade {listed.status_code}."
+        )
+        assert tkl is not None
+        fresh = Browser(base, tkl, "/api/tkl/1/state")
+        fresh.id.client.cookies = again.id.client.cookies
+        fresh.open("/api/tkl/1/id/login")
+        empty = fresh.app.get("/api/tkl/1/konto/stationer")
+        check(
+            empty.status_code == 200 and empty.json().get("stations") == [],
+            "Det nya kontot ska komma in med en tom stationslista.",
+        )
+        print("Ta bort kontot: gamla inloggningen till Synk avvisas, nya kontot kommer in: ok")
     if in_cad:
-        check(gone.json()["hub_removal_pending"] is False, "CAD har inte bekräftat.")
+        check(in_cad.session()["account"] is None, "Fortfarande inloggad i CAD.")
         print("Ta bort kontot: CAD har bekräftat att modulerna är borta: ok")
     print("Ta bort kontot: borta i Catalog, Keycloak och ID, och adressen får ett nytt konto: ok")
 
@@ -990,7 +1043,7 @@ def main(argv: list[str]) -> int:
         if id_app and through_catalog:
             run_sharing(argv[1], Path(argv[2]), argv[4], id_app)
             run_club_fleet(argv[1], Path(argv[2]), argv[4], id_app)
-            run_removal(argv[1], Path(argv[2]), argv[4], id_app, cad)
+            run_removal(argv[1], Path(argv[2]), argv[4], id_app, cad, moln)
         if hub:
             run_hub(argv[1], Path(argv[2]), hub)
         if hub and id_app:

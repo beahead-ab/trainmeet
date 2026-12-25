@@ -53,11 +53,20 @@ class Sessions:
         ID's token is kept only to log out of ID too, and goes with the session."""
         key = secrets.token_urlsafe(32)
         with self.db.transaction() as conn:
-            conn.execute("DELETE FROM login_session WHERE expires_at < now()")
+            # The upsert creates or locks this owner before touching a session (CAT-40).
             conn.execute(
                 "INSERT INTO owner (id, name) VALUES (%s, %s) "
                 "ON CONFLICT (id) DO UPDATE SET name = excluded.name",
                 (account.id, account.name),
+            )
+            # Bound cleanup and leave a busy owner's expired sessions for a later login.
+            # Never wait for another owner while holding this one.
+            conn.execute(
+                "WITH expired AS ("
+                "SELECT s.key_hash FROM login_session s JOIN owner o ON o.id = s.owner_id "
+                "WHERE s.expires_at < now() ORDER BY s.expires_at "
+                "LIMIT 100 FOR UPDATE OF o SKIP LOCKED) "
+                "DELETE FROM login_session s USING expired WHERE s.key_hash = expired.key_hash"
             )
             conn.execute(
                 "INSERT INTO login_session (key_hash, owner_id, expires_at, id_token) "
@@ -88,7 +97,11 @@ class Sessions:
             return None
         with self.db.transaction() as conn:
             row = conn.execute(
-                "DELETE FROM login_session WHERE key_hash = %s RETURNING id_token",
+                "WITH locked AS ("
+                "SELECT s.key_hash FROM owner o JOIN login_session s ON s.owner_id = o.id "
+                "WHERE s.key_hash = %s FOR UPDATE OF o) "
+                "DELETE FROM login_session s USING locked "
+                "WHERE s.key_hash = locked.key_hash RETURNING s.id_token",
                 (key_hash(key),),
             ).fetchone()
         return str(row["id_token"]) if row is not None and row["id_token"] else None

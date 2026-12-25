@@ -9,13 +9,13 @@ import { t } from "./i18n";
 export type Tool = "select" | "switch" | "line" | "arc" | "lock" | "measure" | "text";
 
 export const TOOLS: { tool: Tool; label: string; hint: string }[] = [
-  { tool: "select", label: t("Välj"), hint: t("Klicka på en växel, ett spår eller en text. Dra en ände eller ett spår för att flytta det.") },
-  { tool: "switch", label: t("Flytta växel"), hint: t("Dra en växel längs sitt spår.") },
-  { tool: "line", label: t("Rakt spår"), hint: t("Dra från en ände, ett gavelspår eller mitt på ett spår (då blir det en växel).") },
-  { tool: "arc", label: t("Båge"), hint: t("Dra en båge. Håll Skift för frihand: linjen jämnas ut enligt Utjämning.") },
-  { tool: "lock", label: t("Lås mått"), hint: t("Lås ett gavelmått och räkna om kurvan.") },
-  { tool: "measure", label: t("Mät"), hint: t("Dra för att mäta avståndet i mm.") },
-  { tool: "text", label: "Text", hint: t("Klicka på ett spår, en växel eller en plats och skriv texten.") },
+  { tool: "select", get label() { return t("Välj"); }, get hint() { return t("Klicka på en växel, ett spår eller en text. Dra en ände eller ett spår för att flytta det."); } },
+  { tool: "switch", get label() { return t("Flytta växel"); }, get hint() { return t("Dra en växel längs sitt spår."); } },
+  { tool: "line", get label() { return t("Rakt spår"); }, get hint() { return t("Dra från en ände, ett gavelspår eller mitt på ett spår (då blir det en växel)."); } },
+  { tool: "arc", get label() { return t("Båge"); }, get hint() { return t("Dra en båge. Håll Skift för frihand: linjen jämnas ut enligt Utjämning."); } },
+  { tool: "lock", get label() { return t("Lås mått"); }, get hint() { return t("Lås ett gavelmått och räkna om kurvan."); } },
+  { tool: "measure", get label() { return t("Mät"); }, get hint() { return t("Dra för att mäta avståndet i mm."); } },
+  { tool: "text", label: "Text", get hint() { return t("Klicka på ett spår, en växel eller en plats och skriv texten."); } },
 ];
 
 /** The change set: the module and the version it builds on, the operations, and those undone. */

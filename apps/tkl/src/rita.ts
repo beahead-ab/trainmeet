@@ -1429,9 +1429,9 @@ export function confirm(d: FullDrawing, ref: Ref): FullDrawing {
 }
 
 /** The note on everything Studio proposed from an uploaded drawing (tkl/studio/rita.py, READ). */
-export const READ = t("Förslag ur en uppladdad ritning");
+export const READ = "Förslag ur en uppladdad ritning";
 /** And from an assembly or a module in TrainMeet CAD (tkl/studio/rita.py, FROM_CAD). */
-export const FROM_CAD = t("Förslag ur TrainMeet CAD");
+export const FROM_CAD = "Förslag ur TrainMeet CAD";
 
 const fromRead = (o: Origin | null | undefined): boolean => !!o && (o.note === READ || o.note === FROM_CAD) && !o.confirmed;
 
