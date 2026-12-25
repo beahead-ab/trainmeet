@@ -178,6 +178,27 @@ describe("the fjärrbild in the skin 95", () => {
     expect(SKIN).toBe(STANDARD["95"]);
   });
 
+  it("writes a track's number once, clear of the train's, however many pieces the track has", () => {
+    const base = station("vby", "Västby").outside?.overview;
+    const [v, one, o, two] = base?.tracks ?? [];
+    // A signal in the middle of track 1 makes it two pieces, the second the longest.
+    const tracks = [v, { ...one, id: "t1a", end: 6 }, { ...one, id: "t1b", start: 6, end: 12 }, { ...o, start: 13 }, two];
+    const outside = { ...station("vby", "Västby").outside, overview: { ...base, tracks } } as OverviewPlace["outside"];
+    const trains = [{ train_number: "41077", track: "1", expected: false }] as OverviewPlace["trains"];
+    const [west] = drawPicture(picture({}, {})).stations;
+    const drawn = drawPicture(picture({ outside, trains })).stations[0];
+    expect(west?.tracks.filter((t) => t.label === "1")).toHaveLength(1);
+    const named = drawn?.tracks.filter((t) => t.track === "1") ?? [];
+    expect(named.map((t) => [t.id, t.label])).toEqual([
+      ["t1a", null],
+      ["t1b", "1"],
+    ]);
+    // Five digits before the number's end take 3.4 columns: the track's own number stands before.
+    const [track] = named.filter((t) => t.label);
+    expect((track?.labelX ?? 0) + 0.3).toBeLessThan((drawn?.numbers[0]?.x ?? 0) - 3.4);
+    expect(track?.labelX).toBeGreaterThan((track?.x1 ?? 0) + 0.8);
+  });
+
   it("writes the name grey when remote-controlled and blue when manned (FR32)", () => {
     const drawn = drawPicture(picture());
     expect(drawn.stations.map((s) => [s.place, s.nameColour])).toEqual([

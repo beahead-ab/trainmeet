@@ -75,6 +75,9 @@ const HEADER = 2.6;
 /** The height of one of the overview's rows, in cells: the tracks stand further apart than the
  * columns, as in the station's own picture, so that a signal's number and arrow fit between. */
 export const ROW_STEP = 1.8;
+/** The columns a train number of five digits takes, and its distance from the track's end. */
+const NUMBER_WIDTH = 3.4;
+const NUMBER_END = 0.6;
 const ROW_GAP = 2.4;
 /** A station without an overview (no catalogue, or an older TKL): its name over a short line. */
 const PLAIN = { columns: 8, rows: 1 };
@@ -85,7 +88,7 @@ const ROW_WIDTH = 90;
 export type PieceState = "free" | "train" | "occupied" | "local" | "chosen";
 export type Point = [number, number];
 
-export type DrawnTrack = { id: string; x1: number; x2: number; y: number; state: PieceState; track: string | null; label: string | null; platform: boolean; target: boolean; mine: string | null };
+export type DrawnTrack = { id: string; x1: number; x2: number; y: number; state: PieceState; track: string | null; label: string | null; labelX: number; platform: boolean; target: boolean; mine: string | null };
 export type DrawnLink = { id: string; x1: number; y1: number; x2: number; y2: number; state: PieceState; mine: string | null };
 export type DrawnSignal = { name: string; x: number; y: number; towards: 1 | -1; aspect: "stop" | "proceed"; end: boolean; arrow: "remote" | "automat" | null; start: boolean; chosen: boolean; target: boolean };
 export type DrawnNumber = { text: string; x: number; y: number; expected: boolean };
@@ -543,17 +546,24 @@ function station(block: Block, fjarr: Fjarr | null, choice: Choice | null): Draw
   };
   const at = (column: number, row: number): Point => [block.x + column, block.y + row * ROW_STEP];
   const labels = new Map((place.outside?.tracks ?? []).map((t) => [t.id, t.id]));
+  // A track's number stands once, over the longest of its pieces, where the train's stands too.
+  const longestOf = new Map<string, string>();
+  const span = (t: { start: number; end: number }) => t.end - t.start;
+  for (const t of [...(drawing?.tracks ?? [])].sort((a, b) => span(b) - span(a))) if (t.track && !longestOf.has(t.track)) longestOf.set(t.track, t.id);
   const tracks: DrawnTrack[] = (drawing?.tracks ?? []).map((t) => {
     const [x1, y] = at(t.start, t.row);
     const track = t.track ?? null;
+    const x2 = x1 + span(t);
     return {
       id: t.id,
       x1,
-      x2: x1 + (t.end - t.start),
+      x2,
       y,
       state: stateOf(t.id, track),
       track,
-      label: track ? (labels.get(track) ?? track) : null,
+      label: track && longestOf.get(track) === t.id ? (labels.get(track) ?? track) : null,
+      // In the middle, or before the train's number on a short track.
+      labelX: Math.max(x1 + 1, Math.min((x1 + x2) / 2, x2 - NUMBER_END - NUMBER_WIDTH - 0.5)),
       platform: !!t.platform,
       target: targets.some((r) => r.track === track && (pieces[r.id] ?? []).includes(t.id)),
       mine: mineByPiece.get(t.id) ?? null,
@@ -591,10 +601,10 @@ function station(block: Block, fjarr: Fjarr | null, choice: Choice | null): Draw
   // longest piece of its track.
   const numbers: DrawnNumber[] = [];
   for (const train of place.trains ?? []) {
-    const longest = tracks.filter((t) => t.track === train.track).sort((a, b) => b.x2 - b.x1 - (a.x2 - a.x1))[0];
+    const longest = tracks.find((t) => t.track === train.track && t.label !== null);
     if (!longest) continue;
     const over = numbers.filter((n) => Math.abs(n.y - (longest.y - 0.35)) < 0.1 && n.x > longest.x1 && n.x <= longest.x2).length;
-    numbers.push({ text: train.train_number, x: longest.x2 - 0.6 - over * 3.4, y: longest.y - 0.35, expected: train.expected });
+    numbers.push({ text: train.train_number, x: longest.x2 - NUMBER_END - over * NUMBER_WIDTH, y: longest.y - 0.35, expected: train.expected });
   }
   const on = new Set((state?.automats ?? []).map((a) => a.code));
   const codes = (place.outside?.automats ?? []).map((a) => ({ code: a.code, on: on.has(a.code), local: a.kind === "local_release" }));

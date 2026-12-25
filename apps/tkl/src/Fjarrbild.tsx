@@ -149,7 +149,7 @@ function Station({ station, onHit, onCode }: { station: DrawnStation; onHit: (hi
           <g key={t.id}>
             <line className={t.state === "chosen" ? "fj-blink" : undefined} data-piece={t.id} data-track={t.track ?? undefined} data-state={t.state} x1={t.x1} x2={t.x2} y1={t.y} y2={t.y} stroke={pieceColour(t.state)} strokeWidth={pieceWidth(t.state)} />
             {t.label ? (
-              <text x={(t.x1 + t.x2) / 2} y={t.y - 0.32} fill={SKIN.trackName} fontSize={0.62} textAnchor="middle" fontFamily={SKIN.font}>
+              <text x={t.labelX} y={t.y - 0.32} fill={SKIN.trackName} fontSize={0.62} textAnchor="middle" fontFamily={SKIN.font}>
                 {t.label}
               </text>
             ) : null}

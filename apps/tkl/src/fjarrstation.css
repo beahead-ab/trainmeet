@@ -74,12 +74,122 @@
 .stationsrad .liten {
   color: #c5cbd0;
 }
-.fjarr-studio .fjarr-utfart fieldset {
-  border: 1px solid var(--tm-line);
-  border-radius: 6px;
-  margin: 0.3rem 0;
+.fjarr-studio .fjarr-katalog {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 280px);
+  align-items: start;
+  gap: 0 16px;
 }
-.fjarr-studio .fjarr-vag,
+.fjarr-studio .fjarr-katalog aside p {
+  margin: 0;
+  font-size: 14px;
+}
+.fjarr-studio .fjarr-katalog-huvud {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.fjarr-studio .fjarr-katalog-huvud p {
+  margin: 0;
+}
+.fjarr-studio .fjarr-snabbval {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.fjarr-studio .fjarr-snabbval :is(button, select) {
+  width: auto;
+  min-height: 40px;
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.fjarr-studio .fjarr-snabbval :is(button[aria-pressed="true"], select.valt) {
+  background: var(--tm-blue-soft);
+  border-color: var(--tm-blue);
+  color: var(--tm-blue-text);
+}
+/* In from the line end and out to it beside each other, a route on each row. */
+.fjarr-studio .fjarr-utfart {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 40px;
+  margin-top: 18px;
+}
+.fjarr-studio .fjarr-utfart fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.fjarr-studio .fjarr-utfart legend {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 0 0 8px;
+  color: var(--tm-mute);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.fjarr-studio .fjarr-utfart legend .tm-mono {
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.fjarr-studio .fjarr-vag {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  margin: 0;
+  border-top: 1px solid var(--tm-line);
+  font-size: 15px;
+  cursor: pointer;
+}
+.fjarr-studio .fjarr-vag input[type="checkbox"] {
+  width: 24px;
+  height: 24px;
+  accent-color: var(--tm-blue);
+}
+.fjarr-studio .fjarr-vag-namn {
+  flex: 1;
+  min-width: 0;
+  color: var(--tm-mute);
+}
+.fjarr-studio .fjarr-vag input:checked + .fjarr-vag-namn {
+  color: var(--tm-text);
+  font-weight: 600;
+}
+.fjarr-studio .fjarr-tabell {
+  overflow-x: auto;
+}
+.fjarr-studio .fjarr-vaxling {
+  margin: 18px 0 4px;
+  border-radius: 8px;
+  padding: 10px 14px;
+  background: var(--tm-panel-2);
+  font-size: 14px;
+}
+@media (max-width: 980px) {
+  .fjarr-studio .fjarr-katalog {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 620px) {
+  .fjarr-studio .fjarr-utfart {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px 0;
+  }
+  .fjarr-studio .fjarr-utfart > div:empty {
+    display: none;
+  }
+}
 .fjarr-studio label.rad {
   display: flex;
   align-items: baseline;

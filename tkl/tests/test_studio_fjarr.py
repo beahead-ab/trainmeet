@@ -5,13 +5,19 @@ with none. The stations are found from the model files; nothing here names one (
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 from contracts.station_model import StationModel, to_json
-from contracts.station_outside import AutomatKind, RouteDirection, StationOutside
+from contracts.station_outside import (
+    AutomatKind,
+    OverviewDrawing,
+    RouteDirection,
+    StationOutside,
+)
 from contracts.tkl import TklAutomatSpec, TklFjarrChoice, TklFjarrStudio
 from tkl.stallverk import Interlocking, plant_of
 from tkl.stallverk.plant import MAINS
@@ -23,6 +29,7 @@ from tkl.tests.test_app_stallverk import model as made_up
 
 MODELS = Path(__file__).resolve().parents[2] / "tkl" / "referens"
 STATIONS = sorted(p.name.removesuffix(".tkl.json") for p in MODELS.glob("*.tkl.json"))
+PROVBANAN = Path(__file__).resolve().parents[2] / "contracts/examples/provbanan.meet.json"
 F = API + "/studio/fjarrstyrning"
 
 
@@ -67,6 +74,124 @@ def test_the_catalogue_and_the_overview_of_every_reference_station(station: str)
     shown = {t.id for t in overview.tracks} | {link.id for link in overview.links}
     assert not shown & numbers, "no switch numbers in the overview (FR36)"
     assert overview.rows <= 40 and overview.columns <= 400
+
+
+# --- the overview is a simple drawing (FR31, FR48, TKL88) ----------------------------------------
+
+
+Point = tuple[int, int]
+"""A column and a row in the overview."""
+
+
+def drawn(station: str) -> OverviewDrawing:
+    plant = plant_of(reference(station))
+    found = fjarr.candidates(plant)
+    remote = fjarr.remote_of(plant, TklFjarrChoice(routes=[c.id for c in found]))
+    assert remote.overview is not None
+    return remote.overview
+
+
+def ends_of(overview: OverviewDrawing) -> dict[str, tuple[Point, Point]]:
+    """Each piece's and link's two ends."""
+    ends = {t.id: ((t.start, t.row), (t.end, t.row)) for t in overview.tracks}
+    ends |= {
+        link.id: ((link.from_column, link.from_row), (link.to_column, link.to_row))
+        for link in overview.links
+    }
+    return ends
+
+
+def touching(overview: OverviewDrawing) -> dict[Point, list[str]]:
+    """The pieces and links that end at each point."""
+    found: dict[Point, list[str]] = {}
+    for piece, ends in ends_of(overview).items():
+        for end in ends:
+            found.setdefault(end, []).append(piece)
+    return found
+
+
+def standing(overview: OverviewDrawing) -> set[Point]:
+    """Where a signal stands or a line leaves."""
+    return {(s.column, s.row) for s in overview.signals} | {
+        (e.column, e.row) for e in overview.exits
+    }
+
+
+@pytest.mark.parametrize("station", STATIONS)
+def test_a_track_is_not_cut_where_only_the_track_circuit_changes(station: str) -> None:
+    """A stretch between two signals or switches is one piece, so that its number stands once;
+    the track circuits are in the station's own picture."""
+    overview = drawn(station)
+    tracks = {t.id: t for t in overview.tracks}
+    signs = standing(overview)
+    for point, pieces in touching(overview).items():
+        if point in signs or len(pieces) != 2 or not set(pieces) <= set(tracks):
+            continue
+        one, other = (tracks[p] for p in pieces)
+        assert one.track != other.track, (point, one, other)
+
+
+@pytest.mark.parametrize("station", STATIONS)
+def test_a_ladder_is_one_straight_line_between_its_switches(station: str) -> None:
+    """Where only two links meet, nothing is there: a joint in the ladder gives no bend and no
+    row of its own."""
+    overview = drawn(station)
+    links = {link.id for link in overview.links}
+    signs = standing(overview)
+    for point, pieces in touching(overview).items():
+        assert point in signs or not (len(pieces) == 2 and set(pieces) <= links), point
+    rows = {row for _, row in touching(overview)}
+    assert rows == set(range(overview.rows)), "no empty rows"
+
+
+@pytest.mark.parametrize("station", STATIONS)
+def test_a_route_never_climbs_past_its_track_and_back(station: str) -> None:
+    """Where a ladder divides, the switch stands on the nearest track's row: a route never goes
+    up to a row that begins there and down again, or the other way round, with nothing on it."""
+    overview = drawn(station)
+    ends = ends_of(overview)
+    meets = touching(overview)
+    signs = standing(overview)
+    named = {t.id for t in overview.tracks if t.track is not None}
+    links = {link.id for link in overview.links}
+    for route, laid in overview.routes.items():
+        for i, piece in enumerate(laid):
+            if piece not in links or i + 1 == len(laid) or laid[i + 1] in links:
+                continue
+            (corner,) = set(ends[piece]) & set(ends[laid[i + 1]])
+            if len(meets[corner]) != 2:
+                continue
+            came = corner[1] - next(row for point in ends[piece] if (row := point[1]) != corner[1])
+            for further in laid[i + 1 :]:
+                if further in links:
+                    row = next(p[1] for p in ends[further] if p[1] != corner[1])
+                    assert (row - corner[1]) * came > 0, (route, piece, further)
+                    break
+                if further in named or set(ends[further]) & signs:
+                    break
+
+
+@pytest.mark.parametrize("station", STATIONS)
+def test_every_signal_stands_on_a_level_piece(station: str) -> None:
+    """FR48: every signal sits on a horizontal line, never in the middle of a ladder."""
+    overview = drawn(station)
+    level = {point for t in overview.tracks for point in ((t.start, t.row), (t.end, t.row))}
+    for signal in overview.signals:
+        assert (signal.column, signal.row) in level, signal
+
+
+@pytest.mark.parametrize("station", STATIONS)
+def test_a_station_track_has_room_for_its_number_and_a_train(station: str) -> None:
+    """However few pieces the owner drew a track with, its longest piece has room for a train
+    number of five digits; a switch between two rows leans, and is never upright."""
+    overview = drawn(station)
+    longest: dict[str, int] = {}
+    for piece in overview.tracks:
+        if piece.track is not None:
+            longest[piece.track] = max(longest.get(piece.track, 0), piece.end - piece.start)
+    assert longest and min(longest.values()) >= 6, longest
+    assert all(link.from_column < link.to_column for link in overview.links)
+    assert all(link.from_row != link.to_row for link in overview.links)
 
 
 def test_level_0_has_no_catalogue() -> None:
@@ -179,3 +304,27 @@ def test_studio_keeps_the_choice_with_the_model_and_versions_it(client: TestClie
     ]
     assert client.delete(API + "/studio/model").status_code == 200
     assert store.fjarr(slot) is None, "the choice goes with the model"
+
+
+def test_provbanan_draws_its_remote_station_as_the_model_does() -> None:
+    """Provbanan's station with a remote catalogue has a reference station's outside, written
+    into the meet package: its overview is the one Studio makes from the model today, so that
+    whoever tries the remote control there sees the same picture as with a station of their own."""
+    meet = json.loads(PROVBANAN.read_text("utf-8"))
+    outside = next(
+        found
+        for place in meet["places"]
+        if (found := (place.get("station") or {}).get("outside")) and found["remote_routes"]
+    )
+    chosen = [r["id"] for r in outside["remote_routes"]]
+    drawings = []
+    for station in STATIONS:
+        plant = plant_of(reference(station))
+        if set(chosen) <= {c.id for c in fjarr.candidates(plant)}:
+            overview = fjarr.remote_of(plant, TklFjarrChoice(routes=chosen)).overview
+            assert overview is not None
+            drawings.append(overview.model_dump(mode="json"))
+    # The meet couples its own sections to the station's exits, so only their names differ.
+    unnamed = [{**d, "exits": [{**e, "exit": ""} for e in d["exits"]]} for d in drawings]
+    here = outside["overview"]
+    assert {**here, "exits": [{**e, "exit": ""} for e in here["exits"]]} in unnamed

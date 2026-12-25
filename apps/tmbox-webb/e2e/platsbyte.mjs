@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
-import { contactLoss, joinOnce } from "./avbrott.mjs";
+import { contactLoss, joinOnce, untilPlaced } from "./avbrott.mjs";
 
 const server = await createServer({ configFile: false, root: "apps/tmbox-webb", server: { host: "127.0.0.1", port: 0 } });
 await server.listen();
@@ -232,7 +232,9 @@ try {
   await page.locator("#logout").press("Enter");
   await page.locator("#login").waitFor();
   assert.equal(await page.locator(".boxtabell").count(), 0);
+  if (process.env.PROV_BILDER) await page.screenshot({path: process.env.PROV_BILDER + "/box-anslut.png", fullPage: true});
   await page.close();
+  await untilPlaced(browser, server.resolvedUrls.local[0], waiting);
   await contactLoss(browser, server.resolvedUrls.local[0], waiting);
   await joinOnce(browser, server.resolvedUrls.local[0], waiting);
 } finally {
