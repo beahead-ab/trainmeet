@@ -225,10 +225,10 @@ export function Tellurian({ now }: { now: Now }) {
   return (
     <section id="tellurian" className={"kort tellurian" + (shadow.contact === "lost" ? " varning" : "")} aria-labelledby="tellurian-rubrik">
       <h2 id="tellurian-rubrik">
-        {t("Tellurian Dispatch i skugga")}{shadow.simulated ? ` · ${t("simulerad")}` : ""}
+        {t("Annan trafikledning i skugga")}{shadow.simulated ? ` · ${t("simulerad")}` : ""}
       </h2>
       <p className="liten" role="status" id="tellurian-lage">
-        {t("TrainMeet klarerar. Tellurian läses bredvid · {contact}.", { contact })}
+        {t("TrainMeet klarerar. Den andra trafikledningen läses bredvid · {contact}.", { contact })}
       </p>
       {sections.length > 0 && (
         <table className="tabell" id="tellurian-sektioner">
@@ -236,7 +236,7 @@ export function Tellurian({ now }: { now: Now }) {
             <tr>
               <th>{t("Tåg")}</th>
               <th>{t("Sträcka")}</th>
-              <th>Tellurian</th>
+              <th>{t("Annan trafikledning")}</th>
               <th>{t("Drift")}</th>
             </tr>
           </thead>
@@ -255,7 +255,7 @@ export function Tellurian({ now }: { now: Now }) {
           </tbody>
         </table>
       )}
-      {unmatched.length > 0 && <p className="liten">{t("Saknas hos Tellurian: {v}.", { v: unmatched.join(", ") })}</p>}
+      {unmatched.length > 0 && <p className="liten">{t("Saknas i den andra trafikledningen: {v}.", { v: unmatched.join(", ") })}</p>}
     </section>
   );
 }

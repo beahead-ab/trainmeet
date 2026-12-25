@@ -57,12 +57,12 @@ ROUND_SECONDS: Final = 5.0
 LOG_SIZE: Final = 200
 
 ADDRESS_PROBLEMS: Final = {
-    "address_required": "Skriv Tellurians adress.",
+    "address_required": "Skriv adressen till den andra trafikledningen.",
     "address_invalid": "Adressen går inte att läsa.",
     "address_scheme": "Adressen ska börja med http:// eller https://.",
     "address_credentials": "Adressen får inte ha inloggning i sig.",
     "address_path": "Skriv bara schema, värd och port, utan sökväg eller frågor.",
-    "address_trainmeet_cloud": "TrainMeets egna adresser kan inte vara Tellurian.",
+    "address_trainmeet_cloud": "Använd en annan adress än TrainMeets egna.",
     "address_not_local": (
         "Adressen är inte på träffens nät. Kryssa i Testinstans för en publik adress eller den "
         "här datorn."
