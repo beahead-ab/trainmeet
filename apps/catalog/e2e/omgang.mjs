@@ -36,6 +36,7 @@ import { chromium } from "playwright-core";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
+import { mobileForms } from "./mobilfalt.mjs";
 
 const BASE = (process.env.PROV_ADRESS ?? "http://127.0.0.1:8090").replace(/\/+$/, "");
 const SHOTS = process.env.PROV_BILDER ?? "";
@@ -865,6 +866,7 @@ async function main() {
     await files(page);
     await trip(page, await simulatedTag(page));
     await webSearch(page);
+    await mobileForms(page, BASE, screenshot);
     check(problems.length === 0, problems.join("\n"));
     console.log("Webbläsarprovet gick igenom.");
   } catch (error) {
