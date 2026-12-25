@@ -4,7 +4,7 @@
 // pages never see; without it a page only looks (S1).
 import type { components } from "../../../contracts/types";
 import { LANGUAGE, languageHeaders, t } from "./i18n";
-import { WEEKDAYS } from "./traff";
+import { weekdayLabels } from "./traff";
 
 type Schemas = components["schemas"];
 export type HubInfo = Schemas["trainmeet.hub-1.info"];
@@ -101,7 +101,7 @@ function validSummary(row: MeetSummary) {
     && Array.isArray(versions) && versions.every(v => Number.isSafeInteger(v?.number) && v.number > 0
       && typeof v.published === "string" && Number.isFinite(Date.parse(v.published)))
     && !!start_days && typeof start_days === "object" && !Array.isArray(start_days)
-    && Object.values(start_days).every(day => WEEKDAYS.some(([key]) => day === key));
+    && Object.values(start_days).every(day => weekdayLabels().some(([key]) => day === key));
 }
 
 async function meetNetwork(change?: Partial<MeetWifiChange>): Promise<MeetWifi> {

@@ -9,7 +9,7 @@ import { Andringar } from "./Andringar";
 import { Följer, Rattelser, Spärrad, Tillbakadragen } from "./Versionsbyte";
 import type { DriftChange } from "./changes";
 import { Bantecken, LoadingMeets, useDriverIcons, DeladeSpar, leaderSilent, numbers, reminderMinutes, sectionLabel, trafficOf, type MeetChoice } from "@trainmeet/hubben";
-import { CASES, DISTURBANCES, DRIVER_MESSAGES, LOST, ORDINARY, STATES, WEEKDAYS, byStation, dayDue, dayName, dayNote, modeText, partText, placeCode, placeName, stationOf } from "./drift";
+import { CASES, DISTURBANCES, DRIVER_MESSAGES, lostLabels, ordinaryReason, STATES, weekdayLabels, byStation, dayDue, dayName, dayNote, modeText, partText, placeCode, placeName, stationOf } from "./drift";
 import { alarmText } from "./Forare";
 import { LANGUAGE, LOCALE, t } from "./i18n";
 import { Chip, Chips } from "./ui";
@@ -130,7 +130,7 @@ function NoMeet({ admin, choices, retryMeets, asked, onStart }: NuProps) {
           <label>
             {t("Trafikdag")}{" "}
             <select id="first-day" value={day} onChange={(event) => picked && select({ value: picked.value, day: event.target.value as Weekday })}>
-              {WEEKDAYS.map(([key, name]) => (
+              {weekdayLabels().map(([key, name]) => (
                 <option key={key} value={key}>
                   {name}
                 </option>
@@ -187,23 +187,23 @@ function Dygnsskifte({ now, onNewDay }: { now: Now; onNewDay?: (request: NewDay)
 }
 
 const TELLURIAN_STATES: Record<string, string> = {
-  None: t("ingen klarering"),
-  Requested: t("begärd"),
-  Accepted: t("klar"),
-  Rejected: t("nekad"),
-  Revoked: t("återtagen"),
-  Departed: t("avgått"),
-  Arrived: t("framme"),
-  Canceled: t("inställd"),
-  Unknown: t("okänt läge"),
+  get None() { return t("ingen klarering"); },
+  get Requested() { return t("begärd"); },
+  get Accepted() { return t("klar"); },
+  get Rejected() { return t("nekad"); },
+  get Revoked() { return t("återtagen"); },
+  get Departed() { return t("avgått"); },
+  get Arrived() { return t("framme"); },
+  get Canceled() { return t("inställd"); },
+  get Unknown() { return t("okänt läge"); },
 };
 
 const DRIFT_STATES: Record<string, string> = {
-  waiting: t("begärd"),
-  approved: t("klar"),
-  rejected: t("nekad"),
-  cancelled: t("inställd"),
-  invalidated: t("ogiltig"),
+  get waiting() { return t("begärd"); },
+  get approved() { return t("klar"); },
+  get rejected() { return t("nekad"); },
+  get cancelled() { return t("inställd"); },
+  get invalidated() { return t("ogiltig"); },
 };
 
 /** Tellurian Dispatch i skugga (H79, IMPORT-34): Tellurian's clearances beside Drift's, with
@@ -506,7 +506,7 @@ function Installningar({now, automation, pkg}: {now: Now; automation: Automation
       {pkg && <><dt>{t("Klarering som grundläge")}</dt><dd>{pkg.meet.clearance_mode === "direct" ? t("Direkt") : t("Begärd")}</dd></>}
       {settings && <>
         <dt>{t("Automatiken")}</dt><dd>{settings.enabled ? t("På") : t("Av")}</dd>
-        <dt>{t("Övertag vid tappad kontakt")}</dt><dd>{LOST.find(([m]) => m === settings.lost_contact_minutes)?.[1] ?? "–"}</dd>
+        <dt>{t("Övertag vid tappad kontakt")}</dt><dd>{lostLabels().find(([m]) => m === settings.lost_contact_minutes)?.[1] ?? "–"}</dd>
         <dt>{t("Störningar")}</dt><dd>{DISTURBANCES[settings.disturbance]}</dd>
       </>}
       {now.day && <><dt>{t("Dygnsskifte")}</dt><dd>{now.day.mode === "automatic" ? t("Automatiskt ") + now.day.time : t("Manuellt")}</dd></>}
@@ -544,7 +544,7 @@ function Automatiken({ now, clients, automation, openAutomation, onPlace }: NuPr
   const places = byStation(automation.places ?? [], (place) => place.place, (place) => stationOf(now, place.place));
   for (const place of places) counts[place.mode] = (counts[place.mode] ?? 0) + 1;
   const clientName = (id: string) => clients.find((client) => client.client_id === id)?.name ?? id;
-  const trains = (automation.trains ?? []).filter((train) => !ORDINARY.has(train.reason));
+  const trains = (automation.trains ?? []).filter((train) => !ordinaryReason(train.reason));
   const summary = settings.enabled
     ? t(" · {v} automatiska, {v2} bemannade", { v: counts["automatic"] ?? 0, v2: counts["manned"] ?? 0 }) + (counts["remote"] ? t(", {v} fjärrstyrda", { v: counts["remote"] }) : "") + (counts["no_contact"] ? t(", {v} utan kontakt", { v: counts["no_contact"] }) : "")
     : t(" · avstängd");

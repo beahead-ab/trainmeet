@@ -12,7 +12,7 @@ import { NuPage } from "./Nu";
 import { SwitchPanel } from "./SwitchPanel";
 import { ProvbananPage } from "./Provbanan";
 import { DeltagarePage, TEXT } from "./Deltagare";
-import { LANGUAGE, t } from "./i18n";
+import { LANGUAGE, t, useLanguage } from "./i18n";
 import { ForarePage } from "./Forare";
 import { StartPage } from "./StartPage";
 
@@ -54,6 +54,7 @@ const ADDRESS: Record<Page, string> = {
 const MAIN: Partial<Record<Page, string>> = { start: "startsida", klienter: "klientsida", logg: "loggsida", deltagare: "deltagare", provbanan: "provsida", installningar: "installningssida" };
 
 export function App() {
+  useLanguage();
   const [path, setPath] = useState(() => window.location.pathname);
   const page = pageOf(path);
   const hubState = useHub();

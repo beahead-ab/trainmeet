@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import type { Now, Weekday } from "./api";
-import { busyTrains, buildChange, callsOf, changeText, emptyDraft, KINDS, placesOf, sectionName, statusText, trainsOf, type ChangeKind, type ChangeNow, type Draft, type DriftChange, type Package } from "./changes";
-import { WEEKDAYS } from "./drift";
+import { busyTrains, buildChange, callsOf, changeText, emptyDraft, changeLabels, placesOf, sectionName, statusText, trainsOf, type ChangeKind, type ChangeNow, type Draft, type DriftChange, type Package } from "./changes";
+import { weekdayLabels } from "./drift";
 import { Chip, Chips } from "./ui";
 import { t } from "./i18n";
 
@@ -36,7 +36,7 @@ export function Andringar({ now, pkg, onMake, onDrop, onForce, filters, showList
         <div id="change-panel" className="kort">
           <p className="liten">{t("Välj slag. Ändringen gäller direkt och blir ett förslag till nästa version i Planering.")}</p>
           <div className="slag" role="group" aria-label={t("Slag av driftändring")}>
-            {KINDS.map(([kind, title, note]) => (
+            {changeLabels().map(([kind, title, note]) => (
               <button key={kind} type="button" aria-pressed={draft?.kind === kind} onClick={() => setDraft(emptyDraft(kind, now))}>
                 <b>{title}</b>
                 <span className="liten">{note}</span>
@@ -89,7 +89,7 @@ function Form({ now, pkg, draft, setDraft, onMake }: { now: Now; pkg: Package; d
   const change = (part: Partial<Draft>) => setDraft({ ...draft, ...part });
   const built = buildChange(draft);
   const busy = busyTrains(draft, pkg, now);
-  const title = KINDS.find(([kind]) => kind === draft.kind)?.[1] ?? "";
+  const title = changeLabels().find(([kind]) => kind === draft.kind)?.[1] ?? "";
   const trains = trainsOf(pkg);
   const kind: ChangeKind = draft.kind;
   const trainField = (label = t("Tåg")) => (
@@ -133,7 +133,7 @@ function Form({ now, pkg, draft, setDraft, onMake }: { now: Now; pkg: Package; d
   );
   const dayField = (
     <Chips label={t("Trafikdagar")}>
-      {WEEKDAYS.map(([day, name]) => (
+      {weekdayLabels().map(([day, name]) => (
         <Chip key={day} label={name.slice(0, 3)} pressed={draft.days.includes(day)} onClick={() => change({ days: draft.days.includes(day) ? draft.days.filter((d) => d !== day) : [...draft.days, day as Weekday] })} />
       ))}
     </Chips>

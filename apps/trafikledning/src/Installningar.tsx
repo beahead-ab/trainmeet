@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cloudLoginAddress, hub, Problem, type AiService, type AiServiceChange, type Automation, type ClockSource, type TellurianSettings, type AutomationSettings, type CloudLink, type DaySettings, type MeetWifi, type Now, type PlacePhone, type UpdateStatus, type Version, type WifiProfile, type WifiStatus } from "./api";
-import { DISTURBANCES, LOST, WHERE, dayName } from "./drift";
+import { DISTURBANCES, lostLabels, WHERE, dayName } from "./drift";
 import { Built } from "./StartPage";
 import { Chip, Chips } from "./ui";
 import { LanguageButton, LOCALE, t } from "./i18n";
@@ -181,13 +181,13 @@ export function SettingsPage(props: SettingsProps) {
 const when = (at: string | null | undefined) => (at ? new Date(at).toLocaleString(LOCALE, { dateStyle: "short", timeStyle: "medium" }) : t("aldrig"));
 
 const UPDATE_STATES: Record<string, string> = {
-  checking: t("Söker efter en nyare version"),
-  downloading: t("Hämtar den nya versionen"),
-  installing: t("Installerar"),
-  restarting: t("Startar om hubben"),
-  done: t("Klart"),
-  current: t("Hubben har redan den senaste versionen"),
-  failed: t("Uppdateringen gick inte"),
+  get checking() { return t("Söker efter en nyare version"); },
+  get downloading() { return t("Hämtar den nya versionen"); },
+  get installing() { return t("Installerar"); },
+  get restarting() { return t("Startar om hubben"); },
+  get done() { return t("Klart"); },
+  get current() { return t("Hubben har redan den senaste versionen"); },
+  get failed() { return t("Uppdateringen gick inte"); },
 };
 const WORKING = new Set(["checking", "downloading", "installing", "restarting"]);
 
@@ -260,7 +260,7 @@ export function Uppdatering({ admin, initial }: { admin: boolean; initial?: Upda
   );
 }
 
-const SECURITY: [WifiProfile["security"], string][] = [
+const securityLabels = (): [WifiProfile["security"], string][] => [
   ["wpa2", "WPA2"],
   ["wpa3", "WPA3"],
   ["open", t("Öppet")],
@@ -687,7 +687,7 @@ export function Natet({ admin, initial }: { admin: boolean; initial?: WifiStatus
                 <div>
                   <b>{profile.ssid}</b>
                   <div className="liten">
-                    {[SECURITY.find(([value]) => value === profile.security)?.[1] ?? t("Kan inte hanteras här"), profile.hidden ? "dolt" : "", profile.active ? t("anslutet nu") : "", !profile.autoconnect ? t("ansluter inte av sig själv") : ""].filter(Boolean).join(" · ")}
+                    {[securityLabels().find(([value]) => value === profile.security)?.[1] ?? t("Kan inte hanteras här"), profile.hidden ? "dolt" : "", profile.active ? t("anslutet nu") : "", !profile.autoconnect ? t("ansluter inte av sig själv") : ""].filter(Boolean).join(" · ")}
                   </div>
                 </div>
                 {manage && profile.editable && (
@@ -735,7 +735,7 @@ export function Natet({ admin, initial }: { admin: boolean; initial?: WifiStatus
               <div className="installning">
                 <span className="etikett">{t("Säkerhet")}</span>
                 <Chips label={t("Nätets säkerhet")}>
-                  {SECURITY.map(([value, label]) => (
+                  {securityLabels().map(([value, label]) => (
                     <Chip key={value} label={label} pressed={security === value} onClick={() => setSecurity(value as "wpa2" | "wpa3" | "open")} />
                   ))}
                 </Chips>
@@ -785,15 +785,15 @@ export function Natet({ admin, initial }: { admin: boolean; initial?: WifiStatus
 
 /** How the linking went, when the browser comes back from the cloud (F16, LinkError.reason). */
 export const LINKED: Record<string, string> = {
-  kopplad: t("Pi:n är kopplad och följer träffen."),
-  pin: t("Logga in med hubbens PIN-kod först."),
-  adress: t("Skriv molnhubbens adress, till exempel https://hub.trainmeet.se. Den ska börja med https://."),
-  "svarar-inte": t("Molnhubben svarar inte på den adressen. Pi:n behöver internet."),
-  gammal: t("Molnhubben kopplar inte med inloggning än. Koppla med en kod nedan."),
-  "gick-ut": t("Kopplingen gick ut, eller började i en annan webbläsare. Börja om."),
-  "ingen-traff": t("Ingen träff valdes i molnet. Börja om och välj träffen."),
-  vanta: t("För många försök. Vänta en stund och börja om."),
-  nej: t("Molnhubben sa nej till kopplingen. Börja om, eller koppla med en kod nedan."),
+  get kopplad() { return t("Pi:n är kopplad och följer träffen."); },
+  get pin() { return t("Logga in med hubbens PIN-kod först."); },
+  get adress() { return t("Skriv molnhubbens adress, till exempel https://hub.trainmeet.se. Den ska börja med https://."); },
+  get "svarar-inte"() { return t("Molnhubben svarar inte på den adressen. Pi:n behöver internet."); },
+  get gammal() { return t("Molnhubben kopplar inte med inloggning än. Koppla med en kod nedan."); },
+  get "gick-ut"() { return t("Kopplingen gick ut, eller började i en annan webbläsare. Börja om."); },
+  get "ingen-traff"() { return t("Ingen träff valdes i molnet. Börja om och välj träffen."); },
+  get vanta() { return t("För många försök. Vänta en stund och börja om."); },
+  get nej() { return t("Molnhubben sa nej till kopplingen. Börja om, eller koppla med en kod nedan."); },
 };
 
 const linkedSaid = () => {
@@ -952,7 +952,7 @@ export function Molnet({ admin, initial, initialSaid }: { admin: boolean; initia
   );
 }
 
-const FORMATS: [AiServiceChange["format"], string, string][] = [
+const formatLabels = (): [AiServiceChange["format"], string, string][] => [
   ["claude", t("Claudes API"), "https://api.anthropic.com"],
   ["chat", t("Det vanliga chatt-API:t"), "https://"],
 ];
@@ -1063,8 +1063,8 @@ export function EgenAi({ admin, ai, onAi, onAiOff }: SettingsProps) {
           <div className="installning">
             <span className="etikett">Format</span>
             <Chips label={t("Tjänstens format")}>
-              {FORMATS.map(([value, label, start]) => (
-                <Chip key={value} label={label} pressed={format === value} onClick={() => (setFormat(value), FORMATS.some(([, , other]) => other === address) && setAddress(start))} />
+              {formatLabels().map(([value, label, start]) => (
+                <Chip key={value} label={label} pressed={format === value} onClick={() => (setFormat(value), formatLabels().some(([, , other]) => other === address) && setAddress(start))} />
               ))}
             </Chips>
           </div>
@@ -1209,7 +1209,7 @@ function Automatik({ admin, now, automation, onAutomation }: SettingsProps & { n
           {t("Tar över en driftplats")}
         </label>
         <select id="set-lost" value={draft.lost_contact_minutes} onChange={(event) => change({ lost_contact_minutes: Number(event.target.value) as AutomationSettings["lost_contact_minutes"] })}>
-          {LOST.map(([minutes, label]) => (
+          {lostLabels().map(([minutes, label]) => (
             <option key={minutes} value={minutes}>
               {minutes ? t("efter {label}", { label }) : label}
             </option>
