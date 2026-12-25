@@ -376,6 +376,9 @@ export function VehicleFormPage({ ctx, id }: { ctx: Ctx; id?: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- t only words a failure
   }, [id]);
 
+  // Nothing can be written before the card is here: it would be replaced when the card comes.
+  if (id && !vehicle) return error ? <ErrorLine text={error} /> : <p className="cat-laddar">{t("loading")}</p>;
+
   const name = vehicle ? title(t, vehicle) : t("newTitle");
   const addTo =
     !id && ctx.fleetTitle ? (
@@ -402,7 +405,7 @@ export function VehicleFormPage({ ctx, id }: { ctx: Ctx; id?: string }) {
       addTo={addTo}
       heading={id ? t("editTitle", { name }) : t("newTitle")}
       crumb={id ? name : t("newTitle")}
-      busy={busy || (id !== undefined && vehicle === null)}
+      busy={busy}
       error={error}
       backHref={id ? vehiclePath(id) : PATHS.vehicles}
       changedHref={changed && id ? vehiclePath(id) : null}

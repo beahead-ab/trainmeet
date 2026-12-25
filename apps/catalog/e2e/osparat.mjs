@@ -91,7 +91,28 @@ export async function unsavedForm(browser, base, screenshot, photo) {
     assert.equal(await question.isVisible(), false);
     assert.equal(await stored(), "Green Cargo");
 
-    // 6. A chosen photo is something to lose as well.
+    // 6. The card comes late: what is written is not replaced by it when it comes.
+    let cardCame;
+    const slow = new Promise((resolve) => (cardCame = resolve));
+    const reading = `${api}/vehicles/${car.id}`;
+    await page.route(reading, async (route) => {
+      if (route.request().method() === "GET") await slow;
+      await route.continue();
+    });
+    await page.goto(card + "/andra");
+    const writing = operator.fill("Hector Rail");
+    await page.waitForTimeout(500);
+    const came = page.waitForResponse(reading);
+    cardCame();
+    await came;
+    await writing;
+    await page.waitForTimeout(200);
+    assert.equal(await operator.inputValue(), "Hector Rail");
+    await page.unrouteAll({ behavior: "wait" });
+    await link("Avbryt").click();
+    await page.waitForURL(card);
+
+    // 7. A chosen photo is something to lose as well.
     await page.goto(base + "/fordon/nytt/foto");
     await page.locator('input[type="file"]').first().setInputFiles(photo);
     await page.locator("img").nth(1).waitFor();
@@ -99,7 +120,7 @@ export async function unsavedForm(browser, base, screenshot, photo) {
     await question.getByRole("button", { name: "Lämna", exact: true }).click();
     await page.waitForURL(base + "/fordon");
 
-    // 7. And a prototype someone proposes.
+    // 8. And a prototype someone proposes.
     await page.goto(base + "/forebilder/ny");
     await page.getByLabel("Benämning", { exact: true }).fill("Osparad typ");
     await page.getByRole("button", { name: "Change the language to English" }).click();
