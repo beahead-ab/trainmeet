@@ -42,6 +42,14 @@ describe("Modulerna", () => {
 });
 
 describe("Tomt bibliotek", () => {
+  it("says whose each module is among those shared with the person", () => {
+    const shared = { ...LIST, library: { id: "shared", name: "Delade med mig", kind: "shared" as const, club: null, may_add: false } };
+    expect(renderToStaticMarkup(<LibraryPage list={shared} now={NOW} />)).toContain("delad av Provkonto A");
+    expect(renderToStaticMarkup(<LibraryPage list={LIST} now={NOW} />)).not.toContain("delad av");
+    const none = renderToStaticMarkup(<LibraryPage list={{ ...shared, modules: [], gables: [] }} now={NOW} />);
+    expect(none).not.toContain("+ Ny modul");
+  });
+
   it("has the four steps, the first module and the gable profiles", () => {
     const html = renderToStaticMarkup(<EmptyLibrary />);
     for (const step of ["Mät modulen", "Beskriv gavlarna", "Fota uppifrån", "AI ritar och kontrollerar"]) expect(html).toContain(step);

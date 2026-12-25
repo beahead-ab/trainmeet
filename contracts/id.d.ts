@@ -228,6 +228,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/id/1/resources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["myResources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/id/1/resources/{kind}/{resource}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["resourcePage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/id/1/resources/{kind}/{resource}/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["inviteToResource"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/id/1/grants/{grant}": {
         parameters: {
             query?: never;
@@ -476,6 +524,38 @@ export interface paths {
             cookie?: never;
         };
         get: operations["appFleets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/id/1/apps/resources/{kind}/{resource}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["keepResource"];
+        post?: never;
+        delete: operations["dropResource"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/id/1/apps/resources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["appResources"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1382,6 +1462,232 @@ export interface components {
          * @enum {string}
          */
         "trainmeet.id-1.fleet-page.Role": "admin" | "member" | "organizer" | "publisher" | "reader" | "dispatcher" | "loco_lead" | "remote_clearer" | "reviewer" | "viewer" | "editor";
+        /**
+         * OwnedResource
+         * @description What the app that owns the thing says about it, so that ID knows who may share it
+         *     (KONTO-36, KONTO-09): its name and its owner, never its contents.
+         */
+        "trainmeet.id-1.owned-resource": {
+            /** Title */
+            title: string;
+            owner: components["schemas"]["trainmeet.id-1.owned-resource.ResourceOwner"];
+            /**
+             * Link
+             * @description The thing's own page in the app, where the page in ID leads back.
+             */
+            link: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * ResourceOwner
+         * @description Who owns a module or a station: a person, or a club, whose administrator then shares it
+         *     (KONTO-36).
+         */
+        "trainmeet.id-1.owned-resource.ResourceOwner": {
+            kind: components["schemas"]["trainmeet.id-1.owned-resource.ResourceOwnerKind"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * ResourceOwnerKind
+         * @enum {string}
+         */
+        "trainmeet.id-1.owned-resource.ResourceOwnerKind": "person" | "club";
+        /**
+         * ResourceKept
+         * @description ID knows the resource, or has let it go.
+         */
+        "trainmeet.id-1.resource-kept": {
+            resource: components["schemas"]["trainmeet.id-1.resource-kept.Resource"];
+            /**
+             * Page
+             * @description ID's page where the owner shares it; null when it is gone.
+             * @default null
+             */
+            page: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * Resource
+         * @description One thing a role applies to: its kind and its id in the app that owns it.
+         */
+        "trainmeet.id-1.resource-kept.Resource": {
+            kind: components["schemas"]["trainmeet.id-1.resource-kept.ResourceKind"];
+            /** Id */
+            id: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * ResourceKind
+         * @description What a role applies to (KONTO-03). ID only holds the reference, never the thing.
+         * @enum {string}
+         */
+        "trainmeet.id-1.resource-kept.ResourceKind": "club" | "fleet" | "meet" | "station" | "module" | "hub" | "catalog";
+        /**
+         * ResourceAccess
+         * @description A module or a station the person owns, or that is shared with them (KONTO-03).
+         */
+        "trainmeet.id-1.resource-access": {
+            resource: components["schemas"]["trainmeet.id-1.resource-access.Resource"];
+            /** Title */
+            title: string;
+            /** @description owner: the person's own, or their club's as its administrator. */
+            role: components["schemas"]["trainmeet.id-1.resource-access.FleetAccessRole"];
+            /** Owner Name */
+            owner_name: string;
+            /** Link */
+            link: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * FleetAccessRole
+         * @description How a person may work in a fleet that is not their own, or in a module or a station.
+         * @enum {string}
+         */
+        "trainmeet.id-1.resource-access.FleetAccessRole": "viewer" | "editor" | "owner";
+        /**
+         * Resource
+         * @description One thing a role applies to: its kind and its id in the app that owns it.
+         */
+        "trainmeet.id-1.resource-access.Resource": {
+            kind: components["schemas"]["trainmeet.id-1.resource-access.ResourceKind"];
+            /** Id */
+            id: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * ResourceKind
+         * @description What a role applies to (KONTO-03). ID only holds the reference, never the thing.
+         * @enum {string}
+         */
+        "trainmeet.id-1.resource-access.ResourceKind": "club" | "fleet" | "meet" | "station" | "module" | "hub" | "catalog";
+        /**
+         * ResourcePage
+         * @description Who a module or a station is shared with, and who is invited, for the one who may share
+         *     it (KONTO-36).
+         */
+        "trainmeet.id-1.resource-page": {
+            resource: components["schemas"]["trainmeet.id-1.resource-page.Resource"];
+            /** Title */
+            title: string;
+            /** Link */
+            link: string;
+            /** Grants */
+            grants: components["schemas"]["trainmeet.id-1.resource-page.Grant"][];
+            /** Invitations */
+            invitations: components["schemas"]["trainmeet.id-1.resource-page.Invitation"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * Grant
+         * @description A role someone has for a resource.
+         */
+        "trainmeet.id-1.resource-page.Grant": {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            person: components["schemas"]["trainmeet.id-1.resource-page.Person"];
+            role: components["schemas"]["trainmeet.id-1.resource-page.Role"];
+            resource: components["schemas"]["trainmeet.id-1.resource-page.Resource"];
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * Invitation
+         * @description An invitation to a club (KONTO-35) or to a shared fleet (KONTO-29). Gives nothing
+         *     until the person it was sent to has said yes.
+         */
+        "trainmeet.id-1.resource-page.Invitation": {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            resource: components["schemas"]["trainmeet.id-1.resource-page.Resource"];
+            role: components["schemas"]["trainmeet.id-1.resource-page.Role"];
+            /**
+             * Title
+             * @description What it is about: the club's name, or whose fleet.
+             */
+            title: string;
+            /**
+             * Sent To
+             * @description The address, partly hidden to anyone but its owner.
+             */
+            sent_to: string;
+            sent_by: components["schemas"]["trainmeet.id-1.resource-page.Person"];
+            state: components["schemas"]["trainmeet.id-1.resource-page.InvitationState"];
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * InvitationState
+         * @enum {string}
+         */
+        "trainmeet.id-1.resource-page.InvitationState": "waiting" | "accepted" | "declined";
+        /**
+         * Person
+         * @description Someone else, as a member or someone with a role: never their address.
+         */
+        "trainmeet.id-1.resource-page.Person": {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Initials */
+            initials: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * Resource
+         * @description One thing a role applies to: its kind and its id in the app that owns it.
+         */
+        "trainmeet.id-1.resource-page.Resource": {
+            kind: components["schemas"]["trainmeet.id-1.resource-page.ResourceKind"];
+            /** Id */
+            id: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * ResourceKind
+         * @description What a role applies to (KONTO-03). ID only holds the reference, never the thing.
+         * @enum {string}
+         */
+        "trainmeet.id-1.resource-page.ResourceKind": "club" | "fleet" | "meet" | "station" | "module" | "hub" | "catalog";
+        /**
+         * Role
+         * @description The roles ID holds on one place (KONTO-28, KONTO-30, CAT-44, KONTO-35).
+         * @enum {string}
+         */
+        "trainmeet.id-1.resource-page.Role": "admin" | "member" | "organizer" | "publisher" | "reader" | "dispatcher" | "loco_lead" | "remote_clearer" | "reviewer" | "viewer" | "editor";
         /**
          * Grant
          * @description A role someone has for a resource.
@@ -2912,7 +3218,7 @@ export interface components {
         };
         /**
          * FleetAccessRole
-         * @description How a person may work in a fleet that is not their own.
+         * @description How a person may work in a fleet that is not their own, or in a module or a station.
          * @enum {string}
          */
         "trainmeet.id-1.fleet-access.FleetAccessRole": "viewer" | "editor" | "owner";
@@ -5335,6 +5641,175 @@ export interface operations {
             };
         };
     };
+    myResources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.id-1.resource-access"][];
+                };
+            };
+            /** @description ID säger nej */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.id-1.problem"];
+                };
+            };
+        };
+    };
+    resourcePage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: string;
+                resource: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.id-1.resource-page"];
+                };
+            };
+            /** @description ID säger nej */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.id-1.problem"];
+                };
+            };
+            /** @description ID säger nej */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.id-1.problem"];
+                };
+            };
+            /** @description ID säger nej */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.id-1.problem"];
+                };
+            };
+            /** @description ID säger nej */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.id-1.problem"];
+                };
+            };
+        };
+    };
+    inviteToResource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: string;
+                resource: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["trainmeet.id-1.fleet-invite"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.id-1.invitation"];
+                };
+            };
+            /** @description ID säger nej */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.id-1.problem"];
+                };
+            };
+            /** @description ID säger nej */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.id-1.problem"];
+                };
+            };
+            /** @description ID säger nej */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.id-1.problem"];
+                };
+            };
+            /** @description ID säger nej */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.id-1.problem"];
+                };
+            };
+            /** @description ID säger nej */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.id-1.problem"];
+                };
+            };
+            /** @description ID säger nej */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.id-1.problem"];
+                };
+            };
+        };
+    };
     removeGrant: {
         parameters: {
             query?: never;
@@ -6313,6 +6788,151 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["trainmeet.id-1.fleet-access"][];
+                };
+            };
+            /** @description ID säger nej */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.id-1.problem"];
+                };
+            };
+            /** @description ID säger nej */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.id-1.problem"];
+                };
+            };
+        };
+    };
+    keepResource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: string;
+                resource: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["trainmeet.id-1.owned-resource"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.id-1.resource-kept"];
+                };
+            };
+            /** @description ID säger nej */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.id-1.problem"];
+                };
+            };
+            /** @description ID säger nej */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.id-1.problem"];
+                };
+            };
+            /** @description ID säger nej */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.id-1.problem"];
+                };
+            };
+        };
+    };
+    dropResource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: string;
+                resource: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.id-1.resource-kept"];
+                };
+            };
+            /** @description ID säger nej */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.id-1.problem"];
+                };
+            };
+            /** @description ID säger nej */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.id-1.problem"];
+                };
+            };
+            /** @description ID säger nej */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.id-1.problem"];
+                };
+            };
+        };
+    };
+    appResources: {
+        parameters: {
+            query: {
+                person: string;
+                kind: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.id-1.resource-access"][];
                 };
             };
             /** @description ID säger nej */

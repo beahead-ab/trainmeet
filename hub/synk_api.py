@@ -16,16 +16,27 @@ import hashlib
 import json
 import time
 from collections.abc import Callable
+from contextlib import suppress
 from datetime import UTC, datetime
 from threading import Lock
 from typing import Annotated, Any, NoReturn
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Header, HTTPException, Path, Query, Request, Response
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Header,
+    HTTPException,
+    Path,
+    Query,
+    Request,
+    Response,
+)
 from fastapi.concurrency import run_in_threadpool
 from pydantic import ValidationError
 
 from contracts import id as id_contract
+from contracts.id import FleetAccessRole
 from contracts.meet import MeetPackage
 from contracts.reasons import Reason
 from contracts.sync import (
@@ -47,9 +58,11 @@ from contracts.sync import (
     RunEvents,
     RunFeed,
     SentVersion,
+    SharedStation,
     SourceFile,
     StationList,
     StationPackage,
+    StationShare,
     StationVersions,
     VersionList,
 )
@@ -57,6 +70,7 @@ from contracts.sync import Follower as FollowerInfo
 from drift.engine import Refused
 from drift.store import MissingRun, epoch_of
 from hub.hubben import Authorization, SessionCookie, require_admin, session_of
+from hub.id_shares import IdShares
 from hub.local import LocalLogin
 from hub.push import Senders
 from hub.rights import Rights
@@ -112,10 +126,12 @@ def router(
     owners: Owners | None = None,
     meets_of: Callable[[str], list[id_contract.Meet]] | None = None,
     rights: Rights | None = None,
+    shares: IdShares | None = None,
 ) -> APIRouter:
     """meets_of: the meets of a person's clubs in TrainMeet ID, with the person's roles (ID10),
     where the hub has ID's API; the meets molnets TKL may join (TKLMOLN-03). rights: who plans
-    a meet, and so links a Pi to it (PLAN-19, F16)."""
+    a meet, and so links a Pi to it (PLAN-19, F16). shares: the stations shared with others in
+    TrainMeet ID (KONTO-36), where the hub has ID's API."""
     routes = APIRouter()
     may = rights if rights is not None else Rights(login)
     relay = relay if relay is not None else Relay()
@@ -539,11 +555,34 @@ def router(
             raise HTTPException(404, "Den här hubben har inga stationspaket.")
         return stations
 
+    def works_for(who: str, station: str, *, edit: bool = False) -> str:
+        """The owner whose station the person works in: the person's own, or the one that is
+        shared with them in ID (KONTO-36). Anyone else is refused by Synk, as before."""
+        owner = kept().owner(station)
+        if owner is None or owner == who or shares is None:
+            return who
+        role = shares.role(who, station)
+        if role is None:
+            return who
+        if edit and role != FleetAccessRole.EDITOR:
+            raise HTTPException(
+                403, "Stationen är delad med dig för att titta. Be ägaren om att få ändra i den."
+            )
+        return owner
+
+    def tell(station: str, name: str, owner: str) -> None:
+        """ID hears whose the station is, for the sharing and the app switcher (KONTO-38). It
+        is no part of the save: the page Dela says it again."""
+        if shares is not None:
+            with suppress(HTTPException):
+                shares.keep(station, name, owner)
+
     @routes.post("/api/sync/1/stations/{station}/versions", status_code=201)
     async def save_station(
         station: Annotated[str, Path(pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$")],
         request: Request,
         response: Response,
+        after: BackgroundTasks,
         base: Annotated[int, Query(ge=0)],
         authorization: Authorization = None,
     ) -> dict[str, Any]:
@@ -559,22 +598,57 @@ def router(
         if package.station_id != station:
             raise HTTPException(422, "Paketet hör till en annan station.")
         try:
-            saved = await run_in_threadpool(kept().save, who, base, data)
+            owner = await run_in_threadpool(works_for, who, station, edit=True)
+            saved = await run_in_threadpool(kept().save, owner, base, data)
         except Behind as error:
             raise HTTPException(
                 409, str(error), headers={"TrainMeet-Latest": str(error.latest)}
             ) from error
         except StationError as error:
             raise HTTPException(error.status, str(error)) from error
+        after.add_task(tell, station, saved.name, owner)
         return saved.model_dump(mode="json")
 
     @routes.get("/api/sync/1/stations")
     def owned_stations(response: Response, authorization: Authorization = None) -> dict[str, Any]:
         """Dina stationer (TKL5, TKLMOLN-02): the latest version of each of the owner's
-        stations, for TKL in the cloud. Only the owner's own."""
+        stations, for TKL in the cloud, and of those others have shared with the person. ID's
+        silence never hides the person's own."""
         response.headers["Cache-Control"] = "no-store"
         who = owner_of(authorization)
-        return StationList(stations=kept().owned(who)).model_dump(mode="json")
+        shared: list[SharedStation] | None = None
+        with suppress(HTTPException):
+            shared = shared_with(who)
+        return StationList(stations=kept().owned(who), shared=shared).model_dump(mode="json")
+
+    def shared_with(who: str) -> list[SharedStation]:
+        given = {row.resource.id: row for row in shares.shared(who)} if shares is not None else {}
+        return [
+            SharedStation(
+                station=latest,
+                owner_name=given[latest.station_id].owner_name,
+                may_edit=given[latest.station_id].role == FleetAccessRole.EDITOR,
+            )
+            for latest in kept().named(list(given)[:500])
+        ]
+
+    @routes.post("/api/sync/1/stations/{station}/share")
+    def share_station(
+        station: str, response: Response, authorization: Authorization = None
+    ) -> dict[str, Any]:
+        """Dela med en person (KONTO-36): ID hears whose the station is, and its page there
+        hands out titta and redigera."""
+        response.headers["Cache-Control"] = "no-store"
+        who = owner_of(authorization)
+        owner = kept().owner(station)
+        if owner is None:
+            raise HTTPException(404, "Stationen finns inte i molnet.")
+        if owner != who:
+            raise HTTPException(403, "Bara ägaren delar stationen.")
+        if shares is None:
+            raise HTTPException(503, "Hubben når inte TrainMeet ID, så stationen kan inte delas.")
+        [latest] = kept().named([station])
+        return StationShare(page=shares.keep(station, latest.name, owner)).model_dump(mode="json")
 
     @routes.get("/api/sync/1/stations/{station}/versions")
     def station_versions(
@@ -583,7 +657,7 @@ def router(
         response.headers["Cache-Control"] = "no-store"
         who = owner_of(authorization)
         try:
-            found = kept().versions(who, station)
+            found = kept().versions(works_for(who, station), station)
         except StationError as error:
             raise HTTPException(error.status, str(error)) from error
         return StationVersions(station_id=station, versions=found).model_dump(mode="json")
@@ -594,10 +668,10 @@ def router(
         number: Annotated[int, Path(ge=1)],
         authorization: Authorization = None,
     ) -> Response:
-        """The whole package, as it came: only to its owner."""
+        """The whole package, as it came: only to its owner, and those it is shared with."""
         who = owner_of(authorization)
         try:
-            data = kept().package(who, station, number)
+            data = kept().package(works_for(who, station), station, number)
         except StationError as error:
             raise HTTPException(error.status, str(error)) from error
         return Response(data, media_type="application/json", headers={"Cache-Control": "no-store"})

@@ -68,11 +68,14 @@ type ListProps = {
   changed: boolean;
   busy: boolean;
   message: string;
+  /** TrainMeet ID did not answer about the stations others have shared. */
+  sharedUnknown?: boolean;
   creating: boolean;
   onCreate: () => void;
   onLogout: () => void;
   onContinue: (path: string) => void;
   onOpen: (station: CloudStation, path?: string) => void;
+  onShare: (station: CloudStation) => void;
   onNew: (name: string, stationId: string) => void;
   onRemote: () => void;
   onBack: (() => void) | null;
@@ -83,7 +86,7 @@ type ListProps = {
  * working copy. A new owner can start typing the first station's name right away. */
 export function DinaStationerVy({
   person, stations, instance, open, openName, currentLevel, changed, drafts, busy, message,
-  creating, onCreate, onContinue, onOpen, onNew, onRemote, onBack, onLogout, helpUrl,
+  sharedUnknown, creating, onCreate, onContinue, onOpen, onShare, onNew, onRemote, onBack, onLogout, helpUrl,
 }: ListProps) {
   return (
     <div className="dina-stationer">
@@ -120,7 +123,8 @@ export function DinaStationerVy({
             <NyStation busy={busy} onNew={onNew} />
           </div>
           {stations.length ? <Stationslista stations={stations} instance={instance} open={open} currentLevel={currentLevel}
-            busy={busy} onOpen={onOpen} onContinue={onContinue} /> : null}
+            busy={busy} onOpen={onOpen} onContinue={onContinue} onShare={onShare} /> : null}
+          {sharedUnknown ? <p className="notis" role="status">Stationer som andra har delat med dig visas när TrainMeet ID svarar igen.</p> : null}
         </>
       )}
       <aside className="molninfo" aria-label="Så fungerar TKL i molnet">
@@ -255,6 +259,18 @@ export function DinaStationer({ state, onState, onRefresh, onBack }: {
       setBusy(false);
     }
   };
+  const share = async (station: CloudStation) => {
+    if (busy) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      location.assign((await api.shareStation(station.station_id)).page);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Det gick inte.");
+    } finally {
+      setBusy(false);
+    }
+  };
   if (!listed && message) return (
     <div className="dina-stationer">
       <h1>Mina stationer</h1>
@@ -286,11 +302,13 @@ export function DinaStationer({ state, onState, onRefresh, onBack }: {
       drafts={draftNote(state.account)}
       busy={busy || !listed}
       message={message}
+      sharedUnknown={listed?.shared_unknown}
       creating={creating}
       onCreate={() => setCreating(show => !show)}
       onLogout={() => void doing(async () => { await api.idLogOut(revision); return api.state(); })}
       onContinue={path => void doing(api.state, path, false)}
       onOpen={(station, path) => void doing(() => api.openStation(station.station_id, revision, station.version), path)}
+      onShare={station => void share(station)}
       onNew={(name, stationId) => void doing(() => api.newStation(name, stationId, revision))}
       onRemote={() => setRemote(true)}
       onBack={onBack}

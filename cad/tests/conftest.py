@@ -12,6 +12,7 @@ tokens. Its clubs and roles are set by each test.
 
 from __future__ import annotations
 
+import json
 import os
 import time
 import uuid
@@ -85,6 +86,8 @@ class PretendId(PretendMeter):
     """person -> [{"id", "name", "role"}], as GET /api/id/1/apps/clubs answers."""
     module_roles: dict[tuple[UUID, str], list[str]] = field(default_factory=dict)
     """(person, module id) -> roles, as GET /api/id/1/apps/access answers."""
+    owned: dict[str, dict[str, Any]] = field(default_factory=dict)
+    """module id -> what CAD has said of it, with PUT /api/id/1/apps/resources/module/{id}."""
     down: bool = False
     asked: list[str] = field(default_factory=list)
     app_tokens: int = 0
@@ -131,7 +134,12 @@ class PretendId(PretendMeter):
                 what == "tokens" and request.url.params.get("owner")
             ):
                 return self.tokens_answer(request, what)
+            if what.startswith("resources/module/"):
+                return self.owned_answer(request, what.removeprefix("resources/module/"))
             person = UUID(request.url.params["person"])
+            if what == "resources":
+                assert request.url.params["kind"] == "module"
+                return httpx.Response(200, json=self.shared_answer(person))
             if what == "clubs":
                 return httpx.Response(200, json=self.clubs.get(person, []))
             if what == "access":
@@ -151,6 +159,35 @@ class PretendId(PretendMeter):
             if what == "tokens":
                 return httpx.Response(200, json={"available": 86})
         return httpx.Response(404)
+
+    def owned_answer(self, request: httpx.Request, module: str) -> httpx.Response:
+        resource = {"kind": "module", "id": module}
+        if request.method == "DELETE":
+            self.owned.pop(module, None)
+            return httpx.Response(200, json={"resource": resource, "page": None})
+        assert request.method == "PUT"
+        self.owned[module] = json.loads(request.content)
+        page = f"{ID_API}/dela/module/{module}"
+        return httpx.Response(200, json={"resource": resource, "page": page})
+
+    def shared_answer(self, person: UUID) -> list[dict[str, Any]]:
+        """The person's own modules, and those shared with them."""
+        found = []
+        for module, said in self.owned.items():
+            roles = self.module_roles.get((person, module), [])
+            if said["owner"] == {"kind": "person", "id": str(person)}:
+                roles = ["owner"]
+            found += [
+                {
+                    "resource": {"kind": "module", "id": module},
+                    "title": f"Modulen {said['title']}",
+                    "role": role,
+                    "owner_name": "Någon",
+                    "link": said["link"],
+                }
+                for role in roles[:1]
+            ]
+        return found
 
     def tokens_answer(self, request: httpx.Request, what: str) -> httpx.Response:
         """The balance, the reservations and the meter with hold (contracts/tokens.py)."""

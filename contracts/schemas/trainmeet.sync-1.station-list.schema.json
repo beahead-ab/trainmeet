@@ -3,6 +3,33 @@
   "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.sync-1.station-list.schema.json",
   "title": "trainmeet.sync-1.station-list",
   "$defs": {
+    "SharedStation": {
+      "additionalProperties": true,
+      "description": "En station som någon annan äger och har delat med personen i TrainMeet ID (KONTO-03,\nKONTO-36): den senaste versionen, vem som äger den, och om personen får spara nya.",
+      "properties": {
+        "station": {
+          "$ref": "#/$defs/StationVersionInfo"
+        },
+        "owner_name": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Owner Name",
+          "type": "string"
+        },
+        "may_edit": {
+          "description": "Redigera i ID; annars titta.",
+          "title": "May Edit",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "station",
+        "owner_name",
+        "may_edit"
+      ],
+      "title": "SharedStation",
+      "type": "object"
+    },
     "StationVersionInfo": {
       "additionalProperties": true,
       "properties": {
@@ -45,7 +72,7 @@
     }
   },
   "additionalProperties": true,
-  "description": "Ägarens stationer i Synk (TKL5, TKLMOLN-02): den senaste versionen av var och en, för\nDina stationer i TKL i molnet. Bara den som ID:s token säger, aldrig någon annans.",
+  "description": "Ägarens stationer i Synk (TKL5, TKLMOLN-02): den senaste versionen av var och en, för\nDina stationer i TKL i molnet. Bara den som ID:s token säger, och det andra har delat med\npersonen.",
   "properties": {
     "stations": {
       "items": {
@@ -54,6 +81,22 @@
       "maxItems": 500,
       "title": "Stations",
       "type": "array"
+    },
+    "shared": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/SharedStation"
+          },
+          "maxItems": 500,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Delade med personen; null när TrainMeet ID inte svarade.",
+      "title": "Shared"
     }
   },
   "type": "object"

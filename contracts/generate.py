@@ -90,6 +90,7 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     # TKL i molnet (#88, TKL5): the account, Dina stationer and the meets through the relay.
     "trainmeet.tkl-1.cloud-stations": tkl.TklCloudStations,
     "trainmeet.tkl-1.station-card": tkl.TklStationCard,
+    "trainmeet.tkl-1.station-share": tkl.TklStationShare,
     "trainmeet.tkl-1.new-station": tkl.TklNewStation,
     "trainmeet.tkl-1.meets": tkl.TklMeets,
     "trainmeet.tkl-1.track-plan": tkl.TklTrackPlan,
@@ -334,6 +335,7 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     "trainmeet.sync-1.station-version-info": sync.StationVersionInfo,
     "trainmeet.sync-1.station-versions": sync.StationVersions,
     "trainmeet.sync-1.station-list": sync.StationList,
+    "trainmeet.sync-1.station-share": sync.StationShare,
     "trainmeet.sync-1.relay-meets": sync.RelayMeets,
     "trainmeet.sync-1.pi-login-start": sync.PiLoginStart,
     "trainmeet.sync-1.pi-login-started": sync.PiLoginStarted,
@@ -426,6 +428,10 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     "trainmeet.id-1.answer": id_api.Answer,
     "trainmeet.id-1.fleet-invite": id_api.FleetInvite,
     "trainmeet.id-1.fleet-page": id_api.FleetPage,
+    "trainmeet.id-1.owned-resource": id_api.OwnedResource,
+    "trainmeet.id-1.resource-kept": id_api.ResourceKept,
+    "trainmeet.id-1.resource-access": id_api.ResourceAccess,
+    "trainmeet.id-1.resource-page": id_api.ResourcePage,
     "trainmeet.id-1.grant": id_api.Grant,
     "trainmeet.id-1.resource": id_api.Resource,
     "trainmeet.id-1.removed": id_api.Removed,
@@ -486,6 +492,7 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     "trainmeet.cad-1.module-change": cad.ModuleChange,
     "trainmeet.cad-1.module-approval": cad.ModuleApproval,
     "trainmeet.cad-1.visibility-change": cad.VisibilityChange,
+    "trainmeet.cad-1.module-share": cad.ModuleShare,
     "trainmeet.cad-1.module-event": cad.ModuleEvent,
     "trainmeet.cad-1.module-removed": cad.ModuleRemoved,
     "trainmeet.cad-1.profile-list": cad.ProfileList,
@@ -2303,6 +2310,23 @@ def id_openapi() -> str:
         created=True,
         problems=(*write, 503),
     )
+    route("get", a + "/resources", "myResources", "resource-access", many=True, problems=(401,))
+    route(
+        "get",
+        a + "/resources/{kind}/{resource}",
+        "resourcePage",
+        "resource-page",
+        problems=(401, 403, 404, 422),
+    )
+    route(
+        "post",
+        a + "/resources/{kind}/{resource}/invitations",
+        "inviteToResource",
+        "invitation",
+        "fleet-invite",
+        created=True,
+        problems=(*write, 503),
+    )
     route("delete", a + "/grants/{grant}", "removeGrant", "removed", problems=write)
     route(
         "post",
@@ -2397,6 +2421,34 @@ def id_openapi() -> str:
         "fleet-access",
         many=True,
         query=("person",),
+        problems=(401, 422),
+        app=True,
+    )
+    # The app that owns a module or a station says who owns it, and asks what is shared.
+    route(
+        "put",
+        a + "/apps/resources/{kind}/{resource}",
+        "keepResource",
+        "resource-kept",
+        "owned-resource",
+        problems=(401, 403, 422),
+        app=True,
+    )
+    route(
+        "delete",
+        a + "/apps/resources/{kind}/{resource}",
+        "dropResource",
+        "resource-kept",
+        problems=(401, 403, 422),
+        app=True,
+    )
+    route(
+        "get",
+        a + "/apps/resources",
+        "appResources",
+        "resource-access",
+        many=True,
+        query=("person", "kind"),
         problems=(401, 422),
         app=True,
     )
@@ -3217,6 +3269,13 @@ def cad_openapi() -> str:
         "module",
         "visibility-change",
         problems=write,
+    )
+    route(
+        "post",
+        a + "/modules/{module}/share",
+        "cadShareModule",
+        "module-share",
+        problems=(401, 403, 404, 503),
     )
     route(
         "post",
