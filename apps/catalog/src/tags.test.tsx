@@ -131,6 +131,16 @@ describe("an unknown tag", () => {
     expect(view({ vehicles: many.slice(0, 3) })).not.toContain('type="search"');
   });
 
+  it("never offers a hidden vehicle after a search is cleared (CAT-83)", () => {
+    const many = Array.from({ length: 8 }, (_, n) => vehicle({ id: `v${n}`, number: `100${n}` }));
+    const first = view({ vehicles: many, chosen: "v0" });
+    expect(first).toContain("Koppla till Hbis 1000");
+    const hidden = view({ vehicles: many, chosen: "v7" });
+    expect(hidden).not.toContain("Koppla till");
+    expect(hidden).not.toContain("1007");
+    expect(hidden).not.toContain("checked=");
+  });
+
   it("says so when there is no vehicle to link", () => {
     expect(view()).toContain("Du har inga klara fordon att koppla taggen till.");
   });

@@ -8,7 +8,7 @@ import { t } from "./i18n";
 
 type Filter = "alla" | "normer" | "egna";
 
-const KIND: Record<GableProfile["kind"], string> = { norm: "Norm", general: t("Allmän"), own: t("Egen") };
+const KIND: Record<GableProfile["kind"], string> = { norm: "Norm", get general() { return t("Allmän"); }, get own() { return t("Egen"); } };
 
 function positions(profile: GableProfile): (number | null)[] {
   const found: (number | null)[] = [profile.first ?? null];

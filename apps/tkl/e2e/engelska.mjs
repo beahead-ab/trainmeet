@@ -15,9 +15,16 @@ export async function engelska(context, { base, screenshot, paths, name }) {
   const only = (process.env.PROV_SIDOR ?? "").split(",").filter(Boolean);
   try {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`${base}/installningar`);
+    await page.goto(`${base}/installningar/pin`);
+    // En halvfärdig inmatning stannar i samma flik. Vi skickar aldrig formuläret.
+    const pin = page.locator('input[autocomplete="new-password"]');
+    await pin.fill("12");
     await page.getByRole("button", { name: /^English/ }).click();
     await page.getByRole("button", { name: /^Svenska/ }).waitFor();
+    if (await pin.inputValue() !== "12" || await page.locator("html").getAttribute("lang") !== "en") {
+      throw new Error("Språkbytet tappade inmatningen eller lämnade sidan på svenska.");
+    }
+    await pin.clear();
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 844 });
       let number = 0;

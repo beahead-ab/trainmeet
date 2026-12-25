@@ -1530,12 +1530,12 @@ function Langd(props: PhotoPageProps) {
 // --- Osäkert parti ------------------------------------------------------------------------------
 
 const SKETCH_HINT: Record<string, string> = {
-  two_switches: t("Spåren förbinds. Ett tåg kan byta spår här."),
-  crossing: t("Spåren korsar utan förbindelse. Inga växlar."),
-  single_slip: t("En korsning där ett tåg kan byta spår åt ena hållet."),
-  double_slip: t("En korsning där ett tåg kan byta spår åt båda hållen."),
-  joined: t("Spåren hänger ihop."),
-  apart: t("Spåren hänger inte ihop här."),
+  get two_switches() { return t("Spåren förbinds. Ett tåg kan byta spår här."); },
+  get crossing() { return t("Spåren korsar utan förbindelse. Inga växlar."); },
+  get single_slip() { return t("En korsning där ett tåg kan byta spår åt ena hållet."); },
+  get double_slip() { return t("En korsning där ett tåg kan byta spår åt båda hållen."); },
+  get joined() { return t("Spåren hänger ihop."); },
+  get apart() { return t("Spåren hänger inte ihop här."); },
 };
 
 /** A choice's sketch: two tracks in grey with the black centre lines, as the view Osakert. */

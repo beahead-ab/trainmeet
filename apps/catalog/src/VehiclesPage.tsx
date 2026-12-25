@@ -1,21 +1,25 @@
 // Fordon: the fleet with search, filters and moving several at once (CAT-65, CAT-72, CAT-73).
 import { linkClick } from "@trainmeet/design";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { api, STATES, type Account, type BatchSummary, type Place, type Vehicle, type VehicleKind, type VehicleList, type VehicleState } from "./api";
+import { api, ENGINES, KINDS, STATES, type Account, type BatchSummary, type Place, type Vehicle, type VehicleKind, type VehicleList, type VehicleState } from "./api";
 import { BatchesSection } from "./BatchPage";
 import { OffersPanel } from "./Transfer";
-import { Dialog, ErrorLine, fleetSummary, isOwner, mayEdit, Menu, oneMeet, problemText, StatePill, subtitle, title, type Ctx } from "./common";
+import { Dialog, ErrorLine, fleetSummary, isOwner, kindText, mayEdit, Menu, oneMeet, problemText, StatePill, subtitle, title, type Ctx } from "./common";
 import type { TextKey } from "./i18n";
 import { labelsPath, PATHS, vehiclePath } from "./routes";
 import { SCALES } from "./VehicleForm";
 
 type TagFilter = "all" | "yes" | "no";
-type KindGroup = "all" | "engines" | "wagons";
-const GROUPS: Record<KindGroup, VehicleKind[]> = {
-  all: [],
-  engines: ["locomotive", "multiple_unit"],
-  wagons: ["freight_wagon", "passenger_coach"],
-};
+const SHORTCUTS = ["all", "engines", "wagons"] as const;
+type KindGroup = (typeof SHORTCUTS)[number] | VehicleKind;
+
+/** The shortcuts and the five individual kinds use the same filter (CAT-54, CAT-65). */
+export function kindsFor(group: KindGroup): VehicleKind[] {
+  if (group === "all") return [];
+  if (group === "engines") return ENGINES;
+  if (group === "wagons") return ["freight_wagon", "passenger_coach"];
+  return [group];
+}
 
 export function whereText(vehicle: Vehicle): string {
   if (vehicle.state === "lent") return vehicle.lending?.to ?? "";
@@ -78,7 +82,9 @@ export function VehiclesView(props: VehiclesViewProps) {
   const tagged = props.tagged ?? "all";
   const places = props.places ?? [];
   const { t, language, navigate } = ctx;
-  const [more, setMore] = useState(scale !== "" || place !== "" || tagged !== "all");
+  const [more, setMore] = useState(kindsFor(group).length === 1 || scale !== "" || place !== "" || tagged !== "all");
+  const groupName = group === "all" ? t("kindAll") : group === "engines" ? t("allEngines")
+    : group === "wagons" ? t("allWagons") : kindText(t, group);
   const total = list?.total ?? 0;
   const searching = q.trim() !== "" || group !== "all" || state !== null || scale !== "" || place !== "" || tagged !== "all";
   // The thumbnails get a column only when some vehicle in the list has a picture (CAT-125).
@@ -162,16 +168,24 @@ export function VehiclesView(props: VehiclesViewProps) {
             ))}
           </div>
           <div className="cat-segment" role="group" aria-label={t("kindFilter")}>
-            {(["all", "engines", "wagons"] as KindGroup[]).map((g) => (
+            {SHORTCUTS.map((g) => (
               <button key={g} type="button" aria-pressed={group === g} onClick={() => props.onGroup?.(g)}>
                 {t(g === "all" ? "kindAll" : g === "engines" ? "kindEngines" : "kindWagons")}
               </button>
             ))}
           </div>
           <button type="button" className="cat-chip cat-fler" aria-expanded={more} aria-controls="fler-filter" onClick={() => setMore(!more)}>
-            {t("moreFilters")}
+            {t("moreFilters")}{!more && group !== "all" ? " · " + groupName : ""}
           </button>
           <div id="fler-filter" className="cat-filterrad" hidden={!more}>
+            <label className="cat-dold" htmlFor="filter-slag">{t("kindFilter")}</label>
+            <select id="filter-slag" className="cat-filter" value={group}
+              onChange={(event) => props.onGroup?.(event.target.value as KindGroup)}>
+              <option value="all">{t("kindAll")}</option>
+              <option value="engines">{t("allEngines")}</option>
+              <option value="wagons">{t("allWagons")}</option>
+              {KINDS.map(kind => <option key={kind} value={kind}>{kindText(t, kind)}</option>)}
+            </select>
             <label className="cat-dold" htmlFor="filter-skala">{t("scaleFilter")}</label>
             <select id="filter-skala" className="cat-filter" aria-label={t("scaleFilter")} value={scale} onChange={(event) => props.onScale?.(event.target.value)}>
               <option value="">{t("scaleAll")}</option>
@@ -414,7 +428,7 @@ export function VehiclesPage({ ctx, account }: { ctx: Ctx; account: Account }) {
       api.vehicles({
         q,
         state,
-        kinds: GROUPS[group],
+        kinds: kindsFor(group),
         scale,
         place,
         tagged: tagged === "all" ? null : tagged === "yes",

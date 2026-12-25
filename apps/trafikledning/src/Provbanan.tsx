@@ -15,13 +15,13 @@ import { LANGUAGE, t } from "./i18n";
 // TMBox app join it with its code. The same as the old page (hub/static/provbanan.js).
 
 const REASONS: Record<string, string> = {
-  invalid_departure: t("Tåget har redan kört den här sträckan."),
-  call_already_requested: t("Tåget har redan en pågående klarering."),
-  channel_occupied: t("Sträckan är upptagen."),
+  get invalid_departure() { return t("Tåget har redan kört den här sträckan."); },
+  get call_already_requested() { return t("Tåget har redan en pågående klarering."); },
+  get channel_occupied() { return t("Sträckan är upptagen."); },
 };
-const CASES: Record<string, string> = { waiting: t("Väntar på svar"), approved: t("Klart"), rejected: t("Nekad"), cancelled: t("Återkallad") };
-const KINDS: Record<string, string> = { tkl: "TKL", tmbox_app: t("TMBox-appen"), dispatch: t("Trafikledningen") };
-const APPROVAL: Record<string, string> = { waiting: t("Väntar på godkännande"), approved: t("Godkänd för"), refused: t("Nekad"), revoked: t("Återkallad") };
+const CASES: Record<string, string> = { get waiting() { return t("Väntar på svar"); }, get approved() { return t("Klart"); }, get rejected() { return t("Nekad"); }, get cancelled() { return t("Återkallad"); } };
+const KINDS: Record<string, string> = { tkl: "TKL", get tmbox_app() { return t("TMBox-appen"); }, get dispatch() { return t("Trafikledningen"); } };
+const APPROVAL: Record<string, string> = { get waiting() { return t("Väntar på godkännande"); }, get approved() { return t("Godkänd för"); }, get refused() { return t("Nekad"); }, get revoked() { return t("Återkallad"); } };
 
 const pad = (value: number) => String(value).padStart(2, "0");
 

@@ -14,56 +14,62 @@ export type Look = Pick<DeckKey, "text" | "under" | "press" | "hold" | "number" 
 export type Dragged = { from: "list"; index: number } | { from: "cell"; cell: number };
 
 export const SIZES: DeckModelId[] = ["mini", "neo", "15", "xl", "plus", "plus-xl", "studio", "pedal"];
-export const MODE_NAMES: Record<DeckMode, string> = { tagen: t("Tågen"), platser: t("Platser"), sparplan: t("Spårplan"), bangard: t("Bangård"), fjarr: t("Fjärr") };
+export const MODE_NAMES: Record<DeckMode, string> = {
+  get tagen() { return t("Tågen"); },
+  get platser() { return t("Platser"); },
+  get sparplan() { return t("Spårplan"); },
+  get bangard() { return t("Bangård"); },
+  get fjarr() { return t("Fjärr"); },
+};
 /** A part's deck, the shunter's (#87 del d): the pedal has none (TKL122). */
 export const YARD_SIZES: DeckModelId[] = SIZES.filter((s) => s !== "pedal");
 export const ACTION_NAMES: Record<DeckAction, string> = {
-  los: t("Lös ut"),
-  ankommit: t("Ankommit"),
-  kor: t("Kör"),
-  avbryt: t("Avbryt"),
-  tillbaka: t("Tillbaka"),
-  las: t("Lås"),
-  lagg: t("Lägg vägen"),
-  "los-vagen": t("Lös ut vägen"),
-  "los-alla": t("Lös ut alla"),
-  noll: t("Noll"),
-  nodutlosning: t("Nödutlösning"),
-  ingenting: t("Ingenting"),
-  lamna: t("Lämna"),
-  klart: t("Klart"),
-  ring: t("Ring"),
-  grindar: t("Grindar"),
-  tuta: t("Tuta"),
-  fika: t("Fika"),
-  klocka: t("Klocka"),
-  begaran: t("Begär"),
+  get los() { return t("Lös ut"); },
+  get ankommit() { return t("Ankommit"); },
+  get kor() { return t("Kör"); },
+  get avbryt() { return t("Avbryt"); },
+  get tillbaka() { return t("Tillbaka"); },
+  get las() { return t("Lås"); },
+  get lagg() { return t("Lägg vägen"); },
+  get "los-vagen"() { return t("Lös ut vägen"); },
+  get "los-alla"() { return t("Lös ut alla"); },
+  get noll() { return t("Noll"); },
+  get nodutlosning() { return t("Nödutlösning"); },
+  get ingenting() { return t("Ingenting"); },
+  get lamna() { return t("Lämna"); },
+  get klart() { return t("Klart"); },
+  get ring() { return t("Ring"); },
+  get grindar() { return t("Grindar"); },
+  get tuta() { return t("Tuta"); },
+  get fika() { return t("Fika"); },
+  get klocka() { return t("Klocka"); },
+  get begaran() { return t("Begär"); },
 };
 export const TYPE_NAMES: Record<KeyType, string> = {
-  train: t("Tågknapp"),
-  line: t("Linjeknapp"),
-  alarm: t("Larm och klocka"),
-  track: t("Spårknapp"),
-  place: t("Plats"),
-  part: t("Del"),
+  get train() { return t("Tågknapp"); },
+  get line() { return t("Linjeknapp"); },
+  get alarm() { return t("Larm och klocka"); },
+  get track() { return t("Spårknapp"); },
+  get place() { return t("Plats"); },
+  get part() { return t("Del"); },
   signal: "Signal",
-  daily: t("Dagens väg"),
-  favourite: t("Favorit"),
-  tile: t("Spårplanens bit"),
-  cell: t("Utsnittets ruta"),
-  pan: t("Panorering"),
-  mode: t("Läge"),
-  next: t("Nästa sida"),
-  page: t("Nästa sida"),
-  action: t("Funktion"),
-  panel: t("Panelfunktion"),
-  route: t("Snabbväg"),
-  ande: t("Ände"),
-  gata: t("Spår"),
-  begar: t("Väg ut"),
-  "klart-tag": t("Tågknapp, klart att skicka"),
-  fjarrvag: t("Fjärrväg"),
-  erbjudande: t("Erbjudande"),
+  get daily() { return t("Dagens väg"); },
+  get favourite() { return t("Favorit"); },
+  get tile() { return t("Spårplanens bit"); },
+  get cell() { return t("Utsnittets ruta"); },
+  get pan() { return t("Panorering"); },
+  get mode() { return t("Läge"); },
+  get next() { return t("Nästa sida"); },
+  get page() { return t("Nästa sida"); },
+  get action() { return t("Funktion"); },
+  get panel() { return t("Panelfunktion"); },
+  get route() { return t("Snabbväg"); },
+  get ande() { return t("Ände"); },
+  get gata() { return t("Spår"); },
+  get begar() { return t("Väg ut"); },
+  get "klart-tag"() { return t("Tågknapp, klart att skicka"); },
+  get fjarrvag() { return t("Fjärrväg"); },
+  get erbjudande() { return t("Erbjudande"); },
 };
 /** What a press and a hold may do, per type: the fixed list (SD43), as TKL's server has it.
  * Lös ut alla, Noll and Nödutlösning are holds, never a press (SD29). */
@@ -78,32 +84,32 @@ export const HOLD: Partial<Record<KeyType, DeckAction[]>> = {
   panel: ["ingenting"],
 };
 /** What a press and a hold do when the owner has chosen nothing: the catalogue's. */
-export const DEFAULT_GESTURE: Partial<Record<KeyType, [string, string]>> = {
+export const defaultGestures = (): Partial<Record<KeyType, [string, string]>> => ({
   route: [t("Lägg vägen"), t("Lös ut vägen")],
   action: [t("Funktionen"), t("Lös ut: alla")],
   panel: [t("Slå på eller av"), t("Ingenting")],
-};
+});
 /** Never on a pedal (SD55). */
 export const NOT_ON_A_PEDAL: DeckAction[] = ["los-alla", "noll", "nodutlosning"];
 export const PEDAL_ACTIONS: DeckAction[] = ["los", "ankommit", "kor", "avbryt"];
-export const SUGGESTIONS: [DeckSuggestion, string][] = [
+export const suggestionLabels = (): [DeckSuggestion, string][] => [
   ["geografiskt", t("Geografiskt")],
   ["dagens", t("Dagens vägar")],
   ["mest-anvanda", t("Mest använda")],
 ];
-export const HOLDS: [NonNullable<DeckSettings["hold"]>, string][] = [
+export const holdLabels = (): [NonNullable<DeckSettings["hold"]>, string][] => [
   ["kort", t("Kort · 0,4 sekunder")],
   ["normal", t("Normal · 0,6 sekunder")],
   ["lang", t("Lång · 1 sekund")],
 ];
-export const SLEEPS: [number, string][] = [
+export const sleepLabels = (): [number, string][] => [
   [0, t("Aldrig")],
   [5, t("Efter 5 minuter utan tryck")],
   [10, t("Efter 10 minuter utan tryck")],
   [30, t("Efter 30 minuter utan tryck")],
   [60, t("Efter en timme utan tryck")],
 ];
-export const GROUPS: [DeckButton["group"], string][] = [
+export const groupLabels = (): [DeckButton["group"], string][] => [
   ["trafiken", t("Trafiken")],
   ["tagvagar", t("Tågvägar")],
   ["vaxlingsvagar", t("Växlingsvägar")],
@@ -312,7 +318,11 @@ export function pedalKey(value: string): DeckKey | null {
   return null;
 }
 
-export const CONNECTION: Record<string, string> = { usb: t("Inkopplat över USB"), webhid: t("Inkopplat med WebHID"), skarm: t("Visas i ställverket") };
+export const CONNECTION: Record<string, string> = {
+  get usb() { return t("Inkopplat över USB"); },
+  get webhid() { return t("Inkopplat med WebHID"); },
+  get skarm() { return t("Visas i ställverket"); },
+};
 
 /** A deck's connection in words, and whether it is there now. */
 export function connectionText(deck: Pick<DeckStatus, "connection">): { on: boolean; text: string } {

@@ -1,8 +1,9 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cloudLoginAddress, hub, Problem, type AiService, type AiServiceChange, type Automation, type ClockSource, type TellurianSettings, type AutomationSettings, type CloudLink, type DaySettings, type MeetWifi, type Now, type PlacePhone, type UpdateStatus, type Version, type WifiProfile, type WifiStatus } from "./api";
-import { DISTURBANCES, LOST, WHERE, dayName } from "./drift";
+import { DISTURBANCES, lostLabels, WHERE, dayName } from "./drift";
 import { Built } from "./StartPage";
 import { Chip, Chips } from "./ui";
+import { followHubLanguage, type Language } from "@trainmeet/design";
 import { LanguageButton, LOCALE, t } from "./i18n";
 
 // Inställningar (TRAFIK-30, TRAFIK-31, H48, H50): reached with the gear in the header. Inside
@@ -30,6 +31,9 @@ export type SettingsProps = {
   /** Resolves true when the hub checked the model and kept the setting. */
   onAi?: (change: AiServiceChange) => Promise<boolean>;
   onAiOff?: () => void;
+  /** Older Hubs omit default_language. null follows the browser. */
+  defaultLanguage?: Language | null;
+  onDefaultLanguage?: (value: Language | null) => Promise<boolean>;
   /** På den här hubben (SYNK-07): resolves true when the hub kept the new name. */
   onRename?: (name: string) => Promise<boolean>;
   /** Byt PIN: the current PIN first. Resolves true when it was changed. */
@@ -59,7 +63,7 @@ export function heaps(now: Now | null): Heap[] {
       note: t("gäller medan den körs"),
       items: [
         ["klockan", t("Klockan")],
-        ["tellurian", "Tellurian Dispatch"],
+        ["tellurian", t("Annan trafikledning")],
         ["automatik", t("Automatik")],
         ["dygnsskifte", t("Dygnsskifte")],
         ["telefon", t("Telefonnummer")],
@@ -166,7 +170,18 @@ export function SettingsPage(props: SettingsProps) {
               </dl>
             )}
             {version && <Built version={version} />}
-            <p><LanguageButton /></p>
+            <p className="rad">
+              <LanguageButton />
+              {props.defaultLanguage !== undefined && (
+                <button type="button" onClick={() => followHubLanguage(props.defaultLanguage)}>
+                  {t("Följ grundspråket")}
+                </button>
+              )}
+            </p>
+            {owner && props.defaultLanguage !== undefined && props.onDefaultLanguage && (
+              <MachineLanguage key={props.defaultLanguage ?? "auto"}
+                current={props.defaultLanguage} save={props.onDefaultLanguage} />
+            )}
           </section>
           <Natet admin={owner} />
           <Uppdatering admin={owner} />
@@ -181,13 +196,13 @@ export function SettingsPage(props: SettingsProps) {
 const when = (at: string | null | undefined) => (at ? new Date(at).toLocaleString(LOCALE, { dateStyle: "short", timeStyle: "medium" }) : t("aldrig"));
 
 const UPDATE_STATES: Record<string, string> = {
-  checking: t("Söker efter en nyare version"),
-  downloading: t("Hämtar den nya versionen"),
-  installing: t("Installerar"),
-  restarting: t("Startar om hubben"),
-  done: t("Klart"),
-  current: t("Hubben har redan den senaste versionen"),
-  failed: t("Uppdateringen gick inte"),
+  get checking() { return t("Söker efter en nyare version"); },
+  get downloading() { return t("Hämtar den nya versionen"); },
+  get installing() { return t("Installerar"); },
+  get restarting() { return t("Startar om hubben"); },
+  get done() { return t("Klart"); },
+  get current() { return t("Hubben har redan den senaste versionen"); },
+  get failed() { return t("Uppdateringen gick inte"); },
 };
 const WORKING = new Set(["checking", "downloading", "installing", "restarting"]);
 
@@ -260,7 +275,7 @@ export function Uppdatering({ admin, initial }: { admin: boolean; initial?: Upda
   );
 }
 
-const SECURITY: [WifiProfile["security"], string][] = [
+const securityLabels = (): [WifiProfile["security"], string][] => [
   ["wpa2", "WPA2"],
   ["wpa3", "WPA3"],
   ["open", t("Öppet")],
@@ -406,11 +421,11 @@ export function TellurianDispatch({ admin, now, initial }: { admin: boolean; now
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
     setBusy(true);
-    setSaid(mode === "shadow" ? t("Läser Tellurian …") : "");
+    setSaid(mode === "shadow" ? t("Läser den andra trafikledningen …") : "");
     try {
       const saved = await hub.saveTellurian({ mode, address, test_instance: test }, now.run_key);
       take(saved);
-      setSaid(saved.mode === "shadow" ? t("Sparat. Tellurian läses i skugga, och Nu visar det bredvid Drift.") : t("Sparat. Tellurian läses inte."));
+      setSaid(saved.mode === "shadow" ? t("Sparat. Nu visar den andra trafikledningens klareringar bredvid Drifts.") : t("Sparat. Skuggläget är av."));
     } catch (error) {
       setSaid(error instanceof Error ? error.message : t("Det gick inte."));
     } finally {
@@ -420,9 +435,9 @@ export function TellurianDispatch({ admin, now, initial }: { admin: boolean; now
   const simulator = state?.simulator ?? null;
   return (
     <section id="tellurian" className="kort" aria-labelledby="tellurian-installning">
-      <h2 id="tellurian-installning">Tellurian Dispatch</h2>
-      <p className="liten">{t("I skugga läser Hubben Tellurians klareringar och visar dem bredvid Drifts i Nu och Logg, med det som skiljer markerat. Inget skickas till Tellurian, och Drift påverkas aldrig. Av är förval. Gäller den här träffen.")}</p>
-      {now.tellurian && <p className="liten">{now.tellurian.contact === "ok" ? t("Tellurian svarar.") : now.tellurian.contact === "lost" ? t("Ingen kontakt med Tellurian.") : t("Väntar på Tellurian.")}</p>}
+      <h2 id="tellurian-installning">{t("Annan trafikledning")}</h2>
+      <p className="liten">{t("I skuggläget läser Hubben klareringar från en annan trafikledning. Nu och Logg visar dem bredvid Drifts och markerar skillnaderna. Ingen klarering skickas tillbaka. Drift påverkas aldrig. Skuggläget är av från början och gäller bara den här träffen.")}</p>
+      {now.tellurian && <p className="liten">{now.tellurian.contact === "ok" ? t("Den andra trafikledningen svarar.") : now.tellurian.contact === "lost" ? t("Ingen kontakt med den andra trafikledningen.") : t("Väntar på den andra trafikledningen.")}</p>}
       {!admin ? (
         <p className="liten">{t("Logga in som trafikledare för att ändra.")}</p>
       ) : (
@@ -439,7 +454,7 @@ export function TellurianDispatch({ admin, now, initial }: { admin: boolean; now
           {mode === "shadow" && (
             <>
               <label>
-                {t("Tellurians adress på träffens nät")} <input id="tellurian-adress" className="tm-mono" maxLength={255} value={address} autoComplete="off" spellCheck={false} placeholder="http://192.168.1.20:5000" onChange={(event) => setAddress(event.target.value)} />
+                {t("Den andra trafikledningens adress på träffens nät")} <input id="tellurian-adress" className="tm-mono" maxLength={255} value={address} autoComplete="off" spellCheck={false} placeholder="http://192.168.1.20:5000" onChange={(event) => setAddress(event.target.value)} />
               </label>
               <label className="kryss">
                 <input id="tellurian-test" type="checkbox" checked={test} onChange={(event) => setTest(event.target.checked)} /> {t("Testinstans: en publik adress eller den här datorn")}
@@ -687,7 +702,7 @@ export function Natet({ admin, initial }: { admin: boolean; initial?: WifiStatus
                 <div>
                   <b>{profile.ssid}</b>
                   <div className="liten">
-                    {[SECURITY.find(([value]) => value === profile.security)?.[1] ?? t("Kan inte hanteras här"), profile.hidden ? "dolt" : "", profile.active ? t("anslutet nu") : "", !profile.autoconnect ? t("ansluter inte av sig själv") : ""].filter(Boolean).join(" · ")}
+                    {[securityLabels().find(([value]) => value === profile.security)?.[1] ?? t("Kan inte hanteras här"), profile.hidden ? "dolt" : "", profile.active ? t("anslutet nu") : "", !profile.autoconnect ? t("ansluter inte av sig själv") : ""].filter(Boolean).join(" · ")}
                   </div>
                 </div>
                 {manage && profile.editable && (
@@ -735,7 +750,7 @@ export function Natet({ admin, initial }: { admin: boolean; initial?: WifiStatus
               <div className="installning">
                 <span className="etikett">{t("Säkerhet")}</span>
                 <Chips label={t("Nätets säkerhet")}>
-                  {SECURITY.map(([value, label]) => (
+                  {securityLabels().map(([value, label]) => (
                     <Chip key={value} label={label} pressed={security === value} onClick={() => setSecurity(value as "wpa2" | "wpa3" | "open")} />
                   ))}
                 </Chips>
@@ -785,15 +800,15 @@ export function Natet({ admin, initial }: { admin: boolean; initial?: WifiStatus
 
 /** How the linking went, when the browser comes back from the cloud (F16, LinkError.reason). */
 export const LINKED: Record<string, string> = {
-  kopplad: t("Pi:n är kopplad och följer träffen."),
-  pin: t("Logga in med hubbens PIN-kod först."),
-  adress: t("Skriv molnhubbens adress, till exempel https://hub.trainmeet.se. Den ska börja med https://."),
-  "svarar-inte": t("Molnhubben svarar inte på den adressen. Pi:n behöver internet."),
-  gammal: t("Molnhubben kopplar inte med inloggning än. Koppla med en kod nedan."),
-  "gick-ut": t("Kopplingen gick ut, eller började i en annan webbläsare. Börja om."),
-  "ingen-traff": t("Ingen träff valdes i molnet. Börja om och välj träffen."),
-  vanta: t("För många försök. Vänta en stund och börja om."),
-  nej: t("Molnhubben sa nej till kopplingen. Börja om, eller koppla med en kod nedan."),
+  get kopplad() { return t("Pi:n är kopplad och följer träffen."); },
+  get pin() { return t("Logga in med hubbens PIN-kod först."); },
+  get adress() { return t("Skriv molnhubbens adress, till exempel https://hub.trainmeet.se. Den ska börja med https://."); },
+  get "svarar-inte"() { return t("Molnhubben svarar inte på den adressen. Pi:n behöver internet."); },
+  get gammal() { return t("Molnhubben kopplar inte med inloggning än. Koppla med en kod nedan."); },
+  get "gick-ut"() { return t("Kopplingen gick ut, eller började i en annan webbläsare. Börja om."); },
+  get "ingen-traff"() { return t("Ingen träff valdes i molnet. Börja om och välj träffen."); },
+  get vanta() { return t("För många försök. Vänta en stund och börja om."); },
+  get nej() { return t("Molnhubben sa nej till kopplingen. Börja om, eller koppla med en kod nedan."); },
 };
 
 const linkedSaid = () => {
@@ -952,12 +967,54 @@ export function Molnet({ admin, initial, initialSaid }: { admin: boolean; initia
   );
 }
 
-const FORMATS: [AiServiceChange["format"], string, string][] = [
+const formatLabels = (): [AiServiceChange["format"], string, string][] => [
   ["claude", t("Claudes API"), "https://api.anthropic.com"],
   ["chat", t("Det vanliga chatt-API:t"), "https://"],
 ];
 
 const PIN = /^[0-9]{6,12}$/;
+
+/** Grundspråk på den här hubben (SYNK-07, ST10), for those who have not chosen their own. */
+function MachineLanguage({ current, save }: {
+  current: Language | null;
+  save: (value: Language | null) => Promise<boolean>;
+}) {
+  const [choice, setChoice] = useState(current);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const submit = async () => {
+    if (busy || choice === current) return;
+    setBusy(true);
+    try {
+      setFailed(!await save(choice));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="installning">
+      <label className="etikett" htmlFor="hub-language">{t("Grundspråk på den här hubben")}</label>
+      <span className="rad">
+        <select id="hub-language" value={choice ?? ""} disabled={busy} aria-describedby="hub-language-hint"
+          onChange={event => {
+            const value = event.target.value;
+            setFailed(false);
+            setChoice(value === "sv" || value === "en" ? value : null);
+          }}>
+          <option value="">{t("Webbläsarens språk")}</option>
+          <option value="sv" lang="sv">Svenska</option>
+          <option value="en" lang="en">English</option>
+        </select>
+        <button id="hub-language-save" type="button" onClick={() => void submit()}
+          disabled={busy || choice === current}>{busy ? t("Sparar…") : t("Spara grundspråket")}</button>
+      </span>
+      <p className="liten" id="hub-language-hint">
+        {t("Gäller inloggade i Hubben som inte har valt eget språk. Deltagare och träffens skärmar behåller sina språk.")}
+      </p>
+      {failed && <p role="alert">{t("Kontrollera grundspråket igen när du har kontakt med Hubben.")}</p>}
+    </div>
+  );
+}
 
 /** På den här hubben (SYNK-07): the hub's name, and a new PIN with the current one first. A
  * forgotten PIN is set with physical access to the Pi (H46, SYNK-27). */
@@ -1063,8 +1120,8 @@ export function EgenAi({ admin, ai, onAi, onAiOff }: SettingsProps) {
           <div className="installning">
             <span className="etikett">Format</span>
             <Chips label={t("Tjänstens format")}>
-              {FORMATS.map(([value, label, start]) => (
-                <Chip key={value} label={label} pressed={format === value} onClick={() => (setFormat(value), FORMATS.some(([, , other]) => other === address) && setAddress(start))} />
+              {formatLabels().map(([value, label, start]) => (
+                <Chip key={value} label={label} pressed={format === value} onClick={() => (setFormat(value), formatLabels().some(([, , other]) => other === address) && setAddress(start))} />
               ))}
             </Chips>
           </div>
@@ -1209,7 +1266,7 @@ function Automatik({ admin, now, automation, onAutomation }: SettingsProps & { n
           {t("Tar över en driftplats")}
         </label>
         <select id="set-lost" value={draft.lost_contact_minutes} onChange={(event) => change({ lost_contact_minutes: Number(event.target.value) as AutomationSettings["lost_contact_minutes"] })}>
-          {LOST.map(([minutes, label]) => (
+          {lostLabels().map(([minutes, label]) => (
             <option key={minutes} value={minutes}>
               {minutes ? t("efter {label}", { label }) : label}
             </option>

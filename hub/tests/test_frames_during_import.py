@@ -215,6 +215,80 @@ def test_a_client_list_can_be_reused_only_for_identical_rows(
     assert running.get("/api/station/1/places/nby", headers=reader.headers).status_code == 401
 
 
+def test_a_picture_does_not_read_an_unchanged_roster_again(running: TestClient) -> None:
+    store: PreviewStore = running.app.state.running.store  # type: ignore[attr-defined]
+    run = store.current()
+    reader = Client(running, code_of(running), ["nby"])
+    with store._reading() as db:
+        clients = store._run_clients(db, run)
+    assert reader.client_id in clients
+    scans = []
+    with store._reading() as db:
+        db.set_trace_callback(lambda sql: scans.append("FROM station_client " in sql))
+        assert store._run_clients(db, run) is clients
+        assert not any(scans)
+        assert not store._run_clients(db, "another-run")
+
+    # An insert from another connection and an uncommitted delete in our own transaction
+    # are visible immediately, but the cached deletion must not survive the rollback.
+    second = Client(running, code_of(running), ["asn"])
+    with store._reading() as db:
+        assert second.client_id in store._run_clients(db, run)
+    with pytest.raises(RuntimeError, match="rollback"), store._transaction() as db:
+        db.execute("DELETE FROM station_client WHERE client_id=?", (reader.client_id,))
+        assert reader.client_id not in store._run_clients(db, run)
+        raise RuntimeError("rollback")
+    with store._reading() as db:
+        assert reader.client_id in store._run_clients(db, run)
+
+    with sqlite3.connect(store.path) as db:
+        db.execute("DELETE FROM station_client WHERE client_id=?", (second.client_id,))
+    with store._reading() as db:
+        assert second.client_id not in store._run_clients(db, run)
+
+
+def test_open_a_hub_without_a_roster_stamp_and_keep_the_existing_approval(
+    running: TestClient,
+) -> None:
+    store: PreviewStore = running.app.state.running.store  # type: ignore[attr-defined]
+    reader = Client(running, code_of(running), ["nby"])
+    running.post(
+        API + "/clients/approve", json={"client_id": reader.client_id, "places": ["nby"]}
+    ).raise_for_status()
+    assert reader.poll().key
+    run = store.current()
+    with sqlite3.connect(store.path) as db:
+        db.executescript(
+            "DROP TRIGGER roster_log_INSERT;"
+            "DROP TRIGGER roster_log_UPDATE;"
+            "DROP TRIGGER roster_log_DELETE;"
+            "DROP TABLE roster_log;"
+        )
+    again = PreviewStore(store.path, store.package, package_key=store.package_key)
+    with again._reading() as db:
+        client = again._run_clients(db, run)[reader.client_id]
+        assert client.approved and client.places == ("nby",)
+    running.post(API + "/clients/revoke", json={"client_id": reader.client_id}).raise_for_status()
+    with again._reading() as db:
+        assert not again._run_clients(db, run)[reader.client_id].approved
+
+
+def test_refresh_without_events_does_not_prepare_an_insert(running: TestClient) -> None:
+    store: PreviewStore = running.app.state.running.store  # type: ignore[attr-defined]
+    run = store.current()
+    writes: list[str | None] = []
+
+    def watch(op: int, table: str | None, *_: object) -> int:
+        if op == sqlite3.SQLITE_INSERT:
+            writes.append(table)
+        return sqlite3.SQLITE_OK
+
+    with store._transaction() as db:
+        db.set_authorizer(watch)
+        store._save(db, run, [])
+        assert not writes
+
+
 def test_refresh_opens_the_store_once_even_for_an_assigned_box(
     running: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:

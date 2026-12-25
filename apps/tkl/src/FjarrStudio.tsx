@@ -13,7 +13,7 @@ import { api, Problem, type AutomatKind, type AutomatSpec, type Fjarr, type Fjar
 import { codeFor, grouped, KIND_NAMES, quick, quickOf, routeName, stillThere, tracksOf, type Quick } from "./fjarrstation";
 import { t } from "./i18n";
 
-const RECEIVERS: [ReceiverKind, string][] = [
+const receiverLabels = (): [ReceiverKind, string][] => [
   ["neighbours", t("Grannar längs linjen")],
   ["remote", t("Fjärrställverk")],
 ];
@@ -226,15 +226,15 @@ export function FjarrStudio({ initial }: { initial?: Studio }) {
       </section>
       <section className="ruta">
         <h2>{t("Vem som får ta emot stationen")}</h2>
-        {RECEIVERS.map(([kind, label]) => (
+        {receiverLabels().map(([kind, label]) => (
           <label key={kind} className="rad">
             <input
               type="checkbox"
               checked={!receivers.length || receivers.includes(kind)}
               onChange={(e) => {
-                const all = receivers.length ? receivers : RECEIVERS.map(([k]) => k);
+                const all = receivers.length ? receivers : receiverLabels().map(([k]) => k);
                 const next = e.target.checked ? [...all, kind] : all.filter((k) => k !== kind);
-                setDraft({ ...draft, receivers: next.length === RECEIVERS.length ? [] : [...new Set(next)] });
+                setDraft({ ...draft, receivers: next.length === receiverLabels().length ? [] : [...new Set(next)] });
               }}
             />{" "}
             {label}

@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { decimal, LANGUAGE, LanguageButton, LOCALE, otherLanguage, startLanguage, texts, uncovered } from "./sprak";
+import { applyHubLanguage, changeLanguage, followHubLanguage, decimal, LANGUAGE, LanguageButton, LOCALE, otherLanguage, startLanguage, texts, uncovered } from "./sprak";
 
 const en = { "Modul {number}": "Module {number}", Spara: "Save" } as const;
 
@@ -13,6 +13,22 @@ describe("the language of the apps (ST10)", () => {
     expect(startLanguage("nl", ["de-DE"])).toBe("en");
   });
 
+  it("applies the local Hub default only in the absence of an explicit choice", () => {
+    try {
+      followHubLanguage("en");
+      expect(LANGUAGE).toBe("en");
+      changeLanguage("sv");
+      applyHubLanguage("en");
+      expect(LANGUAGE).toBe("sv");
+      followHubLanguage("en");
+      expect(LANGUAGE).toBe("en");
+      applyHubLanguage(null);
+      expect(LANGUAGE).toBe("sv");
+    } finally {
+      followHubLanguage();
+    }
+  });
+
   it("is Swedish without a browser, as in the tests", () => {
     expect([LANGUAGE, LOCALE]).toEqual(["sv", "sv-SE"]);
   });
@@ -23,6 +39,22 @@ describe("the language of the apps (ST10)", () => {
     expect(sv("Modul {number}", { number: 4 })).toBe("Modul 4");
     expect(english("Modul {number}", { number: 4 })).toBe("Module 4");
     expect(english("Spara")).toBe("Save");
+  });
+
+  it("updates the app's existing translator, buttons and locale without remounting", () => {
+    const t = texts(en);
+    const fixed = texts(en, "sv");
+    try {
+      changeLanguage("en");
+      expect([LANGUAGE, LOCALE, decimal("1.2")]).toEqual(["en", "en-GB", "1.2"]);
+      expect(t("Spara")).toBe("Save");
+      expect(fixed("Spara")).toBe("Spara");
+      expect(renderToStaticMarkup(<LanguageButton />)).toContain('lang="sv"');
+    } finally {
+      changeLanguage("sv");
+    }
+    expect(t("Spara")).toBe("Spara");
+    expect(decimal("1.2")).toBe("1,2");
   });
 
   it("writes decimals the way the language does", () => {

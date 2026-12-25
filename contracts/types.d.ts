@@ -1636,6 +1636,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/hub/language": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["setHubLanguage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/hub/pin": {
         parameters: {
             query?: never;
@@ -5093,6 +5109,13 @@ export interface components {
         "trainmeet.station-1.command.RouteState": {
             /** Locked */
             locked?: components["schemas"]["trainmeet.station-1.command.LockedRoute"][];
+            /**
+             * Gaps
+             * @description Glipa i en spårbit eller ett streck i utsidans översikt, till vänster, höger eller på båda sidor. Inga växelnummer eller adresser. Tomt utan kända lägen.
+             */
+            gaps?: {
+                [key: string]: "left" | "right" | "both";
+            };
             /** Automats */
             automats?: components["schemas"]["trainmeet.station-1.command.AutomatOn"][];
             /** Local Areas */
@@ -6163,6 +6186,13 @@ export interface components {
         "trainmeet.station-1.reply.RouteState": {
             /** Locked */
             locked?: components["schemas"]["trainmeet.station-1.reply.LockedRoute"][];
+            /**
+             * Gaps
+             * @description Glipa i en spårbit eller ett streck i utsidans översikt, till vänster, höger eller på båda sidor. Inga växelnummer eller adresser. Tomt utan kända lägen.
+             */
+            gaps?: {
+                [key: string]: "left" | "right" | "both";
+            };
             /** Automats */
             automats?: components["schemas"]["trainmeet.station-1.reply.AutomatOn"][];
             /** Local Areas */
@@ -7375,6 +7405,13 @@ export interface components {
         "trainmeet.station-1.snapshot.RouteState": {
             /** Locked */
             locked?: components["schemas"]["trainmeet.station-1.snapshot.LockedRoute"][];
+            /**
+             * Gaps
+             * @description Glipa i en spårbit eller ett streck i utsidans översikt, till vänster, höger eller på båda sidor. Inga växelnummer eller adresser. Tomt utan kända lägen.
+             */
+            gaps?: {
+                [key: string]: "left" | "right" | "both";
+            };
             /** Automats */
             automats?: components["schemas"]["trainmeet.station-1.snapshot.AutomatOn"][];
             /** Local Areas */
@@ -8495,6 +8532,13 @@ export interface components {
         "trainmeet.station-1.overview.RouteState": {
             /** Locked */
             locked?: components["schemas"]["trainmeet.station-1.overview.LockedRoute"][];
+            /**
+             * Gaps
+             * @description Glipa i en spårbit eller ett streck i utsidans översikt, till vänster, höger eller på båda sidor. Inga växelnummer eller adresser. Tomt utan kända lägen.
+             */
+            gaps?: {
+                [key: string]: "left" | "right" | "both";
+            };
             /** Automats */
             automats?: components["schemas"]["trainmeet.station-1.overview.AutomatOn"][];
             /** Local Areas */
@@ -12809,6 +12853,13 @@ export interface components {
         "trainmeet.drift-1.event.RouteState": {
             /** Locked */
             locked?: components["schemas"]["trainmeet.drift-1.event.LockedRoute"][];
+            /**
+             * Gaps
+             * @description Glipa i en spårbit eller ett streck i utsidans översikt, till vänster, höger eller på båda sidor. Inga växelnummer eller adresser. Tomt utan kända lägen.
+             */
+            gaps?: {
+                [key: string]: "left" | "right" | "both";
+            };
             /** Automats */
             automats?: components["schemas"]["trainmeet.drift-1.event.AutomatOn"][];
             /** Local Areas */
@@ -21966,6 +22017,11 @@ export interface components {
             /** Name */
             name: string;
             /**
+             * Default Language
+             * @description Hubbens grundspråk, om ett har valts. Annars används webbläsarens språk.
+             */
+            default_language?: ("sv" | "en") | null;
+            /**
              * Set Up
              * @description Har hubben fått namn och PIN vid första start?
              */
@@ -22078,6 +22134,14 @@ export interface components {
             name: string;
         } & {
             [key: string]: unknown;
+        };
+        /**
+         * LanguageChange
+         * @description Grundspråk på den här hubben (SYNK-07, ST10). Tomt värde återgår till webbläsarens språk.
+         */
+        "trainmeet.hub-1.language": {
+            /** Language */
+            language: ("sv" | "en") | null;
         };
         /**
          * PinChange
@@ -35075,6 +35139,13 @@ export interface components {
         "trainmeet.sync-1.relay-answer.RouteState": {
             /** Locked */
             locked?: components["schemas"]["trainmeet.sync-1.relay-answer.LockedRoute"][];
+            /**
+             * Gaps
+             * @description Glipa i en spårbit eller ett streck i utsidans översikt, till vänster, höger eller på båda sidor. Inga växelnummer eller adresser. Tomt utan kända lägen.
+             */
+            gaps?: {
+                [key: string]: "left" | "right" | "both";
+            };
             /** Automats */
             automats?: components["schemas"]["trainmeet.sync-1.relay-answer.AutomatOn"][];
             /** Local Areas */
@@ -38976,6 +39047,30 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["trainmeet.hub-1.rename"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.hub-1.info"];
+                };
+            };
+        };
+    };
+    setHubLanguage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["trainmeet.hub-1.language"];
             };
         };
         responses: {

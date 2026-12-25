@@ -10,6 +10,7 @@ should see is said in Swedish; the rest goes to the log without the token.
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from typing import Any
 
 import httpx
@@ -59,8 +60,16 @@ def _said(answer: httpx.Response) -> str | None:
 class Synk:
     """The owner's station packages in the cloud hub, and the meets through its relay."""
 
-    def __init__(self, http: httpx.Client, cloud: str, access: str) -> None:
+    def __init__(
+        self,
+        http: httpx.Client,
+        cloud: str,
+        access: str,
+        *,
+        refused: Callable[[], None] | None = None,
+    ) -> None:
         self.http = http
+        self.refused = refused
         self.cloud = cloud.rstrip("/")
         self.headers = {"Authorization": f"Bearer {access}"}
 
@@ -82,6 +91,8 @@ class Synk:
         except httpx.HTTPError as error:
             raise SynkError(503, NO_ANSWER) from error
         if answer.status_code == 401:
+            if self.refused is not None:
+                self.refused()
             raise SynkError(401, LOG_IN_AGAIN)
         if answer.status_code >= 400 and not (
             answer.status_code == 409 and "TrainMeet-Latest" in answer.headers

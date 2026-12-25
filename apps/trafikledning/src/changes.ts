@@ -2,7 +2,7 @@
 // form's fields turned into a change. Without React, so that it can be tested on its own.
 import type { components } from "../../../contracts/types";
 import type { Now, Weekday } from "./api";
-import { callsOf, changeText, placeName, placesOf, sectionName, trainsOf, WEEKDAYS, type DriftChange, type Package } from "@trainmeet/hubben";
+import { callsOf, changeText, placeName, placesOf, sectionName, trainsOf, weekdayLabels, type DriftChange, type Package } from "@trainmeet/hubben";
 import { t } from "./i18n";
 
 export { callsOf, changeText, placeName, placesOf, sectionName, trainsOf, type DriftChange, type Package };
@@ -12,7 +12,7 @@ export type ChangeNow = Schemas["trainmeet.drift-1.now.ChangeNow"];
 export type ChangeKind = DriftChange["kind"];
 
 /** The ten tiles of Ny driftändring, as the prototype names them. */
-export const KINDS: [ChangeKind, string, string][] = [
+export const changeLabels = (): [ChangeKind, string, string][] => [
   ["cancel", t("Ställ in tåg"), t("tåget körs inte")],
   ["extra", t("Extratåg"), t("nytt eller kopia av ett tåg")],
   ["times", t("Ändrade tider"), t("per driftplats eller hela tåget")],
@@ -26,10 +26,10 @@ export const KINDS: [ChangeKind, string, string][] = [
 ];
 
 const PROPOSALS: Record<string, string> = {
-  waiting: t("förslaget väntar i Planering"),
-  taken: t("planeraren valde Ta med"),
-  rejected: t("avslagen i Planering"),
-  withdrawn: t("förslaget återtaget"),
+  get waiting() { return t("förslaget väntar i Planering"); },
+  get taken() { return t("planeraren valde Ta med"); },
+  get rejected() { return t("avslagen i Planering"); },
+  get withdrawn() { return t("förslaget återtaget"); },
 };
 
 /** Where a change stands, and Planering's answer to it (4.4). */
@@ -154,4 +154,4 @@ export function busyTrains(draft: Draft, pkg: Package | null, now: Now | null): 
   ];
 }
 
-export { WEEKDAYS };
+export { weekdayLabels };

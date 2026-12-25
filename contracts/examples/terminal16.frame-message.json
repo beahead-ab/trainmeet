@@ -73,7 +73,7 @@
       "context": "e1:esp8266-308398b57200:nby",
       "max_length": 5,
       "lines": [
-        "TAG: _____",
+        "TAG: _____      ",
         "#Sok B:Del 05:58"
       ],
       "lcd": {

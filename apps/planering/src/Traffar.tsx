@@ -24,12 +24,12 @@ export type TraffarProps = {
 // The list describes versions here. A current run is shown only when the
 // Hub has just confirmed it. The links never invoke Byt träff (TRAFIK-14).
 type Filter = "all" | "version" | "draft" | "trial";
-const FILTERS: [Filter, string][] = [["all", t("Alla")], ["version", t("Med version")], ["draft", t("Utan version")], ["trial", t("Prov")]];
+const filterLabels = (): [Filter, string][] => [["all", t("Alla")], ["version", t("Med version")], ["draft", t("Utan version")], ["trial", t("Prov")]];
 const fold = (s: string) => s.normalize("NFC").toLocaleLowerCase(LOCALE);
 
 // A Hub with only Provbanan has no planning tabs. Keep the examples
 // separate from the local list. No pictures are fetched on a meet network.
-const examples = [
+const exampleLabels = () => [
   ["nuprov", t("Hela banan i Nu")],
   ["dataprov", "Data"],
   ["grafprov", t("Graf")],
@@ -175,7 +175,7 @@ export function TraffarPage({ admin, person = false, idMeets = null, meets, fail
           <input id="sok-traff" type="search" autoComplete="off" placeholder={t("Sök träff")} aria-label={t("Sök träff")}
             value={query} onChange={event => setQuery(event.target.value)} />
           <div role="group" aria-label={t("Visa träffar")}>
-            {FILTERS.map(([id, label]) => (
+            {filterLabels().map(([id, label]) => (
               <button type="button" key={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>
                 {label} {meets && <span>{totals[id]}</span>}
               </button>
@@ -230,7 +230,7 @@ export function TraffarPage({ admin, person = false, idMeets = null, meets, fail
             <p>{t("När du öppnar en plan får du flikarna Data, Bana, Graf, Versioner, Förarna och Klockan.")}</p>
             <p className="liten">{t("Provbilder i specifikationen. Länkarna öppnas i en ny flik och kräver internet.")}</p>
             <nav aria-label={t("Provbilder i specifikationen")}>
-              {examples.map(([id, title]) => (
+              {exampleLabels().map(([id, title]) => (
                 <a key={id} href={`https://platform.trainmeet.app/spec#doc-${id}`} target="_blank" rel="noreferrer">{title}</a>
               ))}
             </nav>

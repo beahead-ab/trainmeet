@@ -4,10 +4,10 @@ import { useOneTimeCode } from "./useOneTimeCode";
 import { LOCALE, t } from "./i18n";
 
 const ROLE_WORD: Record<string, string> = {
-  dispatcher: t("Trafikledare"),
-  organizer: t("Arrangör"),
-  loco_lead: t("Lokledare"),
-  remote_clearer: t("Fjärrtågklarerare"),
+  get dispatcher() { return t("Trafikledare"); },
+  get organizer() { return t("Arrangör"); },
+  get loco_lead() { return t("Lokledare"); },
+  get remote_clearer() { return t("Fjärrtågklarerare"); },
 };
 
 const clock = (iso: string) => new Date(iso).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" });
@@ -20,7 +20,7 @@ export function remaining(expires: string, at: number): string {
 
 type Admission = { run?: Now["run_key"] | undefined; onMessage?: ((message: string) => void) | undefined };
 const noAccess = (error: unknown) => error instanceof Problem && [401, 403, 412].includes(error.status);
-const changed = t("Kontrollera träffen och din behörighet innan du försöker igen.");
+const accessChanged = () => t("Kontrollera träffen och din behörighet innan du försöker igen.");
 
 // Nothing here is a history. The invitation is visible once and is never
 // reconstructed from a person's name, the list of sessions or a later poll.
@@ -32,7 +32,7 @@ function Invitation({ run, onMessage, denied }: Admission & { denied: () => void
     error => {
       if (noAccess(error)) {
         denied();
-        onMessage?.(changed);
+        onMessage?.(accessChanged());
       }
       else onMessage?.(t("Det gick inte att visa koden. Kontrollera kontakten med Hubben."));
     },
@@ -185,7 +185,7 @@ export function SlappIn({ initial, run, onMessage }: Admission & { initial?: Let
           {people && <span>{people.length === 1 ? "1 person" : t("{n} personer", { n: people.length })}</span>}
         </h3>
         {!people ? <p role="status">{
-          failure === "denied" ? changed
+          failure === "denied" ? accessChanged()
             : failure === "remove" ? t("Kontrollera om personen är kvar när listan uppdaterats.")
             : failure === "read" ? t("Listan kunde inte läsas. Försöker igen …") : t("Hämtar listan …")
         }</p> : (

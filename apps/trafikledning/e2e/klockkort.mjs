@@ -53,9 +53,37 @@ try {
     if (width === 1920) assert.ok((await side.boundingBox()).x > (await tabs.boundingBox()).x + 1000);
     await select(/^Tåg/);
     assert.equal(await page.locator("#legs tr").count(),64);
+    // Narrow screens used to wrap "8042" into "804" + "2". A table
+    // can fit its frame and still split every train number and time.
+    const train = page.locator("#legs tr").filter({has:page.getByText("8042",{exact:true})});
+    const checkLeg = async () => {
+      for (const value of ["8042","14:29","14:40","4"]) {
+        const field = train.getByText(value,{exact:true});
+        assert.ok(await field.evaluate(el => {
+          const text = document.createRange();
+          text.selectNodeContents(el);
+          const rects = text.getClientRects();
+          const frame = el.closest(".ram").getBoundingClientRect();
+          return rects.length === 1 && rects[0].left >= frame.left - 1 && rects[0].right <= frame.right + 1;
+        }), value + " ska rymmas på en rad vid " + width + " px");
+      }
+      const table = page.locator("table").filter({has:train});
+      assert.equal(await table.getByRole("columnheader").count(),6);
+      assert.equal(await train.getByRole("cell").count(),6);
+      assert.ok(await table.evaluate(el => el.parentElement.scrollWidth <= el.parentElement.clientWidth + 1));
+      assert.match(await train.innerText(),/Östby → Mellby/);
+      assert.match(await train.innerText(),/På väg/);
+    };
+    await checkLeg();
     await select(/^På linjen/);
     assert.equal(await page.locator("#legs tr").count(),1);
     assert.match(await page.locator("#legs").innerText(),/8042/);
+    await checkLeg();
+    if (width === 320) {
+      await page.evaluate(() => document.body.style.fontSize = "30px");
+      await checkLeg();
+      await page.evaluate(() => document.body.style.removeProperty("font-size"));
+    }
     await select(/^Väntar på svar/);
     assert.equal(await page.locator("#cases li").count(),1);
     assert.match(await page.locator("#cases").innerText(),/41/);

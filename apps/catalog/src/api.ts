@@ -138,8 +138,8 @@ export class ApiError extends Error {
 }
 
 /** A form, such as a reading's photos, goes as the browser builds it; anything else as JSON. */
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const init: RequestInit = { method, credentials: "same-origin", headers: { Accept: "application/json" } };
+async function call<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  const init: RequestInit = { method, credentials: "same-origin", headers: { Accept: "application/json" }, signal };
   if (body instanceof FormData) {
     init.body = body;
   } else if (body !== undefined) {
@@ -283,13 +283,13 @@ export function idLoginHref(next: string, language: string): string {
 }
 
 export const api = {
-  version: () => call<CatalogVersion>("GET", "/api/version"),
-  session: () => call<Session>("GET", "/api/catalog/1/session"),
-  fleets: () => call<FleetChoice[]>("GET", "/api/catalog/1/fleets"),
-  logOut: () => call<Session>("DELETE", "/api/catalog/1/session"),
+  version: (signal?: AbortSignal) => call<CatalogVersion>("GET", "/api/version", undefined, signal),
+  session: (signal?: AbortSignal) => call<Session>("GET", "/api/catalog/1/session", undefined, signal),
+  fleets: (signal?: AbortSignal) => call<FleetChoice[]>("GET", "/api/catalog/1/fleets", undefined, signal),
+  logOut: (signal?: AbortSignal) => call<Session>("DELETE", "/api/catalog/1/session", undefined, signal),
   trialAccounts: () => call<Account[]>("GET", "/api/catalog/1/trial/accounts"),
   trialLogIn: (login: TrialLogin) => call<Session>("POST", "/api/catalog/1/trial/login", login),
-  vehicles: (filters: Filters = {}) => call<VehicleList>("GET", inFleet(V + query(filters))),
+  vehicles: (filters: Filters = {}, signal?: AbortSignal) => call<VehicleList>("GET", inFleet(V + query(filters)), undefined, signal),
   vehicle: (id: string) => call<Vehicle>("GET", inFleet(`${V}/${id}`)),
   /** A new vehicle goes in the fleet the person works in, or in their own (CAT-50). With the
    * reading its form was filled in from, a value kept as the AI suggested it gets the source ai. */
@@ -312,13 +312,13 @@ export const api = {
   addPlace: (name: string) => call<Place>("POST", inFleet(P), { name }),
   renamePlace: (id: string, name: string) => call<Place>("PUT", inFleet(`${P}/${id}`), { name }),
   removePlace: (id: string) => call<{ id: string }>("DELETE", inFleet(`${P}/${id}`)),
-  lookup: (uid: string) => call<Lookup>("GET", tagPath(uid)),
+  lookup: (uid: string, signal?: AbortSignal) => call<Lookup>("GET", tagPath(uid), undefined, signal),
   link: (uid: string, link: TagLink) => call<Vehicle>("POST", inFleet(`${tagPath(uid)}/link`), link),
   unlink: (vehicle: string, assignment: string) => call<Vehicle>("POST", inFleet(`${V}/${vehicle}/tags/unlink`), { assignment, confirm: true }),
   newLabel: (vehicle: string, replace: string | null) => call<Vehicle>("POST", inFleet(`${V}/${vehicle}/tags/qr`), { replace }),
   newSimulated: () => call<Tag>("POST", inFleet(`${T}/simulated`)),
   tagEvents: (uid: string) => call<TagEvent[]>("GET", inFleet(`${tagPath(uid)}/events`)),
-  pending: (fleet: string | null = working) => call<PendingState>("GET", inFleet(`${T}/pending`, fleet)),
+  pending: (fleet: string | null = working, signal?: AbortSignal) => call<PendingState>("GET", inFleet(`${T}/pending`, fleet), undefined, signal),
   waitForTag: (vehicle: string, replace: string | null) => call<PendingState>("POST", inFleet(`${T}/pending`), { vehicle, replace }),
   stopWaiting: () => call<PendingState>("DELETE", inFleet(`${T}/pending`)),
   tell: (uid: string, text: string) => call<{ told: true }>("POST", `${tagPath(uid)}/notice`, { text }),

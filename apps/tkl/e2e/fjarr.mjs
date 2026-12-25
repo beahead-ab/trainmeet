@@ -223,6 +223,37 @@ const station = (page) => picture(page).locator(`g.fj-station[data-place="${PLAC
 /** A station track's state in A's drawing, by the track's id in the outside: the same with the
  * pretend station and with a real one, whatever its overview calls the pieces. */
 const trackState = (page, track) => station(page).locator(`line[data-track="${track}"]`).first().getAttribute("data-state");
+// Magnification is local to this screen. The marked route remains selected and unsent.
+async function zoomPicture(page) {
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  try {
+    const zoom = page.getByRole("button", { name: "Förstora panelen", exact: true });
+    const pane = page.getByRole("region", { name: "Fjärrbilden", exact: true });
+    await zoom.click();
+    await pane.waitFor();
+    check(await pane.evaluate((el) => el.scrollWidth > el.clientWidth * 1.4), "Den förstorade bilden går inte att flytta.");
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Förstoringen breddar hela sidan.");
+    const bounds = await pane.boundingBox();
+    const route = await station(page).locator('[data-track="3"]').first().boundingBox();
+    check(bounds && route && route.x + route.width / 2 >= bounds.x && route.x + route.width / 2 <= bounds.x + bounds.width,
+      "Förstoringen öppnades vid fel station.");
+    const start = await pane.evaluate((el) => el.scrollLeft);
+    await pane.focus();
+    await page.keyboard.press("ArrowRight");
+    await waitFor(() => pane.evaluate((el, x) => el.scrollLeft > x, start), "Det går inte att följa spåret med tangentbordet.", page);
+    await screenshot(page, "fjarrbilden-forstorad");
+    await page.keyboard.press("Escape");
+    await zoom.waitFor();
+    check(await zoom.evaluate((el) => el === document.activeElement), "Fokus följde inte tillbaka till Förstora.");
+    check((await trackState(page, "3")) === "chosen", "Förstoringen ändrade den valda vägen.");
+    await zoom.click();
+    await page.getByRole("button", { name: "Visa hela panelen", exact: true }).click();
+    check(await picture(page).evaluate((el) => el.getBoundingClientRect().width <= innerWidth), "Översikten ryms inte längre.");
+  } finally {
+    await page.setViewportSize(size);
+  }
+}
 /** Every piece's state in A's drawing, to see that a no changes nothing. */
 async function states(page) {
   return station(page)
@@ -355,6 +386,11 @@ async function main() {
     const signals = await station(page).locator("[data-signal]").count();
     check(signals > 0 && (await station(page).locator('[data-arrow="remote"]').count()) === signals, "Pilarna vid huvudsignalerna är inte röda.");
     check((await station(page).locator(".fj-namn").getAttribute("data-colour")) === "#c4c8cc", "Namnet är inte grått.");
+    // A switch's position comes from the station even when no route is locked (FR48).
+    await waitFor(async () => await station(page).locator("line[data-piece][data-gap]").count() > 0,
+      "Fjärrbilden saknar stationens växellägen.", page);
+    check(await station(page).locator('line[data-state="train"]').count() === 0, "Ingen väg ska vara lagd än.");
+    await screenshot(page, "vaxellagen-utan-vag");
     // A3 from the fjärrbild (FR25): the code is switched on, and the station reports it.
     await page.locator(".fj-automater").getByRole("button", { name: `Koppla in A3 vid ${NAME}` }).click();
     await waitFor(async () => (await station(page).locator('[data-code="A3"]').getAttribute("data-on")) === "ja", "A3 blev inte inkopplad från fjärrbilden.", page);
@@ -365,7 +401,21 @@ async function main() {
     await picture(page).getByRole("button", { name: `Start 51 vid ${NAME}` }).click();
     await picture(page).getByRole("button", { name: `Mål 33 vid ${NAME}` }).click();
     check((await trackState(page, "3")) === "chosen", "Den valda vägen blinkar inte.");
+    const label = page.locator(".fj-vald");
+    check(await label.evaluate((el) => getComputedStyle(el).animationName === "none" && getComputedStyle(el).opacity === "1"),
+      "Texten för den valda vägen ska synas hela tiden.");
+    const chosen = station(page).locator(".fj-blink").first();
+    check(await chosen.evaluate((el) => getComputedStyle(el).animationName === "fj-blink"), "Den valda vägen blinkar inte.");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    try {
+      check(await chosen.evaluate((el) => getComputedStyle(el).animationName === "none" && getComputedStyle(el).strokeDasharray !== "none"),
+        "Vid minskad rörelse ska den valda vägen vara streckad.");
+      await screenshot(page, "vald-minskad-rorelse");
+    } finally {
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+    }
     await screenshot(page, "vald-blinkar");
+    await zoomPicture(page);
     await page.getByRole("button", { name: "Lägg tågvägen" }).click();
     await waitFor(async () => (await trackState(page, "3")) === "train", "51 → spår 3 blev inte grön i fjärrbilden.", page);
     check((await trackState(page, "1")) === "free" && (await trackState(page, "2")) === "free", "Fel spår är gröna.");

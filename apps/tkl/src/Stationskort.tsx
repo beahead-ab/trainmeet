@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { api, type CloudStation, type StationCard } from "./api";
 import { LOCALE, t } from "./i18n";
 
-const LEVELS = [t("Klarering"), t("Växlar"), t("Signaler"), "LocoNet"];
+const levelLabels = () => [t("Klarering"), t("Växlar"), t("Signaler"), "LocoNet"];
 
 /** When a station was saved, as the owner reads it. */
 export function savedAt(iso: string): string {
@@ -59,7 +59,7 @@ export function StationskortVy({
       <div className="korttext">
         <div className="kortnamn">
           <h2>{s.name} <small className="tm-mono">{s.station_id}</small></h2>
-          {card ? <span className={`niva niva-${card.level}`}>{t("Nivå {level} ·", { level: card.level })} {LEVELS[card.level]}</span> : null}
+          {card ? <span className={`niva niva-${card.level}`}>{t("Nivå {level} ·", { level: card.level })} {levelLabels()[card.level]}</span> : null}
         </div>
         <dl>
           <div><dt>{t("I Synk")}</dt><dd>{t("Version {version} · sparad", { version: s.version })} <time dateTime={s.saved}>{savedAt(s.saved)}</time></dd></div>

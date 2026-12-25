@@ -40,13 +40,13 @@ type Measure = { key: MeasureKey; label: string; what: string; unit: "cm" | "mm"
 const valueOf = (measures: AnyRailMeasures, key: MeasureKey): number => Number(measures[key] ?? 0);
 
 export const MEASURES: Measure[] = [
-  { key: "track_width", label: t("Spårets bredd"), what: t("Linjer med den här bredden läses som spår. Tunna linjer tolkas inte."), unit: "cm", more: false },
-  { key: "join_distance", label: t("Skarvar sammanfogas inom"), what: t("Två spårändar närmare varandra än så blir en skarv, om de är motriktade."), unit: "cm", more: false },
-  { key: "lateral", label: t("Största sidledsfel i en skarv"), what: t("Ligger ändarna mer i sidled än så sammanfogas de inte."), unit: "mm", more: false },
-  { key: "crossing_node", label: t("Korsning: minsta avstånd från en nod"), what: t("Spår som korsar varandra närmare en nod än så blir ingen korsning."), unit: "cm", more: true },
-  { key: "crossing_angle", label: t("Korsning: flaggas under vinkeln"), what: t("En flackare korsning flaggas som troligt ritfel."), unit: "°", more: true },
-  { key: "backward_length", label: t("Bakåtbit: tas bort under"), what: t("Kortare bakåtbitar tas bort."), unit: "cm", more: true },
-  { key: "tight_radius", label: t("Flexbåge: ritas om under radien"), what: t("En snävare flexbåge ritas om som en jämn kurva."), unit: "mm", more: true },
+  { key: "track_width", get label() { return t("Spårets bredd"); }, get what() { return t("Linjer med den här bredden läses som spår. Tunna linjer tolkas inte."); }, unit: "cm", more: false },
+  { key: "join_distance", get label() { return t("Skarvar sammanfogas inom"); }, get what() { return t("Två spårändar närmare varandra än så blir en skarv, om de är motriktade."); }, unit: "cm", more: false },
+  { key: "lateral", get label() { return t("Största sidledsfel i en skarv"); }, get what() { return t("Ligger ändarna mer i sidled än så sammanfogas de inte."); }, unit: "mm", more: false },
+  { key: "crossing_node", get label() { return t("Korsning: minsta avstånd från en nod"); }, get what() { return t("Spår som korsar varandra närmare en nod än så blir ingen korsning."); }, unit: "cm", more: true },
+  { key: "crossing_angle", get label() { return t("Korsning: flaggas under vinkeln"); }, get what() { return t("En flackare korsning flaggas som troligt ritfel."); }, unit: "°", more: true },
+  { key: "backward_length", get label() { return t("Bakåtbit: tas bort under"); }, get what() { return t("Kortare bakåtbitar tas bort."); }, unit: "cm", more: true },
+  { key: "tight_radius", get label() { return t("Flexbåge: ritas om under radien"); }, get what() { return t("En snävare flexbåge ritas om som en jämn kurva."); }, unit: "mm", more: true },
 ];
 
 /** The measure in the unit shown, from CAD's mm. */
@@ -63,15 +63,15 @@ export function stored(measure: Measure, text: string): number | null {
 }
 
 const KIND_TITLES: Record<string, string> = {
-  switch_assumed: t("Antagna växlar"),
-  switch_joint: t("Växlar över en modulskarv"),
-  oblique_joint: t("Sneda skarvar"),
-  drawing_fix: t("Överlapp, glapp och bakåtbitar"),
-  kink: t("Knyckar"),
-  tight_radius: t("Snäva radier"),
-  crossing_doubt: t("Korsningar att kontrollera"),
-  loose_part: t("Lösa delar"),
-  removed: t("Borttagna öglor, broar och väggar"),
+  get switch_assumed() { return t("Antagna växlar"); },
+  get switch_joint() { return t("Växlar över en modulskarv"); },
+  get oblique_joint() { return t("Sneda skarvar"); },
+  get drawing_fix() { return t("Överlapp, glapp och bakåtbitar"); },
+  get kink() { return t("Knyckar"); },
+  get tight_radius() { return t("Snäva radier"); },
+  get crossing_doubt() { return t("Korsningar att kontrollera"); },
+  get loose_part() { return t("Lösa delar"); },
+  get removed() { return t("Borttagna öglor, broar och väggar"); },
 };
 
 export function grouped(checks: CheckItem[]): [string, CheckItem[]][] {
@@ -186,7 +186,7 @@ export type AnyRailViewProps = {
 };
 
 /** Vad som ändras: the file read with the defaults beside the reading with these measures. */
-const COMPARED: [string, (stats: AnyRailStats) => number][] = [
+const comparisons = (): [string, (stats: AnyRailStats) => number][] => [
   [t("Moduler"), (stats) => stats.modules],
   [t("Växlar"), (stats) => stats.switches],
   [t("Korsningar"), (stats) => stats.crossings],
@@ -315,7 +315,7 @@ function MeasuresForm({ found, busy, onMeasures }: { found: AnyRailImport; busy?
               </tr>
             </thead>
             <tbody>
-              {COMPARED.map(([label, of]) => (
+              {comparisons().map(([label, of]) => (
                 <tr key={label} className={of(compare) === of(found.stats) ? undefined : "andrad"}>
                   <th scope="row">{label}</th>
                   <td>{of(compare)}</td>

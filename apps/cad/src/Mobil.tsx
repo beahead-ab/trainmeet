@@ -59,13 +59,13 @@ import { LanguageButton, LOCALE, t } from "./i18n";
 
 const nr = (value: number, digits = 1) => value.toLocaleString(LOCALE, { maximumFractionDigits: digits, useGrouping: false });
 
-export const NO_CODE = t("Öppna Fota med mobilen på datorn och skanna QR-koden med mobilens kamera.");
+export const noCode = () => t("Öppna Fota med mobilen på datorn och skanna QR-koden med mobilens kamera.");
 
 // --- The frame: the header, the steps and the button at the bottom ---------------------------------
 
 type Back = { label: string; onClick: () => void; cancel?: boolean };
 
-const STEPS: [string, string][] = [
+const measurementSteps = (): [string, string][] => [
   ["matt", t("Mått")],
   ["gavlar", t("Gavlar")],
   ["fota", t("Foto")],
@@ -74,10 +74,10 @@ const STEPS: [string, string][] = [
 
 /** 1 Mått · 2 Gavlar · 3 Foto · 4 Kontroll, with the steps done ticked. */
 export function Stepper({ at }: { at: "matt" | "gavlar" | "fota" | "kontroll" }) {
-  const here = STEPS.findIndex(([key]) => key === at);
+  const here = measurementSteps().findIndex(([key]) => key === at);
   return (
     <ol className="mob-steg" aria-label={t("Stegen")}>
-      {STEPS.map(([key, label], i) => (
+      {measurementSteps().map(([key, label], i) => (
         <li key={key} className={i < here ? "klar" : i === here ? "har" : undefined} aria-current={i === here ? "step" : undefined}>
           {i < here ? "✓" : i + 1} {label}
         </li>
@@ -1097,12 +1097,12 @@ export function CheckPage({
 // --- 4b AI:n frågar ---------------------------------------------------------------------------------
 
 const HINT: Record<string, string> = {
-  two_switches: t("Ett tåg kan byta spår här."),
-  crossing: t("Spåren korsar utan förbindelse."),
-  single_slip: t("Ett tåg kan byta spår åt ena hållet."),
-  double_slip: t("Ett tåg kan byta spår åt båda hållen."),
-  joined: t("Spåren hänger ihop."),
-  apart: t("Spåren hänger inte ihop här."),
+  get two_switches() { return t("Ett tåg kan byta spår här."); },
+  get crossing() { return t("Spåren korsar utan förbindelse."); },
+  get single_slip() { return t("Ett tåg kan byta spår åt ena hållet."); },
+  get double_slip() { return t("Ett tåg kan byta spår åt båda hållen."); },
+  get joined() { return t("Spåren hänger ihop."); },
+  get apart() { return t("Spåren hänger inte ihop här."); },
 };
 
 export function QuestionPage({
@@ -1413,12 +1413,12 @@ function MobilePages({ state: [session, setSession] }: { state: [Session | null,
             else if (route.page === "entry") navigate(resumePath(mine), true);
           },
           () => {
-            if (!found.account) setFailed(NO_CODE);
+            if (!found.account) setFailed(noCode());
             else if (route.page === "entry") navigate(mobilePath("start"), true);
           },
         );
       },
-      () => setFailed(NO_CODE),
+      () => setFailed(noCode()),
     );
     // Once, when the page opens.
   }, []);
@@ -1533,7 +1533,7 @@ function MobilePages({ state: [session, setSession] }: { state: [Session | null,
   const login = session?.login === "trial" ? `${PATHS.login}?next=${encodeURIComponent(mobilePath("start"))}` : idLoginHref(mobilePath("start"));
   if (failed || page === "entry") return <EntryPage failed={failed} login={failed ? login : undefined} />;
   if (!session) return <Loading />;
-  if (!session.account) return <EntryPage failed={NO_CODE} login={login} />;
+  if (!session.account) return <EntryPage failed={noCode()} login={login} />;
   if (page === "missing") {
     return (
       <MobileFrame title="TrainMeet CAD" back={{ label: t("Ny modul"), onClick: () => navigate(mobilePath("start")) }}>

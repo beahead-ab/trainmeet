@@ -166,7 +166,7 @@ function FirstStart({ info, message, navigate, onSetUp }: StartProps & { info: H
       </section>
       <section className="kort forsta-steg" id="hubben" aria-labelledby="namn-rubrik">
         <p className="tm-overrubrik">{t("Ruta 2 av 3")}</p>
-        <h2 id="namn-rubrik">{t("Namn och träffnät")}</h2>
+        <h2 id="namn-rubrik">{t("Hubbens namn")}</h2>
         <label>
           {t("Vad heter Hubben?")}
           <input id="hub-name" maxLength={40} required value={name} autoComplete="off" onChange={event => setName(event.target.value)} />
