@@ -1476,6 +1476,15 @@ class TklFieldMode(StrEnum):
     PRETEND = "pretend"  # LocoNet ej ansluten: låtsas-LocoNet, som Prova använder (STUDIO-21)
 
 
+class TklFault(Contract):
+    """A switch or a signal that shows something else than TKL has ordered (SD15)."""
+
+    kind: ObjectKind
+    name: Name
+    text: Text
+    since: datetime = Field(description="När det började.")
+
+
 class TklField(Contract):
     """Ställverket på nivå 3 med LocoNet: what the layout has reported, and what TKL has
     ordered. Unknown is None: nothing counts as free or in place until it is reported."""
@@ -1501,6 +1510,11 @@ class TklField(Contract):
         default_factory=dict,
         description="Spårledningar vars givare har släppt men som räknas som belagda tills "
         "släpptiden har gått (STUDIO-35): när givaren släppte.",
+    )
+    faults: list[TklFault] = Field(
+        default_factory=list,
+        description="Växlar och signaler som i sex sekunder har visat något annat än TKL har "
+        "beordrat. En väg som hålls av sin växel säger det själv.",
     )
 
 
@@ -2551,6 +2565,7 @@ class DeckDial(StrEnum):
     REQUEST = "begar"  # Bangård on +: turn chooses the route out, press requests it (SD87)
     STREET = "gata"  # Bangård: turn chooses the track, press lays the street from the end
     READY = "klart-tag"  # Bangård: turn chooses the train, press announces it (SD60)
+    RING = "ring"  # Bangård: press rings the tågklarerare (TKL98)
 
 
 class DeckHold(StrEnum):

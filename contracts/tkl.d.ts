@@ -14353,6 +14353,12 @@ export interface components {
          */
         "trainmeet.tkl-1.interlocking.ExitSignalAspect": "stop" | "proceed" | "unknown";
         /**
+         * ObjectKind
+         * @description What Koppla in connects: a switch part, a signal or a track circuit.
+         * @enum {string}
+         */
+        "trainmeet.tkl-1.interlocking.ObjectKind": "switch" | "signal" | "track_circuit";
+        /**
          * PanelFunctionType
          * @description The panel functions' catalogue. New functions are added here for all (STD-19).
          * @enum {string}
@@ -14471,6 +14477,25 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * TklFault
+         * @description A switch or a signal that shows something else than TKL has ordered (SD15).
+         */
+        "trainmeet.tkl-1.interlocking.TklFault": {
+            kind: components["schemas"]["trainmeet.tkl-1.interlocking.ObjectKind"];
+            /** Name */
+            name: string;
+            /** Text */
+            text: string;
+            /**
+             * Since
+             * Format: date-time
+             * @description När det började.
+             */
+            since: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * TklField
          * @description Ställverket på nivå 3 med LocoNet: what the layout has reported, and what TKL has
          *     ordered. Unknown is None: nothing counts as free or in place until it is reported.
@@ -14525,6 +14550,11 @@ export interface components {
             dropping?: {
                 [key: string]: string;
             };
+            /**
+             * Faults
+             * @description Växlar och signaler som i sex sekunder har visat något annat än TKL har beordrat. En väg som hålls av sin växel säger det själv.
+             */
+            faults?: components["schemas"]["trainmeet.tkl-1.interlocking.TklFault"][];
         } & {
             [key: string]: unknown;
         };
@@ -15357,6 +15387,12 @@ export interface components {
          */
         "trainmeet.tkl-1.interlocking-answer.ExitSignalAspect": "stop" | "proceed" | "unknown";
         /**
+         * ObjectKind
+         * @description What Koppla in connects: a switch part, a signal or a track circuit.
+         * @enum {string}
+         */
+        "trainmeet.tkl-1.interlocking-answer.ObjectKind": "switch" | "signal" | "track_circuit";
+        /**
          * PanelFunctionType
          * @description The panel functions' catalogue. New functions are added here for all (STD-19).
          * @enum {string}
@@ -15475,6 +15511,25 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * TklFault
+         * @description A switch or a signal that shows something else than TKL has ordered (SD15).
+         */
+        "trainmeet.tkl-1.interlocking-answer.TklFault": {
+            kind: components["schemas"]["trainmeet.tkl-1.interlocking-answer.ObjectKind"];
+            /** Name */
+            name: string;
+            /** Text */
+            text: string;
+            /**
+             * Since
+             * Format: date-time
+             * @description När det började.
+             */
+            since: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * TklField
          * @description Ställverket på nivå 3 med LocoNet: what the layout has reported, and what TKL has
          *     ordered. Unknown is None: nothing counts as free or in place until it is reported.
@@ -15529,6 +15584,11 @@ export interface components {
             dropping?: {
                 [key: string]: string;
             };
+            /**
+             * Faults
+             * @description Växlar och signaler som i sex sekunder har visat något annat än TKL har beordrat. En väg som hålls av sin växel säger det själv.
+             */
+            faults?: components["schemas"]["trainmeet.tkl-1.interlocking-answer.TklFault"][];
         } & {
             [key: string]: unknown;
         };
@@ -17860,7 +17920,7 @@ export interface components {
          * @description What a dial does in a mode (SD83): turn chooses, press does it.
          * @enum {string}
          */
-        "trainmeet.tkl-1.deck-profile.DeckDial": "tag" | "spar" | "sida" | "lagd-vag" | "start" | "mal" | "del" | "sidled" | "hojdled" | "signal" | "begar" | "gata" | "klart-tag";
+        "trainmeet.tkl-1.deck-profile.DeckDial": "tag" | "spar" | "sida" | "lagd-vag" | "start" | "mal" | "del" | "sidled" | "hojdled" | "signal" | "begar" | "gata" | "klart-tag" | "ring";
         /**
          * DeckKeyType
          * @description The fixed catalogue of keys (SD4): a new type is added for all, never for a station.
@@ -19478,7 +19538,7 @@ export interface components {
          * @description What a dial does in a mode (SD83): turn chooses, press does it.
          * @enum {string}
          */
-        "trainmeet.tkl-1.deck-studio.DeckDial": "tag" | "spar" | "sida" | "lagd-vag" | "start" | "mal" | "del" | "sidled" | "hojdled" | "signal" | "begar" | "gata" | "klart-tag";
+        "trainmeet.tkl-1.deck-studio.DeckDial": "tag" | "spar" | "sida" | "lagd-vag" | "start" | "mal" | "del" | "sidled" | "hojdled" | "signal" | "begar" | "gata" | "klart-tag" | "ring";
         /**
          * DeckKeyType
          * @description The fixed catalogue of keys (SD4): a new type is added for all, never for a station.

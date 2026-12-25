@@ -28810,6 +28810,16 @@
         "title": "ExitSignalAspect",
         "type": "string"
       },
+      "trainmeet.tkl-1.interlocking.ObjectKind": {
+        "description": "What Koppla in connects: a switch part, a signal or a track circuit.",
+        "enum": [
+          "switch",
+          "signal",
+          "track_circuit"
+        ],
+        "title": "ObjectKind",
+        "type": "string"
+      },
       "trainmeet.tkl-1.interlocking.PanelFunctionType": {
         "description": "The panel functions' catalogue. New functions are added here for all (STD-19).",
         "enum": [
@@ -28997,6 +29007,41 @@
         "title": "TklExitShown",
         "type": "object"
       },
+      "trainmeet.tkl-1.interlocking.TklFault": {
+        "additionalProperties": true,
+        "description": "A switch or a signal that shows something else than TKL has ordered (SD15).",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/trainmeet.tkl-1.interlocking.ObjectKind"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          },
+          "since": {
+            "description": "När det började.",
+            "format": "date-time",
+            "title": "Since",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "text",
+          "since"
+        ],
+        "title": "TklFault",
+        "type": "object"
+      },
       "trainmeet.tkl-1.interlocking.TklField": {
         "additionalProperties": true,
         "description": "Ställverket på nivå 3 med LocoNet: what the layout has reported, and what TKL has\nordered. Unknown is None: nothing counts as free or in place until it is reported.",
@@ -29110,6 +29155,14 @@
             },
             "title": "Dropping",
             "type": "object"
+          },
+          "faults": {
+            "description": "Växlar och signaler som i sex sekunder har visat något annat än TKL har beordrat. En väg som hålls av sin växel säger det själv.",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.tkl-1.interlocking.TklFault"
+            },
+            "title": "Faults",
+            "type": "array"
           }
         },
         "required": [
@@ -30832,6 +30885,16 @@
         "title": "ExitSignalAspect",
         "type": "string"
       },
+      "trainmeet.tkl-1.interlocking-answer.ObjectKind": {
+        "description": "What Koppla in connects: a switch part, a signal or a track circuit.",
+        "enum": [
+          "switch",
+          "signal",
+          "track_circuit"
+        ],
+        "title": "ObjectKind",
+        "type": "string"
+      },
       "trainmeet.tkl-1.interlocking-answer.PanelFunctionType": {
         "description": "The panel functions' catalogue. New functions are added here for all (STD-19).",
         "enum": [
@@ -31019,6 +31082,41 @@
         "title": "TklExitShown",
         "type": "object"
       },
+      "trainmeet.tkl-1.interlocking-answer.TklFault": {
+        "additionalProperties": true,
+        "description": "A switch or a signal that shows something else than TKL has ordered (SD15).",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/trainmeet.tkl-1.interlocking-answer.ObjectKind"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          },
+          "since": {
+            "description": "När det började.",
+            "format": "date-time",
+            "title": "Since",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "text",
+          "since"
+        ],
+        "title": "TklFault",
+        "type": "object"
+      },
       "trainmeet.tkl-1.interlocking-answer.TklField": {
         "additionalProperties": true,
         "description": "Ställverket på nivå 3 med LocoNet: what the layout has reported, and what TKL has\nordered. Unknown is None: nothing counts as free or in place until it is reported.",
@@ -31132,6 +31230,14 @@
             },
             "title": "Dropping",
             "type": "object"
+          },
+          "faults": {
+            "description": "Växlar och signaler som i sex sekunder har visat något annat än TKL har beordrat. En väg som hålls av sin växel säger det själv.",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.tkl-1.interlocking-answer.TklFault"
+            },
+            "title": "Faults",
+            "type": "array"
           }
         },
         "required": [
@@ -35836,7 +35942,8 @@
           "signal",
           "begar",
           "gata",
-          "klart-tag"
+          "klart-tag",
+          "ring"
         ],
         "title": "DeckDial",
         "type": "string"
@@ -39038,7 +39145,8 @@
           "signal",
           "begar",
           "gata",
-          "klart-tag"
+          "klart-tag",
+          "ring"
         ],
         "title": "DeckDial",
         "type": "string"

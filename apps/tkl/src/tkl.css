@@ -562,7 +562,17 @@ svg.panel .signal.planerad {
   font-size: 14px;
   line-height: 1.45;
 }
-.stv-okand strong { margin-right: 6px; }
+.stv-fel {
+  margin: 4px 0 8px;
+  padding: 6px 10px;
+  background: #3b1114;
+  color: #ffd7d7;
+  border-left: 4px solid #ef4444;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.45;
+}
+:is(.stv-okand, .stv-fel) strong { margin-right: 6px; }
 .stv-utan-lista, .stv-utan summary {
   padding: 4px 8px;
   font-size: 14px;

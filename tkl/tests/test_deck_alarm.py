@@ -14,7 +14,16 @@ import pytest
 
 from contracts import station
 from contracts.station_model import StationModel
-from contracts.tkl import DeckModelId, TklDeckFace, TklDeckSettings, TklFjarr
+from contracts.tkl import (
+    DeckModelId,
+    ObjectKind,
+    TklDeckFace,
+    TklDeckSettings,
+    TklFault,
+    TklField,
+    TklFieldMode,
+    TklFjarr,
+)
 from tkl import track_plan
 from tkl.deck import alarm, logic, look, remote
 from tkl.deck.logic import Deck, Said, Selection, World
@@ -351,6 +360,33 @@ def test_a_fault_stands_after_what_can_be_answered(rig: Rig) -> None:
     assert alarm.ordered([fault, ring]) == [ring, fault]
     faces = alarm.page(fault, 6, look.EMPTY)
     assert [f.type for f in faces] == ["case", *["empty"] * 5]
+
+
+def test_a_signal_or_a_switch_that_shows_something_else_waits_on_the_alarm_key(rig: Rig) -> None:
+    """SD15: fel på växel eller signal."""
+    state = rig.it.view()
+    faults = [
+        TklFault(
+            kind=ObjectKind.SIGNAL,
+            name="In",
+            text="Signal In visar kör, men ska visa stopp.",
+            since=NOW,
+        ),
+        TklFault(
+            kind=ObjectKind.SWITCH,
+            name="1",
+            text="Växel 1 rapporterar +, men ska ligga i \N{MINUS SIGN}.",
+            since=NOW,
+        ),
+    ]
+    at = TklField(mode=TklFieldMode.LOCONET, since=NOW, faults=faults)
+    found = alarm.here(state.model_copy(update={"field": at}), None, NOW)
+    assert [(c.kind, c.top, c.text) for c in found] == [
+        ("fault", "Fel", "Signal In"),
+        ("fault", "Fel", "Växel 1"),
+    ]
+    assert found[0].under == "visar kör, men ska visa stopp"
+    assert found[1].under == "rapporterar +, men ska ligga i \N{MINUS SIGN}"
 
 
 # --- the fjärrtågklarerare's deck ----------------------------------------------------------------

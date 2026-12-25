@@ -674,8 +674,18 @@ def cut_size(page: TklDeckPage) -> tuple[int, int]:
 
 # --- Bangård, the shunter's deck (#87 del d, SD60, SD61, SD74, SD86, SD87) -------------------
 
-YARD_DIALS: Final = [DeckDial.REQUEST, DeckDial.STREET, DeckDial.READY, DeckDial.PAGE]
-"""What the dials do in Bangård (SD87): on + the first chooses the route out to request."""
+YARD_DIALS: Final = [
+    DeckDial.REQUEST,
+    DeckDial.READY,
+    DeckDial.RING,
+    DeckDial.ROUTE,
+    DeckDial.STREET,
+    DeckDial.PAGE,
+]
+"""What the dials do in Bangård (SD83, SD87): the request, the train, ring and the laid route on
++ and + XL, and then the street and the page on + XL."""
+ON_DIALS: Final = {"ready": DeckDial.READY, "ring": DeckDial.RING}
+"""What a dial does as well as a key: on + the key is left out rather than put on a page more."""
 YARD_ROW: Final = {
     "arrived": "end",
     "release": "give_back",
@@ -929,7 +939,8 @@ def _yard_drawn(b: Builder, y: _Yard, fixed: dict[int, TklDeckKey]) -> None:
 def _yard_small(b: Builder, y: _Yard, fixed: dict[int, TklDeckKey], with_end: bool) -> None:
     """Mini, Neo and + (SD87): Ände and the tracks on Spår; the routes out on Begäran, which on
     Mini is opened by Begär and on + is a dial; the train key, Lämna, Klart and Ring where there
-    is room, else on Mer."""
+    is room, else on Mer. On + the train and Ring are dials too: their keys come last, and only
+    where there is room."""
     f = b.frame
     area = f.area
     mini = f.style == DeckStyle.NEXT
@@ -953,7 +964,8 @@ def _yard_small(b: Builder, y: _Yard, fixed: dict[int, TklDeckKey], with_end: bo
     if not mini:
         planned += [(name, piece, "outs") for name, piece in named]
     rest: list[TklDeckKey] = []
-    for role in y.tools:
+    turned = {r for r, what in ON_DIALS.items() if what in YARD_DIALS[: f.grid.dials]}
+    for role in sorted(y.tools, key=lambda r: r in turned):
         key = _role_key(role)
         wanted = ["outs", "tracks"] if role == "give_back" else ["tracks", "outs"]
         target = next(
@@ -962,7 +974,7 @@ def _yard_small(b: Builder, y: _Yard, fixed: dict[int, TklDeckKey], with_end: bo
         )
         if target is not None:
             target[1].append(key)
-        else:
+        elif role not in turned:
             rest.append(key)
     more = [TklDeckKey(type=K.ACTION, action=DeckAction.REQUESTS)] if mini and outs else []
     more += rest + [_role_key(r) for r in y.extras]

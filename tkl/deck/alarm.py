@@ -8,7 +8,8 @@ The alarm key shows the clock at rest. Else it shows the oldest case and how man
 - ringer: a part rings, and a press answers it (TKL98);
 - erbjuden: a station offered, with Ta emot and Avböj (FR8);
 - lokalt område: asked for at a station controlled from here, with Ge and Neka (FR20);
-- fel: a switch that does not report what a set route needs, or a model the state does not fit.
+- fel: a switch or a signal that shows something else than TKL has ordered, a set route held by
+  its switch, or a model the state does not fit.
 
 A train at the entry signal is on its own key, not here. The key never does anything by itself,
 and only a ring is answered with a single press. The fjärrtågklarerare's deck has the same cases on
@@ -25,7 +26,7 @@ from datetime import datetime
 from typing import Final, Literal
 
 from contracts import station
-from contracts.tkl import TklDeckFace, TklFjarr, TklInterlocking, TklPartRequestState
+from contracts.tkl import ObjectKind, TklDeckFace, TklFjarr, TklInterlocking, TklPartRequestState
 from tkl.deck import look
 
 GONE: Final = "Det är redan besvarat."
@@ -36,6 +37,11 @@ nothing has come of it, it waits again."""
 OFFER_SECONDS: Final = 60
 """An offer stands for a minute (TKL125): when it was made, from the time left."""
 DAY: Final = 24 * 3600
+WHAT: Final = {
+    ObjectKind.SWITCH: "Växel",
+    ObjectKind.SIGNAL: "Signal",
+    ObjectKind.TRACK_CIRCUIT: "Spårledning",
+}
 
 Kind = Literal["clearance", "request", "ring", "offer", "local", "fault"]
 
@@ -145,6 +151,10 @@ def here(state: TklInterlocking, snapshot: station.Snapshot | None, moment: date
     for route in state.routes:
         if route.held:
             found.append(Case(kind="fault", top="Fel", text=route.start, under=route.held))
+    for fault in state.field.faults if state.field is not None else []:
+        what = f"{WHAT[fault.kind]} {fault.name}"
+        said = fault.text.removeprefix(what).strip().removesuffix(".")
+        found.append(Case(kind="fault", top="Fel", text=what, under=said))
     return found
 
 

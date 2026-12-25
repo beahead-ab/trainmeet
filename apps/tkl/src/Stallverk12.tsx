@@ -374,6 +374,11 @@ export function Stallverk12({ plan, panel, state: raw, manover = null, automats 
           <strong>{say("occupancyUnknown")}</strong> {unknown.join(", ")}
         </p>
       )}
+      {(state.field?.faults ?? []).map((f) => (
+        <p key={`${f.kind}:${f.name}`} className="stv-fel" role="alert">
+          <strong>{say("fault")}</strong> {f.text}
+        </p>
+      ))}
       <div className="stv-station">
         <DriftformBar snapshot={snapshot} busy={busy} onSend={onSend} />
         <Stationsrad
