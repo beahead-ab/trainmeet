@@ -2409,6 +2409,7 @@ def id_openapi() -> str:
     # TrainMeet tokens (#79, TOKEN-08): the person's balances, and the apps' reservations.
     route("get", a + "/tokens", "tokens", "token-balance", many=True, problems=(401,))
     # Köpen (TOKEN-02, TOKEN-11): Stripe Checkout, in test mode until MOMS is decided.
+    route("get", a + "/tokens/use", "tokenUse", "token-use", problems=(401,))
     route("get", a + "/tokens/shop", "tokenShop", "token-shop", problems=(401,))
     # Ägarsidan (TOKEN-05, TOKEN-18): for TrainMeet's owners.
     route("get", a + "/owner", "ownerPage", "owner-page", problems=(401, 403))

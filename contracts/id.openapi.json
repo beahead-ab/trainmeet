@@ -2132,6 +2132,33 @@
         }
       }
     },
+    "/api/id/1/tokens/use": {
+      "get": {
+        "operationId": "tokenUse",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.id-1.token-use"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ID säger nej",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.id-1.problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/id/1/tokens/shop": {
       "get": {
         "operationId": "tokenShop",
