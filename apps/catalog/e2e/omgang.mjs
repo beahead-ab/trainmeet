@@ -34,6 +34,7 @@
 // (CAT-170). C godkänner, och B ser sökningens 24 tokens komma tillbaka (CAT-172).
 import { chromium } from "playwright-core";
 import { testConnection } from "./kontakt.mjs";
+import { interruptedTag } from "./taggavbrott.mjs";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
@@ -867,6 +868,7 @@ async function main() {
     await files(page);
     await trip(page, await simulatedTag(page));
     await webSearch(page);
+    await interruptedTag(page, BASE, screenshot);
     check(problems.length === 0, problems.join("\n"));
     console.log("Webbläsarprovet gick igenom.");
   } catch (error) {

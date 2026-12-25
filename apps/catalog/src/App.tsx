@@ -108,6 +108,7 @@ export type ShellProps = {
   working?: string | null;
   /** Work in another fleet, on the same page (a tag in it was tapped). */
   onWorkIn?: (owner: string | null) => void;
+  onRetryFleets?: () => void;
   /** Choose a fleet in the picker: its list opens. */
   onChooseFleet?: (owner: string | null) => void;
 };
@@ -350,7 +351,7 @@ function PageContent(props: ShellProps & { t: T; account: Account | null }) {
     case "places":
       return <PlacesPage ctx={ctx} />;
     case "tag":
-      return <TagPage key={id} ctx={ctx} uid={id ?? ""} account={account} />;
+      return <TagPage key={id} ctx={ctx} uid={id ?? ""} account={account} retryFleets={props.onRetryFleets} />;
     case "vehicles":
       return (
         <>
@@ -505,7 +506,9 @@ export function App({ initialLanguage }: { initialLanguage: Language }) {
   const [route, setRoute] = useState<Route>(() => routeFor(window.location.pathname + window.location.search));
   const page = route.page;
   const [session, setSession] = useState<Session | null>(null);
-  const [fleets, setFleets] = useState<FleetChoice[] | null>(null);
+  // Undefined while loading, null after a failed read. A tag must check all pending fleets.
+  const [fleets, setFleets] = useState<FleetChoice[] | null>();
+  const [fleetAttempt, setFleetAttempt] = useState(0);
   const [working, setWorking] = useState<string | null>(null);
   const [version, setVersion] = useState<CatalogVersion | null>(null);
   const [trialAccounts, setTrialAccounts] = useState<Account[] | null>(null);
@@ -587,17 +590,27 @@ export function App({ initialLanguage }: { initialLanguage: Language }) {
   useEffect(() => {
     // The fleets shared with the person, from ID through Catalog (CAT-50). Without an answer
     // only the own: a fleet no longer shared is left at once (CAT-48).
+    if (!session?.account) {
+      setFleets(undefined);
+      return;
+    }
+    const request = new AbortController();
+    const timer = window.setTimeout(() => request.abort(), 15_000);
     let active = true;
     const keep = (found: FleetChoice[] | null) => {
+      window.clearTimeout(timer);
       if (!active) return;
       setFleets(found);
       const now = workingNow.current;
       if (now && !found?.some((f) => f.owner === now)) switchFleet(null);
     };
-    if (session?.account) api.fleets().then(keep, () => keep(null));
-    else setFleets(null);
-    return () => { active = false; };
-  }, [session, switchFleet]);
+    api.fleets(request.signal).then(keep, () => keep(null));
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+      request.abort();
+    };
+  }, [session, switchFleet, fleetAttempt]);
 
   useEffect(() => {
     document.documentElement.lang = language;
@@ -632,6 +645,10 @@ export function App({ initialLanguage }: { initialLanguage: Language }) {
       fleets={fleets}
       working={working}
       onWorkIn={switchFleet}
+      onRetryFleets={() => {
+        setFleets(undefined);
+        setFleetAttempt(n => n + 1);
+      }}
       onChooseFleet={chooseFleet}
       onLanguage={() => {
         const next: Language = language === "sv" ? "en" : "sv";
