@@ -4292,6 +4292,14 @@
       "title": "Changes",
       "type": "array"
     },
+    "added_sections": {
+      "description": "Sträckor skapade i Bana. Behåll vid ny import om platserna stämmer.",
+      "items": {
+        "$ref": "#/$defs/Section"
+      },
+      "title": "Added Sections",
+      "type": "array"
+    },
     "taken": {
       "description": "Förslagen från Drift som tagits med, i ordning.",
       "items": {
@@ -4347,6 +4355,35 @@
       },
       "title": "Lengths",
       "type": "array"
+    },
+    "source_layout": {
+      "anyOf": [
+        {
+          "patternProperties": {
+            "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$": {
+              "$ref": "#/$defs/MapPoint"
+            }
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Planens ursprungliga lägen när CAD anger kartan i paketet (PLAN-02).",
+      "title": "Source Layout"
+    },
+    "cad_places": {
+      "description": "Driftplatsens id till motsvarande plats i CAD, även efter granskning.",
+      "patternProperties": {
+        "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+          "type": "string"
+        }
+      },
+      "title": "Cad Places",
+      "type": "object"
     }
   },
   "required": [

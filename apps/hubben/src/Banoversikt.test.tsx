@@ -52,6 +52,44 @@ describe("check-ins (LF14, S8)", () => {
     }
   });
 
+  it("shows a check-in at a halt between the fields without giving it a station or moving a train (LF28)", () => {
+    const drivers = iconsOf({ revision: "run", icons: [
+      { ...icon, place: "lvh", initials: "ÅK", photo: image },
+      { ...icon, place: "lvh", initials: "EL" },
+      { ...icon, place: "lvh", initials: "AL" },
+    ] }, "run");
+    for (const fold of [true, false]) {
+      const plain = meeting("06:15", { fold, prefix: "map-" });
+      const html = meeting("06:15", { fold, prefix: "map-", drivers });
+      expect(html).toContain("Lövhult · ÅK, EL, AL");
+      expect(html).toContain(image);
+      expect(html).toContain(">ÅK</text>");
+      expect(html).toContain(">+2</text>");
+      expect(html.match(/class="forarikoner"/g)).toHaveLength(1);
+      expect(html).not.toContain('data-station="lvh"');
+      expect(fields(html)).toEqual(fields(plain));
+      expect(description(html)).toBe(description(plain));
+    }
+  });
+
+  it("leaves room at a double track down the left edge without moving the chosen stations", () => {
+    const plan = { ...pkg, display: { reference_layout: {
+      nby: { x: 380, y: 0 }, asn: { x: 0, y: 0 }, mla: { x: 0, y: 420 }, sjv: { x: 380, y: 420 },
+    } } } as Package;
+    const { drawn, margin } = lineStrip(plan);
+    expect(drawn.boxes.get("mla")).toMatchObject({ x: 0 });
+    const drivers = iconsOf({ revision: "run", icons: [
+      { ...icon, place: "lvh" }, { ...icon, place: "lvh", initials: "ÅK" },
+    ] }, "run");
+    const html = meeting("06:15", { plan, drivers, prefix: "map-" });
+    const halt = html.split('class="hallplats"')[1]!;
+    const start = Number(halt.match(/transform="translate\(([^ ]+)/)?.[1]);
+    // The pair is 44 units wide, before the stroke. A phone clips at x=0.
+    expect(start - 22).toBeGreaterThan(0);
+    expect(start + 22).toBeLessThan(margin + drawn.boxes.get("asn")!.w / 2);
+    expect(fields(html)).toEqual(fields(meeting("06:15", { plan, prefix: "map-" })));
+  });
+
   it("allows only a same-hub photo reference for a shared check-in from the Pi (LF29)", () => {
     const photo = "/api/drift/1/drivers/map/photo/" + "a1".repeat(32);
     const render = (src: string) => meeting("06:12", { drivers: iconsOf({
@@ -196,6 +234,34 @@ describe("Banöversikt utan färger och pilar (DELT-13, SKARM-21)", () => {
     expect(moved).toContain("Mellanå, spår 1. Tåg 101 har kommit fram.");
     expect(moved).not.toContain("101 från Åsen");
     expect(description(meeting("06:24", { first: "arrived", second: "arrived" }))).not.toContain("väntas in");
+  });
+
+  it("uses the expected arrival and only a stabling time supplied by Drift (H41)", () => {
+    const view = (stabling_at: string | null, set_aside = false, language: "sv" | "en" = "sv") => {
+      const now = {
+        clock: { time: "00:02" }, clearances: [],
+        legs: [
+          { ...crossing[0], section: "s-asn-mla", state: "arrived", track: "1", arrival: "23:52",
+            terminus: { arrived_at: "23:58", set_aside, stabling_at } },
+          { ...crossing[1], section: "s-asn-mla", state: "on_the_way", track: "1", departure: "23:56", arrival: "00:05" },
+        ],
+      } as unknown as Now;
+      return renderToStaticMarkup(<Banoversikt now={now} pkg={pkg} language={language} />);
+    };
+    const seen = view("00:02");
+    expect(seen).toContain(">på väg hit · 00:05</text>");
+    expect(seen).toContain(">slutar här · ställs undan 00:02</text>");
+    expect(description(seen)).toContain("Tåg 102 väntas in. Planerad ankomst 00:05.");
+    expect(description(seen)).toContain("Tåg 101 har kommit fram. Ställs undan 00:02.");
+    expect(view("00:04")).toContain("ställs undan 00:04");
+    expect(view(null)).toContain(">slutar här</text>");
+    expect(view(null)).not.toContain("ställs undan");
+    expect(view(null, true)).not.toMatch(/slutar här|101 har kommit fram/);
+    const english = view("00:04", false, "en");
+    expect(english).toContain(">inbound · 00:05</text>");
+    expect(english).toContain(">terminates here · stabling 00:04</text>");
+    expect(description(english)).toContain("Scheduled arrival 00:05.");
+    expect(english).not.toMatch(/slutar här|ställs undan|väg hit/);
   });
 
   it("announces real waiting time only for the unanswered direction, also in English", () => {

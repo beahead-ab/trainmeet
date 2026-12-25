@@ -16,6 +16,7 @@ describe("Modulerna", () => {
     expect(html).toContain('href="/moduler/0e6c2f0a-1b2c-4d3e-8f40-5a6b7c8d9e0f"');
     expect(html.match(/class="cad-ritning liten"/g)?.length).toBe(2);
     expect(html).toContain("+ Ny modul");
+    expect(html).not.toContain("Exporten kommer");
   });
 
   it("counts the gables in the library and filters with chips", () => {
@@ -48,5 +49,7 @@ describe("Tomt bibliotek", () => {
     expect(html).toContain("+ Lägg till första modulen");
     expect(html).toContain('href="/gavelprofiler"');
     expect(html).toContain("FÖRSLAG TILLS DU GODKÄNT");
+    expect(html).not.toContain("Kommer i nästa steg");
+    expect(html).not.toContain("Kommer med fotot");
   });
 });

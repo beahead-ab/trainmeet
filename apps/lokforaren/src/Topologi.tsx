@@ -264,6 +264,9 @@ export function Topologi({ pkg, offer, text, position, standalone, mapRevision }
   }, [first, drawn?.width, available, pkg, offer.service.kind, offer.service.id]);
   if (!drawn) return standalone && pkg ? <p role="status">{text.noLayout}</p> : null;
   const at = new Map(drawn.places.map((place) => [place.id, place]));
+  // A halt or an industry may be a valid check-in without a station symbol
+  // on the schematic. Label it separately, never at the nearest station.
+  const unmarked = drivers.size ? pkg?.places.filter(p => !at.has(p.id) && drivers.has(p.id)) : null;
   const checkins = driverSummary(drivers, drawn.places, text.checkedInDrivers);
   return (
     <section className="lok-kort lok-topologi" aria-labelledby="lok-topologi-rubrik" id="topologi">
@@ -306,10 +309,22 @@ export function Topologi({ pkg, offer, text, position, standalone, mapRevision }
           )}
         </svg>
       </div>
+      {!!unmarked?.length && <ul className="lok-incheckningar" aria-label={text.checkedInDrivers}>
+        {unmarked.map(place => {
+          const icons = drivers.get(place.id)!;
+          const width = Math.min(icons.length, 4) * 22 + 4;
+          return <li key={place.id}>
+            <svg width={width} height={26} role="img" aria-label={icons.map(i => i.initials).join(", ")}>
+              <Checkins x={width / 2} y={13} icons={icons} title={text.checkedInDrivers} />
+            </svg>
+            {place.name}
+          </li>;
+        })}
+      </ul>}
       <p className="lok-topologi-forklaring">
         <span><i className="streck" aria-hidden="true" />{text.yourService}</span>
         <span><i className="prick" aria-hidden="true" />{text.stop}</span>
-        {checkins && <span><i className="forartecken" aria-hidden="true" />{text.checkedInDrivers}</span>}
+        {(checkins || !!unmarked?.length) && <span><i className="forartecken" aria-hidden="true" />{text.checkedInDrivers}</span>}
       </p>
       {mark && <p className="lok-bantag" role="status">
         {Icon.tag}<span><b>{mark.label}</b> · {text.byStations}</span>

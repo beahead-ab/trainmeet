@@ -135,7 +135,14 @@ try {
     return current;
   };
   if (started.status() === 404) {
+    await writer.route("**" + plan, route => route.abort(), { times: 1 });
     await writer.goto("/drift?traff=" + meet + "&version=1");
+    const retry = writer.locator("#no-meet").getByRole("button", { name: "Hämta träffarna igen" });
+    await retry.waitFor();
+    assert.ok(await retry.evaluate(el => el.getBoundingClientRect().height >= 44));
+    await snap(writer, "trafflistan");
+    assert.equal(await writer.locator("#first-choice, #start-meet").count(), 0);
+    await retry.press("Enter");
     await writer.waitForFunction(v => document.querySelector("#first-choice")?.value === v, meet + ":1");
     const select = writer.locator("#first-choice");
     const days = writer.locator("#first-day");

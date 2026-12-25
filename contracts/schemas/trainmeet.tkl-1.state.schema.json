@@ -233,6 +233,19 @@
       ],
       "default": null,
       "description": "Kontot som är inloggat i den här webbläsaren, i TKL i molnet."
+    },
+    "help_url": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Hjälp och fel i TrainMeet ID (KONTO-06), för den som är inloggad med ID.",
+      "title": "Help Url"
     }
   },
   "required": [

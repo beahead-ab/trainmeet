@@ -1156,6 +1156,10 @@ class OverviewPlace(Contract):
     routes: list[RemoteRouteHere] = Field(default_factory=list)
     trains: list[TrainOnTrack] = Field(default_factory=list)
     sections: list[SectionOverview] = Field(default_factory=list)
+    local_requests: list[LocalRequestHere] = Field(
+        default_factory=list,
+        description="Lokala områden stationen har bett om, utan svar än (FR20).",
+    )
 
 
 class Overview(Contract):

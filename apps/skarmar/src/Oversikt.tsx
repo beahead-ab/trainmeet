@@ -3,7 +3,7 @@ import { MoreTrains } from "./Bana";
 import { Banoversikt, useDriverIcons, BanaSvep, nextHappenings, numbers, sectionLabel, SWEDISH, trafficOf, type Leg, type Package as HubPackage } from "@trainmeet/hubben";
 export { nextHappenings, numbers, type Happening } from "@trainmeet/hubben";
 import type { Package, ScreenPicture } from "./api";
-import { clockText, type ClockReading } from "./Klocka";
+import { clockText, WaitingForPackage, type ClockReading } from "./Klocka";
 
 // Skärm · Översikt (SKARM-18): the clock, four numbers, Banöversikten smaller, the next four
 // things that happen and the trains on the line just now.
@@ -11,11 +11,12 @@ import { clockText, type ClockReading } from "./Klocka";
 type Now = NonNullable<ScreenPicture["now"]>;
 const DAYS: Record<string, string> = { mon: "Måndag", tue: "Tisdag", wed: "Onsdag", thu: "Torsdag", fri: "Fredag", sat: "Lördag", sun: "Söndag" };
 
-export function OversiktView({ picture, pkg, fetchedAt, now, notice }: ClockReading & { pkg: Package | null }) {
+export function OversiktView(props: ClockReading & { pkg: Package | null }) {
+  const { picture, pkg, fetchedAt, now, notice } = props;
   const swipe = useNarrow();
   const seen = picture.now as Now | null | undefined;
   const drivers = useDriverIcons(pkg && !notice ? seen?.switch_revision : null);
-  if (!seen || !pkg) return <p className="laddar" role="status">{notice ?? "Hämtar träffen …"}</p>;
+  if (!seen || !pkg) return <WaitingForPackage {...props}>Hämtar träffen …</WaitingForPackage>;
   const hub = pkg as unknown as HubPackage;
   const traffic = trafficOf(hub, seen);
   const names = new Map(pkg.places.map((place) => [place.id, place.name]));

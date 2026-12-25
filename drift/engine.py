@@ -3027,8 +3027,8 @@ class Drift:
         )
 
     def exit_signal(self, place: str, exit_id: str) -> events.ExitSignalSet | None:
-        """The latest aspect TKL gave for the exit at the place, for Lokföraren's körplan and
-        the neighbour (LOK-08); None before the first."""
+        """The latest aspect TKL gave for the exit at the place, for Lokföraren's körplan
+        (LOK-08); None before the first."""
         return self.exit_signals.get((place, exit_id))
 
     def _section(self, section_id: str) -> Section | None:

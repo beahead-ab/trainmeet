@@ -600,6 +600,55 @@ def test_the_games_settings_hide_or_show_reality_and_the_clearances(drift: Drift
     assert plan.rows[-1].last and plan.rows[-1].place == "nby"
 
 
+def test_the_exit_signal_reaches_the_korplan(drift: Drift) -> None:
+    """LOK-08: TKL's signal.exit goes through Drift to the driver's körplan. The app never
+    treats proceed as departure (LOK-11)."""
+    drivers.claim(drift, D1, "anna", at(1))
+    service = drivers.find(drift, D1)
+    assert service is not None
+    plan = drivers.korplan(drift, service, at(2), len(drift.history))
+    assert plan.rows[0].exit_signal is None
+    send(
+        drift,
+        "nby",
+        Action.SIGNAL_EXIT,
+        at(3),
+        exit="o",
+        section="s-nby-asn",
+        aspect="proceed",
+        call="t101-nby",
+    )
+    plan = drivers.korplan(drift, service, at(4), len(drift.history))
+    shown = plan.rows[0].exit_signal
+    assert shown is not None
+    assert (shown.aspect, shown.to_place) == (station.ExitSignalAspect.PROCEED, "asn")
+    send(
+        drift,
+        "nby",
+        Action.SIGNAL_EXIT,
+        at(5),
+        exit="v",
+        section="s-nby-asn",
+        aspect="stop",
+        call="t103-nby",
+    )
+    plan = drivers.korplan(drift, service, at(6), len(drift.history))
+    shown = plan.rows[0].exit_signal
+    assert shown is not None and shown.aspect == station.ExitSignalAspect.PROCEED, (
+        "another train's call does not replace this departure's aspect"
+    )
+    send(drift, "nby", Action.SIGNAL_EXIT, at(7), exit="o", section="s-nby-asn", aspect="stop")
+    plan = drivers.korplan(drift, service, at(8), len(drift.history))
+    shown = plan.rows[0].exit_signal
+    assert shown is not None and shown.aspect == station.ExitSignalAspect.STOP
+    again = Drift(drift.package, list(drift.history), now=at(8))
+    held = drivers.find(again, D1)
+    assert held is not None
+    kept = drivers.korplan(again, held, at(8), len(again.history))
+    assert kept.rows[0].exit_signal is not None
+    assert kept.rows[0].exit_signal.aspect == station.ExitSignalAspect.STOP
+
+
 def test_a_change_during_the_game_is_marked_for_ten_game_minutes(drift: Drift) -> None:
     """LOK-24, LOK-41: a change shows at once and is marked, with no acknowledgement; the mark
     stays ten game minutes. At 4×, that is two and a half real minutes."""
