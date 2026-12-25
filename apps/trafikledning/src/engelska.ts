@@ -360,7 +360,7 @@ export const en = {
   "PIN-koderna är inte lika.": "The PINs are not the same.",
   "Koderna stämmer": "The PINs match",
   "Ruta 2 av 3": "Step 2 of 3",
-  "Namn och träffnät": "Name and meet network",
+  "Hubbens namn": "Hub name",
   "Vad heter Hubben?": "What is the Hub called?",
   "Välj ett namn som deltagarna känner igen.": "Choose a name that the participants recognise.",
   "På en Pi kan du välja nät under kugghjulet när du har loggat in.": "On a Pi you can choose the network under the cogwheel when you have logged in.",
