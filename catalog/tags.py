@@ -116,7 +116,7 @@ class Limiter:
         self._lock = threading.Lock()
 
     def allow_person(self, owner: UUID) -> bool:
-        with self.db.transaction() as conn:
+        with self.db.owner_transaction(owner) as conn:
             row = conn.execute(
                 "INSERT INTO tag_lookup_counter (owner_id, window_start, count) "
                 "VALUES (%(o)s, now(), 1) ON CONFLICT (owner_id) DO UPDATE SET "
