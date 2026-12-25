@@ -19,7 +19,7 @@ import {
   type TypeData,
   type VehicleKind,
 } from "./api";
-import { Crumbs, dateText, ErrorLine, kindText, problemText, type Ctx, type T } from "./common";
+import { cancelClick, Crumbs, dateText, ErrorLine, kindText, problemText, useHold, type Ctx, type T } from "./common";
 import { EvidenceTable, staleCount } from "./Evidence";
 import type { Language } from "./i18n";
 import { changePrototypePath, PATHS, prototypePath } from "./routes";
@@ -458,7 +458,7 @@ export type ProposalViewProps = {
 };
 
 export function ProposalView({ ctx, draft, register, change, busy, error, onDraft, onSend }: ProposalViewProps) {
-  const { t, navigate, language } = ctx;
+  const { t, language } = ctx;
   const id = useId();
   const set = (update: Partial<Draft>) => onDraft?.({ ...draft, ...update });
   const back = change ? prototypePath(change.id) : PATHS.prototypes;
@@ -541,7 +541,7 @@ export function ProposalView({ ctx, draft, register, change, busy, error, onDraf
         <p className="cat-hjalp">{t("protoReviewNote")}</p>
         <ErrorLine text={error} />
         <div className="cat-formknappar">
-          <a className="tm-knapp" href={back} onClick={linkClick(navigate, back)}>
+          <a className="tm-knapp" href={back} onClick={cancelClick(ctx, back)}>
             {t("cancel")}
           </a>
           <button type="submit" className="tm-knapp primar" disabled={busy || !readyToSend(draft) || !register}>
@@ -580,6 +580,8 @@ export function ProposalPage({ ctx, id }: { ctx: Ctx; id?: string }) {
   const register = useRegister();
   const [change, setChange] = useState<Prototype | null>(null);
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
+  const [written, setWritten] = useState(false);
+  useHold(ctx, written);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -591,7 +593,8 @@ export function ProposalPage({ ctx, id }: { ctx: Ctx; id?: string }) {
       },
       (failure) => setError(problemText(ctx.t, failure)),
     );
-  }, [id, ctx.t]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- read once: what is written stays
+  }, [id]);
   if (id && !change) return error ? <ErrorLine text={error} /> : <p className="cat-laddar">{ctx.t("loading")}</p>;
   const send = async () => {
     if (!register) return;
@@ -599,13 +602,17 @@ export function ProposalPage({ ctx, id }: { ctx: Ctx; id?: string }) {
     setError(null);
     try {
       const sent = await api.propose(proposalOf(draft, register, change));
+      ctx.hold?.(false);
       ctx.navigate?.(prototypePath(sent.prototype));
     } catch (failure) {
       setError(failure instanceof ApiError && failure.code === "changed" ? ctx.t("protoChanged") : problemText(ctx.t, failure));
       setBusy(false);
     }
   };
-  return <ProposalView ctx={ctx} draft={draft} register={register} change={change} busy={busy} error={error} onDraft={setDraft} onSend={() => void send()} />;
+  return <ProposalView ctx={ctx} draft={draft} register={register} change={change} busy={busy} error={error} onDraft={(next) => {
+    setDraft(next);
+    setWritten(true);
+  }} onSend={() => void send()} />;
 }
 
 // --- Granskningskön (CAT-164, CAT-165) -------------------------------------------------------------

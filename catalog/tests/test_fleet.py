@@ -121,6 +121,87 @@ def test_a_draft_needs_nothing_but_ready_needs_kind_and_litt_or_number(
     assert ready.status_code == 201
 
 
+def test_a_draft_is_picked_up_again_and_made_ready(client: TestClient) -> None:
+    """CAT-62: a draft keeps what is written, and becomes ready when it has what it needs."""
+    draft = client.post(API + "/vehicles", json={"litt": "Hbis", "note": "taket är löst"}).json()
+    again = client.get(f"{API}/vehicles/{draft['id']}").json()
+    assert (again["status"], again["litt"], again["note"]) == ("draft", "Hbis", "taket är löst")
+    assert problem(change(client, again, status="ready")) == (422, "not_ready")
+    same = client.get(f"{API}/vehicles/{draft['id']}").json()
+    assert (same["status"], same["version"]) == ("draft", 1)  # the no changed nothing
+    ready = change(client, same, status="ready", kind="freight_wagon")
+    assert (ready.status_code, ready.json()["status"]) == (200, "ready")
+    assert (ready.json()["id"], ready.json()["note"]) == (draft["id"], "taket är löst")
+    assert problem(change(client, ready.json(), litt="", number="")) == (422, "not_ready")
+
+
+def test_two_alike_are_two_vehicles_and_the_number_is_never_tidied(client: TestClient) -> None:
+    """CAT-52, CAT-55, CAT-56: five of the same model are five vehicles, with their own ids and
+    numbers, and a number is text exactly as it stands on the vehicle."""
+    first, second = add(client, number="0 07-1"), add(client, number="0 07-1")
+    assert first["id"] != second["id"]
+    assert [v["number"] for v in (first, second)] == ["0 07-1", "0 07-1"]
+    other = change(client, second, number="00 72").json()
+    assert other["number"] == "00 72"
+    assert client.get(f"{API}/vehicles/{first['id']}").json()["number"] == "0 07-1"
+    assert search(client).total == 2
+
+
+def test_what_catalog_sets_itself_cannot_be_written(client: TestClient) -> None:
+    """The id, the owner, the state, the tag, the EVN and where a value came from are Catalog's
+    own. A browser that sends them is not refused, since a contract's unknown fields never are,
+    but they change nothing and do not come back."""
+    others = {
+        "id": "00000000-0000-0000-0000-000000000001",
+        "owner": str(TRIAL_ACCOUNTS[1].id),
+        "owner_id": str(TRIAL_ACCOUNTS[1].id),
+        "state": "lent",
+        "evn": {"text": "31 74 000 0 000-0"},
+        "tags": [{"uid": "04a1b2c3d4e5f6"}],
+        "field_sources": {"litt": "prototype"},
+        "legacy": {"x": "y"},
+        "prototype": "00000000-0000-0000-0000-000000000001",
+        "is_admin": True,
+    }
+    plain, forged = add(client), add(client, **others)
+    own = {"id", "created_at", "updated_at"}
+    assert {k: v for k, v in forged.items() if k not in own} == {
+        k: v for k, v in plain.items() if k not in own
+    }
+    assert forged["id"] != others["id"]
+    changed = change(client, forged, operator="SJ", **others)
+    assert changed.status_code == 200, changed.text
+    after = changed.json()
+    own = {"version", "operator", "updated_at"}
+    assert {k: v for k, v in after.items() if k not in own} == {
+        k: v for k, v in forged.items() if k not in own
+    }
+    assert (after["version"], after["operator"]) == (2, "SJ")
+    assert search(client).total == 2
+
+
+def test_a_value_that_cannot_be_right_is_refused(client: TestClient) -> None:
+    vehicle = add(client)
+    engine = {"kind": "locomotive", "litt": "Rc6"}
+    for wrong in (
+        {"kind": "rymdskepp"},
+        {"status": "klart"},
+        {"litt": "x" * 200},
+        {"note": "x" * 2001},
+        {"scale": "skala ett till åttiosju"},
+        {"place": "Låda 1"},
+        {**engine, "dcc_address": "123456789"},
+        {**engine, "functions": [{"number": 69, "name": "Ljus"}]},
+        {**engine, "functions": [{"number": -1, "name": "Ljus"}]},
+    ):
+        assert client.post(API + "/vehicles", json={**HBIS, **wrong}).status_code == 422, wrong
+        assert change(client, vehicle, **wrong).status_code == 422, wrong
+    # Nor a place that is not one of the owner's.
+    unknown = change(client, vehicle, place="00000000-0000-0000-0000-000000000001")
+    assert unknown.status_code == 422
+    assert client.get(f"{API}/vehicles/{vehicle['id']}").json() == vehicle
+
+
 def test_dcc_address_and_functions_are_for_engines_only(client: TestClient) -> None:
     wagon = client.post(API + "/vehicles", json={**HBIS, "dcc_address": "3"})
     assert problem(wagon) == (422, "dcc_only_engines")
@@ -254,6 +335,30 @@ def test_filter_on_whether_the_vehicle_has_a_tag(client: TestClient) -> None:
     assert everything.total == 2
     assert everything.counts[VehicleState.HOME] == 2
     assert everything.counts[VehicleState.LENT] == 0
+
+
+def test_the_filters_narrow_each_other_and_the_counts_follow(client: TestClient) -> None:
+    """CAT-65: text and every filter together. The count per state follows the other filters but
+    not the state chosen, so that the buttons say what a press will show."""
+    box = client.post(API + "/places", json={"name": "Låda 1"}).json()
+    add(client, place=box["id"])
+    lent = add(client, number="21 74 245 2 254-8", place=box["id"])
+    add(client, litt="Hbis-x", number="7", scale="N", place=box["id"])
+    add(client, kind="locomotive", litt="Rc6", number="1340", operator="SJ")
+    body = {"to": "Kim", "version": lent["version"]}
+    answer = client.post(f"{API}/vehicles/{lent['id']}/lend", json=body)
+    assert answer.status_code == 200, answer.text
+    found = search(client, q="hbis", scale="H0", place=box["id"], state="home")
+    assert [v.number for v in found.vehicles] == ["21 74 245 2 253-0"]
+    assert (found.counts[VehicleState.HOME], found.counts[VehicleState.LENT]) == (1, 1)
+    assert found.total == 2
+    away = search(client, q="hbis", scale="H0", place=box["id"], state="lent")
+    assert [v.number for v in away.vehicles] == ["21 74 245 2 254-8"]
+    assert (away.counts, away.total) == (found.counts, 2)
+    nothing = search(client, q="hbis", kind="locomotive")
+    assert (nothing.vehicles, nothing.total) == ([], 0)
+    assert set(nothing.counts.values()) == {0}
+    assert search(client, q="sj", kind="locomotive", scale="N").total == 0
 
 
 # --- Places, moving, lending and the history -------------------------------------------------

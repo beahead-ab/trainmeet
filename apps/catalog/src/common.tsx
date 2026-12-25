@@ -19,6 +19,10 @@ export type Ctx = {
   shareUrl?: string | null;
   /** Work in another fleet, on the same page: null for the person's own (CAT-50). */
   workIn?: (owner: string | null) => void;
+  /** Catalog said no in someone else's fleet: ask again which fleets are shared (CAT-48). */
+  askFleets?: () => void;
+  /** Something written on the page is not saved: ask before another page is opened. */
+  hold?: (unsaved: boolean) => void;
   /** The fleets the person can work in: their own first (CAT-50). */
   fleets?: FleetChoice[] | null;
   /** The tokens left on the person's own account (TOKEN-01), from the session. */
@@ -26,6 +30,40 @@ export type Ctx = {
   /** Tokens in TrainMeet ID, where one buys more (TOKEN-01), from the session. */
   tokensUrl?: string | null;
 };
+
+/** A no that comes when the sharing has ended or the right has changed while one works in the
+ * fleet. The app then asks again, and leaves a fleet that is no longer shared (CAT-48). */
+export function noInFleet(ctx: Ctx, failure: unknown): void {
+  if (failure instanceof ApiError && (failure.status === 404 || failure.status === 403)) ctx.askFleets?.();
+}
+
+/** While unsaved is true, the app asks before it leaves the page, and so does the browser. */
+export function useHold(ctx: Ctx, unsaved: boolean): void {
+  const { hold } = ctx;
+  useEffect(() => {
+    if (!unsaved) return;
+    const leaving = (event: BeforeUnloadEvent) => event.preventDefault();
+    hold?.(true);
+    window.addEventListener("beforeunload", leaving);
+    return () => {
+      hold?.(false);
+      window.removeEventListener("beforeunload", leaving);
+    };
+  }, [hold, unsaved]);
+}
+
+/** Avbryt is a yes to leave what is written: it goes back without a question. */
+export function cancelClick(ctx: Ctx, href: string) {
+  const { navigate } = ctx;
+  return linkClick(
+    navigate &&
+      ((to) => {
+        ctx.hold?.(false);
+        navigate(to);
+      }),
+    href,
+  );
+}
 
 /** The owner may do everything; someone the fleet is shared with less (CAT-46). */
 export const isOwner = (ctx: Ctx) => (ctx.right ?? "owner") === "owner";

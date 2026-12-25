@@ -157,4 +157,18 @@ describe("a club's fleet (CAT-51, C39)", () => {
     expect(html).toContain("Till min egen vagnpark");
     expect(render({ session, fleets, working: null })).not.toContain("Du arbetar i");
   });
+
+  it("offers the choice of fleet also when the own fleet is empty (CAT-50)", () => {
+    const html = render({ session, fleets, working: null, fleet: undefined });
+    expect(html).toContain('<select id="vagnpark">');
+    expect(html).toContain("Vagnparken · Västby MJK");
+    expect(render({ session, fleets: fleets.slice(0, 1), working: null, fleet: undefined })).not.toContain('id="vagnpark"');
+  });
+
+  it("says that a fleet is no longer shared, in the own fleet only (CAT-48)", () => {
+    const said = "Vagnparken · Västby MJK delas inte med dig längre. Du är i din egen vagnpark.";
+    expect(render({ session, fleets: fleets.slice(0, 1), working: null, ended: "Vagnparken · Västby MJK" })).toContain(said);
+    expect(render({ session, fleets, working: club, ended: "Vagnparken · Västby MJK" })).not.toContain("delas inte med dig längre");
+    expect(render({ session, fleets, working: null })).not.toContain("delas inte med dig längre");
+  });
 });
