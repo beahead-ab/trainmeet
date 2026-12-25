@@ -15,8 +15,9 @@ from uuid import uuid4
 import pytest
 
 from contracts.meet import MeetPackage
+from contracts.reasons import Reason
 from contracts.terminal import Frame
-from drift.engine import Drift
+from drift.engine import Drift, Refused
 from drift.terminal import Box, Boxes
 
 START = datetime(2026, 11, 6, 12, 0, tzinfo=UTC)
@@ -521,3 +522,28 @@ def test_every_track_notice_fits_on_the_box(lab: Lab) -> None:
     for notice in ("12345 ANK SP12A", "12345 UPPT SPÅR", "UNDANSTÄLLT", "FLERA TÅG ADMIN"):
         box.notice, box.notice_hint, box.notice_until = notice, "12345", None
         assert [len(line) for line in lab.frame("nby")["lines"]] == [16, 16]
+
+
+def test_a_refused_press_names_the_train_only_when_the_press_was_about_it(
+    lab: Lab, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The train in Logg (#372): the one the refused command was for, never the one that
+    happened to be on the display when an old picture's key came in."""
+    lab.lookup("101")
+    lab.accept("asn", "#")
+    view, box = lab.view(), lab.boxes["nby"]
+    old = view.frame(box)["view_token"]
+    view.press(box, {"command_id": "late", "view_token": "x" * 24, "key": "#"})
+
+    def refuse(*_: Any, **__: Any) -> Any:
+        raise Refused(Reason.DEPARTURE_NOT_RESERVED)
+
+    monkeypatch.setattr(lab.drift, "command", refuse)
+    view.press(box, {"command_id": "depart", "view_token": old, "key": "#"})
+    now = view.frame(box)["view_token"]
+    view.press(box, {"command_id": "unknown", "view_token": now, "key": "9"})
+    assert [(r.key, r.train_number) for r in view.refusals] == [
+        ("#", None),
+        ("#", "101"),
+        ("9", None),
+    ]

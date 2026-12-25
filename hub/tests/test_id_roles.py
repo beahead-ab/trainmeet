@@ -7,6 +7,7 @@ logged in with ID may do, asked of ID's API at every call (C35). A pretend ID an
 
 from __future__ import annotations
 
+import json
 import uuid
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -42,6 +43,8 @@ class PretendIdApi(PretendId):
     roles: dict[str, list[str]] = field(default_factory=dict)
     club_admin: bool = False
     answering: bool = True
+    account_gone: bool = False
+    """The account is removed in TrainMeet ID (KONTO-31)."""
     asked: list[str] = field(default_factory=list)
 
     def handle(self, request: httpx.Request) -> httpx.Response:
@@ -54,6 +57,9 @@ class PretendIdApi(PretendId):
                 return httpx.Response(502)
             assert request.headers["authorization"] == "Bearer app-token"
             self.asked.append(request.url.path)
+            if request.url.path == "/api/id/1/apps/gone":
+                people = json.loads(request.content)["people"]
+                return httpx.Response(200, json={"gone": people if self.account_gone else []})
             person = request.url.params["person"]
             assert person == self.subject
             if request.url.path == "/api/id/1/apps/access":
@@ -61,6 +67,8 @@ class PretendIdApi(PretendId):
                 held = list(self.roles.get(meet, []))
                 if self.club_admin:
                     held.append("admin")
+                if self.account_gone:
+                    held = []
                 return httpx.Response(200, json={"person": person, "resource": {}, "roles": held})
             if request.url.path == "/api/id/1/apps/meets":
                 return httpx.Response(200, json=[self.meet(m) for m in (AUTUMN, OTHER)])

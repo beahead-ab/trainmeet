@@ -12,7 +12,8 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from enum import StrEnum
-from typing import Any, Final
+from typing import Annotated, Any, Final
+from uuid import UUID
 
 from pydantic import Field, model_validator
 
@@ -25,6 +26,7 @@ from contracts.station_outside import StationOutside
 
 PROTOCOL: Final = "trainmeet.sync/1"
 HEADER: Final = "TrainMeet-Sync"  # the protocol each call speaks
+BUILD_HEADER: Final = "TrainMeet-Build"  # the change the calling Pi is built from (#348)
 CODE = Field(pattern=r"^[0-9]{6}$", description="Sex siffror. Gäller en gång, i 15 minuter.")
 
 
@@ -35,6 +37,9 @@ class Hello(Contract):
     hub_id: Id = Field(description="Hubbens id: slumpat vid första start, inte hemligt.")
     hub_name: Text
     software: Text = Field(description="Hubbens programversion, till exempel 0.1.0.")
+    build: str | None = Field(
+        default=None, max_length=40, description="Ändringen hubben är byggd från."
+    )
 
 
 class LinkCode(Contract):
@@ -83,6 +88,9 @@ class VersionList(Contract):
     publications: dict[str, PublicationDetails] = Field(default_factory=dict)
     mark: Text = Field(description="Listans kännetecken: ändras när en version publiceras.")
     home: Home | None = Field(default=None, description="Träffens hem, som molnet ser det.")
+    build: str | None = Field(
+        default=None, max_length=40, description="Ändringen molnet är byggt från nu."
+    )
 
 
 class Follower(Contract):
@@ -93,6 +101,10 @@ class Follower(Contract):
     software: Text
     linked: datetime
     heard: datetime | None = Field(default=None, description="När Pi:n senast hördes av.")
+    same_build: bool | None = Field(
+        default=None,
+        description="Kör Pi:n och molnet samma version? Okänt om någon av dem inte säger det.",
+    )
 
 
 class CloudLink(Contract):
@@ -112,6 +124,10 @@ class CloudLink(Contract):
     home_pending: bool = Field(
         default=False,
         description="Flytten väntar på besked. Lämna tillbaka om home_here, annars Ta hem.",
+    )
+    same_build: bool | None = Field(
+        default=None,
+        description="Kör Pi:n och molnet samma version? Okänt om någon av dem inte säger det.",
     )
 
 
@@ -484,3 +500,25 @@ class PiRoles(Contract):
     längre på Pi:n när den har internet (KONTO-37, ID8)."""
 
     roles: dict[str, list[str]]
+    gone: bool = Field(
+        default=False,
+        description="Kontot är borttaget i TrainMeet ID (KONTO-31): personen loggas ut på Pi:n.",
+    )
+
+
+class PiPeopleAsk(Contract):
+    """Pi:n frågar molnhubben om någon den har uppgifter om har tagit bort sitt konto medan den
+    var utan internet (KONTO-31, #345). Bara Pi:n med sin nyckel frågar."""
+
+    keys: list[Annotated[str, Field(max_length=100)]] = Field(
+        max_length=100,
+        description="Namnen på nycklarna (kid) som Pi:n har från det TrainMeet ID biljetterna kom "
+        "ifrån. Molnhubben svarar bara för sitt eget ID.",
+    )
+    people: list[UUID] = Field(max_length=500)
+
+
+class PiPeopleGone(Contract):
+    """De av personerna som inte längre har något konto i TrainMeet ID."""
+
+    gone: list[UUID]

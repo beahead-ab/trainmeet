@@ -359,6 +359,8 @@ describe("Deck (SD46, SD58, SD35, SD36)", () => {
   const decks: Decks = {
     usb: true,
     usb_problem: null,
+    network: true,
+    network_problem: null,
     decks: [
       { serial: "XL0001", model: "xl", name: "XL", grid: { columns: 8, rows: 4, dials: 0, strip: false, info: false, touch: 0, pedals: 0 }, workplace: "1", connection: "usb", tried: false, settings: null, blinking: false },
       {
@@ -386,7 +388,29 @@ describe("Deck (SD46, SD58, SD35, SD36)", () => {
     onBlink: vi.fn(),
     onChange: vi.fn(),
     onForget: vi.fn(),
+    onTake: vi.fn(),
     ...more,
+  });
+
+  it("says which TKL has a deck in a Network Dock, and takes it over only when asked (#359)", () => {
+    const none = renderToStaticMarkup(<DeckTab {...deckProps()} />);
+    expect(none).not.toContain("Ta över");
+    const docked = [
+      { serial: "DOCK1", model: "xl", name: "XL", use: "busy", by: "Norrby" },
+      { serial: "DOCK2", model: "15", name: "Stream Deck 15", use: "free", by: "Sörby" },
+    ];
+    const props = deckProps({ decks: { ...decks, docked } as unknown as Decks });
+    const markup = renderToStaticMarkup(<DeckTab {...props} />);
+    expect(markup).toContain("Används nu av TKL på Norrby");
+    expect(markup).toContain("Norrby släpper decket direkt när du tar över.");
+    expect(markup).toContain("Ledigt. TKL på Sörby använde det senast");
+    const all = elements(DeckTab(props));
+    (buttonsNamed(all, "Ta över")[0]?.props.onClick as () => void)();
+    expect(props.onTake).toHaveBeenCalledWith("DOCK1");
+    (buttonsNamed(all, "Använd här")[0]?.props.onClick as () => void)();
+    expect(props.onTake).toHaveBeenLastCalledWith("DOCK2");
+    const busy = elements(DeckTab(deckProps({ busy: true, decks: { ...decks, docked } as unknown as Decks })));
+    expect(buttonsNamed(busy, "Ta över")[0]?.props.disabled).toBe(true);
   });
 
   it("lists the decks with their connection and Inte provad, and Blinka finds one", () => {
@@ -394,6 +418,7 @@ describe("Deck (SD46, SD58, SD35, SD36)", () => {
     const markup = renderToStaticMarkup(<DeckTab {...props} />);
     expect(markup).toContain("Inkopplat över USB");
     expect(markup).toContain("Decket sköts av TKL över USB.");
+    expect(markup).toContain("TKL hittar deck genom Network Dock på nätverket.");
     expect(markup).toContain("Inte inkopplat");
     expect((markup.match(/Inte provad</g) ?? []).length).toBe(1);
     expect(markup).toContain(">Tågen<");
@@ -409,6 +434,14 @@ describe("Deck (SD46, SD58, SD35, SD36)", () => {
     (buttonsNamed(all, "Koppla in ett deck")[0]?.props.onClick as () => void)();
     expect(props.onConnect).toHaveBeenCalled();
     expect(renderToStaticMarkup(<DeckTab {...deckProps({ hid: false, decks: { ...decks, usb: false } })} />)).toContain("WebHID");
+    const viaDock = {
+      ...decks,
+      decks: [{ ...decks.decks![0]!, serial: "DOCK1", connection: "network-dock" as const }],
+    } as Decks;
+    const docked = renderToStaticMarkup(<DeckTab {...deckProps({ decks: viaDock, chosen: "DOCK1" })} />);
+    expect(docked).toContain("Inkopplat genom Network Dock");
+    expect(docked).toContain("Decket sköts av TKL genom Network Dock.");
+    expect(docked).toContain("Inte provad");
   });
 
   it("sets brightness, hold, sleep, the lock key, the start page and the workplace, and forgets a deck", () => {

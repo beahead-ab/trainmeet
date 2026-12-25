@@ -4,9 +4,10 @@
   "title": "trainmeet.tkl-1.deck-open",
   "$defs": {
     "DeckConnection": {
-      "description": "How a deck is connected (SD50): a local TKL owns it over USB; in the cloud the browser\ndrives it with WebHID; or it is the deck on the screen (SD59).",
+      "description": "How a deck is connected (SD50, SD57): a local TKL owns it over USB or through a Network\nDock; in the cloud the browser drives it with WebHID; or it is the deck on the screen\n(SD59).",
       "enum": [
         "usb",
+        "network-dock",
         "webhid",
         "skarm"
       ],

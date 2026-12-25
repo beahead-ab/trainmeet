@@ -80,6 +80,19 @@
       "description": "Flytten väntar på besked. Lämna tillbaka om home_here, annars Ta hem.",
       "title": "Home Pending",
       "type": "boolean"
+    },
+    "same_build": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Kör Pi:n och molnet samma version? Okänt om någon av dem inte säger det.",
+      "title": "Same Build"
     }
   },
   "required": [

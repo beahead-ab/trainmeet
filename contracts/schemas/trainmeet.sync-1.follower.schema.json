@@ -40,6 +40,19 @@
       "default": null,
       "description": "När Pi:n senast hördes av.",
       "title": "Heard"
+    },
+    "same_build": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Kör Pi:n och molnet samma version? Okänt om någon av dem inte säger det.",
+      "title": "Same Build"
     }
   },
   "required": [

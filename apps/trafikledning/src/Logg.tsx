@@ -389,7 +389,7 @@ function LogResults({ now, pkg = null, clients, place, train, observe, blocked, 
       <Chips label={t("Händelseslag")}>
         {categories.map((key) => <Chip key={key} label={groups[key]} pressed={group === key} count={data ? counts[key] : undefined} onClick={() => choose(key)} />)}
       </Chips>
-      {train && <p className="liten">{t("Avvisade kommandon saknar tågnummer. Välj alla tåg för att se dem.")}</p>}
+      {train && <p className="liten">{t("Avvisade kommandon utan känt tåg visas när alla tåg är valda.")}</p>}
       <div className="log-panels">
         <section className="log-list" aria-labelledby="log-heading">
           <header><h2 id="log-heading">{t("Händelser")}</h2>
@@ -419,7 +419,7 @@ function LogResults({ now, pkg = null, clients, place, train, observe, blocked, 
             <li>{archive ? t("Du kan läsa och exportera den avslutade körningen. Trafiken påverkas inte.") : t("Tidshopp ändrar aldrig ordningen i loggen. Du kan ångra det senaste hoppet när Hubben leder träffen.")}</li>
             <li>{t("När klockan går påminner Drift om en obesvarad begäran var tredje minut i verklig tid.")}</li>
             <li>{t("På en automatisk slutstation kan automatiken ställa undan tåget. När det sista tåget har flyttats frigörs spåret.")}</li>
-            <li>{t("Avvisade kommandon visas med skälet. De ändrar inget i trafiken.")}</li>
+            <li>{t("Avvisade kommandon visas med skälet. De ändrar inget i trafiken. Tåget visas när kommandot säkert gällde ett visst tåg, annars ett streck.")}</li>
             {!archive && <li>{t("Efter träffen kan arrangören öppna och exportera den avslutade körningen.")}</li>}
           </ul>
           <h2 id="log-export" tabIndex={-1}>Export</h2>

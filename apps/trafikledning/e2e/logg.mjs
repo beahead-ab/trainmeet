@@ -195,13 +195,13 @@ try {
     // Advance polling explicitly, so a scheduled read cannot consume a simulated change.
     await page.clock.install({ time: new Date("2026-12-12T16:43:00Z") });
     await page.clock.pauseAt(new Date("2026-12-12T16:43:01Z"));
-    let run = "a", refusalRun = "a", empty = false, deny = false, revokeAfterRead = false;
+    let run = "a", refusalRun = "a", empty = false, deny = false, revokeAfterRead = false, named = null;
     await page.route("**/api/drift/1/**", async (route) => {
       const url = new URL(route.request().url());
       const denied = url.pathname.endsWith("/refusals");
       if (deny && denied) return route.fulfill({ status: 403, json: { detail: "Åtkomst nekad." } });
       const number = url.searchParams.get("number");
-      const json = denied ? [refusal] : empty ? [] : events.filter((e) => !number || e.data.leg_at_event.train_number === number);
+      const json = denied ? [named ? { ...refusal, train_number: named } : refusal] : empty ? [] : events.filter((e) => !number || e.data.leg_at_event.train_number === number);
       const headers = { "X-TrainMeet-Run": denied ? refusalRun : run };
       if (denied && revokeAfterRead) deny = true;
       await route.fulfill({ json, headers });
@@ -229,7 +229,21 @@ try {
     await page.getByText("Visar 26 av 31").waitFor();
     await filter.selectOption({ label: "116" });
     await page.getByText("Visar 1 av 1").waitFor();
+    await page.getByText("Avvisade kommandon utan känt tåg visas när alla tåg är valda.").waitFor();
+    // The hub knows which train a refused command was for (#372): it follows the train's filter.
+    named = "116";
+    await tick();
+    await page.getByText("Visar 2 av 2").waitFor();
+    const told = page.locator("#log tr").filter({ hasText: refusal.message }).locator("td");
+    assert.deepEqual((await told.allTextContents()).slice(3, 5), ["116", "Avvisat"]);
+    named = null;
+    await tick();
+    await page.getByText("Visar 1 av 1").waitFor();
     await filter.selectOption("");
+    await page.getByRole("searchbox").fill(refusal.message);
+    await page.getByText("Visar 1 av 1").waitFor();
+    assert.equal(await told.nth(3).textContent(), "–");
+    await page.getByRole("searchbox").fill("");
     await page.getByText("Visar 13 av 31").waitFor();
     await summary("PDF per driftplats");
     assert.ok(await button("Hämta PDF").isDisabled());
@@ -290,11 +304,11 @@ try {
     await filter.selectOption("41");
     await live();
     await summary("Exportera urvalet");
-    run = "b";
+    // Both streams answer for the new run: the train's filter reads the refusals too (#372).
+    refusalRun = run = "b";
     await button("Exportera JSON").click();
     await page.getByText(/Träffen har bytts/).waitFor();
     assert.equal(files.length, 5);
-    refusalRun = run;
     await tick();
     await live();
     await page.getByRole("combobox", { name: "Tåg" }).selectOption("");
