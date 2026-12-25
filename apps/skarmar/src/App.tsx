@@ -7,6 +7,7 @@ import { DiagramView } from "./Diagram";
 import { OversiktView } from "./Oversikt";
 import { Klocka, type ClockFace } from "./Klocka";
 import { Skarmlas } from "./Las";
+import { LanguageButton, t } from "./i18n";
 
 export { clockText } from "./Klocka";
 
@@ -38,7 +39,7 @@ export type ScreenProps = {
 };
 
 /** What a screen on the Pi's output is called in Klienter until someone renames it. */
-export const outputName = (output: number) => `Pi:ns skärm ${output}`;
+export const outputName = (output: number) => t("Pi:ns skärm {output}", { output });
 
 /** A polling generation: as soon as a newer refresh starts, older answers may no longer change the screen. */
 export class RefreshGenerations {
@@ -76,16 +77,16 @@ export class RefreshGenerations {
 }
 
 /** Everything on the screen, from the state. No fetching here, so it can be rendered in tests. */
-export function Screen({ picture, pkg = null, face = null, theme = "morkt", fetchedAt, now, message, code, name = "Skärm", connecting = false, offline = false, onJoin, onReconnect }: ScreenProps) {
+export function Screen({ picture, pkg = null, face = null, theme = "morkt", fetchedAt, now, message, code, name = t("Skärm"), connecting = false, offline = false, onJoin, onReconnect }: ScreenProps) {
   if (connecting) {
     return (
       <section id="connecting" className="vantar">
         <Skylt className="skylt" />
-        <h1>Ansluter</h1>
+        <h1>{t("Ansluter")}</h1>
         <p id="message" role="status">
-          {message || `${name} väntar på hubben.`}
+          {message || t("{name} väntar på hubben.", { name })}
         </p>
-        {onReconnect && message && <button type="button" onClick={onReconnect}>Anslut på nytt</button>}
+        {onReconnect && message && <button type="button" onClick={onReconnect}>{t("Anslut på nytt")}</button>}
       </section>
     );
   }
@@ -94,17 +95,17 @@ export function Screen({ picture, pkg = null, face = null, theme = "morkt", fetc
     return (
       <section id="waiting" className="vantar">
         <Skylt className="skylt" />
-        <h1>Väntar på en vy</h1>
+        <h1>{t("Väntar på en vy")}</h1>
         <p role="status">
-          <b id="screen-name">{picture.name}</b>{offline ? " väntar på kontakt med Hubben." : " är ansluten."}
-          {!offline && <span>Välj vad den ska visa under Klienter.</span>}
+          <b id="screen-name">{picture.name}</b>{offline ? t(" väntar på kontakt med Hubben.") : t(" är ansluten.")}
+          {!offline && <span>{t("Välj vad den ska visa under Klienter.")}</span>}
         </p>
       </section>
     );
   }
   // The screen can lose the Hub, or the Hub can lose its leader. Keep the
   // original reading and assignment intact. Stop interpolation only on screen.
-  const notice = offline ? "Kontakt saknas" : picture.leader_silent ? "Inga nya besked" : undefined;
+  const notice = offline ? t("Kontakt saknas") : picture.leader_silent ? t("Inga nya besked") : undefined;
   const reading = {
     picture: notice ? { ...picture, clock: { ...picture.clock, running: false } } : picture,
     fetchedAt, now, notice,
@@ -145,22 +146,23 @@ function JoinForm({ message, code, given, onJoin }: { message: string; code: str
   return (
     <section id="login" className="anslut">
       <Skylt className="skylt" />
-      <h1>Anslut skärmen</h1>
-      <p>Skriv träffens kod. Trafikledningen väljer sedan vad skärmen visar.</p>
+      <h1>{t("Anslut skärmen")}</h1>
+      <p>{t("Skriv träffens kod. Trafikledningen väljer sedan vad skärmen visar.")}</p>
       <form id="login-form" aria-busy={busy} onSubmit={submit}
         onFocus={event => event.target.scrollIntoView({ block: "nearest" })}>
         <label>
-          Skärmens namn <input id="name" readOnly={busy} maxLength={40} required autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
+          {t("Skärmens namn")} <input id="name" readOnly={busy} maxLength={40} required autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
         </label>
         <label>
-          Kod <input id="code" readOnly={busy} inputMode="numeric" pattern="[0-9]{6}" maxLength={6} required autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} />
+          {t("Kod")} <input id="code" readOnly={busy} inputMode="numeric" pattern="[0-9]{6}" maxLength={6} required autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} />
         </label>
         {/* The submit guard also blocks Enter. Keep focus here for a deliberate retry. */}
-        <button type="submit" aria-disabled={busy}>{busy ? "Ansluter …" : "Anslut"}</button>
+        <button type="submit" aria-disabled={busy}>{busy ? t("Ansluter …") : t("Anslut")}</button>
       </form>
       <p id="message" role="alert" ref={reply}>
         {message}
       </p>
+      <LanguageButton />
     </section>
   );
 }
@@ -222,7 +224,7 @@ export function App() {
     const attempt = async () => {
       if (!current()) return;
       // The fixed output reuses its row on each attempt (SKARM-10).
-      const joined = await session.read(signal => joinOutput(output, signal)) ?? { retry: "Hubben svarar inte." };
+      const joined = await session.read(signal => joinOutput(output, signal)) ?? { retry: t("Hubben svarar inte.") };
       if (!current()) return;
       if ("key" in joined) {
         saveKey(joined.key);
@@ -235,7 +237,7 @@ export function App() {
         setManual(true);
         return;
       }
-      setMessage(`${joined.retry} Försöker igen.`);
+      setMessage(t("{retry} Försöker igen.", { retry: joined.retry }));
       timer = window.setTimeout(() => void attempt(), 2000);
     };
     // Do not register an output from an effect already cleaned up.
@@ -340,7 +342,7 @@ export function App() {
       pkgKey.current = null;
       setFace(null);
       faceKey.current = null;
-      setMessage(automatic ? "" : "Skärmen är inte ansluten längre. Anslut igen med koden.");
+      setMessage(automatic ? "" : t("Skärmen är inte ansluten längre. Anslut igen med koden."));
     };
     const again = () => { asking = window.setTimeout(() => void ask(), 2000); };
     const ask = async () => {
@@ -362,7 +364,7 @@ export function App() {
           if (result === "gone") return gone();
         }
       } else {
-        setMessage("Väntar på den första bilden från Hubben. Försöker igen.");
+        setMessage(t("Väntar på den första bilden från Hubben. Försöker igen."));
       }
       again();
     };
@@ -414,7 +416,7 @@ export function App() {
     const joined = await session.read(signal => join({ name, code: typed }, signal));
     if (!current()) return;
     if (!joined || "problem" in joined) {
-      setMessage(joined?.problem ?? "Svaret uteblev. Kontrollera Klienter innan du försöker igen.");
+      setMessage(joined?.problem ?? t("Svaret uteblev. Kontrollera Klienter innan du försöker igen."));
       return;
     }
     saveKey(joined.key);

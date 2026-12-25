@@ -1520,6 +1520,7 @@ main.planering .versionshem a {
 .versionsval .fynd .rad button { max-width: 100%; }
 #fyndantal { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 10px; padding-bottom: 16px; border-bottom: 1px solid var(--tm-line); }
 #fyndantal span { padding: clamp(8px, .75vw, 16px); border: 1px solid var(--tm-line); border-radius: 12px; background: #fbfaf9; color: #60605b; }
+@media (min-width: 541px) { html[lang="en"] #fyndantal { font-size: 14.5px; } }
 #fyndantal b { display: block; font-size: 40px; line-height: 1.15; font-variant-numeric: tabular-nums; color: var(--tm-text); }
 #fyndantal .bra { color: #16763f; }
 #fyndantal .fel { color: var(--rod); }

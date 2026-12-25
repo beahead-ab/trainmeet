@@ -1,6 +1,7 @@
 import { linkClick } from "@trainmeet/design";
 import { LOGIN_FRAGMENT } from "@trainmeet/hubben";
 import type { ReactNode } from "react";
+import { t } from "./i18n";
 
 /** A filter chip: pressed or not, with a count when there is one (TRAFIK-32). */
 export function Chip({ label, pressed, onClick, count }: { label: string; pressed: boolean; onClick?: () => void; count?: number }) {
@@ -42,10 +43,10 @@ export function LoginLink({ navigate, children }: { navigate: (href: string) => 
 export function LoginFirst({ navigate }: { navigate: (href: string) => void }) {
   return (
     <section className="kort">
-      <h1>Logga in</h1>
-      <p className="ingress">Logga in med hubbens PIN-kod eller med TrainMeet ID om du har rätt roll på träffen. Du kan också använda en engångskod för trafikledare.</p>
+      <h1>{t("Logga in")}</h1>
+      <p className="ingress">{t("Logga in med hubbens PIN-kod eller med TrainMeet ID om du har rätt roll på träffen. Du kan också använda en engångskod för trafikledare.")}</p>
       <p>
-        <LoginLink navigate={navigate}>Till inloggningen</LoginLink>
+        <LoginLink navigate={navigate}>{t("Till inloggningen")}</LoginLink>
       </p>
     </section>
   );

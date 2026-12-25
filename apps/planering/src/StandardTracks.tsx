@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import type { Package, Place } from "./data";
+import { t } from "./i18n";
 
 type Rules = NonNullable<Place["default_tracks"]>;
 type Rule = Rules[number];
@@ -23,12 +24,12 @@ export function trainTypes(pkg: Package) {
 }
 
 function ruleLabel(rule: Rule) {
-  const direction = rule.towards === "left" ? "åt vänster" : rule.towards === "right" ? "åt höger" : "båda håll";
-  return [`Spår ${rule.track}`, rule.train_type ?? "alla tågslag", direction].join(" · ");
+  const direction = rule.towards === "left" ? t("åt vänster") : rule.towards === "right" ? t("åt höger") : t("båda håll");
+  return [t("Spår {track}", { track: rule.track }), rule.train_type ?? t("alla tågslag"), direction].join(" · ");
 }
 
 export function describeDefaults(value: string | null) {
-  return defaultsFrom(value).map(ruleLabel).join(", ") || "Inga standardspår";
+  return defaultsFrom(value).map(ruleLabel).join(", ") || t("Inga standardspår");
 }
 
 type Props = {
@@ -58,51 +59,51 @@ export function StandardTracks({ place, types, rules, change }: Props) {
   return (
     <div className="standardval">
       {rules.length ? (
-        <ol aria-label={`Standardspår i ${place.name}`} aria-live="polite">
+        <ol aria-label={t("Standardspår i {name}", { name: place.name })} aria-live="polite">
           {rules.map((r, i) => (
             <li key={defaultsText([r])}>
               <span>{ruleLabel(r)}</span>
               {change && (
                 <div className="ordna">
-                  <button type="button" aria-label={`Flytta upp ${ruleLabel(r)}`} disabled={i === 0} onClick={() => move(i, -1)}>Upp</button>
-                  <button type="button" aria-label={`Flytta ned ${ruleLabel(r)}`} disabled={i + 1 === rules.length} onClick={() => move(i, 1)}>Ned</button>
-                  <button type="button" aria-label={`Ta bort ${ruleLabel(r)}`} onClick={() => change(rules.filter((_, j) => j !== i))}>Ta bort</button>
+                  <button type="button" aria-label={t("Flytta upp {ruleLabel}", { ruleLabel: ruleLabel(r) })} disabled={i === 0} onClick={() => move(i, -1)}>{t("Upp")}</button>
+                  <button type="button" aria-label={t("Flytta ned {ruleLabel}", { ruleLabel: ruleLabel(r) })} disabled={i + 1 === rules.length} onClick={() => move(i, 1)}>{t("Ned")}</button>
+                  <button type="button" aria-label={t("Ta bort {ruleLabel}", { ruleLabel: ruleLabel(r) })} onClick={() => change(rules.filter((_, j) => j !== i))}>{t("Ta bort")}</button>
                 </div>
               )}
             </li>
           ))}
         </ol>
-      ) : <span className="liten">Inga valda.</span>}
+      ) : <span className="liten">{t("Inga valda.")}</span>}
       {change && tracks.length > 0 && (
         <details>
-          <summary>Lägg till standardspår</summary>
-          <p className="liten">Utan angivet spår väljer Drift det första lediga som passar. Ett tåg från vänster färdas åt höger.</p>
+          <summary>{t("Lägg till standardspår")}</summary>
+          <p className="liten">{t("Utan angivet spår väljer Drift det första lediga som passar. Ett tåg från vänster färdas åt höger.")}</p>
           <div className="regelval">
-            <label>Spår
+            <label>{t("Spår")}
               <select ref={choice} value={track} onChange={e => setTrack(e.target.value)}>
-                <option value="">Välj spår</option>
+                <option value="">{t("Välj spår")}</option>
                 {tracks.map(t => <option key={t.name} value={t.name}>{t.name}</option>)}
               </select>
             </label>
-            <label>Tågslag
+            <label>{t("Tågslag")}
               <select value={type} onChange={e => setType(e.target.value)}>
-                <option value="">Alla tågslag</option>
+                <option value="">{t("Alla tågslag")}</option>
                 {types.map(t => <option key={t} value={t}>{t}</option>)}
               </select>
             </label>
-            <label>Färdriktning
+            <label>{t("Färdriktning")}
               <select value={direction} onChange={e => setDirection(e.target.value as Direction)}>
-                <option value="">Båda håll</option>
-                <option value="left">Åt vänster</option>
-                <option value="right">Åt höger</option>
+                <option value="">{t("Båda håll")}</option>
+                <option value="left">{t("Åt vänster")}</option>
+                <option value="right">{t("Åt höger")}</option>
               </select>
             </label>
-            {duplicate && <span className="liten" role="status">Valet finns redan i listan.</span>}
+            {duplicate && <span className="liten" role="status">{t("Valet finns redan i listan.")}</span>}
             <button type="button" disabled={!track || duplicate} onClick={() => {
               change([...rules, next]);
               setTrack("");
               choice.current?.focus();
-            }}>Lägg till i listan</button>
+            }}>{t("Lägg till i listan")}</button>
           </div>
         </details>
       )}

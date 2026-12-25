@@ -2,6 +2,7 @@ import { linkClick } from "@trainmeet/design";
 import { useState, type FormEvent } from "react";
 import { places, trains } from "../../../contracts/examples/provbanan.meet.json";
 import { idLoginAddress, type HubInfo, type Version } from "./api";
+import { LANGUAGE, LanguageButton, t } from "./i18n";
 
 // The start page: Den här hubben (first start, logging in, who one is: S1, H52) and what runs
 // on the hub, as before (hub/page.py).
@@ -36,8 +37,8 @@ export function StartPage(props: StartProps) {
       )}
       {version && <Built version={version} />}
       <footer className="fot">
-        <a href={REPO_URL}>Koden på GitHub</a>
-        <a href={SPEC_URL}>Specen</a>
+        <a href={REPO_URL}>{t("Koden på GitHub")}</a>
+        <a href={SPEC_URL}>{t("Specen")}</a>
         <span>AGPL-3.0</span>
       </footer>
     </>
@@ -47,7 +48,7 @@ export function StartPage(props: StartProps) {
 // H51. This is the route of the supplied exercise, never a live train position.
 export function PracticeLine() {
   return (
-    <ol className="prov-linje" aria-label="Provbanans stationer och hållplats">
+    <ol className="prov-linje" aria-label={t("Provbanans stationer och hållplats")}>
       {places.map(place => <li key={place.id} className={place.kind === "halt" ? "hallplats" : undefined}>{place.name}</li>)}
     </ol>
   );
@@ -57,19 +58,19 @@ function Practice({ navigate, account }: Pick<StartProps, "navigate"> & { accoun
   const first = account?.set_up === false;
   return (
     <section className={first ? "kort forsta-steg ovningsbana" : "kort ovningsbana"} aria-labelledby="prov-rubrik">
-      <p className="tm-overrubrik">{first ? "Ruta 3 av 3" : "Prova Drift"}</p>
+      <p className="tm-overrubrik">{first ? t("Ruta 3 av 3") : t("Prova Drift")}</p>
       <h2 id="prov-rubrik">Provbanan</h2>
-      <p>Följ {trains.length} tåg mellan {places[0]?.name} och {places.at(-1)?.name}. Övningen hör till din webbläsare och påverkar ingen riktig träff.</p>
+      <p>{t("Följ {trains} tåg mellan", { trains: trains.length })} {places[0]?.name} {t("och")} {places.at(-1)?.name}{t(". Övningen hör till din webbläsare och påverkar ingen riktig träff.")}</p>
       <PracticeLine />
       <div className="lankar">
         <a id="open-practice" className="tm-knapp" href="/provbanan" onClick={linkClick(navigate, "/provbanan")}>
-          Öppna Provbanan
+          {t("Öppna Provbanan")}
         </a>
-        {!account?.admin && <a href="/planering">Planering</a>}
-        {!account?.logged_in && <a href="/drift" onClick={linkClick(navigate, "/drift")}>Se träffen</a>}
+        {!account?.admin && <a href="/planering">{t("Planering")}</a>}
+        {!account?.logged_in && <a href="/drift" onClick={linkClick(navigate, "/drift")}>{t("Se träffen")}</a>}
       </div>
       {first && (
-        <p className="ovningstips">Första gången väljer du <strong>Starta provkörning</strong>. Sedan kan du öppna en box och starta klockan.</p>
+        <p className="ovningstips">{t("Första gången väljer du")} <strong>{t("Starta provkörning")}</strong>{t(". Sedan kan du öppna en box och starta klockan.")}</p>
       )}
     </section>
   );
@@ -82,18 +83,18 @@ export function Built({ version }: { version: Version }) {
     <dl className="bygge">
       <dt>Status</dt>
       <dd>
-        <span className="status">Igång</span>
+        <span className="status">{t("Igång")}</span>
       </dd>
       <dt>Version</dt>
       <dd>{version.version}</dd>
-      <dt>Ändring</dt>
+      <dt>{t("Ändring")}</dt>
       <dd>
         {local ? (
-          <span className="lokal">Lokalt bygge</span>
+          <span className="lokal">{t("Lokalt bygge")}</span>
         ) : version.pr && version.pr_url ? (
           <a href={version.pr_url}>{`#${version.pr}${version.title ? ` ${version.title}` : ""}`}</a>
         ) : (
-          (version.title ?? "Direkt på main")
+          (version.title ?? t("Direkt på main"))
         )}
       </dd>
       <dt>Commit</dt>
@@ -106,7 +107,7 @@ export function Built({ version }: { version: Version }) {
           "–"
         )}
       </dd>
-      <dt>Byggd</dt>
+      <dt>{t("Byggd")}</dt>
       <dd>{built}</dd>
     </dl>
   );
@@ -144,35 +145,36 @@ function FirstStart({ info, message, navigate, onSetUp }: StartProps & { info: H
     }
   };
   return (
-    <form id="setup-form" aria-label="Första start" onSubmit={submit}>
+    <form id="setup-form" aria-label={t("Första start")} onSubmit={submit}>
       <section className="kort forsta-steg" aria-labelledby="pin-rubrik">
-        <p className="tm-overrubrik">Ruta 1 av 3</p>
-        <h1 id="pin-rubrik">Välj en PIN</h1>
-        <p>Du blir Hubbens lokala administratör. Du behöver inget konto.</p>
+        <p className="tm-overrubrik">{t("Ruta 1 av 3")}</p>
+        <h1 id="pin-rubrik">{t("Välj en PIN")}</h1>
+        <p>{t("Du blir Hubbens lokala administratör. Du behöver inget konto.")}</p>
         <label>
-          PIN-kod, 6–12 siffror
+          {t("PIN-kod, 6–12 siffror")}
           <PinField id="pin" value={pin} onChange={value => { setMismatch(false); setPin(value); }} fresh />
         </label>
         <label>
-          Samma PIN-kod igen
+          {t("Samma PIN-kod igen")}
           <PinField id="pin-again" value={again} onChange={value => { setMismatch(false); setAgain(value); }} fresh mismatch={mismatch} />
         </label>
         <p className="pin-besked" id="pin-besked" role="status">
-          {mismatch && <span className="olika">PIN-koderna är inte lika.</span>}
-          {confirmed && <span className="status">Koderna stämmer</span>}
+          {mismatch && <span className="olika">{t("PIN-koderna är inte lika.")}</span>}
+          {confirmed && <span className="status">{t("Koderna stämmer")}</span>}
         </p>
+        <p><LanguageButton /></p>
       </section>
       <section className="kort forsta-steg" id="hubben" aria-labelledby="namn-rubrik">
-        <p className="tm-overrubrik">Ruta 2 av 3</p>
-        <h2 id="namn-rubrik">Namn och träffnät</h2>
+        <p className="tm-overrubrik">{t("Ruta 2 av 3")}</p>
+        <h2 id="namn-rubrik">{t("Namn och träffnät")}</h2>
         <label>
-          Vad heter Hubben?
+          {t("Vad heter Hubben?")}
           <input id="hub-name" maxLength={40} required value={name} autoComplete="off" onChange={event => setName(event.target.value)} />
         </label>
-        <p>Välj ett namn som deltagarna känner igen.</p>
-        <p className="liten">På en Pi kan du välja nät under kugghjulet när du har loggat in.</p>
+        <p>{t("Välj ett namn som deltagarna känner igen.")}</p>
+        <p className="liten">{t("På en Pi kan du välja nät under kugghjulet när du har loggat in.")}</p>
         <button type="submit" className="tm-knapp primar" disabled={saving}>
-          {saving ? "Sparar…" : "Spara och logga in"}
+          {saving ? t("Sparar…") : t("Spara och logga in")}
         </button>
         <p id="hub-message" className="meddelande" role="alert">{message}</p>
       </section>
@@ -195,25 +197,25 @@ function HubCard({ info, message, navigate, onLogIn, onLogInWithCode, onLogInAga
     };
     return (
       <section className="kort" id="hubben">
-        <h1>Logga in</h1>
-        <p className="ingress">Utan inloggning kan du titta. Logga in med hubbens PIN-kod, eller med en engångskod från trafikledningen, för att köra träffen.</p>
+        <h1>{t("Logga in")}</h1>
+        <p className="ingress">{t("Utan inloggning kan du titta. Logga in med hubbens PIN-kod, eller med en engångskod från trafikledningen, för att köra träffen.")}</p>
         <form id="login-form" className="formular" onSubmit={submit}>
           {withCode ? (
             <label>
-              Engångskod, 6 siffror{" "}
+              {t("Engångskod, 6 siffror")}{" "}
               <input id="code" type="text" inputMode="numeric" pattern="[0-9]{6}" minLength={6} maxLength={6} required autoComplete="one-time-code" value={code} onChange={(event) => setCode(event.target.value)} />
             </label>
           ) : (
             <label>
-              PIN-kod <PinField id="pin" value={pin} onChange={setPin} />
+              {t("PIN-kod")} <PinField id="pin" value={pin} onChange={setPin} />
             </label>
           )}
           <button type="submit" className="tm-knapp primar">
-            Logga in
+            {t("Logga in")}
           </button>
           {onLogInWithCode && (
             <button id="kodval" type="button" className="tm-knapp" onClick={() => setWithCode(!withCode)}>
-              {withCode ? "Jag har hubbens PIN-kod" : "Jag har en engångskod"}
+              {withCode ? t("Jag har hubbens PIN-kod") : t("Jag har en engångskod")}
             </button>
           )}
         </form>
@@ -226,26 +228,26 @@ function HubCard({ info, message, navigate, onLogIn, onLogInWithCode, onLogInAga
   }
   return (
     <section className="kort" id="hubben">
-      <p className="tm-overrubrik">Inloggad</p>
+      <p className="tm-overrubrik">{t("Inloggad")}</p>
       <h1>{info.name}</h1>
       {info.admin ? (
-        <p className="ingress">Du är inloggad som hubbens lokala administratör.</p>
+        <p className="ingress">{t("Du är inloggad som hubbens lokala administratör.")}</p>
       ) : info.person ? (
-        <p className="ingress">{`Du är inloggad med TrainMeet ID som ${info.person}. Dina roller på träffarna kommer från ID.`}</p>
+        <p className="ingress">{t("Du är inloggad med TrainMeet ID som {person}. Dina roller på träffarna kommer från ID.", { person: info.person })}</p>
       ) : (
-        <p className="ingress">Du är insläppt som trafikledare med en engångskod. Det gäller den här träffen i högst sju dygn. Inloggningen slutar tidigare om träffen tar slut eller trafikledningen tar bort dig. Be om en ny kod om träffen fortsätter.</p>
+        <p className="ingress">{t("Du är insläppt som trafikledare med en engångskod. Det gäller den här träffen i högst sju dygn. Inloggningen slutar tidigare om träffen tar slut eller trafikledningen tar bort dig. Be om en ny kod om träffen fortsätter.")}</p>
       )}
       <p className="lankar">
         <a className="tm-knapp primar" href="/drift" onClick={linkClick(navigate, "/drift")}>
-          {info.admin || info.may_run || info.meet_role === "dispatcher" ? "Kör träffen" : "Se träffen"}
+          {info.admin || info.may_run || info.meet_role === "dispatcher" ? t("Kör träffen") : t("Se träffen")}
         </a>
-        {info.admin && <a className="tm-knapp" href="/planering">Planera en träff</a>}
+        {info.admin && <a className="tm-knapp" href="/planering">{t("Planera en träff")}</a>}
         <a className="tm-knapp" href="/deltagare" onClick={linkClick(navigate, "/deltagare")}>
-          Deltagarsidan
+          {t("Deltagarsidan")}
         </a>
       </p>
       <button id="logout-start" type="button" className="tm-knapp" onClick={onLogOut}>
-        Logga ut
+        {t("Logga ut")}
       </button>
       <p id="hub-message" className="meddelande" role="alert">
         {message}
@@ -257,12 +259,12 @@ function HubCard({ info, message, navigate, onLogIn, onLogInWithCode, onLogInAga
 /** Logga in med TrainMeet ID (#78, KONTO-27): to ID and back to the page one came from. A
  * login that did not go through comes back with ?inloggning=fel. */
 export function IdLogIn({
-  language = "sv",
-  label = "Logga in med TrainMeet ID",
-  failedText = "Inloggningen med TrainMeet ID gick inte. Försök igen.",
+  language = LANGUAGE,
+  label = t("Logga in med TrainMeet ID"),
+  failedText = t("Inloggningen med TrainMeet ID gick inte. Försök igen."),
   ticketName = null,
-  againLabel = (name: string) => `Logga in igen som ${name}`,
-  againNote = "Utan internet: biljetten från TrainMeet ID gäller i 30 dagar på den här Pi:n. En roll som tas bort i TrainMeet ID gäller här tills biljetten går ut eller Pi:n får internet.",
+  againLabel = (name: string) => t("Logga in igen som {name}", { name }),
+  againNote = t("Utan internet: biljetten från TrainMeet ID gäller i 30 dagar på den här Pi:n. En roll som tas bort i TrainMeet ID gäller här tills biljetten går ut eller Pi:n får internet."),
   onAgain,
 }: {
   language?: "sv" | "en";

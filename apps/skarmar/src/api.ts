@@ -1,6 +1,7 @@
 // The screen's API in the hub, with the types generated from the contracts (contracts/screen.py
 // -> contracts/openapi.json -> contracts/types.d.ts). Nothing here is typed by hand.
 import type { components } from "../../../contracts/types";
+import { t } from "./i18n";
 
 type Schemas = components["schemas"];
 export type ScreenPicture = Schemas["trainmeet.screen-1.picture"];
@@ -101,8 +102,8 @@ export function outputJoinFrom(status: number, key: string | undefined, detail?:
   if (status === 201 && key) return { key };
   if (status === 403) return { form: true };
   if (typeof detail === "string" && detail) return { retry: detail };
-  if (status === 404) return { retry: "Ingen träff körs än." };
-  return { retry: "Hubben svarar inte." };
+  if (status === 404) return { retry: t("Ingen träff körs än.") };
+  return { retry: t("Hubben svarar inte.") };
 }
 
 /** The Pi's HDMI output joins the running meet. The key, a reason to try again, or the code form. */
@@ -112,7 +113,7 @@ export async function joinOutput(output: ScreenOutput["output"], signal: AbortSi
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ output } satisfies ScreenOutput),
   }).catch(() => null);
-  if (!response) return { retry: "Hubben svarar inte." };
+  if (!response) return { retry: t("Hubben svarar inte.") };
   const { key, detail } = await sessionAnswer(response);
   return outputJoinFrom(response.status, key, detail);
 }
@@ -126,7 +127,7 @@ export async function join(login: ScreenLogin, signal: AbortSignal): Promise<{ k
   }).catch(() => null);
   if (!response || response.status >= 500) return null;
   const { key, detail } = await sessionAnswer(response);
-  if (!response.ok) return { problem: typeof detail === "string" ? detail : "Det gick inte." };
+  if (!response.ok) return { problem: typeof detail === "string" ? detail : t("Det gick inte.") };
   return key ? { key } : null;
 }
 
