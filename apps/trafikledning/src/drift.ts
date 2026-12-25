@@ -4,139 +4,140 @@ import type { Actor, AutomationPlace, Client, DayStatus, DriftEvent, LastJump, L
 import { changeText, type ChangeNow, type DriftChange } from "./changes";
 import { dayName } from "@trainmeet/hubben";
 import { planChangeText } from "@trainmeet/design";
+import { t } from "./i18n";
 export { dayName, WEEKDAYS } from "@trainmeet/hubben";
 
 export const STATES: Record<Leg["state"], string> = {
-  planned: "Ej begärd",
-  requested: "Begärd",
-  cleared: "Klar att avgå",
-  on_the_way: "På väg",
-  arrived: "Framme",
+  planned: t("Ej begärd"),
+  requested: t("Begärd"),
+  cleared: t("Klar att avgå"),
+  on_the_way: t("På väg"),
+  arrived: t("Framme"),
 };
-export const CASES: Record<string, string> = { waiting: "Väntar på svar", approved: "Klart givet" };
+export const CASES: Record<string, string> = { waiting: t("Väntar på svar"), approved: t("Klart givet") };
 export const KINDS: Record<Client["kind"], string> = {
-  tmbox_web: "Webbox",
+  tmbox_web: t("Webbox"),
   tmbox: "TMBox",
-  tmbox_app: "TMBox-appen",
+  tmbox_app: t("TMBox-appen"),
   tkl: "TKL",
-  dispatch: "Trafikledningen",
-  remote: "Fjärrställverk",
-  screen: "Skärm",
+  dispatch: t("Trafikledningen"),
+  remote: t("Fjärrställverk"),
+  screen: t("Skärm"),
 };
-export const APPROVAL: Record<string, string> = { waiting: "Väntar", approved: "Godkänd", refused: "Nekad", revoked: "Återkallad" };
-export const SIDES: Record<Client["side"], string> = { both: "Båda sidor", left: "Vänster", right: "Höger" };
+export const APPROVAL: Record<string, string> = { waiting: t("Väntar"), approved: t("Godkänd"), refused: t("Nekad"), revoked: t("Återkallad") };
+export const SIDES: Record<Client["side"], string> = { both: t("Båda sidor"), left: t("Vänster"), right: t("Höger") };
 export const LANGUAGES: Record<string, string> = { sv: "Svenska", en: "English", da: "Dansk", nb: "Norsk", de: "Deutsch" };
 export const SPEEDS = [1, 2, 3, 4, 6, 8, 12];
-export const VIEWS: Record<string, string> = { clock: "Klocka, analog", clock_digital: "Klocka, digital", tracks: "Banöversikt", graph: "Tågdiagram", overview: "Översikt" };
+export const VIEWS: Record<string, string> = { clock: t("Klocka, analog"), clock_digital: t("Klocka, digital"), tracks: t("Banöversikt"), graph: t("Tågdiagram"), overview: t("Översikt") };
 export const EVENTS: Record<string, string> = {
-  "meet.started": "Träffen startade",
-  "leader.taken": "Ledarskapet övertaget",
-  "client.approved": "Klienten godkänd",
-  "client.revoked": "Klientens behörighet återkallad",
-  "client.assigned": "Klientens koppling ändrad",
-  "part.ringing": "Delen ringer",
-  "part.ring_answered": "Samtalet besvarat",
-  "clock.started": "Klockan startade",
-  "clock.stopped": "Klockan stoppades",
-  "clock.speed": "Ny hastighet",
-  "clock.jump": "Tidshopp",
-  "clock.jump_undone": "Tidshoppet ångrat",
-  "day.changed": "Ny dag",
-  "day.settings": "Dygnsskiftet ändrat",
-  "station.proposed": "Station föreslagen",
-  "station.track_linked": "Spår kopplat",
-  "place.phone": "Telefonnumret ändrat",
-  "change.made": "Driftändring",
-  "change.applied": "Driftändringen gäller nu",
-  "change.dropped": "Driftändringen släppt",
-  "version.switched": "Ny version",
-  "version.waiting": "Versionsbytet väntar på tåg som är ute",
-  "version.called_off": "Versionsbytet avbrutet",
-  "transition.done": "Drift upplåst",
-  "clearance.requested": "Klarering begärd",
-  "clearance.cancelled": "Begäran återtagen",
-  "clearance.invalidated": "Klareringen blev ogiltig (spårbyte)",
-  "clearance.reminded": "Påminnelse",
-  "train.departed": "Avgång",
-  "train.arrived": "Ankomst",
-  "train.moved_here": "Flyttad hit",
-  "train.set_aside": "Undanställd",
-  "train.track_changed": "Spårbyte",
-  "train.positioned": "Uppställd",
-  "train.crew_ready": "Föraren på plats",
-  "line.available": "Ledig linje",
-  "line.acknowledged": "Ledig linje kvitterad",
-  "signal.exit": "Utfartssignalen",
-  "section.occupancy": "Beläggning",
-  "place.manned": "Platsen bemannad",
-  "place.left": "Lämnad till automatiken",
-  "place.taken_back": "Tagen tillbaka från automatiken",
+  "meet.started": t("Träffen startade"),
+  "leader.taken": t("Ledarskapet övertaget"),
+  "client.approved": t("Klienten godkänd"),
+  "client.revoked": t("Klientens behörighet återkallad"),
+  "client.assigned": t("Klientens koppling ändrad"),
+  "part.ringing": t("Delen ringer"),
+  "part.ring_answered": t("Samtalet besvarat"),
+  "clock.started": t("Klockan startade"),
+  "clock.stopped": t("Klockan stoppades"),
+  "clock.speed": t("Ny hastighet"),
+  "clock.jump": t("Tidshopp"),
+  "clock.jump_undone": t("Tidshoppet ångrat"),
+  "day.changed": t("Ny dag"),
+  "day.settings": t("Dygnsskiftet ändrat"),
+  "station.proposed": t("Station föreslagen"),
+  "station.track_linked": t("Spår kopplat"),
+  "place.phone": t("Telefonnumret ändrat"),
+  "change.made": t("Driftändring"),
+  "change.applied": t("Driftändringen gäller nu"),
+  "change.dropped": t("Driftändringen släppt"),
+  "version.switched": t("Ny version"),
+  "version.waiting": t("Versionsbytet väntar på tåg som är ute"),
+  "version.called_off": t("Versionsbytet avbrutet"),
+  "transition.done": t("Drift upplåst"),
+  "clearance.requested": t("Klarering begärd"),
+  "clearance.cancelled": t("Begäran återtagen"),
+  "clearance.invalidated": t("Klareringen blev ogiltig (spårbyte)"),
+  "clearance.reminded": t("Påminnelse"),
+  "train.departed": t("Avgång"),
+  "train.arrived": t("Ankomst"),
+  "train.moved_here": t("Flyttad hit"),
+  "train.set_aside": t("Undanställd"),
+  "train.track_changed": t("Spårbyte"),
+  "train.positioned": t("Uppställd"),
+  "train.crew_ready": t("Föraren på plats"),
+  "line.available": t("Ledig linje"),
+  "line.acknowledged": t("Ledig linje kvitterad"),
+  "signal.exit": t("Utfartssignalen"),
+  "section.occupancy": t("Beläggning"),
+  "place.manned": t("Platsen bemannad"),
+  "place.left": t("Lämnad till automatiken"),
+  "place.taken_back": t("Tagen tillbaka från automatiken"),
   // Fjärrstyrning (#36, FR37): every handover, route, local area and automat, with who did it.
-  "place.offered": "Stationen erbjuden",
-  "place.offer_answered": "Erbjudandet besvarat",
-  "place.remote": "Trafikledningen gav stationen för fjärrstyrning",
-  "route.requested": "Fjärrtågväg begärd",
-  "route.answered": "Svar på fjärrtågvägen",
-  "route.cancelled": "Fjärrtågvägen borttagen",
-  "route.released": "Fjärrtågvägen upplöst",
-  "route.state": "Stationens läge",
-  "local_release.requested": "Lokalt område begärt",
-  "local_release.answered": "Lokalt område givet",
-  "local_release.ended": "Lokalt område slut",
-  "automat.set": "Stationsautomat",
+  "place.offered": t("Stationen erbjuden"),
+  "place.offer_answered": t("Erbjudandet besvarat"),
+  "place.remote": t("Trafikledningen gav stationen för fjärrstyrning"),
+  "route.requested": t("Fjärrtågväg begärd"),
+  "route.answered": t("Svar på fjärrtågvägen"),
+  "route.cancelled": t("Fjärrtågvägen borttagen"),
+  "route.released": t("Fjärrtågvägen upplöst"),
+  "route.state": t("Stationens läge"),
+  "local_release.requested": t("Lokalt område begärt"),
+  "local_release.answered": t("Lokalt område givet"),
+  "local_release.ended": t("Lokalt område slut"),
+  "automat.set": t("Stationsautomat"),
   // The parts of a remote-controlled station (#36 del d, FR50, FR51).
-  "part.requested": "Delens begäran",
-  "part.answered": "Svar på delens begäran",
-  "ready.moved": "Klara att skicka flyttat",
-  "ready.sent": "Skickat",
-  "automation.set": "Automatikens inställningar ändrade",
+  "part.requested": t("Delens begäran"),
+  "part.answered": t("Svar på delens begäran"),
+  "ready.moved": t("Klara att skicka flyttat"),
+  "ready.sent": t("Skickat"),
+  "automation.set": t("Automatikens inställningar ändrade"),
   // Lokföraren (LOK-07): what the drivers do, and what the game lets them see.
-  "service.claimed": "Tjänsten tagen",
-  "service.released": "Tjänsten släppt",
-  "service.alarm_cleared": "Larmet om tåg utan förare kvitterat",
-  "driver.checked_in": "Föraren checkade in",
-  "driver.message": "Meddelande från föraren",
-  "driver.arrived": "Föraren: Framme",
-  "driver.settings": "Förarnas val ändrade",
+  "service.claimed": t("Tjänsten tagen"),
+  "service.released": t("Tjänsten släppt"),
+  "service.alarm_cleared": t("Larmet om tåg utan förare kvitterat"),
+  "driver.checked_in": t("Föraren checkade in"),
+  "driver.message": t("Meddelande från föraren"),
+  "driver.arrived": t("Föraren: Framme"),
+  "driver.settings": t("Förarnas val ändrade"),
   // Efter pappret (LOK-13, LOK-29): a duty missing from the plan, read from the driver's photos.
-  "paper.created": "Föraren kör efter pappret: tjänsten saknas i planen",
-  "paper.approved": "Tjänsten efter pappret godkänd",
-  "paper.rejected": "Tjänsten efter pappret avslagen",
+  "paper.created": t("Föraren kör efter pappret: tjänsten saknas i planen"),
+  "paper.approved": t("Tjänsten efter pappret godkänd"),
+  "paper.rejected": t("Tjänsten efter pappret avslagen"),
 };
 
 /** The drivers' ready-made messages (LOK-23), as Trafikledningen reads them. */
 export const DRIVER_MESSAGES: Record<string, string> = {
-  delayed: "Försenad",
-  stopped_on_line: "Står på linjen",
-  needs_help: "Behöver hjälp",
-  engine_trouble: "Loket krånglar",
+  delayed: t("Försenad"),
+  stopped_on_line: t("Står på linjen"),
+  needs_help: t("Behöver hjälp"),
+  engine_trouble: t("Loket krånglar"),
 };
 
 // Automatiken (F14): the place's mode, who left it, and the choices (F15, H42). The operating form
 // (driftform, FR5) adds Erbjuden and Fjärrstyrd (#36).
-export const MODES: Record<string, string> = { manned: "Bemannad", offered: "Erbjuden", remote: "Fjärrstyrd", no_contact: "Kontakt saknas", automatic: "Automatiken" };
+export const MODES: Record<string, string> = { manned: t("Bemannad"), offered: t("Erbjuden"), remote: t("Fjärrstyrd"), no_contact: t("Kontakt saknas"), automatic: t("Automatiken") };
 export const LEFT_BY: Record<string, string> = {
-  dispatcher: "lämnad av trafikledningen",
-  operator: "lämnad av boxen eller TKL",
-  lost_contact: "tog över efter Kontakt saknas",
+  dispatcher: t("lämnad av trafikledningen"),
+  operator: t("lämnad av boxen eller TKL"),
+  lost_contact: t("tog över efter Kontakt saknas"),
 };
 /** What the automation waits with as it should is not listed: only what may need someone. */
 export const ORDINARY = new Set(["Väntar på föregående ankomst", "På väg"]);
 export const LOST: [0 | 2 | 5 | 10, string][] = [
-  [0, "Aldrig"],
+  [0, t("Aldrig")],
   [2, "2 min"],
   [5, "5 min"],
   [10, "10 min"],
 ];
-export const DISTURBANCES: Record<string, string> = { off: "Av", normal: "Normal", disrupted: "Störd trafik" };
-export const WHERE: Record<string, string> = { both: "Station och linje", station: "Bara station", line: "Bara linje" };
+export const DISTURBANCES: Record<string, string> = { off: t("Av"), normal: "Normal", disrupted: t("Störd trafik") };
+export const WHERE: Record<string, string> = { both: t("Station och linje"), station: t("Bara station"), line: t("Bara linje") };
 
 export const placeName = (now: Now | null, id: string) => now?.places.find((place) => place.place === id)?.name ?? id;
 export const placeCode = (now: Now | null, id: string) => now?.places.find((place) => place.place === id)?.code ?? id;
 /** The station's place when the place is a part of it that is its own driftplats (PLAN-34). */
 export const stationOf = (now: Now | null, id: string) => now?.places.find((place) => place.place === id)?.part_of ?? null;
 /** A part's mark: del av and its station's name. */
-export const partText = (now: Now | null, station: string | null | undefined) => (station ? `del av ${placeName(now, station)}` : null);
+export const partText = (now: Now | null, station: string | null | undefined) => (station ? t("del av {station}", { station: placeName(now, station) }) : null);
 
 /** The rows in order with each part right after its station (TRAFIK-35). */
 export function byStation<Row>(rows: Row[], id: (row: Row) => string, partOf: (row: Row) => string | null | undefined): Row[] {
@@ -150,7 +151,7 @@ export function byStation<Row>(rows: Row[], id: (row: Row) => string, partOf: (r
 
 export type Wanted = NonNullable<Client["wanted"]>[number];
 /** What each driftplats a TKL wants says in Klienter: Väntar, Godkänd, Nekad or Återkallad. */
-export const WANTED: Record<string, string> = { waiting: "Väntar", approved: "Godkänd", refused: "Nekad", revoked: "Återkallad" };
+export const WANTED: Record<string, string> = { waiting: t("Väntar"), approved: t("Godkänd"), refused: t("Nekad"), revoked: t("Återkallad") };
 
 /** Godkännande per driftplats (TRAFIK-35): each place the client wants is its own row, a part
  * after its station and marked with it. Waiting, it may be approved or refused; refused, it may
@@ -173,15 +174,15 @@ export { waits } from "@trainmeet/hubben";
 /** What a client row says about the client, after its name. */
 export function clientDetails(client: Client, now: Now | null): string {
   const details = [KINDS[client.kind] ?? client.kind, APPROVAL[client.status] ?? client.status];
-  if (client.kind === "screen") details[1] = client.view ? `Visar ${VIEWS[client.view] ?? client.view}` : "Väntar på en vy";
+  if (client.kind === "screen") details[1] = client.view ? t("Visar {view}", { view: VIEWS[client.view] ?? client.view }) : t("Väntar på en vy");
   const where = (client.places ?? []).map((place) => placeName(now, place)).join(", ");
   if (client.kind === "remote") {
     // Fjärrställverket (TKL47, TRAFIK-34): its remote area, which it may only receive (FR4).
     const area = (client.wanted ?? []).map((row) => placeName(now, row.place)).join(", ") || where;
-    if (area) details.push(`Fjärrområde ${area}`);
+    if (area) details.push(t("Fjärrområde {area}", { area }));
   } else if (where) details.push(where + (client.side !== "both" ? ` · ${SIDES[client.side].toLowerCase()}` : ""));
   // What it remote-controls now: a remote interlocking, or a TKL that controls a neighbour (FR3).
-  if (client.controls?.length) details.push(`Fjärrstyr ${client.controls.map((place) => placeName(now, place)).join(", ")}`);
+  if (client.controls?.length) details.push(t("Fjärrstyr {places}", { places: client.controls.map((place) => placeName(now, place)).join(", ") }));
   if (client.display) details.push(`${client.display.cols}×${client.display.rows}`);
   if (client.language && client.kind.startsWith("tmbox")) details.push(LANGUAGES[client.language] ?? client.language);
   return details.join(" · ");
@@ -193,30 +194,30 @@ export const lostContact = (client: Client) => client.status === "approved" && c
 
 export function contactAge(client: Client): string {
   const seconds = client.contact_seconds;
-  if (seconds == null) return "Okänt";
-  if (seconds < 5) return "nu";
-  if (seconds < 60) return `${seconds} s sedan`;
-  if (seconds < 3600) return `${Math.floor(seconds / 60)} min sedan`;
-  return `${Math.floor(seconds / 3600)} tim sedan`;
+  if (seconds == null) return t("Okänt");
+  if (seconds < 5) return t("nu");
+  if (seconds < 60) return t("{seconds} s sedan", { seconds });
+  if (seconds < 3600) return t("{minutes} min sedan", { minutes: Math.floor(seconds / 60) });
+  return t("{hours} tim sedan", { hours: Math.floor(seconds / 3600) });
 }
 
 export type ClientGroup = "all" | "boxes" | "stations" | "screens" | "phones" | "lost";
 export const CLIENT_GROUPS: [ClientGroup, string, (client: Client) => boolean][] = [
-  ["all", "Alla", () => true],
-  ["boxes", "Boxar", (client) => client.kind === "tmbox" || client.kind === "tmbox_web"],
+  ["all", t("Alla"), () => true],
+  ["boxes", t("Boxar"), (client) => client.kind === "tmbox" || client.kind === "tmbox_web"],
   ["stations", "TKL", (client) => client.kind === "tkl" || client.kind === "remote"],
-  ["screens", "Skärmar", (client) => client.kind === "screen"],
-  ["phones", "Telefoner", (client) => client.kind === "tmbox_app"],
-  ["lost", "Kontakt saknas", lostContact],
+  ["screens", t("Skärmar"), (client) => client.kind === "screen"],
+  ["phones", t("Telefoner"), (client) => client.kind === "tmbox_app"],
+  ["lost", t("Kontakt saknas"), lostContact],
 ];
 
 /** Who did it: the client's name if it is still connected, else its id; the hub itself. */
 export function actorName(who: Actor | null | undefined, clients: Client[]): string {
-  if (!who || who.kind === "system") return "Hubben";
-  if (who.kind === "automation") return "Automatiken";
-  if (who.kind === "dispatcher") return "Trafikledningen";
-  if (who.kind === "loco_lead") return "Lokledaren";
-  if (who.kind === "driver") return `Förare ${who.id ?? ""}`.trim();
+  if (!who || who.kind === "system") return t("Hubben");
+  if (who.kind === "automation") return t("Automatiken");
+  if (who.kind === "dispatcher") return t("Trafikledningen");
+  if (who.kind === "loco_lead") return t("Lokledaren");
+  if (who.kind === "driver") return t("Förare {number}", { number: who.id ?? "" }).trim();
   const known = clients.find((client) => client.client_id === who.id);
   return known ? known.name : (who.id ?? who.kind);
 }
@@ -232,97 +233,106 @@ export function minuteOf(time: string): number | null {
   const [hours, minutes] = [Number(found[1]), Number(found[2])];
   return hours < 24 && minutes < 60 ? hours * 60 + minutes : null;
 }
-const clearances = (count: number) => (count === 1 ? "1 klarering" : `${count} klareringar`);
+const clearances = (count: number) => (count === 1 ? t("1 klarering") : t("{count} klareringar", { count }));
 /** What a jump will do, said before it is made. */
 export function jumpNote(open: number): string {
-  const closing = open ? `${open === 1 ? "Den öppna klareringen" : `De ${open} öppna klareringarna`} stängs, och tågen` : "Tågen";
-  return `${closing} ställs där tidtabellen har dem. Hoppet kan ångras.`;
+  if (!open) return t("Tågen ställs där tidtabellen har dem. Hoppet kan ångras.");
+  if (open === 1) return t("Den öppna klareringen stängs, och tågen ställs där tidtabellen har dem. Hoppet kan ångras.");
+  return t("De {open} öppna klareringarna stängs, och tågen ställs där tidtabellen har dem. Hoppet kan ångras.", { open });
 }
-const closedAfter = (count: number) => (count ? ` · ${clearances(count)} stängdes` : "");
+const closedAfter = (count: number) => (count ? ` · ${t("{clearances} stängdes", { clearances: clearances(count) })}` : "");
 /** The latest jump or new day, as Nu offers to undo it. */
 export function jumpText(jump: Pick<LastJump, "from_time" | "to_time" | "closed"> & Partial<LastJump>): string {
-  if (jump.kind === "day" && jump.game_day && jump.traffic_day) return `${dayTitle(jump.game_day, jump.traffic_day)} startade kl. ${jump.to_time}` + closedAfter(jump.closed);
-  return `Tidshopp från ${jump.from_time} till ${jump.to_time}` + closedAfter(jump.closed);
+  if (jump.kind === "day" && jump.game_day && jump.traffic_day) return t("{day} startade kl. {time}", { day: dayTitle(jump.game_day, jump.traffic_day), time: jump.to_time }) + closedAfter(jump.closed);
+  return t("Tidshopp från {from} till {to}", { from: jump.from_time, to: jump.to_time }) + closedAfter(jump.closed);
 }
 
 // Dygnsskiftet (F7, TRAFIK-22, DRIFT-45): the next game day and its traffic day.
-export const dayTitle = (gameDay: number, day: Weekday) => `Dag ${gameDay} · ${dayName(day)}`;
+export const dayTitle = (gameDay: number, day: Weekday) => t("Dag {number} · {day}", { number: gameDay, day: dayName(day) });
 /** When the next day starts, and who starts it. */
 export function dayNote(day: DayStatus): string {
-  let reason = "";
+  const next = { number: day.next_game_day, day: dayName(day.next_traffic_day) };
+  const starts = { time: day.time, first: day.first ?? "" };
+  let when = t("Dygnsskiftet kl. {time}.", starts);
   if (!day.fixed) {
-    if (!day.first) reason = ", dagen har inga tåg";
-    else if (day.first < "01:00") reason = `. Första tåget kl. ${day.first}`;
-    else reason = `, en timme före första tåget ${day.first}`;
+    if (!day.first) when = t("Dygnsskiftet kl. {time}, dagen har inga tåg.", starts);
+    else if (day.first < "01:00") when = t("Dygnsskiftet kl. {time}. Första tåget kl. {first}.", starts);
+    else when = t("Dygnsskiftet kl. {time}, en timme före första tåget {first}.", starts);
   }
-  const when = `Dygnsskiftet kl. ${day.time}${reason}`;
-  const who = day.mode === "automatic" ? "Dagen startar av sig själv." : "Trafikledningen startar dagen.";
-  return `Nästa: ${dayTitle(day.next_game_day, day.next_traffic_day).toLowerCase()}. ${when}. ${who}`;
+  const who = day.mode === "automatic" ? t("Dagen startar av sig själv.") : t("Trafikledningen startar dagen.");
+  return `${t("Nästa: dag {number} · {day}.", next)} ${when} ${who}`;
 }
 /** Said when the time of the change has passed: by hand it is time, automatic it waits. */
 export function dayDue(day: DayStatus): string | null {
-  if (day.waiting) return "Dygnsskiftet väntar på tåg som är ute, högst 30 minuter.";
-  if (day.due) return `Klockan har passerat dygnsskiftet. Starta dag ${day.next_game_day} när dagens tåg är inne.`;
+  if (day.waiting) return t("Dygnsskiftet väntar på tåg som är ute, högst 30 minuter.");
+  if (day.due) return t("Klockan har passerat dygnsskiftet. Starta dag {number} när dagens tåg är inne.", { number: day.next_game_day });
   return null;
 }
 
 const ROUTE_REASONS: Record<string, string> = {
-  conflicting_route: "en fientlig väg är lagd",
-  switch_not_in_control: "växlarna ligger inte i kontroll",
-  area_released: "området är lokalt frigivet",
-  track_occupied: "spåret är upptaget",
-  station_not_answering: "stationen svarade inte",
+  conflicting_route: t("en fientlig väg är lagd"),
+  switch_not_in_control: t("växlarna ligger inte i kontroll"),
+  area_released: t("området är lokalt frigivet"),
+  track_occupied: t("spåret är upptaget"),
+  station_not_answering: t("stationen svarade inte"),
 };
-const BY_WHOM: Record<string, string> = { remote: "från fjärr", station: "på platsen", automat: "av sig själv" };
+const BY_WHOM: Record<string, string> = { remote: t("från fjärr"), station: t("på platsen"), automat: t("av sig själv") };
 
 /** Fjärrstyrning in Logg (#36, FR37): who the station was handed to, the route and its answer. */
 function remoteText(event: DriftEvent, clients: Client[]): string | null {
   const data = event.data ?? {};
   const who = (id: unknown) => (typeof id === "string" ? actorName({ kind: "client", id }, clients) : "");
+  const code = String(data["code"]);
+  const actor = who(event.actor?.id);
+  const train = String(data["train_number"]);
   switch (event.kind) {
     case "place.offered":
-      return `Stationen erbjuden till ${who(data["to"])}`;
-    case "place.offer_answered":
-      if (data["accepted"]) return `${who(data["to"])} tog emot stationen: fjärrstyrd`;
-      if (data["expired"]) return `Erbjudandet till ${who(data["to"])} gick ut efter en minut`;
-      if (data["withdrawn"]) return `Stationen tog tillbaka erbjudandet till ${who(data["to"])}`;
-      return `${who(data["to"])} avböjde stationen`;
+      return t("Stationen erbjuden till {who}", { who: who(data["to"]) });
+    case "place.offer_answered": {
+      const to = { who: who(data["to"]) };
+      if (data["accepted"]) return t("{who} tog emot stationen: fjärrstyrd", to);
+      if (data["expired"]) return t("Erbjudandet till {who} gick ut efter en minut", to);
+      if (data["withdrawn"]) return t("Stationen tog tillbaka erbjudandet till {who}", to);
+      return t("{who} avböjde stationen", to);
+    }
     case "place.remote":
-      return `Trafikledningen gav stationen till ${who(data["controller"])}: fjärrstyrd`;
+      return t("Trafikledningen gav stationen till {who}: fjärrstyrd", { who: who(data["controller"]) });
     case "place.taken_back":
-      return data["controller"] ? `Tagen tillbaka från ${who(data["controller"])}: bemannad` : null;
-    case "place.left":
-      return data["controller"] ? `Togs över från ${who(data["controller"])}` + (data["by"] === "lost_contact" ? " efter Kontakt saknas" : "") : null;
+      return data["controller"] ? t("Tagen tillbaka från {who}: bemannad", { who: who(data["controller"]) }) : null;
+    case "place.left": {
+      if (!data["controller"]) return null;
+      const from = { who: who(data["controller"]) };
+      return data["by"] === "lost_contact" ? t("Togs över från {who} efter Kontakt saknas", from) : t("Togs över från {who}", from);
+    }
     case "route.requested":
-      return `Fjärrtågväg ${String(data["route"])} begärd`;
+      return t("Fjärrtågväg {route} begärd", { route: String(data["route"]) });
     case "route.answered": {
-      if (data["locked"]) return "Fjärrtågvägen låst i stationens ställverk";
+      if (data["locked"]) return t("Fjärrtågvägen låst i stationens ställverk");
       const reason = typeof data["reason"] === "string" ? (ROUTE_REASONS[data["reason"]] ?? data["reason"]) : null;
-      return "Fjärrtågvägen nekad" + (reason ? `: ${reason}` : "");
+      return t("Fjärrtågvägen nekad") + (reason ? `: ${reason}` : "");
     }
     case "route.released":
-      return `Fjärrtågväg ${String(data["route"])} upplöst`;
+      return t("Fjärrtågväg {route} upplöst", { route: String(data["route"]) });
     case "automat.set": {
       const by = typeof data["by"] === "string" ? ` ${BY_WHOM[data["by"]] ?? ""}`.trimEnd() : "";
-      return `Stationsautomat ${String(data["code"])} ${data["on"] ? "inkopplad" : "urkopplad"}${by}`;
+      return (data["on"] ? t("Stationsautomat {code} inkopplad", { code }) : t("Stationsautomat {code} urkopplad", { code })) + by;
     }
     case "local_release.requested":
-      return `Lokalt område ${String(data["code"])} begärt` + (data["all_day"] ? " för hela dagen" : "");
+      return data["all_day"] ? t("Lokalt område {code} begärt för hela dagen", { code }) : t("Lokalt område {code} begärt", { code });
     case "local_release.answered":
-      return `Lokalt område ${String(data["code"])} ${data["given"] === false ? "nekat" : "givet"}`;
+      return data["given"] === false ? t("Lokalt område {code} nekat", { code }) : t("Lokalt område {code} givet", { code });
     case "local_release.ended":
-      return `Lokalt område ${String(data["code"])} slut`;
+      return t("Lokalt område {code} slut", { code });
     case "part.requested":
-      return `Vidare från stationen: ${String(data["text"])}`;
+      return t("Vidare från stationen: {text}", { text: String(data["text"]) });
     case "part.answered": {
-      const verb = data["approve"] ? "godkände" : "nekade";
-      const why = typeof data["reason"] === "string" && !data["approve"] ? `: ${data["reason"]}` : "";
-      return `${who(event.actor?.id)} ${verb} delens begäran${why}`;
+      if (data["approve"]) return t("{who} godkände delens begäran", { who: actor });
+      return t("{who} nekade delens begäran", { who: actor }) + (typeof data["reason"] === "string" ? `: ${data["reason"]}` : "");
     }
     case "ready.moved":
-      return `${who(event.actor?.id)} flyttade tåg ${String(data["train_number"])} till plats ${Number(data["to"] ?? 0) + 1} i Klara att skicka`;
+      return t("{who} flyttade tåg {train} till plats {number} i Klara att skicka", { who: actor, train, number: Number(data["to"] ?? 0) + 1 });
     case "ready.sent":
-      return `${who(event.actor?.id)}: tåg ${String(data["train_number"])} skickat`;
+      return t("{who}: tåg {train} skickat", { who: actor, train });
     default:
       return null;
   }
@@ -385,31 +395,36 @@ export function logLocation(event: DriftEvent, now: Now | null) {
   return { place, train };
 }
 
+/** forward: the plan's arrival was moved forward, said in the same sentence. */
 function movement(event: DriftEvent, forward: string): string | null {
   const leg = recordedLeg(event);
   const track = event.data?.["track"];
-  if (event.kind === "train.track_changed" && typeof track === "string" && track) return `Spårbyte till spår ${track}`;
-  if (event.kind === "train.positioned" && event.data?.["value"] === false) return "Beskedet ”Uppställt” återtaget";
-  if (event.kind === "train.crew_ready" && event.data?.["value"] === false) return "Beskedet ”Föraren på plats” återtaget";
-  if (event.kind === "train.set_aside" && typeof track === "string" && track) return `Undanställd. Tåget lämnade spår ${track}.`;
+  const known = typeof track === "string" && track ? track : null;
+  if (event.kind === "train.track_changed" && known) return t("Spårbyte till spår {track}", { track: known });
+  if (event.kind === "train.positioned" && event.data?.["value"] === false) return t("Beskedet ”Uppställt” återtaget");
+  if (event.kind === "train.crew_ready" && event.data?.["value"] === false) return t("Beskedet ”Föraren på plats” återtaget");
+  if (event.kind === "train.set_aside" && known) return t("Undanställd. Tåget lämnade spår {track}.", { track: known });
   if (!leg) return null;
-  const route = leg.departure + " → " + leg.arrival + (leg.section ? ", sträcka " + leg.section : "");
+  const way = leg.departure + " → " + leg.arrival;
+  const route = leg.section ? t("{way}, sträcka {section}", { way, section: leg.section }) : way;
   switch (event.kind) {
-    case "clearance.requested": return "Klarering begärd " + route;
-    case "clearance.answered": return (event.data?.["approved"] ? "Klart givet " : "Begäran nekad ") + route + forward;
+    case "clearance.requested": return t("Klarering begärd {route}", { route });
+    case "clearance.answered": return (event.data?.["approved"] ? t("Klart givet {route}", { route }) : t("Begäran nekad {route}", { route })) + forward;
     case "clearance.reminded": {
       const elapsed = event.data?.["interval_seconds"];
-      const wait = typeof elapsed === "number" && elapsed >= 60
-        ? ` efter ${Math.floor(elapsed / 60)} min${elapsed % 60 ? " " + elapsed % 60 + " s" : ""} utan svar`
-        : "";
-      return `Påminnelse ${String(event.data?.["count"])}${wait}. ${route}.`;
+      const count = String(event.data?.["count"]);
+      const reminder = typeof elapsed === "number" && elapsed >= 60
+        ? t("Påminnelse {count} efter {time} utan svar.", { count, time: `${Math.floor(elapsed / 60)} min${elapsed % 60 ? ` ${elapsed % 60} s` : ""}` })
+        : t("Påminnelse {count}.", { count });
+      return `${reminder} ${route}.`;
     }
-    case "train.departed": return "Avgång " + route;
+    case "train.departed": return t("Avgång {route}", { route });
     case "train.arrived":
     case "train.moved_here": {
-      const action = event.kind === "train.arrived" ? "Ankomst" : "Flyttad hit";
-      const onTrack = typeof track === "string" && track ? " spår " + track : "";
-      return action + onTrack + forward + ". " + route + "." + (leg.end ? " Tåget slutar här." : "");
+      const action = event.kind === "train.arrived"
+        ? known ? t("Ankomst spår {track}", { track: known }) : t("Ankomst")
+        : known ? t("Flyttad hit spår {track}", { track: known }) : t("Flyttad hit");
+      return `${action}${forward}. ${route}.${leg.end ? ` ${t("Tåget slutar här.")}` : ""}`;
     }
     default: return null;
   }
@@ -431,66 +446,73 @@ export function describe(event: DriftEvent, pkg: Package | null = null, clients:
     // A current train with the same id need not have the same number.
     const number = typeof data["train_number"] === "string"
       ? data["train_number"]
-      : "train" in change ? "med okänt nummer" : null;
+      : "train" in change ? t("med okänt nummer") : null;
     const copied = typeof data["copied_number"] === "string" ? data["copied_number"] : null;
     const text = changeText(change, pkg, {
       train_number: number, copied_number: copied, names: data["names"] as ChangeNow["names"],
     });
-    return `Driftändring: ${text}` + (data["waiting"] ? ", väntar på tåget" : "") + (data["forced"] ? ", tvingad igenom" : "");
+    return t("Driftändring: {text}", { text }) + (data["waiting"] ? t(", väntar på tåget") : "") + (data["forced"] ? t(", tvingad igenom") : "");
   }
   if (event.kind === "version.switched" && typeof data["version"] === "number") {
+    const version = data["version"];
     if (data["small"]) {
       const visits = correctedVisits(event);
-      if (!visits.length) return `Version ${data["version"]} togs direkt: små rättelser av tider och spår`;
-      const lines = visits.map(row => `Tåg ${row.train_number} i ${row.place_name}, ${planChangeText(row.before, row.after)}`);
-      return `Version ${data["version"]} togs direkt. ${lines.join(". ")}`;
+      if (!visits.length) return t("Version {version} togs direkt: små rättelser av tider och spår", { version });
+      const lines = visits.map(row => t("Tåg {number} i {place}, {change}", { number: row.train_number, place: row.place_name, change: planChangeText(row.before, row.after) }));
+      return `${t("Version {version} togs direkt.", { version })} ${lines.join(". ")}`;
     }
-    return `Version ${data["version"]} körs nu` + (data["forced"] ? ", tvingad igenom" : "");
+    return t("Version {version} körs nu", { version }) + (data["forced"] ? t(", tvingad igenom") : "");
   }
   if (event.kind === "version.called_off" && typeof data["incompatible_version"] === "number") {
-    return `Bytet till version ${data["incompatible_version"]} avbröts för att behålla en driftändring`;
+    return t("Bytet till version {version} avbröts för att behålla en driftändring", { version: data["incompatible_version"] });
   }
   if (event.kind === "version.called_off" && typeof data["withdrawn_version"] === "number") {
-    return `Bytet till version ${data["withdrawn_version"]} avbröts när Planeringen drog tillbaka den`;
+    return t("Bytet till version {version} avbröts när Planeringen drog tillbaka den", { version: data["withdrawn_version"] });
   }
-  if (event.kind === "version.waiting" && typeof data["version"] === "number") return `Byte till version ${data["version"]} väntar på tåg som är ute`;
-  if (event.kind === "change.applied") return "Driftändringen gäller nu" + (data["forced"] ? ", tvingad igenom" : "");
-  const forward = data["forward"] ? ", flyttat fram" : "";
+  if (event.kind === "version.waiting" && typeof data["version"] === "number") return t("Byte till version {version} väntar på tåg som är ute", { version: data["version"] });
+  if (event.kind === "change.applied") return t("Driftändringen gäller nu") + (data["forced"] ? t(", tvingad igenom") : "");
+  const forward = data["forward"] ? t(", flyttat fram") : "";
   const traffic = movement(event, forward);
   if (traffic) return traffic;
-  if (event.kind === "clock.jump" && typeof data["seconds"] === "number") {
-    const closed = Array.isArray(data["closed"]) ? data["closed"].length : 0;
-    return `Tidshopp till ${hhmm(data["seconds"])}` + (closed ? `, ${clearances(closed)} stängd${closed === 1 ? "" : "a"}` : "");
+  const closed = Array.isArray(data["closed"]) ? data["closed"].length : 0;
+  const closing = !closed ? "" : closed === 1 ? t(", 1 klarering stängd") : t(", {count} klareringar stängda", { count: closed });
+  if (event.kind === "clock.jump" && typeof data["seconds"] === "number") return t("Tidshopp till {time}", { time: hhmm(data["seconds"]) }) + closing;
+  if (event.kind === "clock.jump_undone" && typeof data["seconds"] === "number") {
+    const time = { time: hhmm(data["seconds"]) };
+    return data["kind"] === "day" ? t("Nya dagen ångrad, klockan åter {time}", time) : t("Tidshoppet ångrat, klockan åter {time}", time);
   }
-  if (event.kind === "clock.jump_undone" && typeof data["seconds"] === "number") return `${data["kind"] === "day" ? "Nya dagen ångrad" : "Tidshoppet ångrat"}, klockan åter ${hhmm(data["seconds"])}`;
   if (event.kind === "day.changed" && typeof data["game_day"] === "number") {
-    const closed = Array.isArray(data["closed"]) ? data["closed"].length : 0;
-    return `${dayTitle(data["game_day"], data["traffic_day"] as Weekday)} startade` + (data["automatic"] ? " av sig själv" : "") + (closed ? `, ${clearances(closed)} stängd${closed === 1 ? "" : "a"}` : "");
+    const day = { day: dayTitle(data["game_day"], data["traffic_day"] as Weekday) };
+    return (data["automatic"] ? t("{day} startade av sig själv", day) : t("{day} startade", day)) + closing;
   }
   if (event.kind === "station.proposed") {
     const station = data["outside"] as { name?: string } | undefined;
-    return `${station?.name ?? "Stationen"} föreslogs till nästa version för ${data["place_name"]}`;
+    return t("{station} föreslogs till nästa version för {place}", { station: station?.name ?? t("Stationen"), place: String(data["place_name"]) });
   }
   if (event.kind === "station.track_linked")
-    return `Planens spår ${data["track"]} är spår ${data["track_id"]} i ${data["station_id"]}.`;
-  if (event.kind === "place.phone") return typeof data["phone"] === "string" ? `Telefonnumret ${data["phone"]}` : "Telefonnumret borttaget";
+    return t("Planens spår {track} är spår {id} i {station}.", { track: String(data["track"]), id: String(data["track_id"]), station: String(data["station_id"]) });
+  if (event.kind === "place.phone") return typeof data["phone"] === "string" ? t("Telefonnumret {phone}", { phone: data["phone"] }) : t("Telefonnumret borttaget");
   if (event.kind === "day.settings") {
-    const how = data["mode"] === "automatic" ? "automatiskt" : "manuellt";
-    return `Dygnsskiftet ${how}, ` + (typeof data["time"] === "string" ? `kl. ${data["time"]}` : "en timme före första tåget");
+    const automatic = data["mode"] === "automatic";
+    if (typeof data["time"] === "string") return automatic ? t("Dygnsskiftet automatiskt, kl. {time}", { time: data["time"] }) : t("Dygnsskiftet manuellt, kl. {time}", { time: data["time"] });
+    return automatic ? t("Dygnsskiftet automatiskt, en timme före första tåget") : t("Dygnsskiftet manuellt, en timme före första tåget");
   }
-  if (event.kind === "clearance.answered") return (data["approved"] ? "Klart givet" : "Begäran nekad") + forward;
-  if (event.kind === "clock.speed") return `Ny hastighet ${String(data["speed"])}×`;
-  if (event.kind === "section.occupancy" && typeof data["section"] === "string") return `Sträckan ${data["section"]} ${data["occupied"] ? "belagd" : "ledig"} enligt detekteringen`;
-  if (event.kind === "clearance.reminded" && data["count"]) return `Påminnelse ${String(data["count"])}, obesvarad begäran`;
-  if (event.kind === "train.arrived") return (data["track"] ? `Ankomst spår ${String(data["track"])}` : "Ankomst") + forward;
-  if (event.kind === "driver.message" && typeof data["kind"] === "string") return `Föraren: ${DRIVER_MESSAGES[data["kind"]] ?? data["kind"]}`;
+  if (event.kind === "clearance.answered") return (data["approved"] ? t("Klart givet") : t("Begäran nekad")) + forward;
+  if (event.kind === "clock.speed") return t("Ny hastighet {speed}×", { speed: String(data["speed"]) });
+  if (event.kind === "section.occupancy" && typeof data["section"] === "string") {
+    const section = { section: data["section"] };
+    return data["occupied"] ? t("Sträckan {section} belagd enligt detekteringen", section) : t("Sträckan {section} ledig enligt detekteringen", section);
+  }
+  if (event.kind === "clearance.reminded" && data["count"]) return t("Påminnelse {count}, obesvarad begäran", { count: String(data["count"]) });
+  if (event.kind === "train.arrived") return (data["track"] ? t("Ankomst spår {track}", { track: String(data["track"]) }) : t("Ankomst")) + forward;
+  if (event.kind === "driver.message" && typeof data["kind"] === "string") return t("Föraren: {text}", { text: DRIVER_MESSAGES[data["kind"]] ?? data["kind"] });
   if (event.kind === "service.released") {
-    if (data["done"]) return "Tjänsten klar: Framme vid slutet";
-    return data["on_line"] ? "Tjänsten släppt på linjen: tåget står utan förare" : "Tjänsten släppt";
+    if (data["done"]) return t("Tjänsten klar: Framme vid slutet");
+    return data["on_line"] ? t("Tjänsten släppt på linjen: tåget står utan förare") : t("Tjänsten släppt");
   }
-  if (event.kind === "driver.arrived") return data["counted"] ? "Föraren: Framme, räknas som ankomst" : "Föraren: Framme";
-  if (event.kind === "paper.approved" && typeof data["train_number"] === "string") return `Tjänsten efter pappret godkänd: tåg ${data["train_number"]}, märkt Efter pappret`;
-  if (event.kind === "paper.rejected" && typeof data["reason"] === "string") return `Tjänsten efter pappret avslagen: ${data["reason"]}`;
+  if (event.kind === "driver.arrived") return data["counted"] ? t("Föraren: Framme, räknas som ankomst") : t("Föraren: Framme");
+  if (event.kind === "paper.approved" && typeof data["train_number"] === "string") return t("Tjänsten efter pappret godkänd: tåg {number}, märkt Efter pappret", { number: data["train_number"] });
+  if (event.kind === "paper.rejected" && typeof data["reason"] === "string") return t("Tjänsten efter pappret avslagen: {reason}", { reason: data["reason"] });
   return EVENTS[event.kind] ?? event.kind;
 }
 
@@ -500,12 +522,12 @@ export function modeText(place: AutomationPlace, clientName: (id: string) => str
   let text = MODES[place.mode] ?? place.mode;
   if (place.mode === "automatic" && place.left_by) text += ` · ${LEFT_BY[place.left_by]}`;
   if (place.takes_over_in !== null && place.takes_over_in !== undefined) {
-    text += ` · automatiken tar över om ${Math.ceil(place.takes_over_in / 60)} min`;
+    text += ` · ${t("automatiken tar över om {minutes} min", { minutes: Math.ceil(place.takes_over_in / 60) })}`;
   }
   // Who controls it (FR5): from afar, or the one it is offered to.
-  if (place.controller) text += ` · styrs av ${clientName(place.controller)}`;
+  if (place.controller) text += ` · ${t("styrs av {who}", { who: clientName(place.controller) })}`;
   else if (place.operator && place.mode !== "automatic") text += ` · ${clientName(place.operator)}`;
-  if (place.offered_to) text += ` · till ${clientName(place.offered_to)}`;
+  if (place.offered_to) text += ` · ${t("till {who}", { who: clientName(place.offered_to) })}`;
   return text;
 }
 
@@ -526,7 +548,7 @@ export function logTime({ model_time, model_second }: DriftEvent | Refusal) {
 export function eventRows(events: DriftEvent[], now: Now | null, clients: Client[], pkg: Package | null = null): string[][] {
   const oldest = [...events].sort((a, b) => a.seq - b.seq);
   return [
-    ["Nr", "Speldygn", "Tid", "Händelse", "Tåg", "Driftplats", "Vem", "Klockslag"],
+    [t("Nr"), t("Speldygn"), t("Tid"), t("Händelse"), t("Tåg"), t("Driftplats"), t("Vem"), t("Klockslag")],
     ...oldest.map((event) => {
       const { train, place } = logLocation(event, now);
       return [String(event.seq), String(event.game_day), logTime(event), describeInRun(event, now, clients, pkg), train, place, actorName(event.actor, clients), event.wall_time];
@@ -536,7 +558,7 @@ export function eventRows(events: DriftEvent[], now: Now | null, clients: Client
 
 export function refusalRows(refusals: Refusal[], now: Now | null): string[][] {
   return [
-    ["Tid", "Vad", "Svar", "Driftplats", "Klient", "Klockslag"],
+    [t("Tid"), t("Vad"), t("Svar"), t("Driftplats"), t("Klient"), t("Klockslag")],
     ...[...refusals].reverse().map((refusal) => [logTime(refusal), refusal.what, refusal.message, refusal.place ? placeName(now, refusal.place) : "", refusal.client_id, refusal.wall_time]),
   ];
 }

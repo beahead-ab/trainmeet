@@ -1,8 +1,9 @@
 import { idLoginAddress, Problem } from "@trainmeet/hubben";
 import { useEffect, useState } from "react";
 import { planning, type LinkAttempt } from "./api";
+import { LOCALE, t } from "./i18n";
 
-const day = (value: string) => new Date(`${value}T12:00:00`).toLocaleDateString("sv-SE", { day: "numeric", month: "short", year: "numeric" });
+const day = (value: string) => new Date(`${value}T12:00:00`).toLocaleDateString(LOCALE, { day: "numeric", month: "short", year: "numeric" });
 
 /** Where the person comes back to after logging in, with the Pi's attempt in a cookie. */
 export const CHOOSE_PAGE = "/planering?koppla=pi";
@@ -23,7 +24,7 @@ export function ValjTraff({ withId = true, initial = null }: { withId?: boolean;
       (attempt) => setSeen({ attempt }),
       (error: unknown) => {
         if (error instanceof Problem && error.status === 401) setSeen({ login: true });
-        else setSeen({ gone: error instanceof Error ? error.message : "Det gick inte." });
+        else setSeen({ gone: error instanceof Error ? error.message : t("Det gick inte.") });
       },
     );
   }, [initial]);
@@ -32,26 +33,26 @@ export function ValjTraff({ withId = true, initial = null }: { withId?: boolean;
     setSaid("");
     try {
       const chosen = await planning.chooseForPi(meet);
-      setSaid("Pi:n hämtar sin nyckel …");
+      setSaid(t("Pi:n hämtar sin nyckel …"));
       window.location.assign(chosen.back);
     } catch (error) {
-      setSaid(error instanceof Error ? error.message : "Det gick inte.");
+      setSaid(error instanceof Error ? error.message : t("Det gick inte."));
       setBusy(false);
     }
   };
   return (
     <section id="valj-traff" className="kort" aria-labelledby="valj-traff-rubrik">
-      <h2 id="valj-traff-rubrik">Koppla Pi:n till en träff</h2>
-      {seen === null && <p className="liten">Hämtar …</p>}
+      <h2 id="valj-traff-rubrik">{t("Koppla Pi:n till en träff")}</h2>
+      {seen === null && <p className="liten">{t("Hämtar …")}</p>}
       {seen && "login" in seen && (
         <>
-          <p className="liten">Logga in för att välja vilken träff Pi:n ska följa. Du väljer bland träffarna du får planera.</p>
+          <p className="liten">{t("Logga in för att välja vilken träff Pi:n ska följa. Du väljer bland träffarna du får planera.")}</p>
           {withId ? (
             <a className="tm-knapp primar" id="valj-traff-logga-in" href={idLoginAddress(CHOOSE_PAGE)}>
-              Logga in med TrainMeet ID
+              {t("Logga in med TrainMeet ID")}
             </a>
           ) : (
-            <p className="liten">Logga in med hubbens PIN-kod uppe till höger, och ladda om sidan.</p>
+            <p className="liten">{t("Logga in med hubbens PIN-kod uppe till höger, och ladda om sidan.")}</p>
           )}
         </>
       )}
@@ -64,9 +65,9 @@ export function ValjTraff({ withId = true, initial = null }: { withId?: boolean;
         <>
           <p>
             <b>{seen.attempt.hub_name}</b>
-            <span className="liten">{` · Hubben ${seen.attempt.software} · ${seen.attempt.address}`}</span>
+            <span className="liten">{t(" · Hubben {software} · {address}", { software: seen.attempt.software, address: seen.attempt.address })}</span>
           </p>
-          <p className="liten">Pi:n vill följa en träff härifrån och hämta varje version när den publiceras. Välj bara om du själv har börjat på just den Pi:n nyss.</p>
+          <p className="liten">{t("Pi:n vill följa en träff härifrån och hämta varje version när den publiceras. Välj bara om du själv har börjat på just den Pi:n nyss.")}</p>
           {seen.attempt.meets.length > 0 ? (
             <ul className="fynd" id="valj-traff-lista">
               {seen.attempt.meets.map((meet) => (
@@ -76,14 +77,14 @@ export function ValjTraff({ withId = true, initial = null }: { withId?: boolean;
                     {meet.first_date && <span className="liten">{` · ${day(meet.first_date)}`}</span>}
                   </span>
                   <button type="button" className="primar" disabled={busy} onClick={() => void choose(meet.meet)}>
-                    Koppla hit
+                    {t("Koppla hit")}
                   </button>
                 </li>
               ))}
             </ul>
           ) : (
             <p className="liten" id="valj-traff-lista">
-              Du planerar ingen träff här. Klubbens administratör ger rollen Arrangör i TrainMeet ID.
+              {t("Du planerar ingen träff här. Klubbens administratör ger rollen Arrangör i TrainMeet ID.")}
             </p>
           )}
           <span className="liten" role="status" id="valj-traff-sagt">

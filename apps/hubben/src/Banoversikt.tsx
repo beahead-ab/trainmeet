@@ -4,6 +4,7 @@ import { describeLine, fieldAt, orderedTrack, trackNote, trackTiming, yardLabel 
 import type { Now } from "./api";
 import type { Package } from "./andringar";
 import { BOX_W, drawing, FIELD_H, FIELD_W, fitDrawing, FOLD_EDGE, GAP_X, HEAD_H, KIND_ENGLISH, KIND_TEXT, plural, reminderMinutes, ROW_H, sectionLabel, sectionNote, trafficOf, type Box, type OnSection, type OnTrack, type Traffic } from "./bana";
+import { LANGUAGE } from "./i18n";
 
 // Banöversikten (SKARM-21, H47) as SVG, drawn for a 1920 × 1080 screen and scaled to fit: a box
 // per place that clears with a field per track, the sections with a field per track and part,
@@ -179,7 +180,7 @@ export type BanoversiktProps = {
   language?: "sv" | "en";
 };
 
-export function Banoversikt({ pkg, now, drivers, traffic = trafficOf(pkg, now), language = "sv", label = language === "en" ? "Track layout" : "Banöversikt", sectionPrefix, aspect = 3, strip }: BanoversiktProps) {
+export function Banoversikt({ pkg, now, drivers, traffic = trafficOf(pkg, now), language = LANGUAGE, label = language === "en" ? "Track layout" : "Banöversikt", sectionPrefix, aspect = 3, strip }: BanoversiktProps) {
   const svg = useRef<SVGSVGElement>(null);
   const [room, setRoom] = useState<{ width: number; height: number }>();
   const fit = !strip;

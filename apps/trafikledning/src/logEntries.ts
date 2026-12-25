@@ -1,15 +1,16 @@
 import { api, Problem, type Client, type Command, type DriftEvent, type Now, type Package, type Refusal } from "./api";
 import { actorName, csv, describeInRun, eventRows, logLocation, logTime, placeName, refusalRows, shown } from "./drift";
+import { LOCALE, t } from "./i18n";
 
 export const groups = {
-  all: "Allt",
-  clearance: "Klarering och påminnelser",
-  train: "Avgång, ankomst, undanställt",
-  change: "Driftändringar",
-  clock: "Klockan",
-  client: "Klienter och bemanning",
-  version: "Version och ledare",
-  refused: "Avvisat",
+  all: t("Allt"),
+  clearance: t("Klarering och påminnelser"),
+  train: t("Avgång, ankomst, undanställt"),
+  change: t("Driftändringar"),
+  clock: t("Klockan"),
+  client: t("Klienter och bemanning"),
+  version: t("Version och ledare"),
+  refused: t("Avvisat"),
 };
 export type Group = keyof typeof groups;
 export type Journal = { run?: string; events: DriftEvent[]; refusals: Refusal[]; eventCursor?: string; refusalCursor?: string };
@@ -46,7 +47,7 @@ export async function readLog(place: string | null, train: string | null, previo
   const run = headers.events?.get("X-TrainMeet-Run");
   // Even a matching pair may be from another run of the same meet and version.
   if (!run || (expectedRun && run !== expectedRun) || (!train && run !== headers.refusals?.get("X-TrainMeet-Run"))) {
-    throw new Problem("Körningen har bytts eller kan inte verifieras. Läs om loggen.", 409);
+    throw new Problem(t("Körningen har bytts eller kan inte verifieras. Läs om loggen."), 409);
   }
   // Only continue when the hub confirms the exact cursor. Older hubs and changed
   // selections send a full replacement. Refusals have their own bounded history.
@@ -54,7 +55,7 @@ export async function readLog(place: string | null, train: string | null, previo
     const after = response?.get("X-TrainMeet-After");
     if (!after) return incoming;
     if (after !== cursor || previous?.run !== run || !old || !response?.has("X-TrainMeet-Cursor")) {
-      throw new Problem("Loggens läsposition har ändrats. Läs om loggen.", 409);
+      throw new Problem(t("Loggens läsposition har ändrats. Läs om loggen."), 409);
     }
     return incoming.length ? [...incoming, ...old] : old;
   }
@@ -82,53 +83,53 @@ function groupOf(kind: string): LogEntry["group"] {
 }
 
 const labels: Record<string, string> = {
-  "clearance.reminded": "Påminnelse", "train.departed": "Avgång", "train.arrived": "Ankomst",
-  "train.set_aside": "Undanställt", "train.track_changed": "Spårbyte", "driver.arrived": "Framme",
-  "clock.jump": "Tidshopp", "clock.jump_undone": "Ångrat", "day.changed": "Ny dag",
-  "leader.taken": "Ledare",
+  "clearance.reminded": t("Påminnelse"), "train.departed": t("Avgång"), "train.arrived": t("Ankomst"),
+  "train.set_aside": t("Undanställt"), "train.track_changed": t("Spårbyte"), "driver.arrived": t("Framme"),
+  "clock.jump": t("Tidshopp"), "clock.jump_undone": t("Ångrat"), "day.changed": t("Ny dag"),
+  "leader.taken": t("Ledare"),
 };
 const groupLabels = {
-  clearance: "Klarering", train: "Tåg", change: "Driftändring", clock: "Klocka",
-  client: "Klienter", version: "Version", refused: "Avvisat",
+  clearance: t("Klarering"), train: t("Tåg"), change: t("Driftändring"), clock: t("Klocka"),
+  client: t("Klienter"), version: "Version", refused: t("Avvisat"),
 };
 
 // A refused station command names an attempted action. An event label like
 // "Klart givet" would imply that it took effect. Keep other text (box keys,
 // older log entries and unknown actions) and the original export fields.
 const stationCommands = new Map(Object.entries({
-  "train.lookup": "Sök tåg",
-  "train.track.change": "Spårbyte",
-  "train.departed": "Avgång",
-  "train.arrived": "Ankomst",
-  "train.position.set": "Uppställning",
-  "train.crew_ready.set": "Föraren på plats",
-  "train.set_aside": "Ställ undan tåg",
-  "clearance.request": "Begäran om klarering",
-  "clearance.response": "Svar på klarering",
-  "clearance.cancel": "Ta tillbaka begäran om klarering",
-  "line.available.publish": "Anmäl ledig linje",
-  "line.available.acknowledge": "Kvittera ledig linje",
-  "section.occupancy": "Beläggning",
-  "signal.exit": "Utfartssignal",
-  "place.leave": "Lämna till automatiken",
-  "place.take_back": "Ta tillbaka stationen",
-  "place.offer": "Erbjud fjärrstyrning",
-  "place.offer.answer": "Svar på erbjudande om fjärrstyrning",
-  "route.request": "Begäran om tågväg",
-  "route.cancel": "Ta bort tågväg",
-  "route.response": "Svar på begäran om tågväg",
-  "route.state": "Stationens läge",
-  "automat.set": "Ändra stationsautomat",
-  "local_release.request": "Begäran om lokalt område",
-  "local_release.response": "Svar på begäran om lokalt område",
-  "local_release.end": "Avsluta lokalt område",
-  "part.answer": "Svar på delens begäran",
-  "part.ring_answer": "Svara när en del ringer",
-  "ready.move": "Flytta tåg i Klara att skicka",
-  "ready.sent": "Markera tåg som skickat",
+  "train.lookup": t("Sök tåg"),
+  "train.track.change": t("Spårbyte"),
+  "train.departed": t("Avgång"),
+  "train.arrived": t("Ankomst"),
+  "train.position.set": t("Uppställning"),
+  "train.crew_ready.set": t("Föraren på plats"),
+  "train.set_aside": t("Ställ undan tåg"),
+  "clearance.request": t("Begäran om klarering"),
+  "clearance.response": t("Svar på klarering"),
+  "clearance.cancel": t("Ta tillbaka begäran om klarering"),
+  "line.available.publish": t("Anmäl ledig linje"),
+  "line.available.acknowledge": t("Kvittera ledig linje"),
+  "section.occupancy": t("Beläggning"),
+  "signal.exit": t("Utfartssignal"),
+  "place.leave": t("Lämna till automatiken"),
+  "place.take_back": t("Ta tillbaka stationen"),
+  "place.offer": t("Erbjud fjärrstyrning"),
+  "place.offer.answer": t("Svar på erbjudande om fjärrstyrning"),
+  "route.request": t("Begäran om tågväg"),
+  "route.cancel": t("Ta bort tågväg"),
+  "route.response": t("Svar på begäran om tågväg"),
+  "route.state": t("Stationens läge"),
+  "automat.set": t("Ändra stationsautomat"),
+  "local_release.request": t("Begäran om lokalt område"),
+  "local_release.response": t("Svar på begäran om lokalt område"),
+  "local_release.end": t("Avsluta lokalt område"),
+  "part.answer": t("Svar på delens begäran"),
+  "part.ring_answer": t("Svara när en del ringer"),
+  "ready.move": t("Flytta tåg i Klara att skicka"),
+  "ready.sent": t("Markera tåg som skickat"),
 } satisfies Record<Command["action"], string>));
 
-const wallClock = new Intl.DateTimeFormat("sv-SE", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const wallClock = new Intl.DateTimeFormat(LOCALE, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 function wallTime(value: string) {
   const at = Date.parse(value);
   return Number.isFinite(at) ? wallClock.format(at) : "–";
@@ -144,7 +145,7 @@ export function entries({ events, refusals }: Journal, now: Now | null, clients:
       const refusal = refusals[i]!;
       if (Date.parse(refusal.wall_time) <= time) break;
       rows.push({
-        refusal, group: "refused", label: "Avvisat", wall: wallTime(refusal.wall_time),
+        refusal, group: "refused", label: t("Avvisat"), wall: wallTime(refusal.wall_time),
         detail: (stationCommands.get(refusal.what) ?? refusal.what) + ": " + refusal.message,
         place: refusal.place ? placeName(now, refusal.place) : "",
         train: "", who: refusal.client_id,
@@ -194,7 +195,7 @@ export function exportText(rows: LogEntry[], format: "csv" | "json", now: Now | 
   if (rows.every((r) => r.event)) return csv(eventRows(rows.map((r) => r.event!), now, clients, pkg));
   if (rows.every((r) => r.refusal)) return csv(refusalRows(rows.map((r) => r.refusal!), now));
   return csv([
-    ["Nr", "Speldygn", "Tid", "Händelse", "Tåg", "Driftplats", "Vem", "Klockslag", "Avvisat", "Skäl"],
+    [t("Nr"), t("Speldygn"), t("Tid"), t("Händelse"), t("Tåg"), t("Driftplats"), t("Vem"), t("Klockslag"), t("Avvisat"), t("Skäl")],
     ...oldest.map((r) => {
       const raw = r.event ?? r.refusal;
       return [String(r.event?.seq ?? ""), String(r.event?.game_day ?? ""), logTime(raw), r.event ? r.detail : "",

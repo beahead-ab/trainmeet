@@ -3,6 +3,7 @@
 // from the contracts. Nothing here is typed by hand. The session is an HttpOnly cookie the
 // pages never see; without it a page only looks (S1).
 import type { components } from "../../../contracts/types";
+import { LANGUAGE, t } from "./i18n";
 import { WEEKDAYS } from "./traff";
 
 type Schemas = components["schemas"];
@@ -66,9 +67,9 @@ export async function call<T>(path: string, body?: unknown, extra: Record<string
     cache: "no-store",
     signal,
   }).catch(() => null);
-  if (!response) throw new Problem("Kontakten med Hubben bröts. Försöker igen …", 0);
+  if (!response) throw new Problem(t("Kontakten med Hubben bröts. Försöker igen …"), 0);
   const answer: unknown = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Problem(detail(answer, "Det gick inte."), response.status);
+  if (!response.ok) throw new Problem(detail(answer, t("Det gick inte.")), response.status);
   onHeaders?.(response.headers);
   return answer as T;
 }
@@ -109,7 +110,7 @@ async function meetNetwork(change?: Partial<MeetWifiChange>): Promise<MeetWifi> 
   try {
     const saved = await call<MeetWifi>("/api/hub/meet-wifi", change, {}, undefined, request.signal);
     if (typeof saved?.name !== "string" || typeof saved.open !== "boolean" || typeof saved.has_password !== "boolean") {
-      throw new Problem("Svaret om träffens Wi-Fi saknas.", 0);
+      throw new Problem(t("Svaret om träffens Wi-Fi saknas."), 0);
     }
     return saved;
   } finally {
@@ -173,7 +174,7 @@ export const hub = {
       if (!state?.meet_id || !Number.isFinite(state.clock?.seconds) || !Number.isFinite(state.clock?.speed)
         || typeof state.clock?.running !== "boolean" || !Array.isArray(state.legs)
         || !Array.isArray(state.places) || !Array.isArray(state.clearances)) {
-        throw new Problem("Hubben skickade ett ofullständigt trafikläge.", 502);
+        throw new Problem(t("Hubben skickade ett ofullständigt trafikläge."), 502);
       }
       return state;
     } catch (error) {
@@ -187,7 +188,7 @@ export const hub = {
     const answer = await call<Joining>(`${DRIFT}/connect`, undefined, {}, (headers) => {
       run = headers.get("X-TrainMeet-Run") ?? "";
     });
-    if (!/^[a-f0-9]{64}$/.test(run)) throw new Problem("Hubben kunde inte bekräfta körningen. Öppna Anslut igen.", 409);
+    if (!/^[a-f0-9]{64}$/.test(run)) throw new Problem(t("Hubben kunde inte bekräfta körningen. Öppna Anslut igen."), 409);
     return { ...answer, run };
   },
   // A missing list is different from a confirmed Hub with only Provbanan.
@@ -198,7 +199,7 @@ export const hub = {
     try {
       const rows = await call<MeetSummary[]>("/api/planering/1/meets", undefined, {}, undefined, request.signal);
       if (!Array.isArray(rows) || rows.some(row => !validSummary(row))) {
-        throw new Problem("Hubben skickade en ofullständig träfflista.", 502);
+        throw new Problem(t("Hubben skickade en ofullständig träfflista."), 502);
       }
       return rows;
     } finally {
@@ -210,7 +211,7 @@ export const hub = {
     const timeout = window.setTimeout(() => request.abort(), 15000);
     try {
       const event = await call<DriftEvent>(`${DRIFT}/start`, choice, {}, undefined, request.signal);
-      if (!event?.kind) throw new Problem("Svaret på starten saknas.", 0);
+      if (!event?.kind) throw new Problem(t("Svaret på starten saknas."), 0);
       return event;
     } finally {
       window.clearTimeout(timeout);
@@ -225,7 +226,7 @@ export const hub = {
 };
 
 /** Logga in med TrainMeet ID (#78): the hub sends the browser to ID and back to the page. */
-export const idLoginAddress = (next: string, language = "sv") => `/api/hub/id/login?${new URLSearchParams({ next, lang: language })}`;
+export const idLoginAddress = (next: string, language: string = LANGUAGE) => `/api/hub/id/login?${new URLSearchParams({ next, lang: language })}`;
 
 /** Koppla Pi:n genom inloggning och val av träff (F16): the Pi sends the browser to the cloud,
  * where the person logs in and chooses the meet, and back here. */

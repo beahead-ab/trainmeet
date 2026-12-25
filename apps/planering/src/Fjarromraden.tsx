@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { planning, type Draft } from "./api";
 import { areaChange, areaChoices, areaId, areaPlaces, type Package, type RemoteArea } from "./data";
+import { t } from "./i18n";
 
 // Fjärrområden i Data (PLAN-04, PLAN-33, FR49): the planner names an area and chooses its
 // driftplatser, which must hang together along the line. Each is then planned as remote-controlled
@@ -41,8 +42,8 @@ export function Fjarromraden({ meet, draft, pkg, onDraft, onTell, onFail }: Prop
 
   return (
     <section className="kort data-kort" id="fjarromraden" aria-labelledby="fjarromraden-rubrik">
-      <h2 id="fjarromraden-rubrik">Fjärrområden</h2>
-      <p className="liten">Driftplatser i rad längs linjen som är tänkta att fjärrstyras tillsammans, av ett fjärrställverk. Det är ett förval: på träffen lämnar varje station över själv.</p>
+      <h2 id="fjarromraden-rubrik">{t("Fjärrområden")}</h2>
+      <p className="liten">{t("Driftplatser i rad längs linjen som är tänkta att fjärrstyras tillsammans, av ett fjärrställverk. Det är ett förval: på träffen lämnar varje station över själv.")}</p>
       <ul id="remote-areas" className="lista">
         {areas.length ? (
           areas.map((area) => (
@@ -53,21 +54,21 @@ export function Fjarromraden({ meet, draft, pkg, onDraft, onTell, onFail }: Prop
               </div>
               <div className="kontroller">
                 <button type="button" onClick={() => open(area)}>
-                  Ändra
+                  {t("Ändra")}
                 </button>
-                <button type="button" className="fara" onClick={() => void save(area.id, null, [], `Fjärrområdet ${area.name} är borttaget.`)}>
-                  Ta bort
+                <button type="button" className="fara" onClick={() => void save(area.id, null, [], t("Fjärrområdet {name} är borttaget.", { name: area.name }))}>
+                  {t("Ta bort")}
                 </button>
               </div>
             </li>
           ))
         ) : (
-          <li className="tom">Inga fjärrområden i planen.</li>
+          <li className="tom">{t("Inga fjärrområden i planen.")}</li>
         )}
       </ul>
       {editing === null ? (
         <button id="new-area" type="button" className="sekundar" onClick={() => open(null)}>
-          + Nytt fjärrområde
+          {t("+ Nytt fjärrområde")}
         </button>
       ) : (
         <form
@@ -76,14 +77,14 @@ export function Fjarromraden({ meet, draft, pkg, onDraft, onTell, onFail }: Prop
           onSubmit={(event) => {
             event.preventDefault();
             const id = editing || areaId(name, areas.map((area) => area.id));
-            void save(id, name, chosen, `Fjärrområdet ${name.trim()} är sparat.`);
+            void save(id, name, chosen, t("Fjärrområdet {v} är sparat.", { v: name.trim() }));
           }}
         >
           <label>
-            Namn <input id="area-name" maxLength={60} value={name} onChange={(event) => setName(event.target.value)} />
+            {t("Namn")} <input id="area-name" maxLength={60} value={name} onChange={(event) => setName(event.target.value)} />
           </label>
           <fieldset>
-            <legend>Driftplatserna, som hänger ihop längs linjen</legend>
+            <legend>{t("Driftplatserna, som hänger ihop längs linjen")}</legend>
             {areaChoices(pkg).map((place) => (
               <label key={place.id} className="val">
                 <input type="checkbox" checked={chosen.includes(place.id)} onChange={() => toggle(place.id)} /> {`${place.name} (${place.code})`}
@@ -92,10 +93,10 @@ export function Fjarromraden({ meet, draft, pkg, onDraft, onTell, onFail }: Prop
           </fieldset>
           <div className="rad">
             <button type="submit" className="primar" disabled={!name.trim() || !chosen.length}>
-              Spara fjärrområdet
+              {t("Spara fjärrområdet")}
             </button>
             <button type="button" className="lank" onClick={() => setEditing(null)}>
-              Avbryt
+              {t("Avbryt")}
             </button>
           </div>
         </form>

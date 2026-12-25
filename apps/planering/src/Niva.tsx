@@ -1,21 +1,22 @@
 import type { Draft } from "./api";
 import { Facts, LEVELS, plural } from "./data";
+import { t } from "./i18n";
 
 // Importrapporten i Data › Underlag (IMPORT-01, import 7): the level the meet's sources reach,
 // what each source gave, what more than one source says, and what would raise the level.
 
 const THINGS = [
-  ["place", "driftplats", "driftplatser"],
-  ["section", "sträcka", "sträckor"],
-  ["train", "tåg", "tåg"],
-  ["call", "tågbesök", "tågbesök"],
-  ["duty", "köruppdrag", "köruppdrag"],
-  ["turn", "omlopp", "omlopp"],
-  ["shunting", "växlingsuppdrag", "växlingsuppdrag"],
+  ["place", t("driftplats"), t("driftplatser")],
+  ["section", t("sträcka"), t("sträckor")],
+  ["train", t("tåg"), t("tåg")],
+  ["call", t("tågbesök"), t("tågbesök")],
+  ["duty", t("köruppdrag"), t("köruppdrag")],
+  ["turn", t("omlopp"), t("omlopp")],
+  ["shunting", t("växlingsuppdrag"), t("växlingsuppdrag")],
 ] as const;
 
 const together = (parts: string[]): string | null =>
-  parts.length > 1 ? `${parts.slice(0, -1).join(", ")} och ${parts.at(-1)}` : (parts[0] ?? null);
+  parts.length > 1 ? t("{v} och {v2}", { v: parts.slice(0, -1).join(", "), v2: parts.at(-1) ?? "" }) : (parts[0] ?? null);
 
 /** The draft's rows that pass, counted by kind: "31 driftplatser, 17 sträckor och 228 tåg". */
 function counted(pkg: Draft["package"], passes: (ref: string) => boolean): string | null {
@@ -48,9 +49,9 @@ export function agreedByMany(draft: Pick<Draft, "package" | "sources">, facts: F
 }
 
 const NEXT: Record<number, string> = {
-  1: "Lägg till banbilden: den visar sträckorna och platserna emellan.",
-  2: "Lägg till grafen: den ger stationernas följd på varje linje, kilometer och gångtider.",
-  3: "Lägg till planeringsfilen: den är facit och ger också köruppdrag, omlopp och växling.",
+  1: t("Lägg till banbilden: den visar sträckorna och platserna emellan."),
+  2: t("Lägg till grafen: den ger stationernas följd på varje linje, kilometer och gångtider."),
+  3: t("Lägg till planeringsfilen: den är facit och ger också köruppdrag, omlopp och växling."),
 };
 
 /** What would raise the level, and what is derived and not yet confirmed. Null at the top. */
@@ -61,10 +62,10 @@ export function raises(draft: Pick<Draft, "facts">, level: number): string | nul
   const sections = unsure.filter((ref) => ref.startsWith("section:")).length;
   const kinds = unsure.filter((ref) => ref.startsWith("place:") && ref.endsWith(".kind")).length;
   const left = together([
-    ...(sections ? [plural(sections, "sträcka", "sträckor")] : []),
-    ...(kinds ? [plural(kinds, "platstyp", "platstyper")] : []),
+    ...(sections ? [plural(sections, t("sträcka"), t("sträckor"))] : []),
+    ...(kinds ? [plural(kinds, t("platstyp"), t("platstyper"))] : []),
   ]);
-  return left ? `${next} Härlett och inte bekräftat än: ${left}.` : next;
+  return left ? t("{next} Härlett och inte bekräftat än: {left}.", { next, left }) : next;
 }
 
 /** The level's four steps, filled up to the one reached. */
@@ -87,10 +88,10 @@ export function Underlagsniva({ draft, facts }: { draft: Draft; facts: Facts }) 
   const agreed = agreedByMany(draft, facts);
   return (
     <div id="plan-level" className="underlagsniva">
-      <p className="overrubrik">{`Underlagsnivå ${level} av ${LEVELS.length}`}</p>
+      <p className="overrubrik">{t("Underlagsnivå {level} av {levels}", { level, levels: LEVELS.length })}</p>
       <Steg level={level} />
-      <p>{raises(draft, level) ?? "Planeringsfilen är facit. Högre nivå finns inte."}</p>
-      {agreed && <p className="liten">{`Sägs av flera underlag: ${agreed}.`}</p>}
+      <p>{raises(draft, level) ?? t("Planeringsfilen är facit. Högre nivå finns inte.")}</p>
+      {agreed && <p className="liten">{t("Sägs av flera underlag: {agreed}.", { agreed })}</p>}
     </div>
   );
 }

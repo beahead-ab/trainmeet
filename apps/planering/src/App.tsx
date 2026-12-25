@@ -10,6 +10,7 @@ import { GrafPage } from "./Graf.tsx";
 import { TraffarPage } from "./Traffar";
 import { ValjTraff } from "./ValjTraff";
 import { VersionerPage, type DecisionNotice } from "./Versioner";
+import { t } from "./i18n";
 
 // Planering (PLAN-23) under the Hub's header: Träffar, and for each meet Data, Bana, Graf,
 // Versioner (S6) and Förarna (PLAN-40, H77).
@@ -368,13 +369,13 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
         // The new version may already exist when its reply is lost. Refresh
         // history below, but never infer authorship from the next number.
         const reason = error instanceof Problem && (error.status === 0 || error.status >= 500)
-          ? new Problem("Publiceringen kunde inte bekräftas. Kontrollera vad som har publicerats innan du försöker igen.", error.status)
+          ? new Problem(t("Publiceringen kunde inte bekräftas. Kontrollera vad som har publicerats innan du försöker igen."), error.status)
           : await reviewConflict(error, meet, setDraft);
         if (reason instanceof Problem) setDecisionNotice({ area: "publish", message: reason.message });
         throw reason;
       }
     });
-    if (published) tell(`Version ${(published as Version).number} är publicerad.`, true);
+    if (published) tell(t("Version {number} är publicerad.", { number: (published as Version).number }), true);
     await readVersions(meet);
     setBusy(false);
   };
@@ -413,13 +414,13 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
   const onDoubleTrack = (question: DoubleTrackQuestion, double: boolean) => decide(
     "control",
     (id, revision) => planning.doubleTrack(id, question.section, { revision, double, fingerprint: question.fingerprint }),
-    double ? "Sträckan är dubbelspårig i utkastet." : "Sträckan förblir enkelspårig. Frågan kommer tillbaka om tågen på den ändras.",
+    double ? t("Sträckan är dubbelspårig i utkastet.") : t("Sträckan förblir enkelspårig. Frågan kommer tillbaka om tågen på den ändras."),
   );
 
   const onLetStand = (deviation: Deviation, stand: boolean) => decide(
     "deviations",
     (id, revision) => stand ? planning.letStand(id, deviation, revision) : planning.takeBack(id, deviation, revision),
-    stand ? "Avvikelsen står kvar. Den kommer tillbaka om tåget ändras där." : "Avvikelsen är tillbaka att granska.",
+    stand ? t("Avvikelsen står kvar. Den kommer tillbaka om tåget ändras där.") : t("Avvikelsen är tillbaka att granska."),
   );
 
   const onAnswer = (proposal: string, take: boolean) => decide(
@@ -428,7 +429,7 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
       if (take) return planning.take(id, proposal, revision);
       await planning.reject(id, proposal, revision);
     },
-    take ? "Förslaget är med i utkastet till nästa version." : "Förslaget är avslaget.",
+    take ? t("Förslaget är med i utkastet till nästa version.") : t("Förslaget är avslaget."),
   );
 
   // Dra tillbaka (PLAN-18): the version stays, but can no longer be run.
@@ -441,7 +442,7 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
       await planning.withdraw(meet, number);
       done = true;
     });
-    if (done) tell(`Version ${number} är tillbakadragen. Den kan inte längre startas eller tas i drift.`, true);
+    if (done) tell(t("Version {number} är tillbakadragen. Den kan inte längre startas eller tas i drift.", { number }), true);
     await readVersions(meet);
     setBusy(false);
   };
@@ -466,8 +467,8 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
       }
     });
     if (done) tell(take
-      ? "Stationen är kopplad i utkastet. Granska spåren i Data före publicering."
-      : "Stationsförslaget är avslaget.", true);
+      ? t("Stationen är kopplad i utkastet. Granska spåren i Data före publicering.")
+      : t("Stationsförslaget är avslaget."), true);
     await readVersions(meet);
     setBusy(false);
   };
@@ -482,33 +483,32 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
       <Sidhuvud {...hubState.header({ current: route.page === "traffar" ? "/planering" : `/planering/${encodeURIComponent(route.meet)}/${route.page}`, viewed: meet, navigate })} />
       <main id="innehall" className="planering">
         {meet && person && !owner && listFailed && (
-          <section className="att-kolla" aria-label="Behörighet för träffen">
-            <p role="status">Det gick inte att kontrollera din behörighet för träffen. Du kan läsa under tiden.</p>
-            <button type="button" onClick={reloadList}>Kontrollera behörigheten igen</button>
+          <section className="att-kolla" aria-label={t("Behörighet för träffen")}>
+            <p role="status">{t("Det gick inte att kontrollera din behörighet för träffen. Du kan läsa under tiden.")}</p>
+            <button type="button" onClick={reloadList}>{t("Kontrollera behörigheten igen")}</button>
           </section>
         )}
         {stale && route.page !== "bana" && (
           <p id="unverified" ref={warning} tabIndex={-1} className="kort varning" role="status">
-            Det gick inte att hämta utkastet efter ditt senaste försök. Du kan läsa den gamla kopian.
-            Ladda om sidan för att se det aktuella underlaget.
+            {t("Det gick inte att hämta utkastet efter ditt senaste försök. Du kan läsa den gamla kopian. Ladda om sidan för att se det aktuella underlaget.")}
           </p>
         )}
-        {changed && <p className="kort varning" role="status">Träffens hem har ändrats. Dina osparade ändringar visas bara här. Anteckna dem innan du laddar om sidan.</p>}
-        {meet && !home && <p role="status">Kontrollerar träffens hem. Du kan läsa under tiden.</p>}
-        {meet && home && !home.here && <p className="kort varning" role="status">Träffens hem är {home.hub_name}. Här kan du läsa. Gör ändringar och publicera där.</p>}
+        {changed && <p className="kort varning" role="status">{t("Träffens hem har ändrats. Dina osparade ändringar visas bara här. Anteckna dem innan du laddar om sidan.")}</p>}
+        {meet && !home && <p role="status">{t("Kontrollerar träffens hem. Du kan läsa under tiden.")}</p>}
+        {meet && home && !home.here && <p className="kort varning" role="status">{t("Träffens hem är {hub_name}. Här kan du läsa. Gör ändringar och publicera där.", { hub_name: home.hub_name })}</p>}
         {draft && withCheck && (mismatch || checkFailed) && (
-          <section className="att-kolla" id="check-review" aria-label="Granska utkastet">
+          <section className="att-kolla" id="check-review" aria-label={t("Granska utkastet")}>
             <p role="status">
-              {mismatch ? <><b>Utkastet har ändrats.</b> Du ser revision {draft.revision}. Trafikkontrollen gäller revision {check.revision}.</>
-                : <><b>Trafikkontrollen saknas.</b> Det gick inte att läsa in alla uppgifter för revision {draft.revision}.</>}
-              {route.page === "data" && admin && " Dina osparade ändringar ligger kvar när du hämtar utkastet."}
+              {mismatch ? <><b>{t("Utkastet har ändrats.")}</b> {t("Du ser revision {revision}. Trafikkontrollen gäller revision {revision2}.", { revision: draft.revision, revision2: check.revision })}</>
+                : <><b>{t("Trafikkontrollen saknas.")}</b> {t("Det gick inte att läsa in alla uppgifter för revision {revision}.", { revision: draft.revision })}</>}
+              {route.page === "data" && admin && t(" Dina osparade ändringar ligger kvar när du hämtar utkastet.")}
             </p>
-            <button type="button" disabled={busy || changed} onClick={() => void review()}>Hämta utkast och kontroll</button>
+            <button type="button" disabled={busy || changed} onClick={() => void review()}>{t("Hämta utkast och kontroll")}</button>
           </section>
         )}
         {updated && (
           <p ref={reviewResult} id="check-reviewed" className="kort" tabIndex={-1} role="status">
-            Granska revision {reviewedRevision}. Trafikkontrollen gäller nu samma utkast.
+            {t("Granska revision {reviewedRevision}. Trafikkontrollen gäller nu samma utkast.", { reviewedRevision })}
           </p>
         )}
         {route.page === "traffar" && asked.koppla === "pi" && <ValjTraff withId={hubState.info?.id_login ?? false} />}
