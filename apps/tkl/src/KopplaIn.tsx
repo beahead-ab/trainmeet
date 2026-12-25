@@ -379,7 +379,7 @@ function Connection({ loconet, cards, ports, busy, on }: { loconet: View["locone
     );
   }
   if (loconet.connected) {
-    const localBus = (loconet.label ?? "").startsWith("Lokal provbuss");
+    const localBus = (loconet.label ?? "").startsWith(t("Lokal provbuss"));
     const hardware = (loconet.type === "locobuffer" || loconet.type === "btlocobridge") && !localBus;
     return (
       <section className="ruta buss" aria-label="LocoNet">

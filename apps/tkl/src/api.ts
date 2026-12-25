@@ -2,7 +2,7 @@
 // typed by hand. The session is an HttpOnly cookie the page never sees, and the key from the
 // approval stays in TKL's server (H31).
 import type { components } from "../../../contracts/tkl";
-import { t } from "./i18n";
+import { languageHeaders, t } from "./i18n";
 
 type Schemas = components["schemas"];
 export type State = Schemas["trainmeet.tkl-1.state"];
@@ -248,7 +248,7 @@ export async function call<T>(
   const response = await fetch(path, {
     method,
     signal,
-    headers: body === undefined && raw === undefined ? headers : { ...headers, "Content-Type": raw instanceof Blob ? rawType : "application/json" },
+    headers: body === undefined && raw === undefined ? { ...languageHeaders(), ...headers } : { ...languageHeaders(), ...headers, "Content-Type": raw instanceof Blob ? rawType : "application/json" },
     body: raw ?? (body === undefined ? undefined : JSON.stringify(body)),
     credentials: "same-origin",
     cache: "no-store",

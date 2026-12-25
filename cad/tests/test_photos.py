@@ -6,6 +6,7 @@ rights. The chain runs on a synthetic photo (cad/bildkedjan/syntetisk.py)."""
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from functools import cache
@@ -220,6 +221,18 @@ def test_a_photo_read_without_ai_gives_a_track_plan_with_questions(world: World)
     }
 
 
+def test_the_gauge_asks_when_the_width_is_wrong(world: World) -> None:
+    """A width that does not fit the gauge is a question, with decimal commas and full stops."""
+    photo = straight()
+    done = read(world, A.id, upload(world, A.id, photo.jpeg, width=450, length=1125), photo)
+    asked = [q["text"] for q in done["questions"] if q["key"].startswith("skala:")]
+    assert len(asked) == 1
+    assert re.fullmatch(
+        r"Spårvidden blir 1\d,\d\d mm med bredden 450 mm, inte 16,5\. Är modulen \d+ mm bred\?",
+        asked[0],
+    )
+
+
 def test_ai_through_the_meter_costs_12_once_and_the_same_job_is_free(world: World) -> None:
     photo = straight()
     world.id.answer = truth_answer(syntetisk.straight_scene(), {("A1", "B1"), ("A2", "B2")})
@@ -386,7 +399,8 @@ def test_the_storage_is_full_at_100_mb(world: World, monkeypatch: pytest.MonkeyP
     job = upload(world, A.id, photo.jpeg, width=480, length=1200)
     done = read(world, A.id, job, photo)
     assert done["state"] == "failed"
-    assert "Lagringen för modulfoton är full" in done["message"]
+    assert "Lagringen för modulfoton är full: 0 MB. Det behövs 0," in done["message"]
+    assert done["message"].endswith("Ta bort en modul eller sluta spara original.")
 
 
 def test_the_original_goes_at_approval_or_after_30_days(world: World) -> None:

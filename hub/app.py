@@ -19,6 +19,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import PlainTextResponse
 
 from contracts import hub
+from contracts.language import EnglishAnswers
 from contracts.screen import ScreenShare
 from contracts.sync import Hello
 from drift.store import MissingRun, PreviewStore
@@ -270,6 +271,7 @@ def create_app(
         openapi_url=None,
         lifespan=lifespan,
     )
+    app.add_middleware(EnglishAnswers)
     app.state.running = running
     app.state.follower = follower
     app.state.relay = relay

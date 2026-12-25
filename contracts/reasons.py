@@ -223,8 +223,60 @@ TEXT_SV: dict[Reason, str] = {
 }
 
 
-# Lokföraren speaks Swedish and English (ST10): the reasons a driver can be told, in English.
+# Every reason in English (ST10): the driver's app chooses by the code, and the other pages get
+# it through contracts/language.py.
 TEXT_EN: dict[Reason, str] = {
+    Reason.UNSUPPORTED_PROTOCOL: "The Hub does not understand this version of the protocol.",
+    Reason.UNKNOWN_ACTION: "The action does not exist.",
+    Reason.NOT_APPROVED: "The client is not approved for the place.",
+    Reason.WRONG_PLACE: "The action is for another place.",
+    Reason.STALE_MEET_CONTEXT: "The meet or the day has changed. Read the state again.",
+    Reason.STALE_REVISION: "The state has changed. Choose the train again.",
+    Reason.NO_ACTIVE_MEET: "No meet is running.",
+    Reason.TRAIN_NUMBER_REQUIRED: "Enter a train number.",
+    Reason.UNKNOWN_TRAIN_NUMBER: "No train here on this traffic day fits the train number.",
+    Reason.AMBIGUOUS_TRAIN_NUMBER: "Several trains have the train number. Choose the right one.",
+    Reason.UNKNOWN_CALL: "The train call does not exist.",
+    Reason.UNKNOWN_TRACK: "The track does not exist at the place.",
+    Reason.TRACK_OCCUPIED: "The track is occupied by another train.",
+    Reason.UNKNOWN_SECTION: "The section does not exist.",
+    Reason.CHANNEL_OCCUPIED: "The section is occupied.",
+    Reason.CALL_ALREADY_REQUESTED: "The train already has a clearance in progress.",
+    Reason.CLEARANCE_NOT_PENDING: "The clearance request is no longer valid.",
+    Reason.UNKNOWN_CLEARANCE: "The clearance does not exist.",
+    Reason.NOT_SENDER: "Only the one who asked can withdraw.",
+    Reason.NOT_RECEIVER: "Only the receiver can answer.",
+    Reason.TRAIN_ALREADY_DEPARTED: "The train has already departed.",
+    Reason.DEPARTURE_NOT_RESERVED: "The train has no granted clearance.",
+    Reason.INVALID_DEPARTURE: "The departure cannot be reported where the train is now.",
+    Reason.INVALID_ARRIVAL: "The arrival cannot be reported where the train is now.",
+    Reason.TRAIN_NOT_DEPARTED: "The train has not departed.",
+    Reason.UNKNOWN_LINE_MESSAGE: "The line clear message does not exist.",
+    Reason.ALREADY_ACKNOWLEDGED: "The message has already been acknowledged.",
+    Reason.NOT_LEVEL_3: "Occupancy is only accepted from a station at level 3.",
+    Reason.PLACE_AUTOMATIC: "The automation runs the place. Take it back first.",
+    Reason.PLACE_MANNED: "The place is staffed.",
+    Reason.AUTOMATION_OFF: "Traffic control has switched off the automation.",
+    Reason.CLIENT_NOT_PRESENT: "The client must be connected to the place.",
+    Reason.NO_JUMP_TO_UNDO: "There is no time jump to undo.",
+    Reason.OTHER_GAME_DAY: "A jump to another operating day is made with the change of day.",
+    Reason.UNKNOWN_PLACE: "The place is not in the meet.",
+    Reason.UNKNOWN_TRAIN: "The train is not in the meet.",
+    Reason.NO_ROUTE: "There is no way between the places.",
+    Reason.INVALID_TIME: "The times do not fit: a train cannot go backwards in time.",
+    Reason.TRAIN_NUMBER_TAKEN: "The train number is already used on the same day.",
+    Reason.UNKNOWN_CHANGE: "The change in Operations does not exist, or is already released.",
+    Reason.SECTION_CLOSED: "The section is closed.",
+    Reason.UNKNOWN_VERSION: "The version does not exist, or has been withdrawn.",
+    Reason.SAME_VERSION: "That version is already running.",
+    Reason.NO_SWITCH_WAITING: "No version change is waiting.",
+    Reason.DRIFT_LOCKED: (
+        "Operations is locked: something was started and never finished. Check the state in Now "
+        "and unlock."
+    ),
+    Reason.NOT_LOCKED: "Operations is not locked.",
+    Reason.NOT_LEADER: "Another hub leads the meet. This hub follows it and changes nothing.",
+    Reason.ALREADY_LEADER: "This hub already leads the meet.",
     Reason.UNKNOWN_SERVICE: "The service is not in today's meet.",
     Reason.SERVICE_TAKEN: "The service is taken.",
     Reason.SERVICE_DONE: "The service has already ended for today.",
@@ -235,10 +287,47 @@ TEXT_EN: dict[Reason, str] = {
     Reason.UNKNOWN_PAPER: "The service run after the paper does not exist.",
     Reason.PAPER_DECIDED: "The service run after the paper is already decided or released.",
     Reason.PAPER_NO_PLACES: (
-        "The paper names no place in the meet. Take the photos again, or ask the dispatcher."
+        "The paper names no place in the meet. Take the photos again, or ask traffic control."
     ),
-    Reason.NO_ACTIVE_MEET: "No meet is running.",
-    Reason.UNKNOWN_PLACE: "The place is not in the meet.",
-    Reason.DRIFT_LOCKED: "Operations are locked. Ask the dispatcher.",
-    Reason.NOT_LEADER: "Another hub leads the meet. This hub follows it and changes nothing.",
+    Reason.PAPER_FEW_PLACES: (
+        "The train needs two places in the meet for the dispatchers to be able to clear it."
+    ),
+    Reason.PAPER_NO_TIMES: "No time on the paper could be read, so the train cannot be added.",
+    Reason.PAPER_NO_NUMBER: "The train number on the paper could not be read. Enter it.",
+    Reason.DAY_STILL_RUNNING: (
+        "Today's trains are out or have an open clearance. Wait until they have arrived, or make "
+        "a time jump."
+    ),
+    Reason.NOT_CONTROLLER: "You do not control the place.",
+    Reason.NOT_IN_CATALOG: "The train route is not in the station's remote catalogue.",
+    Reason.ROUTE_ALREADY_REQUESTED: "The train route has already been requested.",
+    Reason.ROUTE_NOT_PENDING: "The request for the train route does not exist, or has expired.",
+    Reason.OFFER_NOT_PENDING: "The offer is no longer valid.",
+    Reason.OFFER_PENDING: (
+        "The station has already been offered. Wait for the answer, or take it back."
+    ),
+    Reason.STATION_NOT_ANSWERING: "The station's interlocking does not answer.",
+    Reason.PLACE_REMOTE: "The place is remote-controlled. Take it back first.",
+    Reason.NO_CATALOG: (
+        "The station cannot be remote-controlled: it has no remote catalogue. A station at level "
+        "0 has none."
+    ),
+    Reason.NOT_STATION: "Only the station's own TKL can hand over or take back the station.",
+    Reason.UNKNOWN_RECEIVER: (
+        "The station can only be handed to a neighbour, to someone who already remote-controls a "
+        "neighbour, or to an approved remote interlocking."
+    ),
+    Reason.NO_CONTACT: (
+        "There was no contact with the remote controller. No new train routes were laid in the "
+        "meantime. Read the state again and try once more."
+    ),
+    Reason.CONFLICTING_ROUTE: "A conflicting route is laid.",
+    Reason.SWITCH_NOT_IN_CONTROL: "The switches are not in control.",
+    Reason.AREA_RELEASED: "The area is locally released.",
+    Reason.ROUTE_REFUSED: "The station's interlocking said no.",
+    Reason.UNKNOWN_AUTOMAT: "The station has no automaton or local release with that code.",
+    Reason.LOCAL_AREA_NOT_GIVEN: "The local area has not been given.",
+    Reason.PART_REQUEST_NOT_PENDING: "The part's request is no longer waiting for an answer.",
+    Reason.PART_NOT_RINGING: "The part is not calling.",
+    Reason.NOT_READY_TO_SEND: "The train is not in the station's list Ready to send.",
 }

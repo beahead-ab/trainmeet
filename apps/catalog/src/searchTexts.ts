@@ -104,7 +104,7 @@ export const searchEn: { readonly [K in keyof typeof searchSv]: string } = {
   searchLitt: "Class or type",
   searchLittHelp: "As marked on the vehicle, for example Hbis or Rc6. Never the vehicle's number.",
   searchOperator: "Operator",
-  searchPays: "The search is made with TrainMeets AI and costs {price} tokens. They come back when the prototype is approved.",
+  searchPays: "The search is made with TrainMeet’s AI and costs {price} tokens. They come back when the prototype is approved.",
   searchOwnAi: "Your own AI ({model}) has no web search, so it is not used here.",
   searchBalance: "Balance: {balance} tokens · {payer}",
   searchShort: "The balance does not cover a web search.",

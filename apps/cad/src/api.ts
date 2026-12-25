@@ -1,7 +1,7 @@
 // CAD's API with the types generated from the contracts (#89, contracts/cad.openapi.json ->
 // contracts/cad.d.ts). Nothing here is typed by hand.
 import type { components } from "../../../contracts/cad";
-import { LANGUAGE, t } from "./i18n";
+import { LANGUAGE, languageHeaders, t } from "./i18n";
 
 type Schemas = components["schemas"];
 export type CadVersion = Schemas["trainmeet.cad-1.version"];
@@ -98,7 +98,7 @@ export class ApiError extends Error {
 }
 
 export async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const init: RequestInit = { method, credentials: "same-origin", headers: { Accept: "application/json" } };
+  const init: RequestInit = { method, credentials: "same-origin", headers: { Accept: "application/json", ...languageHeaders() } };
   if (body instanceof FormData) {
     // The browser writes the form's boundary itself.
     init.body = body;
