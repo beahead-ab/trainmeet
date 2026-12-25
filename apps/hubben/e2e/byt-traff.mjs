@@ -13,7 +13,7 @@ try {
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
   if (process.env.PROV_BILDER) await mkdir(process.env.PROV_BILDER, { recursive: true });
   for (const [width, height] of [[1920, 1244], [390, 844], [320, 844], [844, 390]]) {
-    const page = await browser.newPage({ viewport: { width, height } });
+    const page = await browser.newPage({ locale: "sv-SE", viewport: { width, height } });
     page.setDefaultTimeout(5000);
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));

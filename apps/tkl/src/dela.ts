@@ -5,20 +5,21 @@
 // (RS13).
 import { Problem, type BorderSwitch, type Dela, type DelaCheck, type DelaFound, type PartSide, type RouteOut, type StationPart, type SwitchStreet, type TrackPlan } from "./api";
 import { toggleName, toggleSection, type Sections } from "./omrade";
+import { t } from "./i18n";
 
 /** What a click on the panel does: the area, the part's own switches, the border switches, the
  * signals in the area, or the signals at the border. */
 export type Tool = "area" | "switches" | "border" | "signals" | "border_signals";
 export const TOOLS: { tool: Tool; label: string; hint: string }[] = [
-  { tool: "area", label: "Område", hint: "Klicka på spåren som hör till delen, sektion för sektion. Klicka igen för att ta bort." },
-  { tool: "switches", label: "Egna växlar", hint: "Klicka på växlarna delen lägger själv, fritt inom området." },
-  { tool: "border", label: "Gränsväxlar", hint: "Klicka på växlarna vid gränsen. Stationen äger dem tills du väljer delen (TKL99)." },
-  { tool: "signals", label: "Signaler", hint: "Klicka på signalerna i området." },
-  { tool: "border_signals", label: "Gränssignaler", hint: "Klicka på signalerna vid gränsen, där vägarna ut går över." },
+  { tool: "area", label: t("Område"), hint: t("Klicka på spåren som hör till delen, sektion för sektion. Klicka igen för att ta bort.") },
+  { tool: "switches", label: t("Egna växlar"), hint: t("Klicka på växlarna delen lägger själv, fritt inom området.") },
+  { tool: "border", label: t("Gränsväxlar"), hint: t("Klicka på växlarna vid gränsen. Stationen äger dem tills du väljer delen (TKL99).") },
+  { tool: "signals", label: t("Signaler"), hint: t("Klicka på signalerna i området.") },
+  { tool: "border_signals", label: t("Gränssignaler"), hint: t("Klicka på signalerna vid gränsen, där vägarna ut går över.") },
 ];
 export const SIDES: [PartSide, string][] = [
-  ["left", "Vänster"],
-  ["right", "Höger"],
+  ["left", t("Vänster")],
+  ["right", t("Höger")],
 ];
 const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$/;
 const FOLD: Record<string, string> = { å: "a", ä: "a", ö: "o", Å: "A", Ä: "A", Ö: "O", é: "e", É: "E", æ: "ae", ø: "o" };
@@ -44,8 +45,8 @@ export const validId = (id: string) => ID.test(id);
 /** A new part: a name and an id, no area yet, the default rules (TKL99). */
 export function newPart(parts: StationPart[]): StationPart {
   const names = parts.map((p) => p.name);
-  let name = "Ny del";
-  for (let n = 2; names.includes(name); n++) name = `Ny del ${n}`;
+  let name = t("Ny del");
+  for (let n = 2; names.includes(name); n++) name = t("Ny del {n}", { n });
   return {
     id: idFrom(name, parts.map((p) => p.id)),
     name,
@@ -179,7 +180,7 @@ export async function readParts(plan: () => Promise<TrackPlan | null>, parts: ()
     const [drawing, view] = await Promise.all([plan(), parts()]);
     if (!view.model_revision || view.model_revision === drawing?.model_revision) return { drawing, view };
   }
-  throw new Problem("Stationen har ändrats. Hämta spårplanen och delarna igen.", 412);
+  throw new Problem(t("Stationen har ändrats. Hämta spårplanen och delarna igen."), 412);
 }
 
 /** Debounce local edits and send one at a time. Answer order in the browser
@@ -251,7 +252,7 @@ export class DraftSaver {
         }
         if (this.pending) continue;
         this.pending = parts;
-        this.failed(error instanceof Error ? error.message : "TKL svarar inte.");
+        this.failed(error instanceof Error ? error.message : t("TKL svarar inte."));
         return false;
       }
     }

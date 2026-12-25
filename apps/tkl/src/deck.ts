@@ -6,6 +6,7 @@
 // A key held for the deck's hold time is a hold, else a press (SD29).
 import type { CSSProperties } from "react";
 import type { DeckFace, DeckView } from "./api";
+import { t } from "./i18n";
 
 /** The fjärrtågklarerare's role on a deck (#36 del d, SD37), as contracts/tkl.py has it. */
 export const REMOTE_ROLE = "fjarrtagklarerare";
@@ -76,7 +77,7 @@ export function keyStyle(face: DeckFace, now: number, size = KEY): CSSProperties
 
 /** A face for every key when the interlocking does not answer: never an old state (SD21). */
 export function noContact(size: number): DeckFace[] {
-  return Array.from({ length: size }, () => ({ type: "contact", text: "Ingen", under: "kontakt", bg: "#16191c", fg: "#8b95a1", dim: true, label: "Ingen kontakt" }) as DeckFace);
+  return Array.from({ length: size }, () => ({ type: "contact", text: t("Ingen"), under: "kontakt", bg: "#16191c", fg: "#8b95a1", dim: true, label: t("Ingen kontakt") }) as DeckFace);
 }
 
 /** The keys' faces as the screen draws them: Ingen kontakt when TKL does not answer. */

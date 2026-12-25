@@ -9,7 +9,7 @@ await server.listen();
 let browser;
 try {
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
-  const page = await browser.newPage();
+  const page = await browser.newPage({ locale: "sv-SE" });
   const base = server.resolvedUrls.local[0];
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));

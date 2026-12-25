@@ -2,6 +2,7 @@
 // the engine's proposal on the grid or the panel built from the station's own track plan; both
 // come from TKL's server (contracts/tkl.py) and are only drawn here.
 import type { Panel, PanelLine, Route } from "./api";
+import { t } from "./i18n";
 
 export type Form = "schematic" | "soft";
 export type Box = { x: number; y: number; width: number; height: number };
@@ -12,21 +13,21 @@ export const MODEL_LIMIT = 8 * 1024 * 1024;
 
 /** A model file as the import reads it: its text when it may go to TKL, or why not. */
 export function readModelFile(text: string): { text: string; name: string } | { error: string } {
-  if (text.length > MODEL_LIMIT) return { error: "Filen är för stor för en stationsmodell." };
+  if (text.length > MODEL_LIMIT) return { error: t("Filen är för stor för en stationsmodell.") };
   let data: unknown;
   try {
     data = JSON.parse(text);
   } catch {
-    return { error: "Filen är inte JSON. Välj en stationsmodell, <station>.tkl.json." };
+    return { error: t("Filen är inte JSON. Välj en stationsmodell, <station>.tkl.json.") };
   }
   if (!data || typeof data !== "object" || Array.isArray(data)) {
-    return { error: "Filen är inte en stationsmodell." };
+    return { error: t("Filen är inte en stationsmodell.") };
   }
   const found = data as { format?: unknown; name?: unknown };
   if (found.format !== STATION_MODEL) {
-    return { error: `Filen är inte en stationsmodell: formatet ska vara ${STATION_MODEL}.` };
+    return { error: t("Filen är inte en stationsmodell: formatet ska vara {stationModel}.", { stationModel: STATION_MODEL }) };
   }
-  return { text, name: typeof found.name === "string" ? found.name : "stationen" };
+  return { text, name: typeof found.name === "string" ? found.name : t("stationen") };
 }
 
 /** The routes by kind, train routes first, each in the order the engine gives. */
@@ -88,15 +89,15 @@ export function round(value: number): number {
 }
 
 export const SIGNAL_NAMES: Record<string, string> = {
-  hsi: "huvudsignal",
-  hdvsi: "huvuddvärgsignal",
-  dvsi: "dvärgsignal",
-  fsi: "försignal",
-  stop_lamp: "slutpunktsstopplykta",
+  hsi: t("huvudsignal"),
+  hdvsi: t("huvuddvärgsignal"),
+  dvsi: t("dvärgsignal"),
+  fsi: t("försignal"),
+  stop_lamp: t("slutpunktsstopplykta"),
 };
 
 export const LEVELS: Record<number, string> = {
-  1: "Nivå 1 · spårplan",
-  2: "Nivå 2 · signaler och spårledningar",
-  3: "Nivå 3 · LocoNet",
+  1: t("Nivå 1 · spårplan"),
+  2: t("Nivå 2 · signaler och spårledningar"),
+  3: t("Nivå 3 · LocoNet"),
 };

@@ -25,6 +25,7 @@ import { layoutEditor } from "./jmri.mjs";
 import { concurrentParts } from "./dela-samtidigt.mjs";
 import { changePlan, waitingParts } from "./sparplan-byte.mjs";
 import { borderView } from "./dela-vy.mjs";
+import { engelska } from "./engelska.mjs";
 
 const TKL = (process.env.PROV_TKL ?? "http://127.0.0.1:8090").replace(/\/+$/, "");
 const PIN = process.env.PROV_TKL_PIN ?? "4711";
@@ -771,6 +772,14 @@ try {
   await borderView(page, TKL, screenshot);
   await versionChoice(context, TKL, screenshot);
   await stationCards(context, TKL, screenshot);
+  await engelska(context, {
+    base: TKL, screenshot, name: "rita",
+    paths: [
+      "/", "/studio", "/studio/sparplan", "/studio/rita", "/studio/rita/cad", "/studio/rita/ritning", "/studio/dela", "/studio/koppla-in",
+      "/studio/prova", "/studio/installningar/stream-deck", "/studio/installningar/fjarrstyrning", "/installningar", "/installningar/molnet",
+      "/installningar/ljud", "/installningar/utseende", "/installningar/pin", "/installningar/uppdatering", "/del/lastplatsen", "/fjarr",
+    ],
+  });
   check(!errors.length, `Fel i sidan: ${errors.join("; ")}`);
   console.log(`Rita i TKL: stationen ritades, togs i bruk och tågvägen A1 → 1Ö lades i Ställverket på ${Math.round((Date.now() - started) / 1000)} s.`);
   console.log("Sidoskyddet: tågvägen B1 → 1V lade spårspärren 3 på stickspåret på och låste den gul som skydd, och släppte den när vägen löstes ut.");

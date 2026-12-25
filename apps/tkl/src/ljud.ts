@@ -2,9 +2,10 @@
 // be turned off per numbered screen and station in this browser. Made with WebAudio.
 import type { Sound } from "./handelser";
 import { browserStorage } from "./browserStorage";
+import { t } from "./i18n";
 
 export type Sounds = Record<Sound, boolean>;
-export const SOUND_NAMES: Record<Sound, string> = { request: "Begäran", coming: "Tåg på väg hit", alarm: "Larm" };
+export const SOUND_NAMES: Record<Sound, string> = { request: t("Begäran"), coming: t("Tåg på väg hit"), alarm: t("Larm") };
 const LEGACY = "tkl-ljud";
 const ALL_ON: Sounds = { request: true, coming: true, alarm: true };
 

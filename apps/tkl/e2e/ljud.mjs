@@ -11,7 +11,7 @@ const url = new URL(process.env.PROV_TKL ?? server.resolvedUrls.local[0]);
 assert.ok(["localhost", "127.0.0.1"].includes(url.hostname));
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
 try {
-  const context = await browser.newContext({ viewport: { width: 1240, height: 780 } });
+  const context = await browser.newContext({ locale: "sv-SE", viewport: { width: 1240, height: 780 } });
   const errors = [];
   let station = "asen";
   await context.route("**/api/**", (route) => {

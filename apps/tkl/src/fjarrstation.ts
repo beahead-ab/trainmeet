@@ -3,13 +3,14 @@
 // FR43), the arrows at the main signals (FR33), and Studio's catalogue by line end with its quick
 // choices (TKL46, FR10) and the automats' codes (FR40). Pure functions, no drawing.
 import type { AutomatKind, AutomatSpec, FjarrState, FjarrStudio, FunctionShown, Outside, PlaceMode, Receiver, RemoteCandidate, Snapshot } from "./api";
+import { t } from "./i18n";
 
 export const MODE_NAMES: Record<PlaceMode, string> = {
-  manned: "Bemannad",
-  offered: "Erbjuden",
-  remote: "Fjärrstyrd",
-  no_contact: "Kontakt saknas",
-  automatic: "Automatik",
+  manned: t("Bemannad"),
+  offered: t("Erbjuden"),
+  remote: t("Fjärrstyrd"),
+  no_contact: t("Kontakt saknas"),
+  automatic: t("Automatik"),
 };
 
 /** The operating form as the bar says it, from the snapshot's mode and remote (FR5, FR8). */
@@ -22,11 +23,11 @@ export function modeSaid(snapshot: Snapshot | null): ModeSaid {
   const controller = remote?.controller ?? null;
   if (controller && (mode === "remote" || mode === "no_contact")) {
     const silent = remote?.controller_silent ?? null;
-    const detail = mode === "no_contact" || (silent !== null && silent >= 45) ? `Ingen kontakt med ${controller.name} på ${silent ?? "?"} s` : null;
-    return { mode, title: `Fjärrstyrs från ${controller.name}`, detail };
+    const detail = mode === "no_contact" || (silent !== null && silent >= 45) ? t("Ingen kontakt med {name} på {v} s", { name: controller.name, v: silent ?? "?" }) : null;
+    return { mode, title: t("Fjärrstyrs från {name}", { name: controller.name }), detail };
   }
   if (remote?.offer) {
-    return { mode: "offered", title: `Erbjuden till ${remote.offer.to.name}`, detail: `${remote.offer.expires_in} s kvar` };
+    return { mode: "offered", title: t("Erbjuden till {name}", { name: remote.offer.to.name }), detail: t("{expires_in} s kvar", { expires_in: remote.offer.expires_in }) };
   }
   return { mode, title: MODE_NAMES[mode], detail: null };
 }
@@ -34,7 +35,7 @@ export function modeSaid(snapshot: Snapshot | null): ModeSaid {
 /** Whom the station can be handed to now (FR2, FR3): a neighbour by the place it runs, a
  * remote interlocking by its name. */
 export function receiverName(receiver: Receiver): string {
-  return receiver.kind === "remote" ? `${receiver.name} (fjärrställverk)` : receiver.name;
+  return receiver.kind === "remote" ? t("{name} (fjärrställverk)", { name: receiver.name }) : receiver.name;
 }
 
 /** Is the station remote-controlled, so that its own panel lays nothing (FR6, FR17)? */
@@ -108,12 +109,12 @@ export function tracksOf(candidates: RemoteCandidate[]): { id: string; label: st
 
 const KIND_CODE: Record<AutomatKind, string> = { a1: "A1", a2: "A2", a3: "A3", an: "AN", au: "AU", local_release: "L" };
 export const KIND_NAMES: Record<AutomatKind, string> = {
-  a1: "A1 enstaka möte",
-  a2: "A2 enstaka förbigång",
-  a3: "A3 automatdrift",
-  an: "AN automatdrift på nedspåret",
-  au: "AU automatdrift på uppspåret",
-  local_release: "Lokalfrigivningsautomat",
+  a1: t("A1 enstaka möte"),
+  a2: t("A2 enstaka förbigång"),
+  a3: t("A3 automatdrift"),
+  an: t("AN automatdrift på nedspåret"),
+  au: t("AU automatdrift på uppspåret"),
+  local_release: t("Lokalfrigivningsautomat"),
 };
 
 /** A new automat's code (FR40): its kind, and the entry signal's number when the station has

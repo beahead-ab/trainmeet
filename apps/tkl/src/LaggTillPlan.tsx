@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { api, type Upload } from "./api";
 import { wayIn } from "./laddaupp";
+import { t } from "./i18n";
 
 export function anyrailHref(host: string) {
   // TKL_CAD may be an internal service, never a link for the browser.
@@ -18,9 +19,9 @@ export function AnyRailLink({ available, card = false }: { available: boolean; c
   const url = publicCad();
   if (available && url) {
     return <a className="oppna-cad" href={url} target="_blank" rel="noopener noreferrer"
-      aria-label="Öppna AnyRail i TrainMeet CAD i en ny flik">{card ? "Öppna CAD" : "AnyRail i CAD"}</a>;
+      aria-label={t("Öppna AnyRail i TrainMeet CAD i en ny flik")}>{card ? t("Öppna CAD") : t("AnyRail i CAD")}</a>;
   }
-  return <button type="button" disabled title="Läs filen i TrainMeet CAD under Ny modul. Välj sedan Från CAD i Studio.">{card ? "Öppna CAD" : "AnyRail i CAD"}</button>;
+  return <button type="button" disabled title={t("Läs filen i TrainMeet CAD under Ny modul. Välj sedan Från CAD i Studio.")}>{card ? t("Öppna CAD") : t("AnyRail i CAD")}</button>;
 }
 
 /** Recheck availability after a lost connection. No reading or editing
@@ -54,21 +55,21 @@ export function useEntry() {
     return () => { active = false; };
   }, [online]);
   const entry = online && failed
-    ? { open: false, reason: "Kunde inte läsa om CAD är tillgängligt. Öppna Rita för att försöka igen." }
+    ? { open: false, reason: t("Kunde inte läsa om CAD är tillgängligt. Öppna Rita för att försöka igen.") }
     : wayIn(upload, online);
   return entry;
 }
 
 const levels = [
-  ["Klarering", "du är här · spår och utfarter som lista"],
-  ["Spårplan", "spår, växlar, utfarter"],
-  ["Signaler och spårledningar", "tågvägar signal till signal"],
-  ["Kopplad till LocoNet", "bara i lokal TKL"],
+  [t("Klarering"), t("du är här · spår och utfarter som lista")],
+  [t("Spårplan"), t("spår, växlar, utfarter")],
+  [t("Signaler och spårledningar"), t("tågvägar signal till signal")],
+  [t("Kopplad till LocoNet"), t("bara i lokal TKL")],
 ];
 
 export function Levels() {
   return (
-    <ol className="utsida-nivaer" aria-label="Stationens nivåer">
+    <ol className="utsida-nivaer" aria-label={t("Stationens nivåer")}>
       {levels.map(([title, detail], i) => (
         <li key={title} aria-current={i === 0 ? "step" : undefined}>
           <span>{i}</span>
@@ -93,15 +94,15 @@ function WayIcon({ index }: { index: number }) {
 export function PlanWays({ navigate }: { navigate: (href: string) => void }) {
   const entry = useEntry();
   const options = [
-    { title: "Rita", text: "Rita spår, växlar och signaler. TKL lägger ut panelen.", button: "Rita", to: "/studio/rita" },
-    { title: "Ladda upp ritning", text: "CAD läser bild, PDF eller SVG. Du ser priset i förväg.", button: "Välj fil", to: "/studio/rita/ritning" },
-    { title: "Från CAD", text: "Hämta spåren från din anläggning eller dina moduler i TrainMeet CAD.", button: "Hämta", to: "/studio/rita/cad" },
-    { title: "AnyRail, via CAD", text: "Läs filen under Ny modul. Välj sedan Från CAD här." },
+    { title: t("Rita"), text: t("Rita spår, växlar och signaler. TKL lägger ut panelen."), button: t("Rita"), to: "/studio/rita" },
+    { title: t("Ladda upp ritning"), text: t("CAD läser bild, PDF eller SVG. Du ser priset i förväg."), button: t("Välj fil"), to: "/studio/rita/ritning" },
+    { title: t("Från CAD"), text: t("Hämta spåren från din anläggning eller dina moduler i TrainMeet CAD."), button: t("Hämta"), to: "/studio/rita/cad" },
+    { title: t("AnyRail, via CAD"), text: t("Läs filen under Ny modul. Välj sedan Från CAD här.") },
   ];
   return (
-    <section className="utsida-vagar ruta" aria-label="Lägg till spårplan">
-      <div className="utsida-rubrik"><h2>Lägg till spårplan</h2><span className="overrad">Nivå 1</span></div>
-      <p className="liten">Klareringen fungerar som vanligt medan du bygger.</p>
+    <section className="utsida-vagar ruta" aria-label={t("Lägg till spårplan")}>
+      <div className="utsida-rubrik"><h2>{t("Lägg till spårplan")}</h2><span className="overrad">{t("Nivå 1")}</span></div>
+      <p className="liten">{t("Klareringen fungerar som vanligt medan du bygger.")}</p>
       <ul>
         {options.map(({ title, text, to, button }, i) => (
           <li key={title}>
@@ -109,17 +110,17 @@ export function PlanWays({ navigate }: { navigate: (href: string) => void }) {
             <div><strong>{title}</strong><p className="liten">{text}</p></div>
             {to ? (
               <button type="button" disabled={i !== 0 && !entry.open}
-                aria-label={i === 0 ? "Rita en spårplan" : i === 1 ? "Välj fil för att ladda upp ritning" : "Hämta från CAD"}
+                aria-label={i === 0 ? t("Rita en spårplan") : i === 1 ? t("Välj fil för att ladda upp ritning") : t("Hämta från CAD")}
                 onClick={() => navigate(to)}>{button}</button>
             ) : <AnyRailLink available={entry.open} card />}
           </li>
         ))}
       </ul>
       <div className="utsida-tips">
-        {!entry.open ? <p className="liten" role="status">{entry.reason || "Läser om TrainMeet CAD går att använda …"}</p> : null}
+        {!entry.open ? <p className="liten" role="status">{entry.reason || t("Läser om TrainMeet CAD går att använda …")}</p> : null}
         <details>
-          <summary>Mallen för ritningen</summary>
-          <p>Rita stationen vågrätt. Använd 45° vid växlar och kurvor. Märk signaler, växlar och block med id. Rita små streck vid blockgränserna.</p>
+          <summary>{t("Mallen för ritningen")}</summary>
+          <p>{t("Rita stationen vågrätt. Använd 45° vid växlar och kurvor. Märk signaler, växlar och block med id. Rita små streck vid blockgränserna.")}</p>
         </details>
       </div>
     </section>
