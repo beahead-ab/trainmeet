@@ -537,6 +537,8 @@ button.traffval[aria-expanded="true"] {
 }
 @container hub-tabs (max-width: 550px) {
   .hubbhuvud .tm-flikar a { padding-inline: 3px; }
+  /* The ten tabs are a few letters longer in English. */
+  html[lang="en"] .hubbhuvud .tm-flikar a { font-size: 13px; }
 }
 @media (max-width: 1280px) {
   .hubbhuvud .traffval { min-height: 40px; padding-block: 4px; }

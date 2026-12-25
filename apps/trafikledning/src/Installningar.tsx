@@ -3,6 +3,7 @@ import { cloudLoginAddress, hub, Problem, type AiService, type AiServiceChange, 
 import { DISTURBANCES, LOST, WHERE, dayName } from "./drift";
 import { Built } from "./StartPage";
 import { Chip, Chips } from "./ui";
+import { LanguageButton, LOCALE, t } from "./i18n";
 
 // Inställningar (TRAFIK-30, TRAFIK-31, H48, H50): reached with the gear in the header. Inside
 // a meet it shows the three heaps: I paketet (follows the version), Under träffen (the meet's
@@ -39,30 +40,30 @@ type Heap = { label: string; note: string; items: [string, string][] };
 
 export function heaps(now: Now | null): Heap[] {
   const machine: Heap = {
-    label: "Den här hubben",
-    note: "bara maskinen",
+    label: t("Den här hubben"),
+    note: t("bara maskinen"),
     items: [
-      ["hubben", "Namn och version"],
-      ["natet", "Pi:ns nät"],
-      ...(now ? [] : ([["traffens-wifi", "Träffens Wi-Fi"]] as [string, string][])),
-      ["uppdatering", "Uppdatering"],
-      ["molnet", "Molnet"],
+      ["hubben", t("Namn och version")],
+      ["natet", t("Pi:ns nät")],
+      ...(now ? [] : ([["traffens-wifi", t("Träffens Wi-Fi")]] as [string, string][])),
+      ["uppdatering", t("Uppdatering")],
+      ["molnet", t("Molnet")],
       ["ai", "AI"],
     ],
   };
   if (!now) return [machine];
   return [
-    { label: "I paketet", note: "följer versionen", items: [["traffen", "Träffen och trafikdagarna"]] },
+    { label: t("I paketet"), note: t("följer versionen"), items: [["traffen", t("Träffen och trafikdagarna")]] },
     {
-      label: "Under träffen",
-      note: "gäller medan den körs",
+      label: t("Under träffen"),
+      note: t("gäller medan den körs"),
       items: [
-        ["klockan", "Klockan"],
+        ["klockan", t("Klockan")],
         ["tellurian", "Tellurian Dispatch"],
-        ["automatik", "Automatik"],
-        ["dygnsskifte", "Dygnsskifte"],
-        ["telefon", "Telefonnummer"],
-        ["traffens-wifi", "Träffens Wi-Fi"],
+        ["automatik", t("Automatik")],
+        ["dygnsskifte", t("Dygnsskifte")],
+        ["telefon", t("Telefonnummer")],
+        ["traffens-wifi", t("Träffens Wi-Fi")],
       ],
     },
     machine,
@@ -120,11 +121,11 @@ export function SettingsPage(props: SettingsProps) {
   return (
     <>
       <div className="sidrubrik">
-        <h1>Inställningar</h1>
-        <p className="liten">{now ? `${now.name} · tre högar · nås med kugghjulet i sidhuvudet` : "Den här hubben · ingen träff körs"}</p>
+        <h1>{t("Inställningar")}</h1>
+        <p className="liten">{now ? t("{name} · tre högar · nås med kugghjulet i sidhuvudet", { name: now.name }) : t("Den här hubben · ingen träff körs")}</p>
       </div>
       <div className="installningar" ref={container}>
-        <nav className="kort hogar" aria-label="Inställningar">
+        <nav className="kort hogar" aria-label={t("Inställningar")}>
           {heaps(now).map((heap) => (
             <div key={heap.label} className="hog">
               <p className="hogrubrik">
@@ -154,18 +155,18 @@ export function SettingsPage(props: SettingsProps) {
           )}
           <TraffensWifi key={String(owner)} admin={owner} />
           <section id="hubben" className="kort" aria-labelledby="hubben-rubrik">
-            <h2 id="hubben-rubrik">Namn och version</h2>
-            <p className="liten">Gäller den här hubben och alla träffar på den.</p>
+            <h2 id="hubben-rubrik">{t("Namn och version")}</h2>
+            <p className="liten">{t("Gäller den här hubben och alla träffar på den.")}</p>
             {owner ? (
               <NamnOchPin {...props} />
             ) : (
               <dl className="bygge">
-                <dt>Namn</dt>
+                <dt>{t("Namn")}</dt>
                 <dd>{hubName}</dd>
               </dl>
             )}
             {version && <Built version={version} />}
-            <p className="liten">Språket kommer hit senare i steg 5.</p>
+            <p><LanguageButton /></p>
           </section>
           <Natet admin={owner} />
           <Uppdatering admin={owner} />
@@ -177,16 +178,16 @@ export function SettingsPage(props: SettingsProps) {
   );
 }
 
-const when = (at: string | null | undefined) => (at ? new Date(at).toLocaleString("sv-SE", { dateStyle: "short", timeStyle: "medium" }) : "aldrig");
+const when = (at: string | null | undefined) => (at ? new Date(at).toLocaleString(LOCALE, { dateStyle: "short", timeStyle: "medium" }) : t("aldrig"));
 
 const UPDATE_STATES: Record<string, string> = {
-  checking: "Söker efter en nyare version",
-  downloading: "Hämtar den nya versionen",
-  installing: "Installerar",
-  restarting: "Startar om hubben",
-  done: "Klart",
-  current: "Hubben har redan den senaste versionen",
-  failed: "Uppdateringen gick inte",
+  checking: t("Söker efter en nyare version"),
+  downloading: t("Hämtar den nya versionen"),
+  installing: t("Installerar"),
+  restarting: t("Startar om hubben"),
+  done: t("Klart"),
+  current: t("Hubben har redan den senaste versionen"),
+  failed: t("Uppdateringen gick inte"),
 };
 const WORKING = new Set(["checking", "downloading", "installing", "restarting"]);
 
@@ -208,49 +209,49 @@ export function Uppdatering({ admin, initial }: { admin: boolean; initial?: Upda
     setSaid("");
     try {
       setState(await hub.startUpdate());
-      setSaid("Uppdateringen har startat. Hubben startar om när den är klar; sidan kan tappa kontakten en stund.");
+      setSaid(t("Uppdateringen har startat. Hubben startar om när den är klar; sidan kan tappa kontakten en stund."));
     } catch (error) {
-      setSaid(error instanceof Error ? error.message : "Det gick inte.");
+      setSaid(error instanceof Error ? error.message : t("Det gick inte."));
     }
   };
   return (
     <section id="uppdatering" className="kort" aria-labelledby="uppdatering-rubrik">
-      <h2 id="uppdatering-rubrik">Uppdatering</h2>
-      <p className="liten">Pi:n hämtar den senaste versionen, provar den och går tillbaka till den förra om hubben inte svarar. Träffarna och inställningarna finns kvar.</p>
+      <h2 id="uppdatering-rubrik">{t("Uppdatering")}</h2>
+      <p className="liten">{t("Pi:n hämtar den senaste versionen, provar den och går tillbaka till den förra om hubben inte svarar. Träffarna och inställningarna finns kvar.")}</p>
       {!admin ? (
-        <p className="liten">Logga in med hubbens PIN-kod för att uppdatera hubben.</p>
+        <p className="liten">{t("Logga in med hubbens PIN-kod för att uppdatera hubben.")}</p>
       ) : !state ? (
-        <p className="liten">Läser …</p>
+        <p className="liten">{t("Läser …")}</p>
       ) : !state.available ? (
         <p className="liten" id="uppdatering-saknas">{state.reason}</p>
       ) : (
         <>
           {state.newer && !working && (
             <p className="liten" role="status" id="uppdatering-ny">
-              <strong>Ny version finns.</strong> {`Den senaste är ${state.latest}.`}
+              <strong>{t("Ny version finns.")}</strong> {t("Den senaste är {latest}.", { latest: state.latest ?? "" })}
             </p>
           )}
           <dl className="bygge" id="uppdatering-lage">
-            <dt>Körs nu</dt>
-            <dd className="tm-mono">{state.build ?? "okänd"}</dd>
-            <dt>Senaste</dt>
+            <dt>{t("Körs nu")}</dt>
+            <dd className="tm-mono">{state.build ?? t("okänd")}</dd>
+            <dt>{t("Senaste")}</dt>
             <dd>
-              {state.latest ? <span className="tm-mono">{state.latest}</span> : "Pi:n har inte kunnat se efter. Har den internet?"}
-              {state.checked ? ` · sett ${when(state.checked)}` : ""}
+              {state.latest ? <span className="tm-mono">{state.latest}</span> : t("Pi:n har inte kunnat se efter. Har den internet?")}
+              {state.checked ? t(" · sett {when}", { when: when(state.checked) }) : ""}
             </dd>
             {state.state && (
               <>
-                <dt>Senast</dt>
+                <dt>{t("Senast")}</dt>
                 <dd>{`${UPDATE_STATES[state.state] ?? state.state}${state.message ? `: ${state.message}` : ""}${state.at ? ` · ${when(state.at)}` : ""}`}</dd>
               </>
             )}
           </dl>
           <div className="installningsfot">
             <span className="liten" role="status" id="uppdatering-said">
-              {said || (state.meet_running ? "En träff pågår. Uppdatera när klockan står still och träffen är slut." : "Aldrig under en träff.")}
+              {said || (state.meet_running ? t("En träff pågår. Uppdatera när klockan står still och träffen är slut.") : t("Aldrig under en träff."))}
             </span>
             <button id="update-start" type="button" className="primar" disabled={working || Boolean(state.meet_running)} onClick={() => void start()}>
-              {working ? "Uppdaterar …" : state.newer ? "Uppdatera nu" : "Sök och installera"}
+              {working ? t("Uppdaterar …") : state.newer ? t("Uppdatera nu") : t("Sök och installera")}
             </button>
           </div>
         </>
@@ -262,7 +263,7 @@ export function Uppdatering({ admin, initial }: { admin: boolean; initial?: Upda
 const SECURITY: [WifiProfile["security"], string][] = [
   ["wpa2", "WPA2"],
   ["wpa3", "WPA3"],
-  ["open", "Öppet"],
+  ["open", t("Öppet")],
 ];
 
 /** Den här hubben → Pi:ns nät (SYNK-07, SYNK-26, H45): the Pi's own Wi-Fi, not the meet's.
@@ -295,7 +296,7 @@ export function TraffensWifi({ admin, initial }: { admin: boolean; initial?: Mee
       setName(found.name);
       setOpen(found.open);
     }, () => {
-      if (active) setSaid("Träffens Wi-Fi gick inte att hämta.");
+      if (active) setSaid(t("Träffens Wi-Fi gick inte att hämta."));
     });
     return () => { active = false; };
   }, [admin, initial, attempt]);
@@ -311,14 +312,14 @@ export function TraffensWifi({ admin, initial }: { admin: boolean; initial?: Mee
       setOpen(saved.open);
       setPassword("");
       setMissing(false);
-      setSaid(saved.name ? "Sparat. Deltagarna ser nätet på plats eller efter inloggning." : "Träffens Wi-Fi delas inte.");
+      setSaid(saved.name ? t("Sparat. Deltagarna ser nätet på plats eller efter inloggning.") : t("Träffens Wi-Fi delas inte."));
     } catch (error) {
       if (error instanceof Problem && [0, 401, 403].includes(error.status)) {
         setState(null);
         setPassword("");
-        setSaid(error.status ? "Logga in igen för att ändra nätet." : "Svaret saknas. Läs in träffens Wi-Fi och kontrollera vad som sparades.");
+        setSaid(error.status ? t("Logga in igen för att ändra nätet.") : t("Svaret saknas. Läs in träffens Wi-Fi och kontrollera vad som sparades."));
       } else {
-        setSaid(error instanceof Error ? error.message : "Det gick inte.");
+        setSaid(error instanceof Error ? error.message : t("Det gick inte."));
       }
     } finally {
       setBusy(false);
@@ -326,51 +327,51 @@ export function TraffensWifi({ admin, initial }: { admin: boolean; initial?: Mee
   };
   return (
     <section id="traffens-wifi" className="kort" aria-labelledby="traffens-wifi-rubrik">
-      <h2 id="traffens-wifi-rubrik">Träffens Wi-Fi</h2>
-      <p className="liten">Det deltagarna ser på träffens nät eller inloggade, i Dela träffen och i Anslut din TMBox. Pi:ns eget nät ställs under Den här hubben.</p>
+      <h2 id="traffens-wifi-rubrik">{t("Träffens Wi-Fi")}</h2>
+      <p className="liten">{t("Det deltagarna ser på träffens nät eller inloggade, i Dela träffen och i Anslut din TMBox. Pi:ns eget nät ställs under Den här hubben.")}</p>
       {!admin ? (
-        <p className="liten">Logga in med hubbens PIN-kod för att ändra träffens Wi-Fi.</p>
+        <p className="liten">{t("Logga in med hubbens PIN-kod för att ändra träffens Wi-Fi.")}</p>
       ) : !state ? (
         <div className="installningsfot">
-          <span role="status">{said || "Hämtar träffens Wi-Fi …"}</span>
-          {said && <button type="button" onClick={reload}>Läs in igen</button>}
+          <span role="status">{said || t("Hämtar träffens Wi-Fi …")}</span>
+          {said && <button type="button" onClick={reload}>{t("Läs in igen")}</button>}
         </div>
       ) : (
         <form id="traffens-wifi-form" className="formular" onChange={() => setSaid("")} onSubmit={(event) => void save(event)}>
           {state.name && (missing ? (
             <div className="installningsfot">
-              <span role="status">Koden gick inte att hämta. Nätet kan ha ändrats.</span>
-              <button type="button" onClick={reload} disabled={busy}>Läs in sparat nät</button>
+              <span role="status">{t("Koden gick inte att hämta. Nätet kan ha ändrats.")}</span>
+              <button type="button" onClick={reload} disabled={busy}>{t("Läs in sparat nät")}</button>
             </div>
           ) : (
             <figure className="qr-forhand" aria-busy={busy}>
               <span>
                 {!busy && (
-                  <img key={state.qr_revision} src={hub.wifiPicture(state.qr_revision)} alt={`QR-koden för ${state.name}`}
+                  <img key={state.qr_revision} src={hub.wifiPicture(state.qr_revision)} alt={t("QR-koden för {name}", { name: state.name })}
                     width={176} height={176} onError={() => setMissing(true)} />
                 )}
               </span>
-              <figcaption className="liten">Sparat nät · {state.name}</figcaption>
+              <figcaption className="liten">{t("Sparat nät · {name}", { name: state.name })}</figcaption>
             </figure>
           ))}
           <label>
-            Nätverkets namn <input id="traffens-wifi-namn" disabled={busy} maxLength={32} value={name} autoComplete="off" onChange={(event) => setName(event.target.value)} />
+            {t("Nätverkets namn")} <input id="traffens-wifi-namn" disabled={busy} maxLength={32} value={name} autoComplete="off" onChange={(event) => setName(event.target.value)} />
           </label>
           <label className="kryss">
-            <input id="traffens-wifi-oppet" disabled={busy} type="checkbox" checked={open} onChange={(event) => setOpen(event.target.checked)} /> Öppet nät, utan lösenord
+            <input id="traffens-wifi-oppet" disabled={busy} type="checkbox" checked={open} onChange={(event) => setOpen(event.target.checked)} /> {t("Öppet nät, utan lösenord")}
           </label>
           {!open && (
             <label>
-              Lösenord, 8–63 tecken
-              <input id="traffens-wifi-losen" disabled={busy} type="password" minLength={name.trim() ? 8 : undefined} maxLength={63} autoComplete="off" placeholder={state?.has_password ? "oförändrat" : ""} value={password} onChange={(event) => setPassword(event.target.value)} />
+              {t("Lösenord, 8–63 tecken")}
+              <input id="traffens-wifi-losen" disabled={busy} type="password" minLength={name.trim() ? 8 : undefined} maxLength={63} autoComplete="off" placeholder={state?.has_password ? t("oförändrat") : ""} value={password} onChange={(event) => setPassword(event.target.value)} />
             </label>
           )}
           <div className="installningsfot">
             <span className="liten" role="status" id="traffens-wifi-said">
-              {busy ? "Sparar …" : said || "Utan namn delas träffens Wi-Fi inte."}
+              {busy ? t("Sparar …") : said || t("Utan namn delas träffens Wi-Fi inte.")}
             </span>
             <button type="submit" className="primar" disabled={busy}>
-              Spara
+              {t("Spara")}
             </button>
           </div>
         </form>
@@ -405,13 +406,13 @@ export function TellurianDispatch({ admin, now, initial }: { admin: boolean; now
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
     setBusy(true);
-    setSaid(mode === "shadow" ? "Läser Tellurian …" : "");
+    setSaid(mode === "shadow" ? t("Läser Tellurian …") : "");
     try {
       const saved = await hub.saveTellurian({ mode, address, test_instance: test }, now.run_key);
       take(saved);
-      setSaid(saved.mode === "shadow" ? "Sparat. Tellurian läses i skugga, och Nu visar det bredvid Drift." : "Sparat. Tellurian läses inte.");
+      setSaid(saved.mode === "shadow" ? t("Sparat. Tellurian läses i skugga, och Nu visar det bredvid Drift.") : t("Sparat. Tellurian läses inte."));
     } catch (error) {
-      setSaid(error instanceof Error ? error.message : "Det gick inte.");
+      setSaid(error instanceof Error ? error.message : t("Det gick inte."));
     } finally {
       setBusy(false);
     }
@@ -420,28 +421,28 @@ export function TellurianDispatch({ admin, now, initial }: { admin: boolean; now
   return (
     <section id="tellurian" className="kort" aria-labelledby="tellurian-installning">
       <h2 id="tellurian-installning">Tellurian Dispatch</h2>
-      <p className="liten">I skugga läser Hubben Tellurians klareringar och visar dem bredvid Drifts i Nu och Logg, med det som skiljer markerat. Inget skickas till Tellurian, och Drift påverkas aldrig. Av är förval. Gäller den här träffen.</p>
-      {now.tellurian && <p className="liten">{now.tellurian.contact === "ok" ? "Tellurian svarar." : now.tellurian.contact === "lost" ? "Ingen kontakt med Tellurian." : "Väntar på Tellurian."}</p>}
+      <p className="liten">{t("I skugga läser Hubben Tellurians klareringar och visar dem bredvid Drifts i Nu och Logg, med det som skiljer markerat. Inget skickas till Tellurian, och Drift påverkas aldrig. Av är förval. Gäller den här träffen.")}</p>
+      {now.tellurian && <p className="liten">{now.tellurian.contact === "ok" ? t("Tellurian svarar.") : now.tellurian.contact === "lost" ? t("Ingen kontakt med Tellurian.") : t("Väntar på Tellurian.")}</p>}
       {!admin ? (
-        <p className="liten">Logga in som trafikledare för att ändra.</p>
+        <p className="liten">{t("Logga in som trafikledare för att ändra.")}</p>
       ) : (
         <form id="tellurian-form" className="formular" onSubmit={(event) => void save(event)}>
           <fieldset className="val">
-            <legend>Läge</legend>
+            <legend>{t("Läge")}</legend>
             <label className="kryss">
-              <input type="radio" name="tellurian" value="off" checked={mode === "off"} onChange={() => setMode("off")} /> Av
+              <input type="radio" name="tellurian" value="off" checked={mode === "off"} onChange={() => setMode("off")} /> {t("Av")}
             </label>
             <label className="kryss">
-              <input type="radio" name="tellurian" value="shadow" checked={mode === "shadow"} onChange={() => setMode("shadow")} /> Skugga
+              <input type="radio" name="tellurian" value="shadow" checked={mode === "shadow"} onChange={() => setMode("shadow")} /> {t("Skugga")}
             </label>
           </fieldset>
           {mode === "shadow" && (
             <>
               <label>
-                Tellurians adress på träffens nät <input id="tellurian-adress" className="tm-mono" maxLength={255} value={address} autoComplete="off" spellCheck={false} placeholder="http://192.168.1.20:5000" onChange={(event) => setAddress(event.target.value)} />
+                {t("Tellurians adress på träffens nät")} <input id="tellurian-adress" className="tm-mono" maxLength={255} value={address} autoComplete="off" spellCheck={false} placeholder="http://192.168.1.20:5000" onChange={(event) => setAddress(event.target.value)} />
               </label>
               <label className="kryss">
-                <input id="tellurian-test" type="checkbox" checked={test} onChange={(event) => setTest(event.target.checked)} /> Testinstans: en publik adress eller den här datorn
+                <input id="tellurian-test" type="checkbox" checked={test} onChange={(event) => setTest(event.target.checked)} /> {t("Testinstans: en publik adress eller den här datorn")}
               </label>
               {simulator && (
                 <button
@@ -453,7 +454,7 @@ export function TellurianDispatch({ admin, now, initial }: { admin: boolean; now
                     setTest(true);
                   }}
                 >
-                  Använd simulatorn i testmiljön
+                  {t("Använd simulatorn i testmiljön")}
                 </button>
               )}
             </>
@@ -463,7 +464,7 @@ export function TellurianDispatch({ admin, now, initial }: { admin: boolean; now
               {said}
             </span>
             <button type="submit" className="primar" disabled={busy || (mode === "shadow" && !address.trim())}>
-              Spara
+              {t("Spara")}
             </button>
           </div>
         </form>
@@ -505,14 +506,14 @@ export function Klockan({ admin, now, initial }: { admin: boolean; now: Now; ini
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
     setBusy(true);
-    setSaid(source === "fastclock" ? "Läser FastClock …" : "");
+    setSaid(source === "fastclock" ? t("Läser FastClock …") : "");
     try {
       const saved = await hub.saveClockSource({ source, clock_name: name, url, user, password: password || null, poll_interval: every }, now.run_key);
       take(saved);
       setPassword("");
-      setSaid(saved.source === "fastclock" ? "Sparat. Klockan följer FastClock." : "Sparat. Drifts klocka står där FastClock var; starta den i Nu.");
+      setSaid(saved.source === "fastclock" ? t("Sparat. Klockan följer FastClock.") : t("Sparat. Drifts klocka står där FastClock var; starta den i Nu."));
     } catch (error) {
-      setSaid(error instanceof Error ? error.message : "Det gick inte.");
+      setSaid(error instanceof Error ? error.message : t("Det gick inte."));
     } finally {
       setBusy(false);
     }
@@ -520,21 +521,21 @@ export function Klockan({ admin, now, initial }: { admin: boolean; now: Now; ini
   const external = now.external_clock;
   return (
     <section id="klockan" className="kort" aria-labelledby="klockan-rubrik">
-      <h2 id="klockan-rubrik">Klockan</h2>
-      <p className="liten">Drifts egen klocka, eller FastClock som Drift följer. Skärmar, boxar och TKL läser tiden från Hubben som förut. Gäller den här träffen.</p>
+      <h2 id="klockan-rubrik">{t("Klockan")}</h2>
+      <p className="liten">{t("Drifts egen klocka, eller FastClock som Drift följer. Skärmar, boxar och TKL läser tiden från Hubben som förut. Gäller den här träffen.")}</p>
       {external && (
         <p className={"liten" + (external.available ? "" : " varning")} id="klockan-lage" role="status">
-          {external.available ? `Följer FastClock · ${external.name}.` : external.warning}
+          {external.available ? t("Följer FastClock · {name}.", { name: external.name }) : external.warning}
         </p>
       )}
       {!admin ? (
-        <p className="liten">Logga in som trafikledare för att byta klocka.</p>
+        <p className="liten">{t("Logga in som trafikledare för att byta klocka.")}</p>
       ) : (
         <form id="klockan-form" className="formular" onSubmit={(event) => void save(event)}>
           <fieldset className="val">
-            <legend>Klocka</legend>
+            <legend>{t("Klocka")}</legend>
             <label className="kryss">
-              <input type="radio" name="klocka" value="drift" checked={source === "drift"} onChange={() => setSource("drift")} /> Drifts klocka
+              <input type="radio" name="klocka" value="drift" checked={source === "drift"} onChange={() => setSource("drift")} /> {t("Drifts klocka")}
             </label>
             <label className="kryss">
               <input type="radio" name="klocka" value="fastclock" checked={source === "fastclock"} onChange={() => setSource("fastclock")} /> FastClock
@@ -543,28 +544,28 @@ export function Klockan({ admin, now, initial }: { admin: boolean; now: Now; ini
           {source === "fastclock" && (
             <>
               <label>
-                Klockans namn i FastClock <input id="klockan-namn" maxLength={100} value={name} autoComplete="off" onChange={(event) => setName(event.target.value)} />
+                {t("Klockans namn i FastClock")} <input id="klockan-namn" maxLength={100} value={name} autoComplete="off" onChange={(event) => setName(event.target.value)} />
               </label>
               <label>
-                FastClocks adress <input id="klockan-adress" className="tm-mono" maxLength={255} value={url} autoComplete="off" spellCheck={false} onChange={(event) => setUrl(event.target.value)} />
+                {t("FastClocks adress")} <input id="klockan-adress" className="tm-mono" maxLength={255} value={url} autoComplete="off" spellCheck={false} onChange={(event) => setUrl(event.target.value)} />
               </label>
               <label>
-                Användare för start och stopp härifrån <input id="klockan-anvandare" maxLength={100} value={user} autoComplete="off" placeholder="tomt: bara följa" onChange={(event) => setUser(event.target.value)} />
+                {t("Användare för start och stopp härifrån")} <input id="klockan-anvandare" maxLength={100} value={user} autoComplete="off" placeholder={t("tomt: bara följa")} onChange={(event) => setUser(event.target.value)} />
               </label>
               {user && (
                 <label>
-                  Lösenord <input id="klockan-losen" type="password" maxLength={256} autoComplete="off" placeholder={state?.has_password ? "oförändrat" : ""} value={password} onChange={(event) => setPassword(event.target.value)} />
+                  {t("Lösenord")} <input id="klockan-losen" type="password" maxLength={256} autoComplete="off" placeholder={state?.has_password ? t("oförändrat") : ""} value={password} onChange={(event) => setPassword(event.target.value)} />
                 </label>
               )}
               <label>
-                Läs var{" "}
+                {t("Läs var")}{" "}
                 <select id="klockan-intervall" value={every} onChange={(event) => setEvery(Number(event.target.value))}>
                   {[2, 5, 10, 30].map((seconds) => (
-                    <option key={seconds} value={seconds}>{`${seconds} sekunder`}</option>
+                    <option key={seconds} value={seconds}>{t("{seconds} sekunder", { seconds })}</option>
                   ))}
                 </select>
               </label>
-              <p className="liten">Tiden och hastigheten ändras i FastClock. Utan svar står klockan kvar på senaste tiden, med en varning i Nu.</p>
+              <p className="liten">{t("Tiden och hastigheten ändras i FastClock. Utan svar står klockan kvar på senaste tiden, med en varning i Nu.")}</p>
             </>
           )}
           <div className="installningsfot">
@@ -572,7 +573,7 @@ export function Klockan({ admin, now, initial }: { admin: boolean; now: Now; ini
               {said}
             </span>
             <button type="submit" className="primar" disabled={busy || (source === "fastclock" && !name.trim())}>
-              Spara
+              {t("Spara")}
             </button>
           </div>
         </form>
@@ -606,7 +607,7 @@ export function Natet({ admin, initial }: { admin: boolean; initial?: WifiStatus
       setSaid(done);
       return true;
     } catch (error) {
-      setSaid(error instanceof Error ? error.message : "Det gick inte.");
+      setSaid(error instanceof Error ? error.message : t("Det gick inte."));
       return false;
     } finally {
       setBusy(false);
@@ -628,7 +629,7 @@ export function Natet({ admin, initial }: { admin: boolean; initial?: WifiStatus
   };
   const save = async () => {
     const change = { uuid: editing, ssid: ssid.trim(), security, password, hidden };
-    if (await act(() => hub.saveWifi(change), `${ssid.trim()} är sparat. Det ändrar inte nätet Pi:n är på nu.`)) clear();
+    if (await act(() => hub.saveWifi(change), t("{v} är sparat. Det ändrar inte nätet Pi:n är på nu.", { v: ssid.trim() }))) clear();
   };
   const profiles = state?.profiles ?? [];
   const editable = profiles.filter((profile) => profile.editable);
@@ -638,75 +639,75 @@ export function Natet({ admin, initial }: { admin: boolean; initial?: WifiStatus
     if (at + step < 0 || at + step >= ids.length) return;
     const [moved] = ids.splice(at, 1);
     if (moved) ids.splice(at + step, 0, moved);
-    void act(() => hub.wifiAction("order", { uuids: ids }), "Ordningen är sparad. Den gäller nästa gång Pi:n startar.");
+    void act(() => hub.wifiAction("order", { uuids: ids }), t("Ordningen är sparad. Den gäller nästa gång Pi:n startar."));
   };
   const device = state?.devices?.[0]?.interface ?? "wlan0";
   const manage = Boolean(state?.can_manage) && !trial && !state?.recovering;
   const tried = trial ? profiles.find((profile) => profile.uuid === trial.uuid) : undefined;
   const connect = (profile: WifiProfile) => {
-    const warned = window.confirm(`Pi:n byter till ${profile.ssid}. Webbläsaren och boxarna kan tappa kontakten, och Pi:n kan få en ny adress. Anslut igen och tryck Behåll anslutningen inom 90 sekunder, annars går Pi:n tillbaka till nätet den har nu.`);
-    if (warned) void act(() => hub.wifiAction("connect", { uuid: profile.uuid, interface: device }), `Provar ${profile.ssid}.`);
+    const warned = window.confirm(t("Pi:n byter till {ssid}. Webbläsaren och boxarna kan tappa kontakten, och Pi:n kan få en ny adress. Anslut igen och tryck Behåll anslutningen inom 90 sekunder, annars går Pi:n tillbaka till nätet den har nu.", { ssid: profile.ssid }));
+    if (warned) void act(() => hub.wifiAction("connect", { uuid: profile.uuid, interface: device }), t("Provar {ssid}.", { ssid: profile.ssid }));
   };
   return (
     <section id="natet" className="kort" aria-labelledby="natet-rubrik">
-      <h2 id="natet-rubrik">Pi:ns nät</h2>
-      <p className="liten">De nät Pi:n själv ansluter till. Det är inte träffens Wi-Fi, som deltagarna ser. Näten och deras lösenord stannar på Pi:n.</p>
+      <h2 id="natet-rubrik">{t("Pi:ns nät")}</h2>
+      <p className="liten">{t("De nät Pi:n själv ansluter till. Det är inte träffens Wi-Fi, som deltagarna ser. Näten och deras lösenord stannar på Pi:n.")}</p>
       {!admin ? (
-        <p className="liten">Logga in med hubbens PIN-kod för att se Pi:ns nät.</p>
+        <p className="liten">{t("Logga in med hubbens PIN-kod för att se Pi:ns nät.")}</p>
       ) : !state ? (
-        <p className="liten">Läser Pi:ns nät …</p>
+        <p className="liten">{t("Läser Pi:ns nät …")}</p>
       ) : !state.supported ? (
-        <p className="liten" id="natet-saknas">{state.reason ?? "Pi:ns nät ställs in på en Raspberry Pi."}</p>
+        <p className="liten" id="natet-saknas">{state.reason ?? t("Pi:ns nät ställs in på en Raspberry Pi.")}</p>
       ) : (
         <>
           {trial && (
             <div className="provanslutning" role="status" id="natet-prov">
               <p>
-                <b>{`Provar ${tried?.ssid ?? "ett nytt nät"}.`}</b> {`Behåll anslutningen inom ${trial.remaining} sekunder, annars går Pi:n tillbaka till nätet före.`}
+                <b>{t("Provar {v}.", { v: tried?.ssid ?? t("ett nytt nät") })}</b> {t("Behåll anslutningen inom {remaining} sekunder, annars går Pi:n tillbaka till nätet före.", { remaining: trial.remaining })}
               </p>
               {trial.token ? (
                 <span className="rad">
-                  <button type="button" disabled={busy} onClick={() => void act(() => hub.wifiAction("rollback", { token: trial.token ?? "" }), "Pi:n är tillbaka på nätet före.")}>
-                    Återställ nu
+                  <button type="button" disabled={busy} onClick={() => void act(() => hub.wifiAction("rollback", { token: trial.token ?? "" }), t("Pi:n är tillbaka på nätet före."))}>
+                    {t("Återställ nu")}
                   </button>
-                  <button type="button" className="primar" disabled={busy} onClick={() => void act(() => hub.wifiAction("confirm", { token: trial.token ?? "" }), "Pi:n behåller det nya nätet.")}>
-                    Behåll anslutningen
+                  <button type="button" className="primar" disabled={busy} onClick={() => void act(() => hub.wifiAction("confirm", { token: trial.token ?? "" }), t("Pi:n behåller det nya nätet."))}>
+                    {t("Behåll anslutningen")}
                   </button>
                 </span>
               ) : (
-                <p className="liten">Provet startades av en annan inloggning.</p>
+                <p className="liten">{t("Provet startades av en annan inloggning.")}</p>
               )}
             </div>
           )}
-          {state.recovering && !trial && <p className="liten varning">Pi:n går tillbaka till nätet före. Vänta en stund.</p>}
-          {!state.can_manage && <p className="liten" id="natet-las">Ändra Pi:ns nät i webbläsaren på Pi:n, eller över HTTPS, så att ett lösenord aldrig går okrypterat över träffens nät.</p>}
+          {state.recovering && !trial && <p className="liten varning">{t("Pi:n går tillbaka till nätet före. Vänta en stund.")}</p>}
+          {!state.can_manage && <p className="liten" id="natet-las">{t("Ändra Pi:ns nät i webbläsaren på Pi:n, eller över HTTPS, så att ett lösenord aldrig går okrypterat över träffens nät.")}</p>}
           <ol className="moln natlista" id="natlista">
             {profiles.map((profile) => (
               <li key={profile.uuid}>
                 <div>
                   <b>{profile.ssid}</b>
                   <div className="liten">
-                    {[SECURITY.find(([value]) => value === profile.security)?.[1] ?? "Kan inte hanteras här", profile.hidden ? "dolt" : "", profile.active ? "anslutet nu" : "", !profile.autoconnect ? "ansluter inte av sig själv" : ""].filter(Boolean).join(" · ")}
+                    {[SECURITY.find(([value]) => value === profile.security)?.[1] ?? t("Kan inte hanteras här"), profile.hidden ? "dolt" : "", profile.active ? t("anslutet nu") : "", !profile.autoconnect ? t("ansluter inte av sig själv") : ""].filter(Boolean).join(" · ")}
                   </div>
                 </div>
                 {manage && profile.editable && (
                   <span className="rad">
-                    <button type="button" aria-label={`Flytta upp ${profile.ssid}`} disabled={busy || editable[0]?.uuid === profile.uuid} onClick={() => move(profile.uuid, -1)}>
+                    <button type="button" aria-label={t("Flytta upp {ssid}", { ssid: profile.ssid })} disabled={busy || editable[0]?.uuid === profile.uuid} onClick={() => move(profile.uuid, -1)}>
                       ↑
                     </button>
-                    <button type="button" aria-label={`Flytta ned ${profile.ssid}`} disabled={busy || editable[editable.length - 1]?.uuid === profile.uuid} onClick={() => move(profile.uuid, 1)}>
+                    <button type="button" aria-label={t("Flytta ned {ssid}", { ssid: profile.ssid })} disabled={busy || editable[editable.length - 1]?.uuid === profile.uuid} onClick={() => move(profile.uuid, 1)}>
                       ↓
                     </button>
                     {!profile.active && (
                       <>
                         <button type="button" disabled={busy} onClick={() => edit(profile)}>
-                          Ändra
+                          {t("Ändra")}
                         </button>
-                        <button type="button" disabled={busy} onClick={() => window.confirm(`Ta bort ${profile.ssid} från Pi:n?`) && void act(() => hub.wifiAction("delete", { uuid: profile.uuid }), `${profile.ssid} är borttaget.`)}>
-                          Ta bort
+                        <button type="button" disabled={busy} onClick={() => window.confirm(t("Ta bort {ssid} från Pi:n?", { ssid: profile.ssid })) && void act(() => hub.wifiAction("delete", { uuid: profile.uuid }), t("{ssid} är borttaget.", { ssid: profile.ssid }))}>
+                          {t("Ta bort")}
                         </button>
                         <button type="button" className="primar" disabled={busy} onClick={() => connect(profile)}>
-                          Anslut nu
+                          {t("Anslut nu")}
                         </button>
                       </>
                     )}
@@ -719,11 +720,11 @@ export function Natet({ admin, initial }: { admin: boolean; initial?: WifiStatus
             <>
               <div className="installning">
                 <label htmlFor="wifi-ssid" className="etikett">
-                  {editing ? "Ändra nätet" : "Lägg till ett nät"}
+                  {editing ? t("Ändra nätet") : t("Lägg till ett nät")}
                 </label>
-                <input id="wifi-ssid" list="wifi-near" value={ssid} maxLength={32} onChange={(event) => setSsid(event.target.value)} autoComplete="off" spellCheck={false} placeholder="Nätets namn (SSID)" />
-                <button type="button" disabled={busy} onClick={() => void act(() => hub.wifiAction("scan", { interface: device }), "Pi:n söker efter nät i närheten.")}>
-                  Sök nät
+                <input id="wifi-ssid" list="wifi-near" value={ssid} maxLength={32} onChange={(event) => setSsid(event.target.value)} autoComplete="off" spellCheck={false} placeholder={t("Nätets namn (SSID)")} />
+                <button type="button" disabled={busy} onClick={() => void act(() => hub.wifiAction("scan", { interface: device }), t("Pi:n söker efter nät i närheten."))}>
+                  {t("Sök nät")}
                 </button>
                 <datalist id="wifi-near">
                   {(state.nearby ?? []).map((near) => (
@@ -732,8 +733,8 @@ export function Natet({ admin, initial }: { admin: boolean; initial?: WifiStatus
                 </datalist>
               </div>
               <div className="installning">
-                <span className="etikett">Säkerhet</span>
-                <Chips label="Nätets säkerhet">
+                <span className="etikett">{t("Säkerhet")}</span>
+                <Chips label={t("Nätets säkerhet")}>
                   {SECURITY.map(([value, label]) => (
                     <Chip key={value} label={label} pressed={security === value} onClick={() => setSecurity(value as "wpa2" | "wpa3" | "open")} />
                   ))}
@@ -742,30 +743,30 @@ export function Natet({ admin, initial }: { admin: boolean; initial?: WifiStatus
               {security !== "open" && (
                 <div className="installning">
                   <label htmlFor="wifi-password" className="etikett">
-                    Lösenord
+                    {t("Lösenord")}
                   </label>
                   <input id="wifi-password" type="password" value={password} maxLength={63} onChange={(event) => setPassword(event.target.value)} autoComplete="off" />
-                  <span className="liten">{editing ? "tomt behåller det sparade, om namn och säkerhet är desamma" : "8–63 tecken; stannar på Pi:n och visas aldrig igen"}</span>
+                  <span className="liten">{editing ? t("tomt behåller det sparade, om namn och säkerhet är desamma") : t("8–63 tecken; stannar på Pi:n och visas aldrig igen")}</span>
                 </div>
               )}
               <div className="installning">
-                <span className="etikett">Dolt nät</span>
+                <span className="etikett">{t("Dolt nät")}</span>
                 <label className="rad">
-                  <input type="checkbox" checked={hidden} onChange={(event) => setHidden(event.target.checked)} /> Nätet syns inte i listan
+                  <input type="checkbox" checked={hidden} onChange={(event) => setHidden(event.target.checked)} /> {t("Nätet syns inte i listan")}
                 </label>
               </div>
               <div className="installningsfot">
                 <span className="liten" role="status" id="natet-said">
-                  {said || "Att spara byter inte nätet. Anslut nu provar det i 90 sekunder."}
+                  {said || t("Att spara byter inte nätet. Anslut nu provar det i 90 sekunder.")}
                 </span>
                 <span className="rad">
                   {editing && (
                     <button type="button" disabled={busy} onClick={clear}>
-                      Avbryt
+                      {t("Avbryt")}
                     </button>
                   )}
                   <button id="wifi-save" type="button" className="primar" disabled={busy || !ssid.trim()} onClick={() => void save()}>
-                    Spara nätet
+                    {t("Spara nätet")}
                   </button>
                 </span>
               </div>
@@ -784,15 +785,15 @@ export function Natet({ admin, initial }: { admin: boolean; initial?: WifiStatus
 
 /** How the linking went, when the browser comes back from the cloud (F16, LinkError.reason). */
 export const LINKED: Record<string, string> = {
-  kopplad: "Pi:n är kopplad och följer träffen.",
-  pin: "Logga in med hubbens PIN-kod först.",
-  adress: "Skriv molnhubbens adress, till exempel https://hub.trainmeet.se. Den ska börja med https://.",
-  "svarar-inte": "Molnhubben svarar inte på den adressen. Pi:n behöver internet.",
-  gammal: "Molnhubben kopplar inte med inloggning än. Koppla med en kod nedan.",
-  "gick-ut": "Kopplingen gick ut, eller började i en annan webbläsare. Börja om.",
-  "ingen-traff": "Ingen träff valdes i molnet. Börja om och välj träffen.",
-  vanta: "För många försök. Vänta en stund och börja om.",
-  nej: "Molnhubben sa nej till kopplingen. Börja om, eller koppla med en kod nedan.",
+  kopplad: t("Pi:n är kopplad och följer träffen."),
+  pin: t("Logga in med hubbens PIN-kod först."),
+  adress: t("Skriv molnhubbens adress, till exempel https://hub.trainmeet.se. Den ska börja med https://."),
+  "svarar-inte": t("Molnhubben svarar inte på den adressen. Pi:n behöver internet."),
+  gammal: t("Molnhubben kopplar inte med inloggning än. Koppla med en kod nedan."),
+  "gick-ut": t("Kopplingen gick ut, eller började i en annan webbläsare. Börja om."),
+  "ingen-traff": t("Ingen träff valdes i molnet. Börja om och välj träffen."),
+  vanta: t("För många försök. Vänta en stund och börja om."),
+  nej: t("Molnhubben sa nej till kopplingen. Börja om, eller koppla med en kod nedan."),
 };
 
 const linkedSaid = () => {
@@ -848,7 +849,7 @@ export function Molnet({ admin, initial, initialSaid }: { admin: boolean; initia
       return true;
     } catch (error) {
       // If the browser lost the response, wait for the next fresh read from the Pi.
-      const message = error instanceof Error ? error.message : "Det gick inte.";
+      const message = error instanceof Error ? error.message : t("Det gick inte.");
       if (moving) {
         setClouds(rows => rows?.map(c => c.meet === moving.meet ? { ...c, home_pending: true } : c) ?? null);
         setMove({ meet: moving.meet, home_here: moving.home_here, message });
@@ -859,14 +860,14 @@ export function Molnet({ admin, initial, initialSaid }: { admin: boolean; initia
     }
   };
   const link = async () => {
-    if (await act(() => hub.connectCloud({ address: address.trim(), code: code.trim() }), "Pi:n följer träffen.")) setCode("");
+    if (await act(() => hub.connectCloud({ address: address.trim(), code: code.trim() }), t("Pi:n följer träffen."))) setCode("");
   };
   return (
     <section id="molnet" className="kort" aria-labelledby="molnet-rubrik">
-      <h2 id="molnet-rubrik">Molnet</h2>
-      <p className="liten">En Pi följer en träff som planeras i molnhubben och hämtar varje version när den publiceras. Pi:n ringer alltid ut; ingen port öppnas på träffen.</p>
+      <h2 id="molnet-rubrik">{t("Molnet")}</h2>
+      <p className="liten">{t("En Pi följer en träff som planeras i molnhubben och hämtar varje version när den publiceras. Pi:n ringer alltid ut; ingen port öppnas på träffen.")}</p>
       {!admin ? (
-        <p className="liten">Logga in med hubbens PIN-kod för att koppla Pi:n till molnet.</p>
+        <p className="liten">{t("Logga in med hubbens PIN-kod för att koppla Pi:n till molnet.")}</p>
       ) : (
         <>
           {clouds && clouds.length > 0 && (
@@ -875,18 +876,18 @@ export function Molnet({ admin, initial, initialSaid }: { admin: boolean; initia
                 <li key={cloud.meet}>
                   <div>
                     <b>{cloud.meet_name}</b>
-                    <div className="liten">{`${cloud.cloud_name} · ${cloud.address} · ${cloud.versions === 1 ? "1 version" : `${cloud.versions} versioner`} · hörd ${when(cloud.heard)}`}</div>
+                    <div className="liten">{t("{cloud_name} · {address} · {v} · hörd {when}", { cloud_name: cloud.cloud_name, address: cloud.address, v: cloud.versions === 1 ? "1 version" : t("{versions} versioner", { versions: cloud.versions }), when: when(cloud.heard) })}</div>
                     {busy && move?.meet === cloud.meet ? (
-                      <div className="liten" role="status">{cloud.home_here ? "Lämnar tillbaka träffen …" : "Tar hem träffen …"}</div>
+                      <div className="liten" role="status">{cloud.home_here ? t("Lämnar tillbaka träffen …") : t("Tar hem träffen …")}</div>
                     ) : cloud.home_pending ? (
                       <div className="flytt-vantar liten" role="status">
-                        <strong>Flytten är inte bekräftad</strong>
+                        <strong>{t("Flytten är inte bekräftad")}</strong>
                         {cloud.home_here
-                          ? "Planeringen är pausad. Välj Lämna tillbaka igen när kontakten är tillbaka."
-                          : "Vänta med att planera. Välj Ta hem träffen hit igen när kontakten är tillbaka."}
+                          ? t("Planeringen är pausad. Välj Lämna tillbaka igen när kontakten är tillbaka.")
+                          : t("Vänta med att planera. Välj Ta hem träffen hit igen när kontakten är tillbaka.")}
                       </div>
                     ) : (
-                      <div className="liten">{cloud.home_here ? "Träffens hem är här: planera och publicera här, molnet följer." : `Träffens hem är ${cloud.cloud_name}: där planeras och publiceras den.`}</div>
+                      <div className="liten">{cloud.home_here ? t("Träffens hem är här: planera och publicera här, molnet följer.") : t("Träffens hem är {cloud_name}: där planeras och publiceras den.", { cloud_name: cloud.cloud_name })}</div>
                     )}
                     {cloud.problem && (move?.meet !== cloud.meet || cloud.problem !== move.message) && (
                       <div className="liten varning">{cloud.problem}</div>
@@ -897,17 +898,17 @@ export function Molnet({ admin, initial, initialSaid }: { admin: boolean; initia
                   </div>
                   <span className="rad">
                     {cloud.home_here ? (
-                      <button type="button" className="primar" disabled={busy} onClick={() => void act(() => hub.handBack(cloud.meet), `${cloud.meet_name} är tillbaka i ${cloud.cloud_name}, med det som ändrades här.`, cloud)}>
-                        Lämna tillbaka
+                      <button type="button" className="primar" disabled={busy} onClick={() => void act(() => hub.handBack(cloud.meet), t("{meet_name} är tillbaka i {cloud_name}, med det som ändrades här.", { meet_name: cloud.meet_name, cloud_name: cloud.cloud_name }), cloud)}>
+                        {t("Lämna tillbaka")}
                       </button>
                     ) : (
                       <>
-                        <button type="button" disabled={busy} onClick={() => void act(() => hub.takeHome(cloud.meet), `Träffens hem är nu här. ${cloud.cloud_name} följer.`, cloud)}>
-                          Ta hem träffen hit
+                        <button type="button" disabled={busy} onClick={() => void act(() => hub.takeHome(cloud.meet), t("Träffens hem är nu här. {cloud_name} följer.", { cloud_name: cloud.cloud_name }), cloud)}>
+                          {t("Ta hem träffen hit")}
                         </button>
                         {!cloud.home_pending && (
-                          <button type="button" disabled={busy} onClick={() => void act(() => hub.disconnectCloud(cloud.meet), `${cloud.meet_name} följs inte längre. Versionerna finns kvar.`)}>
-                            Koppla bort
+                          <button type="button" disabled={busy} onClick={() => void act(() => hub.disconnectCloud(cloud.meet), t("{meet_name} följs inte längre. Versionerna finns kvar.", { meet_name: cloud.meet_name }))}>
+                            {t("Koppla bort")}
                           </button>
                         )}
                       </>
@@ -919,30 +920,30 @@ export function Molnet({ admin, initial, initialSaid }: { admin: boolean; initia
           )}
           <div className="installning">
             <label htmlFor="cloud-address" className="etikett">
-              Molnhubben
+              {t("Molnhubben")}
             </label>
             <input id="cloud-address" className="tm-mono" value={address} onChange={(event) => setAddress(event.target.value)} autoComplete="off" spellCheck={false} />
           </div>
           <div className="installningsfot">
-            <span className="liten">Logga in i molnhubben och välj bland träffarna du planerar där. Webbläsaren kommer tillbaka hit när träffen är vald.</span>
+            <span className="liten">{t("Logga in i molnhubben och välj bland träffarna du planerar där. Webbläsaren kommer tillbaka hit när träffen är vald.")}</span>
             <a id="cloud-login" className="tm-knapp primar" href={cloudLoginAddress(address.trim())}>
-              Logga in och välj träff
+              {t("Logga in och välj träff")}
             </a>
           </div>
-          <p className="liten">Eller med en kod, om det inte går att logga in härifrån:</p>
+          <p className="liten">{t("Eller med en kod, om det inte går att logga in härifrån:")}</p>
           <div className="installning">
             <label htmlFor="cloud-code" className="etikett">
-              Kod
+              {t("Kod")}
             </label>
-            <input id="cloud-code" className="tm-mono" inputMode="numeric" maxLength={6} value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))} autoComplete="off" placeholder="sex siffror" />
-            <span className="liten">från Planering → Versioner → Ge en kod i molnhubben; gäller en gång i 15 minuter</span>
+            <input id="cloud-code" className="tm-mono" inputMode="numeric" maxLength={6} value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))} autoComplete="off" placeholder={t("sex siffror")} />
+            <span className="liten">{t("från Planering → Versioner → Ge en kod i molnhubben; gäller en gång i 15 minuter")}</span>
           </div>
           <div className="installningsfot">
             <span className="liten" role="status" id={move ? undefined : "cloud-said"}>
-              {move ? "" : busy ? "Kopplar …" : said}
+              {move ? "" : busy ? t("Kopplar …") : said}
             </span>
             <button id="cloud-connect" type="button" disabled={busy || code.length !== 6 || !address.trim()} onClick={() => void link()}>
-              Koppla med koden
+              {t("Koppla med koden")}
             </button>
           </div>
         </>
@@ -952,8 +953,8 @@ export function Molnet({ admin, initial, initialSaid }: { admin: boolean; initia
 }
 
 const FORMATS: [AiServiceChange["format"], string, string][] = [
-  ["claude", "Claudes API", "https://api.anthropic.com"],
-  ["chat", "Det vanliga chatt-API:t", "https://"],
+  ["claude", t("Claudes API"), "https://api.anthropic.com"],
+  ["chat", t("Det vanliga chatt-API:t"), "https://"],
 ];
 
 const PIN = /^[0-9]{6,12}$/;
@@ -985,42 +986,42 @@ export function NamnOchPin({ hubName, onRename, onPin }: SettingsProps) {
     <>
       <div className="installning">
         <label htmlFor="hub-name" className="etikett">
-          Namn
+          {t("Namn")}
         </label>
         <input id="hub-name" value={name} maxLength={40} onChange={(event) => setName(event.target.value)} autoComplete="off" />
         <button id="hub-rename" type="button" disabled={busy || !tidy || tidy === hubName} onClick={() => void rename()}>
-          Spara namnet
+          {t("Spara namnet")}
         </button>
       </div>
       <fieldset className="pinbyte">
-        <legend className="etikett">PIN-kod</legend>
+        <legend className="etikett">{t("PIN-kod")}</legend>
         <div className="installning">
           <label htmlFor="pin-now" className="etikett">
-            Nuvarande
+            {t("Nuvarande")}
           </label>
           <input id="pin-now" type="password" inputMode="numeric" autoComplete="current-password" value={pin} onChange={(event) => setPin(event.target.value)} />
         </div>
         <div className="installning">
           <label htmlFor="pin-new" className="etikett">
-            Ny
+            {t("Ny")}
           </label>
           <input id="pin-new" type="password" inputMode="numeric" autoComplete="new-password" value={newPin} onChange={(event) => setNewPin(event.target.value)} aria-describedby="pin-hint" />
         </div>
         <div className="installning">
           <label htmlFor="pin-again" className="etikett">
-            Ny igen
+            {t("Ny igen")}
           </label>
           <input id="pin-again" type="password" inputMode="numeric" autoComplete="new-password" value={again} onChange={(event) => setAgain(event.target.value)} aria-invalid={differ} aria-describedby="pin-hint" />
         </div>
         <div className="installningsfot">
           <span className="liten" id="pin-hint" role="status">
-            {differ ? "De två nya PIN-koderna är olika." : "6–12 siffror. Alla andra inloggningar slutar gälla."}
+            {differ ? t("De två nya PIN-koderna är olika.") : t("6–12 siffror. Alla andra inloggningar slutar gälla.")}
           </span>
           <button id="pin-change" type="button" className="primar" disabled={busy || !pinReady} onClick={() => void change()}>
-            Byt PIN
+            {t("Byt PIN")}
           </button>
         </div>
-        <p className="liten">Glömd PIN-kod: kör python -m hub.pin på Pi:n, eller lägg en fil som heter trainmeet-ny-pin.txt, med den nya PIN-koden på första raden, på ett USB-minne och sätt i det i Pi:n.</p>
+        <p className="liten">{t("Glömd PIN-kod: kör python -m hub.pin på Pi:n, eller lägg en fil som heter trainmeet-ny-pin.txt, med den nya PIN-koden på första raden, på ett USB-minne och sätt i det i Pi:n.")}</p>
       </fieldset>
     </>
   );
@@ -1044,24 +1045,24 @@ export function EgenAi({ admin, ai, onAi, onAiOff }: SettingsProps) {
   return (
     <section id="ai" className="kort" aria-labelledby="ai-rubrik">
       <h2 id="ai-rubrik">AI</h2>
-      <p className="liten">Egen AI skriver av skannade sidor och bilder när underlag läggs till i Planering. Den betalas av din AI-tjänst; TrainMeet drar inga tokens. Underlag med text läses alltid med kod, utan AI.</p>
+      <p className="liten">{t("Egen AI skriver av skannade sidor och bilder när underlag läggs till i Planering. Den betalas av din AI-tjänst; TrainMeet drar inga tokens. Underlag med text läses alltid med kod, utan AI.")}</p>
       {!admin ? (
-        <p className="liten" id="ai-state">{ai === undefined ? "Logga in med hubbens PIN-kod för att se AI-tjänsten." : ai ? `${ai.model} är inkopplad.` : "Ingen egen AI är inkopplad."}</p>
+        <p className="liten" id="ai-state">{ai === undefined ? t("Logga in med hubbens PIN-kod för att se AI-tjänsten.") : ai ? t("{model} är inkopplad.", { model: ai.model }) : t("Ingen egen AI är inkopplad.")}</p>
       ) : (
         <>
           <dl className="bygge" id="ai-state">
-            <dt>Läge</dt>
-            <dd>{ai ? `Inkopplad · ${ai.model}` : "Ingen egen AI är inkopplad"}</dd>
+            <dt>{t("Läge")}</dt>
+            <dd>{ai ? t("Inkopplad · {model}", { model: ai.model }) : t("Ingen egen AI är inkopplad")}</dd>
             {ai?.checked && (
               <>
-                <dt>Provad</dt>
-                <dd>{`Läste provbilden ${new Date(ai.checked).toLocaleString("sv-SE", { dateStyle: "short", timeStyle: "short" })}`}</dd>
+                <dt>{t("Provad")}</dt>
+                <dd>{t("Läste provbilden {v}", { v: new Date(ai.checked).toLocaleString(LOCALE, { dateStyle: "short", timeStyle: "short" }) })}</dd>
               </>
             )}
           </dl>
           <div className="installning">
             <span className="etikett">Format</span>
-            <Chips label="Tjänstens format">
+            <Chips label={t("Tjänstens format")}>
               {FORMATS.map(([value, label, start]) => (
                 <Chip key={value} label={label} pressed={format === value} onClick={() => (setFormat(value), FORMATS.some(([, , other]) => other === address) && setAddress(start))} />
               ))}
@@ -1069,36 +1070,36 @@ export function EgenAi({ admin, ai, onAi, onAiOff }: SettingsProps) {
           </div>
           <div className="installning">
             <label htmlFor="ai-address" className="etikett">
-              Adress
+              {t("Adress")}
             </label>
             <input id="ai-address" className="tm-mono" value={address} onChange={(event) => setAddress(event.target.value)} autoComplete="off" spellCheck={false} />
           </div>
           <div className="installning">
             <label htmlFor="ai-model" className="etikett">
-              Modell
+              {t("Modell")}
             </label>
             <input id="ai-model" className="tm-mono" value={model} onChange={(event) => setModel(event.target.value)} autoComplete="off" spellCheck={false} />
-            <span className="liten">en modell som kan läsa bilder</span>
+            <span className="liten">{t("en modell som kan läsa bilder")}</span>
           </div>
           <div className="installning">
             <label htmlFor="ai-key" className="etikett">
-              Nyckel
+              {t("Nyckel")}
             </label>
-            <input id="ai-key" type="password" className="tm-mono" value={key} onChange={(event) => setKey(event.target.value)} autoComplete="off" spellCheck={false} placeholder={ai?.key_set ? "Sparad" : "Klistra in nyckeln"} />
-            <span className="liten">stannar i hubben, visas aldrig igen och skrivs aldrig i loggen; skriv en ny för att byta</span>
+            <input id="ai-key" type="password" className="tm-mono" value={key} onChange={(event) => setKey(event.target.value)} autoComplete="off" spellCheck={false} placeholder={ai?.key_set ? t("Sparad") : t("Klistra in nyckeln")} />
+            <span className="liten">{t("stannar i hubben, visas aldrig igen och skrivs aldrig i loggen; skriv en ny för att byta")}</span>
           </div>
           <div className="installningsfot">
             <span className="liten" role="status">
-              {busy ? "Provar att modellen läser en bild …" : "Hubben provar att modellen läser en bild innan den sparas."}
+              {busy ? t("Provar att modellen läser en bild …") : t("Hubben provar att modellen läser en bild innan den sparas.")}
             </span>
             <span className="rad">
               {ai && (
                 <button id="ai-off" type="button" disabled={busy} onClick={() => onAiOff?.()}>
-                  Koppla bort
+                  {t("Koppla bort")}
                 </button>
               )}
               <button id="ai-connect" type="button" className="primar" disabled={busy || !model.trim() || !address.trim() || (!key && !ai?.key_set)} onClick={() => void connect()}>
-                {ai ? "Spara och prova" : "Koppla in och prova"}
+                {ai ? t("Spara och prova") : t("Koppla in och prova")}
               </button>
             </span>
           </div>
@@ -1113,25 +1114,25 @@ function Meet({ now }: { now: Now }) {
   const planned = now.meet_id !== "provbanan";
   return (
     <section id="traffen" className="kort" aria-labelledby="traffen-rubrik">
-      <h2 id="traffen-rubrik">Träffen och trafikdagarna</h2>
-      <p className="liten">Står i paketet och följer versionen.</p>
+      <h2 id="traffen-rubrik">{t("Träffen och trafikdagarna")}</h2>
+      <p className="liten">{t("Står i paketet och följer versionen.")}</p>
       <dl className="bygge">
-        <dt>Träff</dt>
+        <dt>{t("Träff")}</dt>
         <dd>{now.name}</dd>
         <dt>Version</dt>
-        <dd>{planned ? now.version : "Provbanan, för prov"}</dd>
-        <dt>Trafikdag</dt>
+        <dd>{planned ? now.version : t("Provbanan, för prov")}</dd>
+        <dt>{t("Trafikdag")}</dt>
         <dd>{dayName(now.traffic_day)}</dd>
-        <dt>Speldygn</dt>
-        <dd>{`dag ${now.game_day}`}</dd>
+        <dt>{t("Speldygn")}</dt>
+        <dd>{t("dag {game_day}", { game_day: now.game_day })}</dd>
       </dl>
       <p className="liten">
         {planned ? (
           <>
-            Ändras i Planering: publicera en ny version under <a href={`/planering/${encodeURIComponent(now.meet_id)}/versioner`}>Versioner</a> och byt träff.
+            {t("Ändras i Planering: publicera en ny version under")} <a href={`/planering/${encodeURIComponent(now.meet_id)}/versioner`}>{t("Versioner")}</a> {t("och byt träff.")}
           </>
         ) : (
-          "Provbanan är densamma på alla hubbar."
+          t("Provbanan är densamma på alla hubbar.")
         )}
       </p>
     </section>
@@ -1150,7 +1151,7 @@ export function newSeed(random: () => number = Math.random): string {
 function LockedSetting() {
   return (
     <p className="liten" role="status">
-      Drift är spärrad. <a href="/drift#locked">Granska läget i Nu</a> innan du låser upp och sparar.
+      {t("Drift är spärrad.")} <a href="/drift#locked">{t("Granska läget i Nu")}</a> {t("innan du låser upp och sparar.")}
     </p>
   );
 }
@@ -1164,16 +1165,16 @@ function Automatik({ admin, now, automation, onAutomation }: SettingsProps & { n
   if (!admin) {
     return (
       <section id="automatik" className="kort" aria-labelledby="automatik-rubrik">
-        <h2 id="automatik-rubrik">Automatik</h2>
-        <p className="liten">Logga in med hubbens PIN-kod för att se och ändra automatiken.</p>
+        <h2 id="automatik-rubrik">{t("Automatik")}</h2>
+        <p className="liten">{t("Logga in med hubbens PIN-kod för att se och ändra automatiken.")}</p>
       </section>
     );
   }
   if (!saved || !draft) {
     return (
       <section id="automatik" className="kort" aria-labelledby="automatik-rubrik">
-        <h2 id="automatik-rubrik">Automatik</h2>
-        <p className="liten">Läser automatiken …</p>
+        <h2 id="automatik-rubrik">{t("Automatik")}</h2>
+        <p className="liten">{t("Läser automatiken …")}</p>
       </section>
     );
   }
@@ -1193,32 +1194,32 @@ function Automatik({ admin, now, automation, onAutomation }: SettingsProps & { n
   };
   return (
     <section id="automatik" className="kort" aria-labelledby="automatik-rubrik">
-      <h2 id="automatik-rubrik">Automatik</h2>
+      <h2 id="automatik-rubrik">{t("Automatik")}</h2>
       {now.locked && <LockedSetting />}
-      <p className="liten">{`Gäller ${now.name} medan den körs. En driftplats som ingen box eller TKL arbetar med sköts av automatiken.`}</p>
+      <p className="liten">{t("Gäller {name} medan den körs. En driftplats som ingen box eller TKL arbetar med sköts av automatiken.", { name: now.name })}</p>
       <div className="installning">
-        <span className="etikett">Automatiken</span>
-        <Chips label="Automatiken">
-          <Chip label="På" pressed={draft.enabled} onClick={() => change({ enabled: true })} />
-          <Chip label="Av" pressed={!draft.enabled} onClick={() => change({ enabled: false })} />
+        <span className="etikett">{t("Automatiken")}</span>
+        <Chips label={t("Automatiken")}>
+          <Chip label={t("På")} pressed={draft.enabled} onClick={() => change({ enabled: true })} />
+          <Chip label={t("Av")} pressed={!draft.enabled} onClick={() => change({ enabled: false })} />
         </Chips>
       </div>
       <div className="installning">
         <label htmlFor="set-lost" className="etikett">
-          Tar över en driftplats
+          {t("Tar över en driftplats")}
         </label>
         <select id="set-lost" value={draft.lost_contact_minutes} onChange={(event) => change({ lost_contact_minutes: Number(event.target.value) as AutomationSettings["lost_contact_minutes"] })}>
           {LOST.map(([minutes, label]) => (
             <option key={minutes} value={minutes}>
-              {minutes ? `efter ${label}` : label}
+              {minutes ? t("efter {label}", { label }) : label}
             </option>
           ))}
         </select>
-        <span className="liten">efter Kontakt saknas</span>
+        <span className="liten">{t("efter Kontakt saknas")}</span>
       </div>
       <div className="installning">
         <label htmlFor="set-answer" className="etikett">
-          Klartecken efter
+          {t("Klartecken efter")}
         </label>
         <span>
           <input id="set-answer" type="number" min={0} max={30} className="tal" value={draft.answer_seconds} onChange={(event) => change({ answer_seconds: Number(event.target.value) })} /> s
@@ -1226,33 +1227,33 @@ function Automatik({ admin, now, automation, onAutomation }: SettingsProps & { n
       </div>
       <div className="installning">
         <label htmlFor="set-late" className="etikett">
-          Försenat tåg står
+          {t("Försenat tåg står")}
         </label>
         <span>
           <input id="set-late" type="number" min={1} max={10} className="tal" value={draft.late_stop_minutes} onChange={(event) => change({ late_stop_minutes: Number(event.target.value) })} /> min
         </span>
       </div>
       <div className="installning">
-        <span className="etikett">Undanställning</span>
+        <span className="etikett">{t("Undanställning")}</span>
         <span className="rad">
           <label>
-            <input id="set-stabling" type="checkbox" checked={draft.stabling} onChange={(event) => change({ stabling: event.target.checked })} /> efter
+            <input id="set-stabling" type="checkbox" checked={draft.stabling} onChange={(event) => change({ stabling: event.target.checked })} /> {t("efter")}
           </label>
-          <input id="set-stabling-minutes" type="number" min={1} max={60} className="tal" aria-label="Undanställning efter minuter" value={draft.stabling_minutes} onChange={(event) => change({ stabling_minutes: Number(event.target.value) })} /> min
+          <input id="set-stabling-minutes" type="number" min={1} max={60} className="tal" aria-label={t("Undanställning efter minuter")} value={draft.stabling_minutes} onChange={(event) => change({ stabling_minutes: Number(event.target.value) })} /> min
         </span>
-        <span className="liten">tåg som slutar ställs undan och släpper spåret</span>
+        <span className="liten">{t("tåg som slutar ställs undan och släpper spåret")}</span>
       </div>
       <div className="installning">
-        <span className="etikett">Störningar</span>
-        <Chips label="Störningar">
+        <span className="etikett">{t("Störningar")}</span>
+        <Chips label={t("Störningar")}>
           {Object.entries(DISTURBANCES).map(([key, label]) => (
             <Chip key={key} label={label} pressed={draft.disturbance === key} onClick={() => change({ disturbance: key as AutomationSettings["disturbance"] })} />
           ))}
         </Chips>
       </div>
       <div className="installning">
-        <span className="etikett">Störningsplats</span>
-        <Chips label="Störningsplats">
+        <span className="etikett">{t("Störningsplats")}</span>
+        <Chips label={t("Störningsplats")}>
           {Object.entries(WHERE).map(([key, label]) => (
             <Chip key={key} label={label} pressed={draft.where === key} onClick={() => change({ where: key as AutomationSettings["where"] })} />
           ))}
@@ -1260,30 +1261,30 @@ function Automatik({ admin, now, automation, onAutomation }: SettingsProps & { n
       </div>
       <div className="installning">
         <label htmlFor="set-seed" className="etikett">
-          Scenarionyckel
+          {t("Scenarionyckel")}
         </label>
         <span className="rad">
           <input id="set-seed" maxLength={40} className="tm-mono" value={draft.seed} onChange={(event) => change({ seed: event.target.value })} />
           <button type="button" onClick={() => change({ seed: newSeed() })}>
-            Ny nyckel
+            {t("Ny nyckel")}
           </button>
         </span>
-        <span className="liten">samma nyckel ger samma störningar</span>
+        <span className="liten">{t("samma nyckel ger samma störningar")}</span>
       </div>
       <div className="installningsfot">
         <span id="settings-state" className="liten" role="status">
-          {saving ? "Sparar …" : changed ? "Ändrat, inte sparat" : "Inget ändrat"}
+          {saving ? t("Sparar …") : changed ? t("Ändrat, inte sparat") : t("Inget ändrat")}
         </span>
         <span className="rad">
           <button type="button" disabled={saving || !changed} onClick={() => setDraft(null)}>
-            Avbryt
+            {t("Avbryt")}
           </button>
           <button id="settings-save" type="button" className="primar" disabled={!!now.locked || saving || !changed} onClick={() => void save()}>
-            Spara
+            {t("Spara")}
           </button>
         </span>
       </div>
-      <p className="liten">Ändrar aldrig versionen. Undanställningen räknas i spelminuter.</p>
+      <p className="liten">{t("Ändrar aldrig versionen. Undanställningen räknas i spelminuter.")}</p>
     </section>
   );
 }
@@ -1304,44 +1305,44 @@ function Dygnsskifte({ admin, now, onDay }: SettingsProps & { now: Now }) {
   if (!admin || !day) {
     return (
       <section id="dygnsskifte" className="kort" aria-labelledby="dygnsskifte-rubrik">
-        <h2 id="dygnsskifte-rubrik">Dygnsskifte</h2>
-        <p className="liten">Logga in med hubbens PIN-kod för att se och ändra dygnsskiftet.</p>
+        <h2 id="dygnsskifte-rubrik">{t("Dygnsskifte")}</h2>
+        <p className="liten">{t("Logga in med hubbens PIN-kod för att se och ändra dygnsskiftet.")}</p>
       </section>
     );
   }
   const changed = draft.mode !== saved.mode || draft.time !== saved.time;
   return (
     <section id="dygnsskifte" className="kort" aria-labelledby="dygnsskifte-rubrik">
-      <h2 id="dygnsskifte-rubrik">Dygnsskifte</h2>
+      <h2 id="dygnsskifte-rubrik">{t("Dygnsskifte")}</h2>
       {now.locked && <LockedSetting />}
-      <p className="liten">När nästa speldygn börjar. Natten hör till dygnet före fram till skiftet.</p>
+      <p className="liten">{t("När nästa speldygn börjar. Natten hör till dygnet före fram till skiftet.")}</p>
       <div className="installning">
-        <span className="etikett">Ny dag</span>
-        <Chips label="Ny dag">
-          <Chip label="Manuellt" pressed={draft.mode === "manual"} onClick={() => setDraft({ ...draft, mode: "manual" })} />
-          <Chip label="Automatiskt" pressed={draft.mode === "automatic"} onClick={() => setDraft({ ...draft, mode: "automatic" })} />
+        <span className="etikett">{t("Ny dag")}</span>
+        <Chips label={t("Ny dag")}>
+          <Chip label={t("Manuellt")} pressed={draft.mode === "manual"} onClick={() => setDraft({ ...draft, mode: "manual" })} />
+          <Chip label={t("Automatiskt")} pressed={draft.mode === "automatic"} onClick={() => setDraft({ ...draft, mode: "automatic" })} />
         </Chips>
-        <span className="liten">{draft.mode === "manual" ? "Trafikledningen trycker Starta ny dag i Nu" : "startar av sig själv, och väntar högst 30 minuter på tåg som är ute"}</span>
+        <span className="liten">{draft.mode === "manual" ? t("Trafikledningen trycker Starta ny dag i Nu") : t("startar av sig själv, och väntar högst 30 minuter på tåg som är ute")}</span>
       </div>
       <div className="installning">
         <label htmlFor="set-day-time" className="etikett">
-          Tid
+          {t("Tid")}
         </label>
         <input id="set-day-time" type="time" step={60} value={draft.time}
           onFocus={(event) => event.currentTarget.scrollIntoView({ block: "nearest" })}
           onChange={(event) => setDraft({ ...draft, time: event.target.value })} />
-        <span className="liten">tomt: en timme före första tåget, aldrig före midnatt</span>
+        <span className="liten">{t("tomt: en timme före första tåget, aldrig före midnatt")}</span>
       </div>
       <div className="installningsfot">
         <span id="day-settings-state" className="liten" role="status">
-          {changed ? "Ändrat, inte sparat" : "Inget ändrat"}
+          {changed ? t("Ändrat, inte sparat") : t("Inget ändrat")}
         </span>
         <span className="rad">
           <button type="button" disabled={!changed} onClick={() => setDraft(saved)}>
-            Avbryt
+            {t("Avbryt")}
           </button>
           <button id="day-save" type="button" className="primar" disabled={!!now.locked || !changed} onClick={() => onDay?.({ mode: draft.mode, time: draft.time || null })}>
-            Spara
+            {t("Spara")}
           </button>
         </span>
       </div>
@@ -1360,8 +1361,8 @@ function Telefon({ admin, now, phones, onPhones }: SettingsProps & { now: Now })
   if (!admin || !phones) {
     return (
       <section id="telefon" className="kort" aria-labelledby="telefon-rubrik">
-        <h2 id="telefon-rubrik">Telefonnummer</h2>
-        <p className="liten">{admin ? "Läser numren …" : "Logga in med hubbens PIN-kod för att se och ändra telefonnumren."}</p>
+        <h2 id="telefon-rubrik">{t("Telefonnummer")}</h2>
+        <p className="liten">{admin ? t("Läser numren …") : t("Logga in med hubbens PIN-kod för att se och ändra telefonnumren.")}</p>
       </section>
     );
   }
@@ -1377,9 +1378,9 @@ function Telefon({ admin, now, phones, onPhones }: SettingsProps & { now: Now })
   };
   return (
     <section id="telefon" className="kort" aria-labelledby="telefon-rubrik">
-      <h2 id="telefon-rubrik">Telefonnummer</h2>
+      <h2 id="telefon-rubrik">{t("Telefonnummer")}</h2>
       {now.locked && <LockedSetting />}
-      <p className="liten">Träffens leknummer per driftplats. TKL och appen visar dem i telefonlistan.</p>
+      <p className="liten">{t("Träffens leknummer per driftplats. TKL och appen visar dem i telefonlistan.")}</p>
       {now.places.map((place) => (
         <div className="installning" key={place.place}>
           <label htmlFor={`phone-${place.place}`} className="etikett">
@@ -1390,18 +1391,18 @@ function Telefon({ admin, now, phones, onPhones }: SettingsProps & { now: Now })
       ))}
       <div className="installningsfot">
         <span id="phone-state" className="liten" role="status">
-          {saving ? "Sparar …" : changes.length ? `${changes.length} ändrade, inte sparade` : "Inget ändrat"}
+          {saving ? t("Sparar …") : changes.length ? t("{changes} ändrade, inte sparade", { changes: changes.length }) : t("Inget ändrat")}
         </span>
         <span className="rad">
           <button type="button" disabled={saving || !changes.length} onClick={() => setEdits({})}>
-            Avbryt
+            {t("Avbryt")}
           </button>
           <button id="phone-save" type="button" className="primar" disabled={!!now.locked || saving || !changes.length} onClick={() => void save()}>
-            Spara
+            {t("Spara")}
           </button>
         </span>
       </div>
-      <p className="liten">Ändringen gäller träffen som körs. Paketets nummer ändras i Planering.</p>
+      <p className="liten">{t("Ändringen gäller träffen som körs. Paketets nummer ändras i Planering.")}</p>
     </section>
   );
 }

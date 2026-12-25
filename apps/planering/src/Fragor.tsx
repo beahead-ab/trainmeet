@@ -3,20 +3,21 @@
 // keeps the answer (contracts/planning.py Question); this only shows it.
 import { planning, type Draft } from "./api";
 import { CERTAINTY, sourceKind, type Fact, type Facts, type Origin, type Package, type Question } from "./data";
+import { t } from "./i18n";
 
 /** The causes in the order the planner answers them: what the plan says, the station, CAD. */
 const CAUSES: [cause: string, label: string][] = [
-  ["train_type", "Tågslag"],
-  ["list_row", "Stationslistor som säger olika"],
-  ["station_part", "Stationens delar"],
-  ["station_track", "Spår i stationen"],
-  ["cad_place", "Driftplatser i anläggningen"],
-  ["cad_section", "Sträckor i anläggningen"],
-  ["cad_tracks", "Antal spår"],
+  ["train_type", t("Tågslag")],
+  ["list_row", t("Stationslistor som säger olika")],
+  ["station_part", t("Stationens delar")],
+  ["station_track", t("Spår i stationen")],
+  ["cad_place", t("Driftplatser i anläggningen")],
+  ["cad_section", t("Sträckor i anläggningen")],
+  ["cad_tracks", t("Antal spår")],
 ];
 
 /** A cause this page does not know keeps its questions together under Övrigt. */
-export const causeText = (cause: string) => CAUSES.find(([key]) => key === cause)?.[1] ?? "Övrigt";
+export const causeText = (cause: string) => CAUSES.find(([key]) => key === cause)?.[1] ?? t("Övrigt");
 
 const rank = (cause: string) => {
   const at = CAUSES.findIndex(([key]) => key === cause);
@@ -78,12 +79,12 @@ export function Varifran({ items, base, ...from }: Sources & { items: readonly F
   if (!items.length) return null;
   return (
     <div className="varifran">
-      <p className="overrubrik">Varifrån</p>
+      <p className="overrubrik">{t("Varifrån")}</p>
       <ul>
         {items.flatMap((item) =>
           item.origins.map((origin, index) => {
             const name = item.ref.startsWith(base + ".") ? item.ref.slice(base.length + 1) : "";
-            const field = !name ? "" : ` (${name === "default_tracks" ? "standardspår" : name})`;
+            const field = !name ? "" : ` (${name === "default_tracks" ? t("standardspår") : name})`;
             return (
               <li key={`${item.ref}-${index}`}>
                 <Kalla origin={origin} field={field} note={item.note} {...from} />

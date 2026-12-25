@@ -4,6 +4,7 @@ import { nameRows, PlaceName } from "./Platsnamn";
 import { DAY, lines, lineSections, runTimes, runsBetween, type Line, type Package as HubPackage } from "@trainmeet/hubben";
 import type { Package, ScreenPicture } from "./api";
 import { gameSeconds, WaitingForPackage, type ClockReading } from "./Klocka";
+import { t } from "./i18n";
 
 // Skärm · Tågdiagram (SKARM-18): three hours of the main line (the plan's graph line with the
 // most traffic), from half an hour before now.
@@ -160,12 +161,12 @@ function TimeAxis({ children, places, stale }: { children: (left: number, right:
   return (
     <>
       <div className="diagram-hjalp">
-        <span>Svep längs tidsaxeln</span>
+        <span>{t("Svep längs tidsaxeln")}</span>
         <button type="button" onClick={() => { showClock(); ref.current?.focus({ preventScroll: true }); }}>
-          {stale ? "Visa senast kända tid" : "Visa aktuell tid"}
+          {stale ? t("Visa senast kända tid") : t("Visa aktuell tid")}
         </button>
       </div>
-      <div className="diagram-tid" role="region" aria-label="Tidsaxel" tabIndex={0} ref={ref}
+      <div className="diagram-tid" role="region" aria-label={t("Tidsaxel")} tabIndex={0} ref={ref}
         onScroll={event => readArea(event.currentTarget)}
         onKeyDown={event => {
           if (event.key !== "Home" && event.key !== "End") return;
@@ -212,8 +213,8 @@ export function DiagramView(props: ClockReading & { pkg: Package | null }) {
   const seen = picture.now as Now | null | undefined;
   const hub = pkg as unknown as HubPackage | null;
   const line = useMemo(() => hub && mainLine(hub), [hub]);
-  if (!seen || !hub) return <WaitingForPackage {...props}>Hämtar tidtabellen …</WaitingForPackage>;
-  if (!line) return <p className="laddar">Träffen har ingen linje att rita.</p>;
+  if (!seen || !hub) return <WaitingForPackage {...props}>{t("Hämtar tidtabellen …")}</WaitingForPackage>;
+  if (!line) return <p className="laddar">{t("Träffen har ingen linje att rita.")}</p>;
   const clock = gameSeconds(picture, fetchedAt, now) / 60;
   const start = clock - BEFORE;
   const rows = rowsOf(hub, line);
@@ -222,7 +223,7 @@ export function DiagramView(props: ClockReading & { pkg: Package | null }) {
   const y = (row: number) => TOP + row * (H - TOP - BOTTOM);
   const visible = lineSections(hub, line);
   const bands = visible.bands.map(({ from, to }) => ({
-    label: `Dubbelspår ${names.get(from) ?? from}–${names.get(to) ?? to}`,
+    label: t("Dubbelspår {v}–{v2}", { v: names.get(from) ?? from, v2: names.get(to) ?? to }),
     top: y(rows.get(from)!),
     bottom: y(rows.get(to)!),
   })).filter(band => band.bottom > band.top);
@@ -233,8 +234,8 @@ export function DiagramView(props: ClockReading & { pkg: Package | null }) {
   const occupied = seen.legs.filter(leg => leg.state === "on_the_way");
   const online = new Set(occupied.map(leg => leg.train));
   const here = new Set(occupied.filter(leg => visible.ids.has(leg.section)).map(leg => leg.train));
-  const count = here.size === online.size ? `${online.size} tåg på linjen`
-    : `${here.size} tåg på visad linje · ${online.size - here.size} på övriga sträckor`;
+  const count = here.size === online.size ? t("{size} tåg på linjen", { size: online.size })
+    : t("{size} tåg på visad linje · {v} på övriga sträckor", { size: here.size, v: online.size - here.size });
   const planned = new Set<string>();
   const linePath = (points: XY[]) => points.map(([px, py]) => `${px.toFixed(1)},${py.toFixed(1)}`).join(" ");
   const drawn = (hub.trains ?? []).flatMap((train) =>
@@ -271,7 +272,7 @@ export function DiagramView(props: ClockReading & { pkg: Package | null }) {
     // A partial number at either edge could be misread as a different train.
     const fits = (minute: number) => x(minute) - 34 >= left && x(minute) + 34 <= right;
     return (
-      <svg className="diagram" ref={narrow ? undefined : measure} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Tågdiagram för ${line.name}, tre timmar från ${hhmm(start)}`}>
+      <svg className="diagram" ref={narrow ? undefined : measure} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t("Tågdiagram för {name}, tre timmar från {hhmm}", { name: line.name, hhmm: hhmm(start) })}>
         <desc>{[line.places.map(id => names.get(id) ?? id).join(", "), ...bands.map(band => band.label)].join(". ")}</desc>
         <defs>
           <clipPath id="ruta">
@@ -333,19 +334,19 @@ export function DiagramView(props: ClockReading & { pkg: Package | null }) {
       <header className="bana-rubrik">
         <div>
           <h1 id="meet">{picture.meet}</h1>
-          <p id="summary">{`Tågdiagram · ${line.name}`}</p>
+          <p id="summary">{t("Tågdiagram · {name}", { name: line.name })}</p>
         </div>
-        {notice && <p className="kontaktbortfall" role="status">{notice} · senast {hhmm(clock)}</p>}
+        {notice && <p className="kontaktbortfall" role="status">{t("{notice} · senast {hhmm}", { notice, hhmm: hhmm(clock) })}</p>}
       </header>
       {narrow
         ? <TimeAxis key={line.id} places={line.places.map(placeName)} stale={!!notice}>{plot}</TimeAxis>
         : plot()}
       <footer className="bana-fot">
-        <span id="graph-count">{`${count} · ${planned.size} ${planned.size === 1 ? "planerat" : "planerade"}`}{!notice && " inom tre timmar"}</span>
-        <span className="teckning kort-teckning">kört</span>
-        <span className="teckning">planerat</span>
-        <span className="teckning nu-teckning">{notice ? "senast" : "nu"}</span>
-        {bands.length > 0 && <span className="teckning dubbel-teckning">dubbelspår</span>}
+        <span id="graph-count">{`${count} · ${planned.size} ${planned.size === 1 ? t("planerat") : t("planerade")}`}{!notice && t(" inom tre timmar")}</span>
+        <span className="teckning kort-teckning">{t("kört")}</span>
+        <span className="teckning">{t("planerat")}</span>
+        <span className="teckning nu-teckning">{notice ? t("senast") : t("nu")}</span>
+        {bands.length > 0 && <span className="teckning dubbel-teckning">{t("dubbelspår")}</span>}
       </footer>
     </section>
   );

@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { hub, Problem, type HubInfo } from "./api";
+import { t } from "./i18n";
 
 // The header can also change through another tab while the request is in flight.
 export const Issuer = createContext<string | null>(null);
@@ -52,7 +53,7 @@ export function useOneTimeCode<T extends { expires: string }>(issue: (name: stri
       if (issuer !== null) {
         const current = await hub.info();
         if (request.current !== token) return;
-        if (issuerOf(current) !== issuer) throw new Problem("Inloggningen har ändrats.", 401);
+        if (issuerOf(current) !== issuer) throw new Problem(t("Inloggningen har ändrats."), 401);
       }
       const now = Date.now();
       if (!(Date.parse(answer.expires) > now)) {

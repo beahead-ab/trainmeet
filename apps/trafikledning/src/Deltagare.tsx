@@ -1,5 +1,6 @@
 import { useDriverIcons, DeladeSpar, ShareCode, clockText, ENGLISH, hub, leaderSilent, LOGIN_FRAGMENT, nextHappenings, numbers, SWEDISH, trafficOf, type Leg, type Now, type Package, type Participant, type Weekday, type Words } from "@trainmeet/hubben";
 import { useEffect, useEffectEvent, useId, useImperativeHandle, useLayoutEffect, useReducer, useRef, useState, type FormEvent, type ReactNode, type Ref } from "react";
+import { LANGUAGE, LanguageButton, type Language } from "@trainmeet/design";
 import { usePackage } from "./usePackage";
 import { keepMapFocus, type MapFocus } from "./mapFocus";
 import { IdLogIn } from "./StartPage";
@@ -12,13 +13,6 @@ import { Tidtabell } from "./Tidtabell";
 // API, as on the screens (H72). Over the internet, without logging in, only the traffic: no
 // Dela träffen, no Anslut din TMBox and no Wi-Fi (S8). Swedish and English first (DELT-14),
 // light and dark after the phone (DELT-12).
-
-export type Language = "sv" | "en";
-
-/** The page's language: Swedish for a Swedish browser, English for the rest (DELT-14). */
-export function languageOf(languages: readonly string[]): Language {
-  return languages.some((language) => language.toLowerCase().startsWith("sv")) ? "sv" : "en";
-}
 
 const DAYS: Record<Language, Record<Weekday, string>> = {
   sv: { mon: "Måndag", tue: "Tisdag", wed: "Onsdag", thu: "Torsdag", fri: "Fredag", sat: "Lördag", sun: "Söndag" },
@@ -135,7 +129,7 @@ export const TEXT = {
     onlyTraffic: "You see the traffic. Names, photos and the meet's Wi-Fi are shown on the meet's network or when you are logged in.",
     logIn: "Log in",
     pin: "The hub's PIN",
-    code: "One-time code from the dispatchers",
+    code: "One-time code from traffic control",
     useCode: "I have a one-time code",
     idLogIn: "Log in with TrainMeet ID",
     idFailed: "Logging in with TrainMeet ID did not work. Try again.",
@@ -161,12 +155,12 @@ export const TEXT = {
     network: (name: string) => `Network ${name}`,
     password: (password: string) => `password ${password}`,
     open: "open network, no password",
-    askWifi: "Ask the dispatcher for the meet's Wi-Fi.",
+    askWifi: "Ask traffic control for the meet's Wi-Fi.",
     step2: "The box finds the hub by itself",
     step2Text: "The hub announces itself on the meet's network; no address or code is needed. The box shows its own code on its display.",
-    step3: "The dispatcher gives it a place",
-    step3Text: "The box waits under Väntar in Klienter and starts working when it has a place and a side.",
-    noBox: "No box at hand? Run it in the browser on your phone, iPad or computer. The dispatcher gives you the code.",
+    step3: "Traffic control gives it a place",
+    step3Text: "The box waits under Waiting in Clients and starts working when it has a place and a side.",
+    noBox: "No box at hand? Run it in the browser on your phone, iPad or computer. Traffic control gives you the code.",
     webBox: "TMBox in the browser",
     words: ENGLISH as Words,
   },
@@ -284,7 +278,7 @@ function revealControl(target: Element) {
 
 function ParticipantView({
   now, nowStatus = "ready", elapsedMs, message,
-  language = languageOf(typeof navigator === "undefined" ? ["sv"] : navigator.languages ?? [navigator.language]),
+  language = LANGUAGE,
   initial, line, showLogin, accessKey, checkingLogin, firstChoice, remember, onLogIn, onLogInWithCode,
   idLogin = false, ticketName = null, onLogInAgain,
 }: ParticipantProps) {
@@ -536,6 +530,7 @@ function ParticipantView({
             {t.logIn}
           </button>
         )}
+        <p className="deltagare-sprak"><LanguageButton language={language} /></p>
       </section>
 
       {sheet && !checkingLogin && participant?.full && (

@@ -178,7 +178,7 @@ try {
     if (en) {
       await page.locator("#gear").click();
       await page.locator("main.installningssida").waitFor();
-      assert.equal(await page.locator("html").getAttribute("lang"), "sv");
+      assert.equal(await page.locator("html").getAttribute("lang"), "en");
     }
     if (width === 320) {
       mode = "ok";

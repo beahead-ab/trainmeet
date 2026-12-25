@@ -8,19 +8,20 @@ import { PREVIEW_TIMEOUT, Problem, provbanan, type Client, type Command, type Co
 import { LANGUAGES, SIDES } from "./drift";
 import { ExitQuestions } from "./Klienter";
 import { Select } from "./ui";
+import { LANGUAGE, t } from "./i18n";
 
 // Provbanan (steg 2): try Drift on four places with Monday's ten trains, acting from the place
 // named on each button. Each browser has its own run, kept for a day (H51); boxes, TKL and the
 // TMBox app join it with its code. The same as the old page (hub/static/provbanan.js).
 
 const REASONS: Record<string, string> = {
-  invalid_departure: "Tåget har redan kört den här sträckan.",
-  call_already_requested: "Tåget har redan en pågående klarering.",
-  channel_occupied: "Sträckan är upptagen.",
+  invalid_departure: t("Tåget har redan kört den här sträckan."),
+  call_already_requested: t("Tåget har redan en pågående klarering."),
+  channel_occupied: t("Sträckan är upptagen."),
 };
-const CASES: Record<string, string> = { waiting: "Väntar på svar", approved: "Klart", rejected: "Nekad", cancelled: "Återkallad" };
-const KINDS: Record<string, string> = { tkl: "TKL", tmbox_app: "TMBox-appen", dispatch: "Trafikledningen" };
-const APPROVAL: Record<string, string> = { waiting: "Väntar på godkännande", approved: "Godkänd för", refused: "Nekad", revoked: "Återkallad" };
+const CASES: Record<string, string> = { waiting: t("Väntar på svar"), approved: t("Klart"), rejected: t("Nekad"), cancelled: t("Återkallad") };
+const KINDS: Record<string, string> = { tkl: "TKL", tmbox_app: t("TMBox-appen"), dispatch: t("Trafikledningen") };
+const APPROVAL: Record<string, string> = { waiting: t("Väntar på godkännande"), approved: t("Godkänd för"), refused: t("Nekad"), revoked: t("Återkallad") };
 
 const pad = (value: number) => String(value).padStart(2, "0");
 
@@ -33,13 +34,13 @@ export function runClock(state: Preview, elapsedMs: number): string {
 }
 
 export function legLabel(leg: PreviewLeg, places: Preview["places"]): string {
-  return [leg.departure.departure ?? "Utan avgångstid", `tåg ${leg.train}`, `${places[leg.departure.place]} → ${places[leg.arrival.place]}`].join(" · ");
+  return [leg.departure.departure ?? t("Utan avgångstid"), t("tåg {train}", { train: leg.train }), `${places[leg.departure.place]} → ${places[leg.arrival.place]}`].join(" · ");
 }
 
 export function legInfo(leg: PreviewLeg, state: Preview): string {
-  const mode = state.sections[leg.section] === "direct" ? "Direktklarering" : "Begärd klarering";
-  const track = leg.arrival.track ? ` · planerat ankomstspår ${leg.arrival.track}` : "";
-  const status = leg.complete ? " · framme" : leg.blocked ? ` · ${REASONS[leg.blocked] ?? leg.blocked}` : "";
+  const mode = state.sections[leg.section] === "direct" ? t("Direktklarering") : t("Begärd klarering");
+  const track = leg.arrival.track ? t(" · planerat ankomstspår {track}", { track: leg.arrival.track }) : "";
+  const status = leg.complete ? t(" · framme") : leg.blocked ? ` · ${REASONS[leg.blocked] ?? leg.blocked}` : "";
   return mode + track + status;
 }
 
@@ -52,7 +53,7 @@ export function shownCases(cases: PreviewCase[]): PreviewCase[] {
   return [...active, ...finished];
 }
 
-export const caseStatus = (item: PreviewCase) => (item.arrived ? "Ankommen" : item.departed ? "På väg" : (CASES[item.status] ?? item.status));
+export const caseStatus = (item: PreviewCase) => (item.arrived ? t("Ankommen") : item.departed ? t("På väg") : (CASES[item.status] ?? item.status));
 
 /** What can be done with a case now, and from which place. */
 export function caseActions(item: PreviewCase, places: Preview["places"]): { label: string; place: string; action: string; payload: Record<string, unknown>; checked: boolean }[] {
@@ -60,17 +61,17 @@ export function caseActions(item: PreviewCase, places: Preview["places"]): { lab
   const from = item.from_place;
   const actions = [];
   if (item.status === "waiting") {
-    actions.push({ label: `${places[to]}: Ge klart`, place: to, action: "clearance.response", payload: { clearance_id: item.id, approved: true }, checked: true });
-    actions.push({ label: `${places[to]}: Neka`, place: to, action: "clearance.response", payload: { clearance_id: item.id, approved: false }, checked: true });
+    actions.push({ label: t("{v}: Ge klart", { v: places[to] ?? "" }), place: to, action: "clearance.response", payload: { clearance_id: item.id, approved: true }, checked: true });
+    actions.push({ label: t("{v}: Neka", { v: places[to] ?? "" }), place: to, action: "clearance.response", payload: { clearance_id: item.id, approved: false }, checked: true });
   }
   if (!item.departed && (item.status === "waiting" || item.status === "approved")) {
-    actions.push({ label: `${places[from]}: Återkalla`, place: from, action: "clearance.cancel", payload: { clearance_id: item.id }, checked: true });
+    actions.push({ label: t("{v}: Återkalla", { v: places[from] ?? "" }), place: from, action: "clearance.cancel", payload: { clearance_id: item.id }, checked: true });
   }
   if (item.status === "approved" && !item.departed) {
-    actions.push({ label: `${places[from]}: Avgå`, place: from, action: "train.departed", payload: { call: item.departure }, checked: false });
+    actions.push({ label: t("{v}: Avgå", { v: places[from] ?? "" }), place: from, action: "train.departed", payload: { call: item.departure }, checked: false });
   }
   if (item.departed && !item.arrived) {
-    actions.push({ label: `${places[to]}: Ankom`, place: to, action: "train.arrived", payload: { call: item.arrival }, checked: false });
+    actions.push({ label: t("{v}: Ankom", { v: places[to] ?? "" }), place: to, action: "train.arrived", payload: { call: item.arrival }, checked: false });
   }
   return actions;
 }
@@ -167,7 +168,7 @@ export function ProvbananPage({ initial }: ProvbananProps) {
           if (fresh) clearRun();
           setUnreachable(true);
           setLoaded(false);
-          setNotice("Svaret saknades. Kontrollera läget innan du väljer igen.");
+          setNotice(t("Svaret saknades. Kontrollera läget innan du väljer igen."));
         }
       } finally {
         busy.current = false;
@@ -198,7 +199,7 @@ export function ProvbananPage({ initial }: ProvbananProps) {
         } else {
           stopped = true;
           clearRun();
-          if (running) setNotice("Provkörningen är inte längre tillgänglig i den här webbläsaren.");
+          if (running) setNotice(t("Provkörningen är inte längre tillgänglig i den här webbläsaren."));
         }
       } catch {
         if (outdated()) return;
@@ -265,33 +266,33 @@ export function ProvbananPage({ initial }: ProvbananProps) {
     <div className="prov">
       <section className="kort provhuvud" aria-labelledby="prov-titel">
         <div>
-          <p className="tm-overrubrik">Egen provkörning</p>
+          <p className="tm-overrubrik">{t("Egen provkörning")}</p>
           <h1 id="prov-titel">Provbanan</h1>
-          <p className="ingress">{state ? "Knapparna gäller bara din övning." : "Prova Drift med måndagens tio tåg. Du kan öva utan att logga in. Träffen i Drift påverkas inte."}</p>
+          <p className="ingress">{state ? t("Knapparna gäller bara din övning.") : t("Prova Drift med måndagens tio tåg. Du kan öva utan att logga in. Träffen i Drift påverkas inte.")}</p>
           {loaded && !state && (
             <button id="start" type="button" className="primar" onClick={start}>
-              Starta provkörning
+              {t("Starta provkörning")}
             </button>
           )}
         </div>
         {!state ? (
           <div className="ovningsbana"><PracticeLine /></div>
         ) : (
-          <fieldset className="provur" aria-label="Provkörningens tid" disabled={stale}>
+          <fieldset className="provur" aria-label={t("Provkörningens tid")} disabled={stale}>
             <div className="provtid">
-              <output id="run-clock" className="provklocka" aria-label="Provkörningens klocka">
+              <output id="run-clock" className="provklocka" aria-label={t("Provkörningens klocka")}>
                 {picture ? clockText(picture, stale ? 0 : elapsed) : runClock(state, stale ? 0 : elapsed)}
               </output>
-              {stale ? <span>Senast bekräftad tid</span> : (
-                <span data-running={state.clock.running}>{state.clock.running ? "Går" : "Står still"} · ×{state.clock.speed}</span>
+              {stale ? <span>{t("Senast bekräftad tid")}</span> : (
+                <span data-running={state.clock.running}>{state.clock.running ? t("Går") : t("Står still")} · ×{state.clock.speed}</span>
               )}
             </div>
             <div className="rad">
               <button id="toggle-clock" className="primar" type="button" onClick={() => void request(() => provbanan.clock({ action: state.clock.running ? "stop" : "start", speed: null, time: null, game_day: null, jump: null }))}>
-                {state.clock.running ? "Stanna klockan" : "Starta klockan"}
+                {state.clock.running ? t("Stanna klockan") : t("Starta klockan")}
               </button>
               <label>
-                Hastighet <input id="speed" type="number" min={0.1} max={60} step={0.1} value={speed} onChange={(event) => setSpeed(event.target.value)} />
+                {t("Hastighet")} <input id="speed" type="number" min={0.1} max={60} step={0.1} value={speed} onChange={(event) => setSpeed(event.target.value)} />
               </label>
               <button
                 id="set-speed"
@@ -302,29 +303,29 @@ export function ProvbananPage({ initial }: ProvbananProps) {
                   if (speed) void request(() => provbanan.clock({ action: "speed", speed: Number(speed), time: null, game_day: null, jump: null }));
                 }}
               >
-                Spara hastighet
+                {t("Spara hastighet")}
               </button>
             </div>
           </fieldset>
         )}
         <p id="notice" className="meddelande" role="status" aria-live="polite">
-          {stale ? "Kontakten med Hubben bröts. Försöker igen …" : notice}
+          {stale ? t("Kontakten med Hubben bröts. Försöker igen …") : notice}
         </p>
       </section>
       {state && (
         <>
           {picture ? (
-            <TrafficLine now={picture} pkg={practice} t={TEXT.sv} language="sv" elapsedMs={elapsed} stale={stale} />
+            <TrafficLine now={picture} pkg={practice} t={TEXT[LANGUAGE]} language={LANGUAGE} elapsedMs={elapsed} stale={stale} />
           ) : (
-            <p className="liten">Banbilden saknas för den här övningen. Följ tågen under Klareringar.</p>
+            <p className="liten">{t("Banbilden saknas för den här övningen. Följ tågen under Klareringar.")}</p>
           )}
-          <fieldset id="run" aria-label="Din provkörning" disabled={stale}>
+          <fieldset id="run" aria-label={t("Din provkörning")} disabled={stale}>
             <section className="kort" aria-labelledby="prov-tidtabell">
-              <h2 id="prov-tidtabell">Tidtabell och klarering</h2>
-              <p className="ingress">101 från Norrby behöver svar från Åsen. För 102 från Sjövik gäller direktklarering.</p>
+              <h2 id="prov-tidtabell">{t("Tidtabell och klarering")}</h2>
+              <p className="ingress">{t("101 från Norrby behöver svar från Åsen. För 102 från Sjövik gäller direktklarering.")}</p>
               <div className="rad">
                 <label>
-                  Avgång{" "}
+                  {t("Avgång")}{" "}
                   <select id="leg" value={selected?.departure.id ?? ""} onChange={(event) => setChosen(event.target.value)}>
                     {legs.map((leg) => (
                       <option key={leg.departure.id} value={leg.departure.id}>
@@ -340,7 +341,7 @@ export function ProvbananPage({ initial }: ProvbananProps) {
                   disabled={!selected || Boolean(selected.blocked)}
                   onClick={() => selected && command(selected.departure.place, "clearance.request", { call: selected.departure.id, section: selected.section, clearance_id: commandId() })}
                 >
-                  Begär klarering
+                  {t("Begär klarering")}
                 </button>
               </div>
               <p id="leg-info" className="liten">
@@ -348,13 +349,13 @@ export function ProvbananPage({ initial }: ProvbananProps) {
               </p>
             </section>
             <section className="kort" aria-labelledby="prov-folj">
-              <h2 id="prov-folj">Klareringar</h2>
+              <h2 id="prov-folj">{t("Klareringar")}</h2>
               <ul id="cases" className="lista">
                 {state.cases.length ? (
                   shownCases(state.cases).map((item) => (
                     <li key={item.id}>
                       <div className="vem">
-                        <b>{`Tåg ${item.train} · ${state.places[item.from_place]} → ${state.places[item.to_place]}`}</b>
+                        <b>{t("Tåg {train} · {v} → {v2}", { train: item.train, v: state.places[item.from_place] ?? "", v2: state.places[item.to_place] ?? "" })}</b>
                         <span className="liten">{caseStatus(item)}</span>
                       </div>
                       <div className="kontroller">
@@ -367,30 +368,29 @@ export function ProvbananPage({ initial }: ProvbananProps) {
                     </li>
                   ))
                 ) : (
-                  <li className="tom">Välj en avgång och begär klarering. Då får du nästa val här.</li>
+                  <li className="tom">{t("Välj en avgång och begär klarering. Då får du nästa val här.")}</li>
                 )}
               </ul>
             </section>
             <section className="kort" aria-labelledby="prov-boxar">
-              <h2 id="prov-boxar">Boxar</h2>
+              <h2 id="prov-boxar">{t("Boxar")}</h2>
               {stale || !clients ? (
-                <p className="ingress">Väntar på besked om boxarna.</p>
+                <p className="ingress">{t("Väntar på besked om boxarna.")}</p>
               ) : (
                 <>
                   <p className="ingress">
-                    Öppna en box i en ny flik och anslut den med koden <strong id="join-code" className="tm-mono">{clients.code}</strong>.
-                    Tilldela den sedan en driftplats här. En TKL eller TMBox-appen ansluter med samma kod och godkänns här.
+                    {t("Öppna en box i en ny flik och anslut den med koden")} <strong id="join-code" className="tm-mono">{clients.code}</strong>{t(". Tilldela den sedan en driftplats här. En TKL eller TMBox-appen ansluter med samma kod och godkänns här.")}
                   </p>
                   <p>
-                    <a id="box-link" className="tm-knapp" title="Öppnas i ny flik" href={`/provbanan/box#kod=${clients.code}`} target="_blank" rel="noopener">
-                      Öppna en box
+                    <a id="box-link" className="tm-knapp" title={t("Öppnas i ny flik")} href={`/provbanan/box#kod=${clients.code}`} target="_blank" rel="noopener">
+                      {t("Öppna en box")}
                     </a>
                   </p>
                   <ul id="clients" className="lista">
                     {clients.clients.length ? (
                       clients.clients.map((client) => <PreviewClient key={client.client_id} client={client} state={state} onChange={changeClient} />)
                     ) : (
-                      <li className="tom">Inga boxar anslutna ännu.</li>
+                      <li className="tom">{t("Inga boxar anslutna ännu.")}</li>
                     )}
                   </ul>
                 </>
@@ -400,8 +400,8 @@ export function ProvbananPage({ initial }: ProvbananProps) {
         </>
       )}
       <div className="provfot">
-        <p className="liten">Din provkörning sparas i ett dygn i den här webbläsaren.</p>
-        {state && <button id="restart" type="button" disabled={stale} onClick={start}>Ny provkörning</button>}
+        <p className="liten">{t("Din provkörning sparas i ett dygn i den här webbläsaren.")}</p>
+        {state && <button id="restart" type="button" disabled={stale} onClick={start}>{t("Ny provkörning")}</button>}
       </div>
     </div>
   );
@@ -437,7 +437,7 @@ function PreviewClient({ client, state, onChange }: { client: Client; state: Pre
   const [language, setLanguage] = useState<string>(client.language ?? "sv");
   const named = at.map((id) => state.places[id] ?? id).join(", ");
   if (client.kind === "tmbox_web") {
-    const where = at.length ? `Tilldelad ${named}${client.side === "both" ? "" : ` · ${SIDES[client.side].toLowerCase()}`}` : "Väntar på tilldelning";
+    const where = at.length ? t("Tilldelad {named}{v}", { named, v: client.side === "both" ? "" : ` · ${SIDES[client.side].toLowerCase()}` }) : t("Väntar på tilldelning");
     const size = client.display ? ` · ${client.display.cols}×${client.display.rows}` : "";
     return (
       <li>
@@ -446,12 +446,12 @@ function PreviewClient({ client, state, onChange }: { client: Client; state: Pre
           <span className="liten">{where + size}</span>
         </div>
         <div className="kontroller">
-          <Select label={`Driftplats för ${client.name}`} options={places} value={place} onChange={setPlace} />
+          <Select label={t("Driftplats för {name}", { name: client.name })} options={places} value={place} onChange={setPlace} />
           {/* Left and right as the box shows the place; both, the default, is the whole place. */}
-          <Select label={`Sida för ${client.name}`} options={Object.entries(SIDES)} value={side} onChange={(value) => setSide(value as Client["side"])} />
-          <Select label={`Språk för ${client.name}`} options={Object.entries(LANGUAGES)} value={language} onChange={setLanguage} />
+          <Select label={t("Sida för {name}", { name: client.name })} options={Object.entries(SIDES)} value={side} onChange={(value) => setSide(value as Client["side"])} />
+          <Select label={t("Språk för {name}", { name: client.name })} options={Object.entries(LANGUAGES)} value={language} onChange={setLanguage} />
           <button type="button" onClick={() => onChange({ action: "assign", client, place, side, language })}>
-            {at.length ? "Ändra" : "Tilldela"}
+            {at.length ? t("Ändra") : t("Tilldela")}
           </button>
         </div>
       </li>
@@ -466,13 +466,13 @@ function PreviewClient({ client, state, onChange }: { client: Client; state: Pre
       <div className="kontroller">
         {client.status === "approved" ? (
           <button type="button" className="fara" onClick={() => onChange({ action: "revoke", client })}>
-            Återkalla
+            {t("Återkalla")}
           </button>
         ) : (
           <>
-            <Select label={`Driftplats för ${client.name}`} options={places} value={place} onChange={setPlace} />
+            <Select label={t("Driftplats för {name}", { name: client.name })} options={places} value={place} onChange={setPlace} />
             <button type="button" onClick={() => onChange({ action: "approve", client, place })}>
-              Godkänn
+              {t("Godkänn")}
             </button>
           </>
         )}

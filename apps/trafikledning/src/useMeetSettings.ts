@@ -2,6 +2,7 @@ import type { Hub } from "@trainmeet/hubben";
 import { useLayoutEffect, useRef, useState } from "react";
 import { api, Problem, type Automation, type AutomationSettings, type ChangePlace, type DaySettings, type PlacePhone } from "./api";
 import type { Page } from "./App";
+import { t } from "./i18n";
 
 // Each visit has its own identity, even after going A → B → A. A clock tick
 // leaves it intact. An old answer must never initiate another write.
@@ -31,7 +32,7 @@ export function useMeetSettings(page: Page, { admin, owner, info, now, readInfo,
       writing: 0,
       fail(error) {
         if (visit !== current.current) return;
-        say(error instanceof Problem ? error.message : "Det gick inte att nå Hubben.");
+        say(error instanceof Problem ? error.message : t("Det gick inte att nå Hubben."));
         if (error instanceof Problem && error.status === 412) void readNow();
         if (error instanceof Problem && (error.status === 401 || error.status === 403)) {
           current.current = null;

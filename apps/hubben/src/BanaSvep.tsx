@@ -3,11 +3,12 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { neighbours, type Neighbour } from "./grannar";
 import { orderedTrack, trackNote } from "./bantext";
 import type { Traffic } from "./bana";
+import { LANGUAGE, t } from "./i18n";
 
 // Explain the one outline per track even on a touch screen, where there
 // is no hover. The map and these rows use the very same traffic snapshot.
 export function DeladeSpar({ pkg, traffic, language }: Pick<BanoversiktProps, "pkg" | "language"> & { traffic: Traffic }) {
-  const en = language === "en";
+  const en = (language ?? LANGUAGE) === "en";
   const names = new Map(pkg.places.map(place => [place.id, place.name]));
   const name = (id: string) => names.get(id) ?? id;
   const rows = [];
@@ -34,16 +35,16 @@ export function DeladeSpar({ pkg, traffic, language }: Pick<BanoversiktProps, "p
 // the leading hub can also explain the current automatic stabling delay.
 export function Bantecken({ minutes }: { minutes?: number | null }) {
   return (
-    <footer className="bana-fot bantecken" aria-label="Tecken på banan">
+    <footer className="bana-fot bantecken" aria-label={t("Tecken på banan")}>
       <span>
-        Utan detektering följer tågnumret knapparna. Det flyttas från startspåret till sträckan vid avgång och till målspåret vid ankomst.
-        {minutes != null && ` Automatisk undanställning efter ${minutes} ${minutes === 1 ? "spelminut" : "spelminuter"}.`}
+        {t("Utan detektering följer tågnumret knapparna. Det flyttas från startspåret till sträckan vid avgång och till målspåret vid ankomst.")}
+        {minutes != null && ` ${minutes === 1 ? t("Automatisk undanställning efter 1 spelminut.") : t("Automatisk undanställning efter {minutes} spelminuter.", { minutes })}`}
       </span>
-      <span className="teckning klar">klart</span>
-      <span className="teckning belagt">belagt</span>
-      <span className="teckning begard">begärt</span>
-      <span className="teckning kommer">på väg hit</span>
-      <span className="teckning slutar">slutar här</span>
+      <span className="teckning klar">{t("klart")}</span>
+      <span className="teckning belagt">{t("belagt")}</span>
+      <span className="teckning begard">{t("begärt")}</span>
+      <span className="teckning kommer">{t("på väg hit")}</span>
+      <span className="teckning slutar">{t("slutar här")}</span>
     </footer>
   );
 }
@@ -61,15 +62,15 @@ export function BanaSvep({ trimEmpty, ...props }: Omit<BanoversiktProps, "strip"
     if (!pan || !map) return;
     return fitStrip(pan, map, trimEmpty ? setPhoneWidth : undefined);
   }, [trimEmpty, pkg, props.now, language, phoneWidth]);
-  const t = language === "en" ? { left: "To the left", right: "To the right" } : { left: "Till vänster", right: "Till höger" };
+  const ways = (language ?? LANGUAGE) === "en" ? { left: "To the left", right: "To the right" } : { left: "Till vänster", right: "Till höger" };
   return (
     <>
-      <div className="bana-svep" ref={scroll} role="region" aria-label={label ?? "Spårplan"} tabIndex={0}>
+      <div className="bana-svep" ref={scroll} role="region" aria-label={label ?? t("Spårplan")} tabIndex={0}>
         <div style={{ minWidth: strip.width }}>
           <Banoversikt {...props} strip={strip} />
         </div>
       </div>
-      <Edges strip={strip} scroll={scroll} t={t} />
+      <Edges strip={strip} scroll={scroll} t={ways} />
     </>
   );
 }

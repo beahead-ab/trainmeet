@@ -1,6 +1,7 @@
 import { ClockLayers, handAngles, handRotation, hub, ShareCode, type HandMotion } from "@trainmeet/hubben";
 import { useLayoutEffect, useRef } from "react";
 import type { ScreenPicture } from "./api";
+import { t } from "./i18n";
 
 export { handAngles, type HandMotion } from "@trainmeet/hubben";
 
@@ -10,13 +11,13 @@ export { handAngles, type HandMotion } from "@trainmeet/hubben";
 // and the hands turn about the centre, in light and in dark (F13, ärende 64).
 
 const DAYS: Record<ScreenPicture["traffic_day"], string> = {
-  mon: "Måndag",
-  tue: "Tisdag",
-  wed: "Onsdag",
-  thu: "Torsdag",
-  fri: "Fredag",
-  sat: "Lördag",
-  sun: "Söndag",
+  mon: t("Måndag"),
+  tue: t("Tisdag"),
+  wed: t("Onsdag"),
+  thu: t("Torsdag"),
+  fri: t("Fredag"),
+  sat: t("Lördag"),
+  sun: t("Söndag"),
 };
 
 /** Drift's game day may continue past midnight until Starta ny dag (F7). */
@@ -62,7 +63,7 @@ function Face({ seconds, lastKnown }: { seconds: number; lastKnown?: string }) {
     return { x1, y1, x2, y2 };
   };
   return (
-    <svg className="urtavla" viewBox="0 0 1000 1000" role="img" aria-label={lastKnown ? `Senast ${lastKnown}` : `Klockan är ${Math.floor(seconds / 3600) % 24} och ${Math.floor(seconds / 60) % 60}`}>
+    <svg className="urtavla" viewBox="0 0 1000 1000" role="img" aria-label={lastKnown ? t("Senast {lastKnown}", { lastKnown }) : t("Klockan är {v} och {v2}", { v: Math.floor(seconds / 3600) % 24, v2: Math.floor(seconds / 60) % 60 })}>
       <circle cx={C} cy={C} r={R} className="tavla" />
       {Array.from({ length: 60 }, (_, i) => {
         const long = i % 5 === 0;
@@ -105,7 +106,7 @@ export function WaitingForPackage({ picture, fetchedAt, now, notice, children }:
       <p className={notice ? "kontaktbortfall" : undefined} role="status">
         {notice || children}
       </p>
-      <p className="paketgang">{notice ? "Senast" : clock.running ? `Klockan går · ×${clock.speed}` : "Klockan står still"}</p>
+      <p className="paketgang">{notice ? t("Senast") : clock.running ? t("Klockan går · ×{speed}", { speed: clock.speed }) : t("Klockan står still")}</p>
       <p className="tid">{notice ? clock.time : clockText(picture, fetchedAt, now)}</p>
     </section>
   );
@@ -184,7 +185,7 @@ export function Klocka({
     <section id="clock-view" className={`klocka ${theme} ${notice ? "senast" : clock.running ? "gar" : "star"} ${digital ? "digital" : own ? "egen" : "analog"}`}>
       <header className="klocka-rubrik">
         <h1 id="meet">{picture.meet}</h1>
-        <p id="day">{`${DAYS[picture.traffic_day]} · dag ${clock.game_day} · ×${clock.speed}`}</p>
+        <p id="day">{t("{v} · dag {game_day} · ×{speed}", { v: DAYS[picture.traffic_day], game_day: clock.game_day, speed: clock.speed })}</p>
       </header>
       {digital ? (
         <p id="time" className="tid">
@@ -196,7 +197,7 @@ export function Klocka({
         <Face seconds={seconds} lastKnown={notice ? clock.time : undefined} />
       )}
       <p id="state" role="status" className={notice ? "lage kontaktbortfall" : clock.running ? "lage" : "lage stopp"}>
-        <span>{notice ? `${notice} · senast ${picture.clock.time}` : clock.running ? `Klockan går i ${clock.speed}×` : "Klockan står still"}</span>
+        <span>{notice ? t("{notice} · senast {time}", { notice, time: picture.clock.time }) : clock.running ? t("Klockan går i {speed}×", { speed: clock.speed }) : t("Klockan står still")}</span>
         {reason && <span className="stopporsak">{reason}</span>}
       </p>
       {picture.share && <QrCorner share={picture.share} offline={offline} />}
@@ -210,14 +211,14 @@ export function QrCorner({ share, offline }: { share: NonNullable<ScreenPicture[
   const meet = `/api/deltagare/traffen.svg?address=${encodeURIComponent(share.link)}`;
   const wifi = share.wifi && !offline;
   return (
-    <aside id="qr-koder" className="qr-horn" aria-label="QR-koder">
+    <aside id="qr-koder" className="qr-horn" aria-label={t("QR-koder")}>
       {wifi && <figure key="wifi">
-        <ShareCode src={hub.wifiPicture(share.wifi_qr_revision)} alt="Träffens Wi-Fi" answer={share} waiting="Väntar på kod" />
+        <ShareCode src={hub.wifiPicture(share.wifi_qr_revision)} alt={t("Träffens Wi-Fi")} answer={share} waiting={t("Väntar på kod")} />
         <figcaption>1 · Wi-Fi</figcaption>
       </figure>}
       <figure key="meet">
-        <ShareCode src={meet} alt="Träffen" answer={share} waiting="Väntar på kod" />
-        <figcaption>{wifi ? "2 · Träffen" : "Skanna – allt om träffen"}</figcaption>
+        <ShareCode src={meet} alt={t("Träffen")} answer={share} waiting={t("Väntar på kod")} />
+        <figcaption>{wifi ? t("2 · Träffen") : t("Skanna – allt om träffen")}</figcaption>
       </figure>
     </aside>
   );
