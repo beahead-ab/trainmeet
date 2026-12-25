@@ -1750,6 +1750,9 @@ def _laid_in(draft: Draft, source: Source, result: ImportResult) -> Draft:
         let_stand=draft.let_stand,
         stations=draft.stations,
         assembly=draft.assembly,
+        # A newer Hubb may have added fields to this draft before handover (ST21).
+        # Keep them when replacing the imported plan, just as on an ordinary edit.
+        **(draft.model_extra or {}),
     )
     changed = _lay_taken(_replay(fresh, answers, previous=draft, replacing=draft.package))
     # Keep originals only across an identical duty and its exact referenced trains.
