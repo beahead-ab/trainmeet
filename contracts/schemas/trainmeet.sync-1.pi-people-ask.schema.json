@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.sync-1.pi-people-ask.schema.json",
+  "title": "trainmeet.sync-1.pi-people-ask",
+  "additionalProperties": true,
+  "description": "Pi:n frågar molnhubben om någon den har uppgifter om har tagit bort sitt konto medan den\nvar utan internet (KONTO-31, #345). Bara Pi:n med sin nyckel frågar.",
+  "properties": {
+    "issuer": {
+      "description": "Det TrainMeet ID som personernas biljetter kom ifrån.",
+      "maxLength": 300,
+      "title": "Issuer",
+      "type": "string"
+    },
+    "people": {
+      "items": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "maxItems": 500,
+      "title": "People",
+      "type": "array"
+    }
+  },
+  "required": [
+    "issuer",
+    "people"
+  ],
+  "type": "object"
+}

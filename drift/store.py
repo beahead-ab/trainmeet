@@ -3077,6 +3077,12 @@ class PreviewStore:
                 (person,),
             ).fetchall()
 
+    def linked_people(self) -> set[str]:
+        """Everyone in TrainMeet ID with a driver here (LOK-16), as ID's ids."""
+        with self._reading() as db:
+            rows = db.execute("SELECT DISTINCT person FROM driver WHERE person IS NOT NULL")
+            return {str(row[0]) for row in rows.fetchall()}
+
     def remove_linked_drivers(self, person: str) -> None:
         """Leave as on the phone, releasing active duties before forgetting the keys."""
         with self._transaction() as db:

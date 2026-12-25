@@ -55,6 +55,19 @@ class RunChanged(Exception):
     """A start made from an earlier view of Nu (H82)."""
 
 
+def _linked_people(path: Path) -> set[str]:
+    """The people in TrainMeet ID with a driver in a Drift file, without opening it as one."""
+    if not path.is_file() or path.is_symlink():
+        return set()
+    with reading(path) as db:
+        if not db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='driver'"
+        ).fetchone():
+            return set()
+        rows = db.execute("SELECT DISTINCT person FROM driver WHERE person IS NOT NULL")
+        return {str(row[0]) for row in rows.fetchall()}
+
+
 def run_key(run_id: str) -> str:
     """The public X-TrainMeet-Run marker. Never expose the run credential itself."""
     return sha256(run_id.encode()).hexdigest()
@@ -167,19 +180,14 @@ class Running:
         """Drift files with this person's profiles, also after changing meet or restarting."""
         found = []
         for path, meet, number in self.saved_files():
-            if path.is_file() and not path.is_symlink():
-                with reading(path) as db:
-                    if not db.execute(
-                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='driver'"
-                    ).fetchone():
-                        continue
-                    linked = db.execute(
-                        "SELECT 1 FROM driver WHERE person=? LIMIT 1", (person,)
-                    ).fetchone()
-                if linked:
-                    with self._lock:
-                        found.append(self._store(meet, number))
+            if person in _linked_people(path):
+                with self._lock:
+                    found.append(self._store(meet, number))
         return found
+
+    def linked_people(self) -> set[str]:
+        """Everyone in TrainMeet ID with a driver in any of the hub's Drift files (LOK-16)."""
+        return {p for path, _, _ in self.saved_files() for p in _linked_people(path)}
 
     @contextmanager
     def selected(self, run_id: str) -> Iterator[PreviewStore]:

@@ -21,6 +21,8 @@ through the cloud hub it follows (Synk, SYNK-02), which is ID's client:
 6. A session from a revision before the Pi kept the ticket has it only in the browser. With
    internet its ticket's roles no longer count, since the Pi cannot ask ID for them; at the next
    page load the browser shows the ticket at /api/hub, and the Pi asks ID with it (#300).
+7. An account removed in ID ends on the Pi as soon as it has contact, and its old ticket lets no
+   one in after that (KONTO-31, #345, hub/pi_accounts.py).
 
 Never a ticket, a key or a token in the log.
 """
@@ -33,13 +35,14 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from threading import Lock
 from typing import Annotated, Any, Final
 from urllib.parse import quote, urlencode, urlparse
 from uuid import UUID
 
 import jwt
 from fastapi import APIRouter, Cookie, Header, HTTPException, Request, Response
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from starlette.datastructures import URL
 
 from contracts import hub
@@ -48,6 +51,8 @@ from contracts.sync import (
     PROTOCOL,
     PiLoginStart,
     PiLoginStarted,
+    PiPeopleAsk,
+    PiPeopleGone,
     PiRoles,
     PiRolesAsk,
     PiTicket,
@@ -55,7 +60,7 @@ from contracts.sync import (
 from hub.hubben import _secure, _set_cookie
 from hub.id_login import LANGUAGES, IdLogin
 from hub.id_roles import IdRoles
-from hub.local import LocalLogin, Person
+from hub.local import AccountGone, LocalLogin, Person
 from synk.follower import Call, Unreachable
 from synk.link import Links
 
@@ -66,6 +71,7 @@ ATTEMPT_COOKIE: Final = "trainmeet_pi_login"
 BACK_PATH: Final = "/api/hub/id/back"
 AUDIENCE_PREFIX: Final = "trainmeet-hub:"
 TICKET_TYPE: Final = "trainmeet-pi-ticket"
+GONE: Final = "Kontot är borttaget i TrainMeet ID."
 
 TicketCookie = Annotated[str | None, Cookie(alias=TICKET_COOKIE, max_length=4000)]
 AttemptCookie = Annotated[str | None, Cookie(alias=ATTEMPT_COOKIE, max_length=100)]
@@ -148,9 +154,17 @@ class PiTickets:
         self.login.keep_pi_ticket(attempt, ticket)
         return found.back + "?" + urlencode({"attempt": attempt})
 
-    def roles_now(self, meet: str, pi: str, ticket: str) -> dict[str, list[str]]:
+    def gone(self, issuer: str, people: list[UUID]) -> list[UUID]:
+        """Those of a Pi's people whose account is gone in ID (KONTO-31, #345), if it is this
+        hub's ID they came from: another ID's accounts are not known here."""
+        if issuer.rstrip("/") != self.roles.settings.id_public:
+            return []
+        return self.roles.gone(people)
+
+    def roles_now(self, meet: str, pi: str, ticket: str) -> PiRoles:
         """The roles ID gives the ticket's person at the meet now, for the Pi the ticket is
-        for (KONTO-37, ID8). The ticket must be ID's, for this Pi, and still hold."""
+        for (KONTO-37, ID8), and whether the account is gone (KONTO-31). The ticket must be
+        ID's, for this Pi, and still hold."""
         try:
             issuer = str(jwt.decode(ticket, options={"verify_signature": False}).get("iss", ""))
         except jwt.PyJWTError as error:
@@ -161,9 +175,10 @@ class PiTickets:
         except TicketRefused as error:
             raise HTTPException(401, "Biljetten godtas inte.") from error
         id_meet = self.id_meet_of(meet)
-        if id_meet is None:
-            return {}
-        return {str(id_meet): sorted(self.roles.at_meet(checked.person.id, id_meet))}
+        held = self.roles.at_meet(checked.person.id, id_meet) if id_meet else set()
+        # Someone with a role has an account: ID is asked about the account only without one.
+        gone = not held and bool(self.gone(issuer, [UUID(checked.person.id)]))
+        return PiRoles(roles={str(id_meet): sorted(held)} if id_meet else {}, gone=gone)
 
 
 def cloud_router(
@@ -228,7 +243,21 @@ def cloud_router(
         the ticket the person logged in on that Pi with."""
         response.headers["Cache-Control"] = "no-store"
         pi = follower_of(meet, authorization)
-        return PiRoles(roles=tickets.roles_now(meet, pi, asked.ticket)).model_dump(mode="json")
+        return tickets.roles_now(meet, pi, asked.ticket).model_dump(mode="json")
+
+    @routes.post("/api/sync/1/meets/{meet}/id-people")
+    def people_gone(
+        meet: str,
+        asked: PiPeopleAsk,
+        response: Response,
+        authorization: Annotated[str | None, Header(max_length=200)] = None,
+    ) -> dict[str, Any]:
+        """Who of the people on a meet's Pi removed their account while it was without internet
+        (KONTO-31, #345). Asked with the Pi's key; ID's ids go in and out, never a name."""
+        response.headers["Cache-Control"] = "no-store"
+        follower_of(meet, authorization)
+        found = tickets.gone(asked.issuer, asked.people)
+        return PiPeopleGone(gone=found).model_dump(mode="json")
 
     return routes
 
@@ -318,7 +347,7 @@ def pi_router(
             return fail(str(error))
         response = RedirectResponse("/", status_code=303)
         token = login.log_in_with_ticket(
-            checked.person, checked.roles, given.ticket, checked.issued
+            checked.person, checked.roles, given.ticket, checked.issued, from_id=True
         )
         _set_cookie(request, response, token)
         _keep_ticket(request, response, given.ticket, checked.expires)
@@ -326,7 +355,7 @@ def pi_router(
         return response
 
     @routes.post("/again")
-    def again(request: Request, response: Response, ticket: TicketCookie = None) -> dict[str, Any]:
+    def again(request: Request, response: Response, ticket: TicketCookie = None) -> Any:
         """Logga in igen, without internet: the ticket the browser has, checked with the keys
         the Pi already has (KONTO-11, KONTO-37)."""
         response.headers["Cache-Control"] = "no-store"
@@ -338,7 +367,13 @@ def pi_router(
             raise HTTPException(
                 401, "Biljetten gäller inte längre. Logga in med TrainMeet ID med internet."
             ) from error
-        token = login.log_in_with_ticket(checked.person, checked.roles, ticket, checked.issued)
+        try:
+            token = login.log_in_with_ticket(checked.person, checked.roles, ticket, checked.issued)
+        except AccountGone:
+            # HTTPException would leave the cookie: the browser is to forget the ticket too.
+            refused = JSONResponse({"detail": GONE}, 401, {"Cache-Control": "no-store"})
+            forget_ticket(refused)
+            return refused
         _set_cookie(request, response, token)
         return hub.Session(session_key=token).model_dump(mode="json")
 
@@ -349,21 +384,38 @@ class RolesFromId:
     """On the Pi: while it has internet, the roles ID gives now for a session from a ticket
     (KONTO-37, ID8), asked of the cloud hub with the ticket as proof. The Pi has internet when
     it heard from its cloud hub lately (the follower asks at least every 25 seconds). Without
-    internet nothing is asked, and the ticket's roles, or what ID said last, hold."""
+    internet nothing is asked, and the ticket's roles, or what ID said last, hold.
+
+    One question at a time per session: a command that comes while ID is asked waits for the
+    answer, so that it does not go through with a role just taken back (#345). Only an answer
+    counts as one; a call that did not get through is tried again after a short pause."""
 
     FRESH: Final = 30.0
     """Seconds an answer holds before ID is asked again, as the dispatcher's page asks often."""
+    PAUSE: Final = 5.0
+    """Seconds before ID is asked again when no answer came, so that a page is not held up."""
     HEARD: Final = timedelta(seconds=90)
 
     def __init__(
-        self, login: LocalLogin, links: Links, meet_now: Callable[[], str | None], call: Call
+        self,
+        login: LocalLogin,
+        links: Links,
+        meet_now: Callable[[], str | None],
+        call: Call,
+        forget: Callable[[str], None] | None = None,
     ) -> None:
+        """forget: what the Pi does when ID says that the account is gone (KONTO-31)."""
         self.login = login
         self.links = links
         self.meet_now = meet_now
         self.call = call
+        self.forget = forget if forget is not None else login.block_person
         self.fresh = self.FRESH
-        self._asked: dict[str, float] = {}
+        self.pause = self.PAUSE
+        self._asked: dict[str, tuple[float, bool]] = {}
+        """Per session, when ID was asked last (monotonic), and whether it answered."""
+        self._asking: dict[str, Lock] = {}
+        self._lock = Lock()
         self.started = datetime.now(UTC)
 
     def online(self, meet: str) -> bool:
@@ -386,25 +438,42 @@ class RolesFromId:
         unkept = self.login.unkept_ticket_roles(token) if ticket is None else None
         if ticket is None and not unkept:
             return
-        now = time.monotonic()
-        if ticket is not None and now - self._asked.get(token, -self.fresh - 1) < self.fresh:
+        if ticket is None:
+            self._ask(token, None)
             return
+        with self._lock:
+            if len(self._asking) > 1000:
+                self._asking = {t: lock for t, lock in self._asking.items() if lock.locked()}
+                self._asked = {t: last for t, last in self._asked.items() if self._holds(last)}
+            asking = self._asking.setdefault(token, Lock())
+        with asking:
+            last = self._asked.get(token)
+            if last is not None and self._holds(last):
+                return
+            answered = self._ask(token, ticket)
+            if answered is not None:
+                self._asked[token] = (time.monotonic(), answered)
+
+    def _holds(self, last: tuple[float, bool]) -> bool:
+        at, answered = last
+        return time.monotonic() - at < (self.fresh if answered else self.pause)
+
+    def _ask(self, token: str, ticket: str | None) -> bool | None:
+        """Asks ID for the session. True for an answer, False for none, and None when there was
+        nothing to ask: the Pi has no internet or no cloud."""
         reaches = self.links.reaches()
         running = self.meet_now()
         reach = next((r for r in reaches if r.meet == running), reaches[0] if reaches else None)
         if reach is None or not self.online(reach.meet):
-            return
+            return None
         if ticket is None:
             # From before the Pi kept the ticket (#300): with internet, roles it cannot ask ID
             # for do not count, until the browser shows the ticket (attach_ticket).
             self.login.drop_unkept_ticket_roles(token)
-            return
+            return None
         person = self.login.person(token)
         if person is None:
-            return
-        if len(self._asked) > 1000:
-            self._asked = {t: at for t, at in self._asked.items() if now - at < self.fresh}
-        self._asked[token] = now
+            return None
         headers = {"Content-Type": "application/json", HEADER: PROTOCOL}
         headers["Authorization"] = f"Bearer {reach.key}"
         url = f"{reach.address}/api/sync/1/meets/{quote(reach.meet, safe='')}/id-roles"
@@ -412,11 +481,16 @@ class RolesFromId:
         try:
             status, answer = self.call("POST", url, headers, body, 5.0)
         except Unreachable:
-            return
+            return False
         if status != 200:
             LOGGER.warning("Molnhubben svarade %s på rollerna från ID.", status)
-            return
-        self.login.roles_from_id(person.id, PiRoles.model_validate_json(answer).roles)
+            return False
+        said = PiRoles.model_validate_json(answer)
+        if said.gone:
+            self.forget(person.id)
+        else:
+            self.login.roles_from_id(person.id, said.roles)
+        return True
 
 
 def attach_ticket(login: LocalLogin, links: Links) -> Callable[[str | None, str | None], None]:
@@ -443,9 +517,10 @@ def ticket_name(login: LocalLogin, links: Links) -> Callable[[str | None], str |
         if not ticket:
             return None
         try:
-            return check_ticket(ticket, login.id_keys(), links.hub_id()).person.name
+            person = check_ticket(ticket, login.id_keys(), links.hub_id()).person
         except TicketRefused:
             return None
+        return None if login.person_gone(person.id) else person.name
 
     return name
 

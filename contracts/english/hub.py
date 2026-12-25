@@ -96,6 +96,7 @@ TEXTS: dict[str, str] = {
     "Biljetten godtas inte: {name}.": "The ticket is not accepted: {name}.",
     "Det är ingen biljett för Pi:n.": "That is not a ticket for the Pi.",
     "Biljetten godtas inte.": "The ticket is not accepted.",
+    "Kontot är borttaget i TrainMeet ID.": "The account has been removed in TrainMeet ID.",
     "Molnhubben känner inte den här Pi:n.": "The cloud hub does not know this Pi.",
     "Ingen biljett för det försöket.": "No ticket for that attempt.",
     "Pi:n är inte kopplad till någon molnhubb.": "The Pi is not linked to a cloud hub.",

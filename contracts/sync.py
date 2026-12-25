@@ -13,6 +13,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from enum import StrEnum
 from typing import Any, Final
+from uuid import UUID
 
 from pydantic import Field, model_validator
 
@@ -499,3 +500,23 @@ class PiRoles(Contract):
     längre på Pi:n när den har internet (KONTO-37, ID8)."""
 
     roles: dict[str, list[str]]
+    gone: bool = Field(
+        default=False,
+        description="Kontot är borttaget i TrainMeet ID (KONTO-31): personen loggas ut på Pi:n.",
+    )
+
+
+class PiPeopleAsk(Contract):
+    """Pi:n frågar molnhubben om någon den har uppgifter om har tagit bort sitt konto medan den
+    var utan internet (KONTO-31, #345). Bara Pi:n med sin nyckel frågar."""
+
+    issuer: str = Field(
+        max_length=300, description="Det TrainMeet ID som personernas biljetter kom ifrån."
+    )
+    people: list[UUID] = Field(max_length=500)
+
+
+class PiPeopleGone(Contract):
+    """De av personerna som inte längre har något konto i TrainMeet ID."""
+
+    gone: list[UUID]

@@ -40,6 +40,8 @@ For the person, with ID's session cookie (the web app at id.trainmeet.se):
 
 For the apps, with an access token from Keycloak's client credentials (KONTO-34):
     GET    /api/id/1/apps/access?person=&resource=        Access
+    POST   /api/id/1/apps/gone                            PeopleAsk -> PeopleGone: which of them
+                                                          have no account any more (KONTO-31)
     GET    /api/id/1/apps/fleets?person=                  [FleetAccess], the fleets shared with
     PUT    /api/id/1/apps/resources/{kind}/{id}           OwnedResource -> ResourceKept: the app
                                                           says who owns its module or station
@@ -528,6 +530,19 @@ class Access(Contract):
     person: UUID
     resource: Resource
     roles: list[Role]
+
+
+class PeopleAsk(Contract):
+    """The people an app holds something about, to hear whose account is gone (KONTO-31). The
+    Hub asks for a meet's Pi, which was without internet when ID told the apps (#345)."""
+
+    people: list[UUID] = Field(max_length=500)
+
+
+class PeopleGone(Contract):
+    """Those of the asked who have no account in TrainMeet ID."""
+
+    gone: list[UUID]
 
 
 class FleetAccess(Contract):

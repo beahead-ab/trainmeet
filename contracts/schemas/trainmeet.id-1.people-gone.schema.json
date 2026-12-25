@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.id-1.people-gone.schema.json",
+  "title": "trainmeet.id-1.people-gone",
+  "additionalProperties": true,
+  "description": "Those of the asked who have no account in TrainMeet ID.",
+  "properties": {
+    "gone": {
+      "items": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "title": "Gone",
+      "type": "array"
+    }
+  },
+  "required": [
+    "gone"
+  ],
+  "type": "object"
+}

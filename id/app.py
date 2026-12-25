@@ -52,6 +52,8 @@ from contracts.id import (
     MeetPage,
     NewMeet,
     OwnedResource,
+    PeopleAsk,
+    PeopleGone,
     Problem,
     ProblemCode,
     RemovalPlan,
@@ -484,6 +486,11 @@ def create_app(
         except ValueError as error:
             raise HTTPException(status_code=422, detail="resource är kind:id.") from error
         return roles.access(person, wanted)
+
+    @app.post(API + "/apps/gone")
+    def gone(body: PeopleAsk, app_name: App) -> PeopleGone:
+        """Whose account is gone (KONTO-31), asked by the Hub for a meet's Pi (#345)."""
+        return PeopleGone(gone=roles.gone(app_name, body.people))
 
     @app.get(API + "/apps/switcher")
     def switcher(person: UUID, _: App) -> Switcher:

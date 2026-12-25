@@ -36552,6 +36552,38 @@ export interface components {
             roles: {
                 [key: string]: string[];
             };
+            /**
+             * Gone
+             * @description Kontot är borttaget i TrainMeet ID (KONTO-31): personen loggas ut på Pi:n.
+             * @default false
+             */
+            gone: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * PiPeopleAsk
+         * @description Pi:n frågar molnhubben om någon den har uppgifter om har tagit bort sitt konto medan den
+         *     var utan internet (KONTO-31, #345). Bara Pi:n med sin nyckel frågar.
+         */
+        "trainmeet.sync-1.pi-people-ask": {
+            /**
+             * Issuer
+             * @description Det TrainMeet ID som personernas biljetter kom ifrån.
+             */
+            issuer: string;
+            /** People */
+            people: string[];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * PiPeopleGone
+         * @description De av personerna som inte längre har något konto i TrainMeet ID.
+         */
+        "trainmeet.sync-1.pi-people-gone": {
+            /** Gone */
+            gone: string[];
         } & {
             [key: string]: unknown;
         };

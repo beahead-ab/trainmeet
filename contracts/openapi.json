@@ -73570,12 +73570,64 @@
             },
             "title": "Roles",
             "type": "object"
+          },
+          "gone": {
+            "default": false,
+            "description": "Kontot är borttaget i TrainMeet ID (KONTO-31): personen loggas ut på Pi:n.",
+            "title": "Gone",
+            "type": "boolean"
           }
         },
         "required": [
           "roles"
         ],
         "title": "PiRoles",
+        "type": "object"
+      },
+      "trainmeet.sync-1.pi-people-ask": {
+        "additionalProperties": true,
+        "description": "Pi:n frågar molnhubben om någon den har uppgifter om har tagit bort sitt konto medan den\nvar utan internet (KONTO-31, #345). Bara Pi:n med sin nyckel frågar.",
+        "properties": {
+          "issuer": {
+            "description": "Det TrainMeet ID som personernas biljetter kom ifrån.",
+            "maxLength": 300,
+            "title": "Issuer",
+            "type": "string"
+          },
+          "people": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "title": "People",
+            "type": "array"
+          }
+        },
+        "required": [
+          "issuer",
+          "people"
+        ],
+        "title": "PiPeopleAsk",
+        "type": "object"
+      },
+      "trainmeet.sync-1.pi-people-gone": {
+        "additionalProperties": true,
+        "description": "De av personerna som inte längre har något konto i TrainMeet ID.",
+        "properties": {
+          "gone": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Gone",
+            "type": "array"
+          }
+        },
+        "required": [
+          "gone"
+        ],
+        "title": "PiPeopleGone",
         "type": "object"
       }
     },

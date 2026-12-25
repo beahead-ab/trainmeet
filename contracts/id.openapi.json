@@ -1874,6 +1874,68 @@
         ]
       }
     },
+    "/api/id/1/apps/gone": {
+      "post": {
+        "operationId": "appPeopleGone",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.id-1.people-gone"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ID säger nej",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.id-1.problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ID säger nej",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.id-1.problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "ID säger nej",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.id-1.problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/trainmeet.id-1.people-ask"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "app": []
+          }
+        ]
+      }
+    },
     "/api/id/1/apps/switcher": {
       "get": {
         "operationId": "appSwitcher",
@@ -7981,6 +8043,45 @@
         ],
         "title": "Role",
         "type": "string"
+      },
+      "trainmeet.id-1.people-ask": {
+        "additionalProperties": true,
+        "description": "The people an app holds something about, to hear whose account is gone (KONTO-31). The\nHub asks for a meet's Pi, which was without internet when ID told the apps (#345).",
+        "properties": {
+          "people": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "title": "People",
+            "type": "array"
+          }
+        },
+        "required": [
+          "people"
+        ],
+        "title": "PeopleAsk",
+        "type": "object"
+      },
+      "trainmeet.id-1.people-gone": {
+        "additionalProperties": true,
+        "description": "Those of the asked who have no account in TrainMeet ID.",
+        "properties": {
+          "gone": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Gone",
+            "type": "array"
+          }
+        },
+        "required": [
+          "gone"
+        ],
+        "title": "PeopleGone",
+        "type": "object"
       },
       "trainmeet.id-1.fleet-access": {
         "additionalProperties": true,
