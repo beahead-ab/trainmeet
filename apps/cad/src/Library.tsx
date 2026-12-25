@@ -43,9 +43,6 @@ export function LibraryPage({ list, navigate, search = "", onSearch, now }: Prop
           {count(modules.length, "modul", "moduler")} · {metres(length)} spår
         </span>
         <span className="cad-fyll" />
-        <button type="button" className="tm-knapp" disabled title="Exporten kommer med anläggningarna (del d)">
-          Exportera
-        </button>
         {list.library.may_add ? (
           <a className="tm-knapp primar" href={PATHS.new} onClick={linkClick(navigate, PATHS.new)}>
             + Ny modul
@@ -218,16 +215,16 @@ export function EmptyLibrary({ navigate }: { navigate?: Navigate }) {
           <h2>Beskriv gavlarna</h2>
           <p>Välj FREMO, MMM, USMS, enkel- eller dubbelspår. Unik gavel? Mät från Kant 1 till varje spårs mitt.</p>
         </li>
-        <li className="cad-kort cad-kommer">
+        <li className="cad-kort">
           <svg viewBox="0 0 320 150" aria-hidden="true">
             <rect x="60" y="45" width="200" height="70" className="cad-skiva" />
             <path d="M60 75H260M60 95H140C180 95 190 75 230 75" className="cad-spar" strokeWidth="3" fill="none" />
           </svg>
           <span className="cad-stegnr">3</span>
           <h2>Fota uppifrån</h2>
-          <p>Hela modulen i en bild. Spåren fungerar som linjal, så fotot kan mätas. Kommer i nästa steg.</p>
+          <p>Hela modulen i en bild. Spåren fungerar som linjal, så fotot kan mätas.</p>
         </li>
-        <li className="cad-kort cad-kommer">
+        <li className="cad-kort">
           <svg viewBox="0 0 320 150" aria-hidden="true">
             <rect x="60" y="45" width="200" height="70" className="cad-skiva" />
             <path d="M60 75H260M60 95H140C180 95 190 75 230 75" className="cad-forslag" strokeWidth="3" fill="none" />
@@ -235,7 +232,7 @@ export function EmptyLibrary({ navigate }: { navigate?: Navigate }) {
           </svg>
           <span className="cad-stegnr">4</span>
           <h2>AI ritar och kontrollerar</h2>
-          <p>Spåren ritas in och dina mått jämförs med fotot. Du godkänner. Kommer i nästa steg.</p>
+          <p>Spåren ritas in och dina mått jämförs med fotot. Du godkänner.</p>
         </li>
       </ol>
       <div className="cad-tom-rad">
@@ -250,9 +247,9 @@ export function EmptyLibrary({ navigate }: { navigate?: Navigate }) {
             </a>
           </p>
         </div>
-        <div className="cad-kort cad-kommer">
+        <div className="cad-kort">
           <h2>Mät vid modulen med mobilen</h2>
-          <p>Mobilen leder dig genom måtten, gavlarna och fotot, och modulen dyker upp här direkt. Kommer med fotot och kontrollen.</p>
+          <p>Mobilen leder dig genom måtten, gavlarna och fotot, och modulen dyker upp här direkt.</p>
         </div>
       </div>
     </section>

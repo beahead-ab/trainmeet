@@ -57,6 +57,15 @@ export async function landskap(page, { base, shot, check }) {
   await page.waitForLoadState("networkidle");
   await shot(page, "32-landskapet-godkant");
 
+  // 3b. Ritningen visar landskapet som lager (CAD-03).
+  await page.getByRole("link", { name: "Ritning", exact: true }).click();
+  await page.getByRole("heading", { name: "Ritningen", exact: true }).waitFor();
+  await page.getByRole("tab", { name: "Landskap", exact: true }).click();
+  check((await page.getByRole("tab", { name: "Landskap", exact: true }).getAttribute("aria-selected")) === "true", "Landskap ska gå att lägga under ritningen.");
+  check((await page.locator("svg.cad-duk-yta path.cad-yta").count()) >= 1, "Landskapets ytor syns inte i Ritningen.");
+  await page.getByRole("link", { name: "Fotostation" }).click();
+  await page.getByRole("heading", { name: "Fotostation" }).waitFor();
+
   // 4. Exportera.
   await page.getByRole("link", { name: "Exportera", exact: true }).click();
   await page.getByRole("heading", { name: "Exportera", exact: true }).waitFor();
