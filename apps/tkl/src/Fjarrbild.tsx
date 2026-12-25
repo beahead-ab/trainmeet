@@ -79,8 +79,25 @@ function Signal({ station, signal, onHit }: { station: DrawnStation; signal: Dra
   );
 }
 
-function Station({ station, onHit, onCode }: { station: DrawnStation; onHit: (hit: Hit) => void; onCode?: (place: string, code: string, on: boolean, local: boolean) => void }) {
+/** FR48. Only shorten the visible stroke. Its hit area, numbers and colours stay where they were.
+ * Apply skin 95's gap along a diagonal too, including a short stroke with a switch at each end. */
+function stroke(gaps: DrawnStation["gaps"], id: string, x1: number, y1: number, x2: number, y2: number) {
+  const end = gaps?.[id];
+  const length = Math.hypot(x2 - x1, y2 - y1);
+  if (!end || !length) return { x1, x2, y1, y2 };
+  const fraction = Math.min(SKIN.gap / length, 0.45);
+  const a = end === "left" || end === "both" ? fraction : 0;
+  const b = end === "right" || end === "both" ? fraction : 0;
+  return {
+    x1: x1 + (x2 - x1) * a, x2: x2 - (x2 - x1) * b,
+    y1: y1 + (y2 - y1) * a, y2: y2 - (y2 - y1) * b,
+    "data-gap": a || b ? end : undefined,
+  };
+}
+
+function Station({ station, onHit, onCode, stale }: { station: DrawnStation; stale: boolean; onHit: (hit: Hit) => void; onCode?: (place: string, code: string, on: boolean, local: boolean) => void }) {
   const top = station.y - 1.5;
+  const gaps = stale ? undefined : station.gaps;
   const canSwitch = station.mine && !!onCode;
   return (
     <g className="fj-station" data-place={station.place} data-mode={station.mode} data-mine={station.mine ? "ja" : undefined}>
@@ -136,10 +153,7 @@ function Station({ station, onHit, onCode }: { station: DrawnStation; onHit: (hi
           className={l.state === "chosen" ? "fj-blink" : undefined}
           data-piece={l.id}
           data-state={l.state}
-          x1={l.x1}
-          y1={l.y1}
-          x2={l.x2}
-          y2={l.y2}
+          {...stroke(gaps, l.id, l.x1, l.y1, l.x2, l.y2)}
           stroke={pieceColour(l.state)}
           strokeWidth={pieceWidth(l.state)}
         />
@@ -148,7 +162,7 @@ function Station({ station, onHit, onCode }: { station: DrawnStation; onHit: (hi
         const work = () => onHit({ kind: "track", place: station.place, piece: track.id, track: track.track });
         return (
           <g key={track.id}>
-            <line className={track.state === "chosen" ? "fj-blink" : undefined} data-piece={track.id} data-track={track.track ?? undefined} data-state={track.state} x1={track.x1} x2={track.x2} y1={track.y} y2={track.y} stroke={pieceColour(track.state)} strokeWidth={pieceWidth(track.state)} />
+            <line className={track.state === "chosen" ? "fj-blink" : undefined} data-piece={track.id} data-track={track.track ?? undefined} data-state={track.state} {...stroke(gaps, track.id, track.x1, track.y, track.x2, track.y)} stroke={pieceColour(track.state)} strokeWidth={pieceWidth(track.state)} />
             {track.label ? (
               <text x={track.labelX} y={track.y - 0.32} fill={SKIN.trackName} fontSize={0.62} textAnchor="middle" fontFamily={SKIN.font}>
                 {track.label}
@@ -230,7 +244,7 @@ export function FjarrbildView({ drawn, onHit, onCode, stale = false }: { drawn: 
         </g>
       ))}
       {drawn.stations.map((s) => (
-        <Station key={s.place} station={s} onHit={onHit} onCode={onCode} />
+        <Station key={s.place} station={s} stale={stale} onHit={onHit} onCode={onCode} />
       ))}
     </svg>
   );

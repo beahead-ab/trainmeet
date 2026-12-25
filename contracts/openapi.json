@@ -11026,6 +11026,21 @@
             "title": "Locked",
             "type": "array"
           },
+          "gaps": {
+            "description": "Glipa i en spårbit eller ett streck i utsidans översikt, till vänster, höger eller på båda sidor. Inga växelnummer eller adresser. Tomt utan kända lägen.",
+            "patternProperties": {
+              "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$": {
+                "enum": [
+                  "left",
+                  "right",
+                  "both"
+                ],
+                "type": "string"
+              }
+            },
+            "title": "Gaps",
+            "type": "object"
+          },
           "automats": {
             "items": {
               "$ref": "#/components/schemas/trainmeet.station-1.command.AutomatOn"
@@ -13227,6 +13242,21 @@
             },
             "title": "Locked",
             "type": "array"
+          },
+          "gaps": {
+            "description": "Glipa i en spårbit eller ett streck i utsidans översikt, till vänster, höger eller på båda sidor. Inga växelnummer eller adresser. Tomt utan kända lägen.",
+            "patternProperties": {
+              "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$": {
+                "enum": [
+                  "left",
+                  "right",
+                  "both"
+                ],
+                "type": "string"
+              }
+            },
+            "title": "Gaps",
+            "type": "object"
           },
           "automats": {
             "items": {
@@ -15689,6 +15719,21 @@
             "title": "Locked",
             "type": "array"
           },
+          "gaps": {
+            "description": "Glipa i en spårbit eller ett streck i utsidans översikt, till vänster, höger eller på båda sidor. Inga växelnummer eller adresser. Tomt utan kända lägen.",
+            "patternProperties": {
+              "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$": {
+                "enum": [
+                  "left",
+                  "right",
+                  "both"
+                ],
+                "type": "string"
+              }
+            },
+            "title": "Gaps",
+            "type": "object"
+          },
           "automats": {
             "items": {
               "$ref": "#/components/schemas/trainmeet.station-1.snapshot.AutomatOn"
@@ -17858,6 +17903,21 @@
             },
             "title": "Locked",
             "type": "array"
+          },
+          "gaps": {
+            "description": "Glipa i en spårbit eller ett streck i utsidans översikt, till vänster, höger eller på båda sidor. Inga växelnummer eller adresser. Tomt utan kända lägen.",
+            "patternProperties": {
+              "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$": {
+                "enum": [
+                  "left",
+                  "right",
+                  "both"
+                ],
+                "type": "string"
+              }
+            },
+            "title": "Gaps",
+            "type": "object"
           },
           "automats": {
             "items": {
@@ -27151,6 +27211,21 @@
             },
             "title": "Locked",
             "type": "array"
+          },
+          "gaps": {
+            "description": "Glipa i en spårbit eller ett streck i utsidans översikt, till vänster, höger eller på båda sidor. Inga växelnummer eller adresser. Tomt utan kända lägen.",
+            "patternProperties": {
+              "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$": {
+                "enum": [
+                  "left",
+                  "right",
+                  "both"
+                ],
+                "type": "string"
+              }
+            },
+            "title": "Gaps",
+            "type": "object"
           },
           "automats": {
             "items": {
@@ -70796,6 +70871,21 @@
             },
             "title": "Locked",
             "type": "array"
+          },
+          "gaps": {
+            "description": "Glipa i en spårbit eller ett streck i utsidans översikt, till vänster, höger eller på båda sidor. Inga växelnummer eller adresser. Tomt utan kända lägen.",
+            "patternProperties": {
+              "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$": {
+                "enum": [
+                  "left",
+                  "right",
+                  "both"
+                ],
+                "type": "string"
+              }
+            },
+            "title": "Gaps",
+            "type": "object"
           },
           "automats": {
             "items": {
