@@ -227,7 +227,14 @@ function send<T>(path: string, file: Blob, onSent?: (part: number) => void): Pro
   });
 }
 
-export type Filters = { q?: string; kinds?: VehicleKind[]; state?: VehicleState | null; place?: string };
+export type Filters = {
+  q?: string;
+  kinds?: VehicleKind[];
+  state?: VehicleState | null;
+  place?: string;
+  scale?: string;
+  tagged?: boolean | null;
+};
 
 function query(filters: Filters): string {
   const params = new URLSearchParams();
@@ -235,6 +242,8 @@ function query(filters: Filters): string {
   for (const kind of filters.kinds ?? []) params.append("kind", kind);
   if (filters.state) params.set("state", filters.state);
   if (filters.place) params.set("place", filters.place);
+  if (filters.scale?.trim()) params.set("scale", filters.scale.trim());
+  if (filters.tagged === true || filters.tagged === false) params.set("tagged", String(filters.tagged));
   const text = params.toString();
   return text ? `?${text}` : "";
 }

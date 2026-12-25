@@ -30,6 +30,7 @@ from psycopg.rows import DictRow
 
 from catalog.db import Database
 from catalog.fleet import Refused, not_found
+from catalog.pictures import Store, StoreFailed, kind_of
 from contracts.catalog import (
     Lookup,
     LookupFleet,
@@ -153,6 +154,7 @@ class Tags:
         base: str,
         simulated: bool,
         shared_with: Callable[[UUID, UUID], str | None] = lambda asker, owner: None,
+        store: Store | None = None,
     ) -> None:
         self.db = db
         self.base = base.rstrip("/") + "/"
@@ -160,6 +162,8 @@ class Tags:
         self.limiter = Limiter(db)
         # Which right the asker has to the owner's fleet. Sharing comes with TrainMeet ID (#49).
         self.shared_with = shared_with
+        # The pictures' files, for the mini card's thumbnail (CAT-100, CAT-109).
+        self.store = store
 
     def address(self, uid: str) -> str:
         return self.base + uid
@@ -179,7 +183,9 @@ class Tags:
         with self.db.transaction() as conn:
             row = conn.execute(
                 "SELECT a.owner_id, o.name AS owner_name, o.show_name, v.id AS vehicle_id, "
-                "v.litt, v.number, v.kind, v.operator, v.scale FROM tag_identifier i "
+                "v.litt, v.number, v.kind, v.operator, v.scale, "
+                "EXISTS (SELECT 1 FROM picture p WHERE p.vehicle_id = v.id AND p.is_main) "
+                "AS has_picture FROM tag_identifier i "
                 "JOIN tag_assignment a ON a.tag_id = i.tag_id AND a.ended_at IS NULL "
                 "JOIN vehicle v ON v.id = a.vehicle_id JOIN owner o ON o.id = a.owner_id "
                 "WHERE i.namespace = %s AND i.value = %s",
@@ -187,10 +193,10 @@ class Tags:
             ).fetchone()
         if row is None:
             return Lookup(LookupUnknown(tag_uid=found.value if asker is not None else None))
-        return Lookup(self.outcome(asker, row))
+        return Lookup(self.outcome(asker, row, found.value))
 
     def outcome(
-        self, asker: UUID | None, row: DictRow
+        self, asker: UUID | None, row: DictRow, uid: str = ""
     ) -> LookupMine | LookupShared | LookupPrivate | LookupFleet:
         """The whitelist per outcome (CAT-107). Only these fields ever leave."""
         owner: UUID = row["owner_id"]
@@ -209,11 +215,38 @@ class Tags:
             kind=VehicleKind(row["kind"]) if row["kind"] else None,
             operator=row["operator"],
             scale=row["scale"],
-            thumbnail=None,
+            thumbnail=self.thumbnail_address(uid) if row.get("has_picture") else None,
         )
         if asker is not None and row["show_name"]:
             return LookupShared(owner_name=row["owner_name"], card=card)
         return LookupPrivate(card=card)
+
+    def thumbnail_address(self, uid: str) -> str:
+        """The mini card's thumbnail: Catalog's own address, checked on every fetch (CAT-109)."""
+        return f"/api/catalog/1/tags/{uid}/miniatyr"
+
+    def mini_thumbnail(self, uid: str) -> tuple[bytes, str]:
+        """The main picture's thumbnail for a linked tag (CAT-100, CAT-109).
+
+        The tag must still sit on a vehicle that has a main picture. The file is read from
+        Catalog's store after that check, never from a signed address that would keep working
+        after the tag is unlinked."""
+        found = normalize(uid)
+        with self.db.transaction() as conn:
+            row = conn.execute(
+                "SELECT p.thumb_key FROM tag_identifier i "
+                "JOIN tag_assignment a ON a.tag_id = i.tag_id AND a.ended_at IS NULL "
+                "JOIN picture p ON p.vehicle_id = a.vehicle_id AND p.is_main "
+                "WHERE i.namespace = %s AND i.value = %s",
+                (found.namespace, found.value),
+            ).fetchone()
+        if row is None or self.store is None:
+            raise not_found()
+        try:
+            data = self.store.get(str(row["thumb_key"]))
+        except StoreFailed:
+            raise not_found() from None
+        return data, kind_of(str(row["thumb_key"]))
 
     # --- Linking ----------------------------------------------------------------------------
 

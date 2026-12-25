@@ -384,6 +384,7 @@ class Fleet:
         state: VehicleState | None = None,
         place: UUID | None = None,
         without_place: bool = False,
+        tagged: bool | None = None,
     ) -> VehicleList:
         """Free text over litt, number, operator, model and note, and filters (CAT-65)."""
         where = ["v.owner_id = %(owner)s"]
@@ -415,6 +416,16 @@ class Fleet:
         elif place is not None:
             where.append("v.place_id = %(place)s")
             args["place"] = place
+        if tagged is True:
+            where.append(
+                "EXISTS (SELECT 1 FROM tag_assignment a "
+                "WHERE a.vehicle_id = v.id AND a.ended_at IS NULL)"
+            )
+        elif tagged is False:
+            where.append(
+                "NOT EXISTS (SELECT 1 FROM tag_assignment a "
+                "WHERE a.vehicle_id = v.id AND a.ended_at IS NULL)"
+            )
         filtered = " AND ".join(where)
         with self.db.transaction() as conn:
             counted = conn.execute(

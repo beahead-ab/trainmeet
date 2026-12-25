@@ -421,6 +421,13 @@
             }
           },
           {
+            "name": "tagged",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "fleet",
             "in": "query",
             "description": "The owner's id, to work in a fleet shared with the person.",
@@ -2149,6 +2156,60 @@
             }
           }
         ]
+      }
+    },
+    "/api/catalog/1/tags/{uid}/miniatyr": {
+      "get": {
+        "operationId": "miniCardThumbnail",
+        "parameters": [
+          {
+            "name": "uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The mini card's thumbnail, checked on every fetch (CAT-109)",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Catalog säger nej",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.catalog-1.problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Catalog säger nej",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.catalog-1.problem"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/catalog/1/tags/{uid}/link": {

@@ -571,6 +571,7 @@ class Problem(Contract):
 # --- The tags and the lookup (#54) ---------------------------------------------------------
 #
 #     GET    /api/catalog/1/tags/{uid}                  Lookup: one of five outcomes (CAT-98)
+#     GET    /api/catalog/1/tags/{uid}/miniatyr         the mini card's thumbnail (CAT-100, CAT-109)
 #     POST   /api/catalog/1/tags/{uid}/link             TagLink -> Vehicle
 #     GET    /api/catalog/1/tags/{uid}/events           [TagEvent], the asker's own (CAT-93)
 #     GET    /api/catalog/1/tags/{uid}/qr.svg           the QR code, for the tag's owner
