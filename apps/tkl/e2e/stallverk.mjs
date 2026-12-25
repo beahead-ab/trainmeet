@@ -34,6 +34,7 @@
 // ett låtsat fjärrställverk till hubben och godkänns för Åsen; TKL lämnar stationen till det med
 // Lämna till …, ser Erbjuden med tiden kvar och tar tillbaka erbjudandet.
 import { stationLanguage } from "./sprak.mjs";
+import { panel95, placesXL } from "./panelbilder.mjs";
 import { chromium } from "playwright-core";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -685,6 +686,7 @@ try {
         '[aria-labelledby="kol-klarering"] .chip.gron',
         '.stv-handelser li:first-child',
       ].join(", "));
+      await panel95(page, firstRows, screenshot);
       for (const [width, height] of [[1024, 768], [1280, 720]]) {
         await page.setViewportSize({ width, height });
         check(await firstRows.count() === 3 && await firstRows.evaluateAll(nodes => nodes.every(node => {
@@ -801,6 +803,7 @@ try {
 
   // Delställverk (#87): ärendets prov på Charlottendal, med Rangerbangården i en egen profil.
   await rangerbangarden(browser, page);
+  await placesXL(page, revision, screenshot);
   check(!errors.length, `Fel i sidan: ${errors.join("; ")}`);
   console.log(`Prova i TKL: ${tried} vägar gick igenom, Klart.`);
   console.log(`Fjärrstyrning: ${catalogue} tågvägar i Studios fjärrkatalog; stationen erbjöds fjärrställverket och erbjudandet togs tillbaka.`);
