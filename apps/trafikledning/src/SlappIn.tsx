@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { hub, Problem, type LetIn, type Now } from "./api";
+import { hub, Problem, type GivenCode, type LetIn, type Now } from "./api";
 import { useOneTimeCode } from "./useOneTimeCode";
 import { LOCALE, t } from "./i18n";
 
@@ -22,8 +22,8 @@ type Admission = { run?: Now["run_key"] | undefined; onMessage?: ((message: stri
 const noAccess = (error: unknown) => error instanceof Problem && [401, 403, 412].includes(error.status);
 const accessChanged = () => t("Kontrollera träffen och din behörighet innan du försöker igen.");
 
-// Nothing here is a history. The invitation is visible once and is never
-// reconstructed from a person's name, the list of sessions or a later poll.
+// The invitation is visible once and is never reconstructed from a person's
+// name, the list of sessions, the history of codes or a later poll.
 function Invitation({ run, onMessage, denied }: Admission & { denied: () => void }) {
   const card = useRef<HTMLDivElement>(null);
   const code = useRef<HTMLDivElement>(null);
@@ -103,12 +103,69 @@ function Invitation({ run, onMessage, denied }: Admission & { denied: () => void
 const initials = (name: string | null | undefined) =>
   name?.trim().split(/\s+/).slice(0, 2).map(word => [...word][0]).join("").toLocaleUpperCase(LOCALE);
 
+function codeState({ state, used, removed, expires }: GivenCode) {
+  if (state === "waiting") return t("Väntar, gäller till {clock}", { clock: clock(expires) });
+  if (state === "expired") return t("Gick ut {clock}", { clock: clock(expires) });
+  const at = t("Använd {clock}", { clock: used ? clock(used) : "–" });
+  return state === "removed" && removed ? t("{used}, borttagen {clock}", { used: at, clock: clock(removed) }) : at;
+}
+
+/** The codes given in the meet, newest first (KONTO-19): never the code itself. */
+export function CodeHistory({ codes }: { codes: GivenCode[] }) {
+  return (
+    <ul className="lista kodhistorik">
+      {codes.length ? codes.map((code, i) => (
+        <li key={code.given + i} data-state={code.state}>
+          <div className="vem">
+            <b>{code.name || t("Utan namn")}</b>
+            <span className="liten">{t("{role} · kod given {clock}", { role: ROLE_WORD[code.role] ?? code.role, clock: clock(code.given) })}</span>
+          </div>
+          <span className="kodlage">{codeState(code)}</span>
+        </li>
+      )) : <li className="tom">{t("Ingen kod har getts i träffen.")}</li>}
+    </ul>
+  );
+}
+
+// Read only while it is open. Who may not read it gets the page's own answer.
+function GivenCodes({ run, denied }: Admission & { denied: () => void }) {
+  const [codes, setCodes] = useState<GivenCode[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const refuse = useRef(denied);
+  useLayoutEffect(() => { refuse.current = denied; });
+  useEffect(() => {
+    const leaving = new AbortController();
+    let timer: number;
+    const read = async () => {
+      try {
+        const list = await hub.givenCodes(run, AbortSignal.any([leaving.signal, AbortSignal.timeout(15000)]));
+        if (leaving.signal.aborted) return;
+        setCodes(list);
+        setFailed(false);
+      } catch (error) {
+        if (leaving.signal.aborted) return;
+        if (noAccess(error)) return refuse.current();
+        setFailed(true);
+      }
+      timer = window.setTimeout(read, 10000);
+    };
+    void read();
+    return () => {
+      leaving.abort();
+      window.clearTimeout(timer);
+    };
+  }, [run]);
+  if (failed) return <p role="status">{t("Listan kunde inte läsas. Försöker igen …")}</p>;
+  return codes ? <CodeHistory codes={codes} /> : <p role="status">{t("Hämtar listan …")}</p>;
+}
+
 // Släpp in (H56, KONTO-19, F18). A removal supersedes any older read,
 // including one already in flight. A later visitor has their own list.
 export function SlappIn({ initial, run, onMessage }: Admission & { initial?: LetIn[] | undefined }) {
   const [people, setPeople] = useState<LetIn[] | null>(initial ?? null);
   const [failure, setFailure] = useState<"denied" | "read" | "remove" | null>(null);
   const [removing, setRemoving] = useState("");
+  const [history, setHistory] = useState(false);
   const revision = useRef(0);
   const writing = useRef(false);
 
@@ -162,6 +219,13 @@ export function SlappIn({ initial, run, onMessage }: Admission & { initial?: Let
     }
   };
 
+  const lost = () => {
+    revision.current++;
+    setPeople(null);
+    setRemoving("");
+    setFailure("denied");
+  };
+
   return (
     <section id="slapp-in" aria-labelledby="slapp-in-rubrik">
       <div>
@@ -173,12 +237,7 @@ export function SlappIn({ initial, run, onMessage }: Admission & { initial?: Let
           <p>{t("Inloggningen gäller högst sju dygn. Den slutar tidigare om träffen tar slut eller du tar bort personen. Om träffen fortsätter behövs en ny kod.")}</p>
           <p>{t("Här visas bara de som är inne med engångskod. Den som loggar in med TrainMeet ID har sina roller i ID.")}</p>
         </details>
-        {failure !== "denied" && <Invitation run={run} onMessage={onMessage} denied={() => {
-          revision.current++;
-          setPeople(null);
-          setRemoving("");
-          setFailure("denied");
-        }} />}
+        {failure !== "denied" && <Invitation run={run} onMessage={onMessage} denied={lost} />}
       </div>
       <div className="kort kodlista">
         <h3>{t("Insläppta med kod")}
@@ -206,6 +265,11 @@ export function SlappIn({ initial, run, onMessage }: Admission & { initial?: Let
             )) : <li className="tom">{t("Ingen är insläppt med en kod.")}</li>}
           </ul>
         )}
+        {failure !== "denied" && <details open={history} onToggle={event => setHistory(event.currentTarget.open)}>
+          <summary>{t("Koder som getts")}</summary>
+          <p>{t("Vem koden var till, rollen, tiden och läget. Själva koden visas aldrig igen.")}</p>
+          {history && <GivenCodes run={run} denied={lost} />}
+        </details>}
       </div>
     </section>
   );

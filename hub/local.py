@@ -23,7 +23,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from secrets import randbelow, token_bytes, token_urlsafe
 from threading import Lock
-from typing import Final
+from typing import Final, Literal
 
 from contracts.common import HubLanguage
 from core.sqlite import add_columns, connect, prepare, reading
@@ -69,6 +69,18 @@ CREATE TABLE IF NOT EXISTS one_time_code (
     role TEXT NOT NULL,
     name TEXT,
     expires REAL NOT NULL
+);
+-- The codes given in a meet (KONTO-19): never the code or its hash, which six digits give away.
+CREATE TABLE IF NOT EXISTS given_code (
+    id INTEGER PRIMARY KEY,
+    run TEXT NOT NULL,
+    role TEXT NOT NULL,
+    name TEXT,
+    given REAL NOT NULL,
+    expires REAL NOT NULL,
+    used REAL,
+    person TEXT,
+    removed REAL
 );
 CREATE TABLE IF NOT EXISTS login_failure (at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS pi_login (
@@ -216,6 +228,8 @@ _SESSION_COLUMNS: Final = (
     # while the Pi has internet (KONTO-37, ID8). Never shown, never in the log.
     ("ticket", "TEXT"),
 )
+# Which row in the history a waiting code belongs to.
+_CODE_COLUMNS: Final = (("given", "INTEGER"),)
 # Columns the login with ID got after its first version (#78).
 _ID_LOGIN_COLUMNS: Final = (("pi_attempt", "TEXT"),)
 
@@ -271,6 +285,19 @@ class LetIn:
 
 
 @dataclass(frozen=True)
+class GivenCode:
+    """A one-time code in the history: who it was for and where it stands, never the code."""
+
+    name: str | None
+    role: str
+    given: datetime
+    expires: datetime
+    used: datetime | None
+    removed: datetime | None
+    state: Literal["waiting", "used", "expired", "removed"]
+
+
+@dataclass(frozen=True)
 class HubState:
     set_up: bool
     name: str
@@ -313,6 +340,9 @@ class LocalLogin:
         # Later columns are added the same way, one at a time.
         add_columns(path, "session", _SESSION_COLUMNS)
         add_columns(path, "id_login", _ID_LOGIN_COLUMNS)
+        add_columns(path, "one_time_code", _CODE_COLUMNS)
+        with self._transaction() as db:
+            self._forget_codes(db)
 
     @contextmanager
     def _transaction(self) -> Iterator[sqlite3.Connection]:
@@ -465,6 +495,7 @@ class LocalLogin:
         expires = now + CODE_LIFETIME
         with self._transaction() as db:
             db.execute("DELETE FROM one_time_code WHERE expires<=?", (now.timestamp(),))
+            self._forget_codes(db)
             while True:
                 code = f"{randbelow(10**6):06d}"
                 taken = db.execute(
@@ -472,12 +503,53 @@ class LocalLogin:
                 ).fetchone()
                 if taken is None:
                     break
+            row = db.execute(
+                "INSERT INTO given_code (run, role, name, given, expires) VALUES (?, ?, ?, ?, ?)",
+                (run, role, name or None, now.timestamp(), expires.timestamp()),
+            ).lastrowid
             db.execute(
-                "INSERT INTO one_time_code (code_hash, run, role, name, expires) "
-                "VALUES (?, ?, ?, ?, ?)",
-                (_token_hash(code), run, role, name or None, expires.timestamp()),
+                "INSERT INTO one_time_code (code_hash, run, role, name, expires, given) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (_token_hash(code), run, role, name or None, expires.timestamp(), row),
             )
         return code, expires
+
+    def _forget_codes(self, db: sqlite3.Connection) -> None:
+        """The history is kept no longer than a let-in login can last (H56)."""
+        oldest = (_now() - LET_IN_LIFETIME).timestamp()
+        db.execute("DELETE FROM given_code WHERE given<=?", (oldest,))
+
+    def given_codes(self, run: str) -> list[GivenCode]:
+        """The codes given in the meet, newest first (KONTO-19): never the code itself."""
+        now = _now().timestamp()
+        with self._reading() as db:
+            rows = db.execute(
+                "SELECT name, role, given, expires, used, removed FROM given_code "
+                "WHERE run=? AND given>? ORDER BY id DESC",
+                (run, now - LET_IN_LIFETIME.total_seconds()),
+            ).fetchall()
+
+        def at(value: float | None) -> datetime | None:
+            return datetime.fromtimestamp(value, UTC) if value is not None else None
+
+        return [
+            GivenCode(
+                name=name,
+                role=str(role),
+                given=datetime.fromtimestamp(given, UTC),
+                expires=datetime.fromtimestamp(expires, UTC),
+                used=at(used),
+                removed=at(removed),
+                state="removed"
+                if removed is not None
+                else "used"
+                if used is not None
+                else "waiting"
+                if expires > now
+                else "expired",
+            )
+            for name, role, given, expires, used, removed in rows
+        ]
 
     def log_in_with_code(self, code: str, run: str) -> str:
         """The code gives its role in the meet that runs, until the meet ends or the dispatcher
@@ -494,7 +566,7 @@ class LocalLogin:
             row = None
             if CODE_PATTERN.fullmatch(code):
                 row = db.execute(
-                    "SELECT role, name FROM one_time_code "
+                    "SELECT role, name, given FROM one_time_code "
                     "WHERE code_hash=? AND run=? AND expires>?",
                     (_token_hash(code), run, now.timestamp()),
                 ).fetchone()
@@ -504,6 +576,10 @@ class LocalLogin:
             else:
                 db.execute("DELETE FROM one_time_code WHERE code_hash=?", (_token_hash(code),))
                 token = self._new_session(db, str(row[0]), run, LET_IN_LIFETIME, row[1])
+                db.execute(
+                    "UPDATE given_code SET used=?, person=? WHERE id=?",
+                    (now.timestamp(), _token_hash(token)[:12], row[2]),
+                )
         if token is None:
             raise WrongPin()
         return token
@@ -551,6 +627,10 @@ class LocalLogin:
             gone = db.execute(
                 "DELETE FROM session WHERE run=? AND substr(token_hash, 1, 12)=?", (run, person)
             ).rowcount
+            db.execute(
+                "UPDATE given_code SET removed=? WHERE run=? AND person=? AND removed IS NULL",
+                (_now().timestamp(), run, person),
+            )
         return bool(gone)
 
     def valid(self, token: str | None) -> bool:

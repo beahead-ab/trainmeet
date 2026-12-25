@@ -1579,7 +1579,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["givenCodes"];
         put?: never;
         post: operations["giveOneTimeCode"];
         delete?: never;
@@ -22868,6 +22868,55 @@ export interface components {
          */
         "trainmeet.hub-1.one-time-code.MeetRole": "organizer" | "publisher" | "reader" | "dispatcher" | "loco_lead" | "remote_clearer";
         /**
+         * GivenCode
+         * @description En engångskod i historiken (KONTO-19): vem den var till, rollen, tiden och läget. Aldrig
+         *     koden eller dess kontrollvärde, så att ingen kan hämta den igen. Raderna finns så länge
+         *     träffen kör, högst sju dygn, som inloggningarna.
+         */
+        "trainmeet.hub-1.given-code": {
+            /**
+             * Name
+             * @default null
+             */
+            name: string | null;
+            role: components["schemas"]["trainmeet.hub-1.given-code.MeetRole"];
+            /**
+             * Given
+             * Format: date-time
+             */
+            given: string;
+            /**
+             * Expires
+             * Format: date-time
+             * @description Koden gäller en gång, i 15 minuter.
+             */
+            expires: string;
+            /**
+             * State
+             * @description Väntar, använd, utgången, eller använd och sedan borttagen av trafikledningen.
+             * @enum {string}
+             */
+            state: "waiting" | "used" | "expired" | "removed";
+            /**
+             * Used
+             * @default null
+             */
+            used: string | null;
+            /**
+             * Removed
+             * @default null
+             */
+            removed: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * MeetRole
+         * @description The roles per meet that ID hands out until the Hub logs in with ID (ID10, KONTO-28).
+         * @enum {string}
+         */
+        "trainmeet.hub-1.given-code.MeetRole": "organizer" | "publisher" | "reader" | "dispatcher" | "loco_lead" | "remote_clearer";
+        /**
          * LetIn
          * @description Insläppt med engångskod: vem och tills när, aldrig koden eller nyckeln. Rollen gäller
          *     tills träffen slutar eller trafikledningen tar bort den (H56). Inloggningen har dessutom
@@ -38981,6 +39030,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["trainmeet.hub-1.logged-out"];
+                };
+            };
+        };
+    };
+    givenCodes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.hub-1.given-code"][];
                 };
             };
         };

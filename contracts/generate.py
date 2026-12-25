@@ -278,6 +278,7 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     "trainmeet.hub-1.logged-out": hub.LoggedOut,
     "trainmeet.hub-1.one-time-code-request": hub.OneTimeCodeRequest,
     "trainmeet.hub-1.one-time-code": hub.OneTimeCode,
+    "trainmeet.hub-1.given-code": hub.GivenCode,
     "trainmeet.hub-1.let-in": hub.LetIn,
     "trainmeet.planning-1.import": planning.ImportResult,
     "trainmeet.planning-1.draft": planning.Draft,
@@ -1174,6 +1175,7 @@ def openapi() -> str:
         h + "one-time-code-request",
         bearer=True,
     )
+    route("get", "/api/drift/1/codes", "givenCodes", h + "given-code", bearer=True, many=True)
     route("get", "/api/drift/1/let-in", "letIn", h + "let-in", bearer=True, many=True)
     route("post", "/api/drift/1/let-in/{person}/remove", "takeAwayLetIn", None, bearer=True)
     route("post", "/api/hub/name", "renameHub", h + "info", h + "rename", bearer=True)
