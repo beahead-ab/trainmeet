@@ -77,6 +77,11 @@ READY_FRAME: Final = "#f5c518"
 FIKA_BG: Final = "#1c1917"
 FIKA_FG: Final = "#fef3c7"
 NO_PART: Final = "Decket kan inte styra delen här."
+NOTHING_LAID: Final = "Ingen godkänd väg att lämna tillbaka."
+DIALS: Final = frozenset(
+    {DeckDial.REQUEST, DeckDial.READY, DeckDial.RING, DeckDial.ROUTE, DeckDial.STREET}
+)
+"""The dials that are Bangård's own (SD83); the page's is every mode's."""
 
 
 @runtime_checkable
@@ -662,7 +667,7 @@ def give_back(
     approved = [r for r in part.requests if r.state == APPROVED]
     if not approved:
         deck.giving = False
-        _say(deck, world, "Ingen godkänd väg att lämna tillbaka.")
+        _say(deck, world, NOTHING_LAID)
         return
     if len(approved) == 1 and not deck.giving:
         _said(deck, world, hands.part_return(part.id, approved[0].id), None, "Lämna")
@@ -725,13 +730,31 @@ def _yes(text: str) -> Said:
 # --- the dials, the strip and the info line (SD82, SD83, SD87) -------------------------------
 
 
+def _laid(part: TklPartShown, at: int) -> TklPartRouteOut | None:
+    """The approved route out the dial stands on, among those of both ends."""
+    found = [r for r in part.routes_out if r.state == APPROVED]
+    return found[at % len(found)] if found else None
+
+
 def strip_part(deck: Deck, world: World, what: DeckDial, at: int) -> TklDeckStrip | None:
-    """What a Bangård dial stands on: the route out, the street or the train."""
+    """What a Bangård dial stands on: the route out, the train, Ring, the laid route or the
+    street."""
     part = part_of(deck, world)
-    if what not in (DeckDial.REQUEST, DeckDial.STREET, DeckDial.READY):
+    if what not in DIALS:
         return None
     if part is None:
         return TklDeckStrip(label="Del", value="–")
+    if what == DeckDial.RING:
+        return TklDeckStrip(
+            label="Ring",
+            value="Tågklareraren",
+            under="tryck: ring" if part.rings is None else "ringer",
+        )
+    if what == DeckDial.ROUTE:
+        laid = _laid(part, at)
+        if laid is None:
+            return TklDeckStrip(label="Lagd väg", value="Ingen")
+        return TklDeckStrip(label="Lagd väg", value=laid.name, under="tryck: lämna")
     if what == DeckDial.READY:
         train, _, _ = train_now(deck, world)
         if train is None:
@@ -774,9 +797,9 @@ def dial(
     pushed: bool,
 ) -> bool:
     """A Bangård dial: turn chooses, press does it (SD83, SD87). False when it is not one."""
-    from tkl.deck.logic import _said
+    from tkl.deck.logic import _said, _say
 
-    if what not in (DeckDial.REQUEST, DeckDial.STREET, DeckDial.READY):
+    if what not in DIALS:
         return False
     if what == DeckDial.READY:
         if turn:
@@ -792,6 +815,17 @@ def dial(
     part = _part(deck, world)
     found = _hands(deck, world, hands)
     if part is None or found is None:
+        return True
+    if what == DeckDial.RING:
+        _said(deck, world, found.part_ring(part.id), None, "Ring")
+        return True
+    if what == DeckDial.ROUTE:
+        laid = _laid(part, at)
+        if laid is None or laid.request is None:
+            _say(deck, world, NOTHING_LAID)
+        else:
+            deck.giving = False
+            _said(deck, world, found.part_return(part.id, laid.request), None, laid.name)
         return True
     streets, outs = at_end(part, deck.end)
     if what == DeckDial.REQUEST:

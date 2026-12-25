@@ -897,6 +897,19 @@
           "default": null,
           "description": "Varför ett godkännande inte gick att göra än, i ställverkets egna ord: begäran väntar, och den som fjärrstyr kan neka den eller godkänna den igen.",
           "title": "Note"
+        },
+        "since": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "När delen begärde den, som för PartRing.",
+          "title": "Since"
         }
       },
       "required": [

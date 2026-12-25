@@ -554,8 +554,7 @@ class Plant:
         named = {f.at for f in given if f.type == PanelFunctionType.TURNTABLE and f.at}
         for table in self.model.turntables:
             if table.id not in named and table.node not in named:
-                own = table.id.lower().startswith("vändskiva")
-                name = table.id if own else f"Vändskivan {table.id}"
+                name = turntable_name(table.id)
                 turntable = PanelFunction(type=PanelFunctionType.TURNTABLE, name=name, at=table.id)
                 given.append(turntable)
         for spec in given:
@@ -720,6 +719,11 @@ class Plant:
                     {piece} | {p for p, a in angles.items() if p != piece and opposite(mine, a)}
                 )
         return frozenset({piece})
+
+
+def turntable_name(table: str) -> str:
+    """What a turntable is called: its own id, or Vändskivan and the id."""
+    return table if table.lower().startswith("vändskiva") else f"Vändskivan {table}"
 
 
 _CROSSINGS: Final = frozenset({SwitchType.SINGLE_SLIP, SwitchType.DOUBLE_SLIP, SwitchType.CROSSING})

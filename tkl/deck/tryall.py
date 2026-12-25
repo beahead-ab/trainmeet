@@ -102,6 +102,9 @@ class Direct:
         action = TklFunctionAction.ON if on else TklFunctionAction.OFF
         return self._said(self.it.function(name, action, None, confirm=False))
 
+    def turn(self, name: str, piece: str) -> logic.Said:
+        return self._said(self.it.function(name, TklFunctionAction.SET, piece, confirm=False))
+
     def command(
         self,
         action: station.Action,
@@ -111,6 +114,22 @@ class Direct:
         found = logic.Said(False, NO_HUB)
         self.said.append(found)
         return found
+
+    def command_at(
+        self, place: str, action: station.Action, payload: dict[str, object]
+    ) -> logic.Said:
+        found = logic.Said(False, NO_HUB)
+        self.said.append(found)
+        return found
+
+    def part_reply(self, request: int, approved: bool) -> logic.Said:
+        return self._said(self.it.part_reply(request, approved))
+
+    def part_show(self, request: int) -> logic.Said:
+        return self._said(self.it.part_show(request))
+
+    def part_ring_answer(self, part: str) -> logic.Said:
+        return self._said(self.it.part_ring_answer(part))
 
     def lock(self) -> logic.Said:
         found = logic.Said(True, "Lås låser TKL för hela stationen; i provet låses inget.")

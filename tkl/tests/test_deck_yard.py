@@ -116,10 +116,25 @@ class Hands:
     def function(self, name: str, on: bool) -> Said:
         return Said(False, "Ingen funktion.")
 
+    def turn(self, name: str, piece: str) -> Said:
+        return Said(False, "Ingen vändskiva.")
+
     def command(
         self, action: station.Action, payload: dict[str, object], revision: station.Revision | None
     ) -> Said:
         return Said(False, "Ingen hubb.")
+
+    def command_at(self, place: str, action: station.Action, payload: dict[str, object]) -> Said:
+        return Said(False, "Ingen hubb.")
+
+    def part_reply(self, request: int, approved: bool) -> Said:
+        return self.said(self.it.part_reply(request, approved))
+
+    def part_show(self, request: int) -> Said:
+        return self.said(self.it.part_show(request))
+
+    def part_ring_answer(self, part: str) -> Said:
+        return self.said(self.it.part_ring_answer(part))
 
     def lock(self) -> Said:
         self.calls.append("lock")
@@ -263,8 +278,8 @@ def shown(y: Yard) -> list[str]:
 @pytest.mark.parametrize("model", GRIDS, ids=[m.id.value for m in GRIDS])
 def test_the_bangard_profile_for_every_grid(where: str, model: TklDeckModel) -> None:
     """SD61, SD74, SD86, SD87: one mode, Bangård; Läge in its place; the train key, Lämna,
-    Klart and Ring on every grid; every street to a track of the yard and every route out
-    reached (the SD44 check), from the part's own data."""
+    Klart and Ring on every grid, as a key or a dial; every street to a track of the yard and
+    every route out reached (the SD44 check), from the part's own data."""
     y = made_up() if where == "made-up" else the_reference()
     found = profile_of(y, model.id)
     f = frame(found.grid)
@@ -275,8 +290,10 @@ def test_the_bangard_profile_for_every_grid(where: str, model: TklDeckModel) -> 
     assert all(p.keys[f.fixed[role]] == TklDeckKey(type=kind) for p in found.pages), "SD27"
     keys = [k for p in found.pages for k in p.keys if k is not None]
     actions = {k.action for k in keys if k.type == K.ACTION}
-    assert {A.GIVE_BACK, A.DONE, A.RING} <= actions
-    assert any(k.type == K.READY for k in keys)
+    dials = found.dials.get(DeckMode.YARD, [])
+    assert {A.GIVE_BACK, A.DONE} <= actions
+    assert A.RING in actions or DeckDial.RING in dials
+    assert any(k.type == K.READY for k in keys) or DeckDial.READY in dials
     if f.style != DeckStyle.COLUMN:
         assert any(k.type == K.END for k in keys), "Ände, where the keys follow the end"
     plant = y.plant
@@ -595,6 +612,72 @@ def test_plus_requests_with_the_dial() -> None:
     assert logic.view(deck, y.selection, y.world()).strip[0].value == "B ut"
     logic.dial(deck, y.selection, y.world(), y.hands, 0, 0, pushed=True)
     assert shown(y) == ["BUt waiting"]
+
+
+def test_the_dials_in_bangard_are_the_request_the_train_ring_and_the_laid_route() -> None:
+    """SD83, TKL123: in this order on +, and on + XL the street and the page after them."""
+    y = made_up()
+    four = [DeckDial.REQUEST, DeckDial.READY, DeckDial.RING, DeckDial.ROUTE]
+    assert profile_of(y, DeckModelId.PLUS).dials[DeckMode.YARD] == four
+    assert profile_of(y, DeckModelId.PLUS_XL).dials[DeckMode.YARD] == [
+        *four,
+        DeckDial.STREET,
+        DeckDial.PAGE,
+    ]
+
+
+def test_plus_leaves_out_the_keys_that_are_dials_rather_than_take_a_page_more() -> None:
+    """SD83: with four tracks the train key and Ring do not fit, and their dials do it."""
+    [page] = profile_of(the_reference(), DeckModelId.PLUS).pages
+    actions = [k.action for k in page.keys if k is not None and k.type == K.ACTION]
+    assert actions == [A.GIVE_BACK, A.DONE]
+    [small] = profile_of(made_up(), DeckModelId.PLUS).pages
+    kinds = [k.action or k.type for k in small.keys if k is not None]
+    assert K.READY in kinds and A.RING in kinds, "where there is room they stand as keys too"
+
+
+def test_the_ring_dial_rings_with_a_press_and_not_with_a_turn() -> None:
+    y = made_up()
+    deck = y.deck(DeckModelId.PLUS)
+
+    def ring() -> tuple[str, str]:
+        at = logic.view(deck, y.selection, y.world()).strip[2]
+        return at.value, at.under
+
+    assert ring() == ("Tågklareraren", "tryck: ring")
+    logic.dial(deck, y.selection, y.world(), y.hands, 2, 1)
+    assert y.hands.calls == []
+    logic.dial(deck, y.selection, y.world(), y.hands, 2, 0, pushed=True)
+    assert y.hands.calls == ["ring"] and y.it.view().parts[0].rings is not None
+    assert ring() == ("Tågklareraren", "ringer")
+
+
+def test_the_laid_route_dial_chooses_an_approved_route_and_returns_it() -> None:
+    """SD83: turn chooses among the part's approved routes out, and a press returns it."""
+    y = made_up()
+    deck = y.deck(DeckModelId.PLUS)
+
+    def laid() -> tuple[str, str]:
+        at = logic.view(deck, y.selection, y.world()).strip[3]
+        assert at.label == "Lagd väg"
+        return at.value, at.under
+
+    assert laid() == ("Ingen", "")
+    logic.dial(deck, y.selection, y.world(), y.hands, 3, 0, pushed=True)
+    assert deck.message == "Ingen godkänd väg att lämna tillbaka."
+    for out in ("UB", "BUt"):
+        assert y.it.part_request(PART, out).accepted
+    assert laid() == ("Ingen", ""), "asked for is not laid"
+    [part] = [p for p in y.it.view().parts if p.id == PART]
+    for request in part.requests:
+        assert y.it.part_reply(request.id, True).accepted
+    first = laid()
+    assert first[1] == "tryck: lämna"
+    logic.dial(deck, y.selection, y.world(), y.hands, 3, 1)
+    assert laid()[0] != first[0]
+    logic.dial(deck, y.selection, y.world(), y.hands, 3, 0, pushed=True)
+    assert shown(y) == ["UB approved"]
+    assert laid() == first
 
 
 def test_the_shunters_kor_runs_only_the_parts_own_route_outside_drift() -> None:
