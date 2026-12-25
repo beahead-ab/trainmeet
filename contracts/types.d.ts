@@ -22399,6 +22399,12 @@ export interface components {
              */
             meet_running: boolean;
             /**
+             * Meet Until
+             * @description Träffens sista dag, när den pågår enligt sina datum.
+             * @default null
+             */
+            meet_until: string | null;
+            /**
              * Latest
              * @description Ändringen i det senaste Pi-paketet, när Pi:n kunde se den.
              * @default null

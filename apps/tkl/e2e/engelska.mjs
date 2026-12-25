@@ -7,6 +7,9 @@ import { en } from "../src/engelska.ts";
 /** Namn: Hubben är hubbens eget namn när ingen har gett den ett annat, och spåren och vändskivan heter
  * som stationen kallar dem, också i vägarnas namn. Växel 42 är spåret efter växeln vid vändskivan. */
 const NAMN = /^Hubben$|^[Ss]pår \S+( › \S+| ut)?$|^Växel 42$|^Vändskivan( to| → .+)?$/;
+/** Fjärrstyrningen i Studio visar stationens egna namn på automaterna. Stationen i provet har döpt sin
+ * lokala frigivning till Lokal frigivning. På de andra sidorna är orden appens egna. */
+const NAMN_FJARR = new RegExp(`${NAMN.source}|^Lokal frigivning$`);
 
 export async function engelska(context, { base, screenshot, paths, name }) {
   const page = await context.newPage();
@@ -34,7 +37,7 @@ export async function engelska(context, { base, screenshot, paths, name }) {
         // Sidorna frågar servern om och om igen, så nätet blir aldrig tyst. Panelen och knapparna
         // ritas när modellen och bilden av däcket är hämtade.
         await page.waitForTimeout(2000);
-        await engelskSida(page, en, `${path} vid ${width} px`, NAMN).catch((error) => errors.push(error.message));
+        await engelskSida(page, en, `${path} vid ${width} px`, path.endsWith("/fjarrstyrning") ? NAMN_FJARR : NAMN).catch((error) => errors.push(error.message));
         number += 1;
         await screenshot(page, `engelska-${name}-${width}-${String(number).padStart(2, "0")}`);
       }

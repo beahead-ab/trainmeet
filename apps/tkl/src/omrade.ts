@@ -2,8 +2,8 @@
 // both have it in the station model: track circuits or pieces, the switches and the signals in
 // it. Clicked section by section: a track circuit, or the pieces between two switches, signals
 // or ends when the station has none (the interlocking's sections, tkl/stallverk/plant.py). Pure
-// functions without React, so that Dela stationen uses them today and local release's panel
-// function can later. Nothing here names a station (RS13).
+// functions without React: Dela stationen uses them for the parts (dela.ts) and for the local
+// releases (frigivning.ts). Nothing here names a station (RS13).
 
 /** The kind of area the model gives a part (StationPart) and a panel function (PanelFunction). */
 export type Area = { track_circuits?: string[] | null; pieces?: string[] | null; switches?: string[] | null; signals?: string[] | null };
