@@ -7,6 +7,7 @@ and operation. Neither a browser session nor a Keycloak user token grants access
 from __future__ import annotations
 
 import base64
+import json
 from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID
@@ -14,15 +15,18 @@ from uuid import UUID
 import jwt
 from fastapi import APIRouter, Header, HTTPException, Response
 
-from contracts.id import HubExport, LinkedDriver
+from contracts.id import ExportedStation, HubExport, LinkedDriver
 from drift.store import PreviewStore
 from hub.local import LocalLogin
 from hub.running import Running
+from synk.stations import Stations
 
 Auth = Annotated[str | None, Header()]
 
 
-def router(login: LocalLogin, running: Running, preview: PreviewStore, key: str) -> APIRouter:
+def router(
+    login: LocalLogin, running: Running, preview: PreviewStore, stations: Stations, key: str
+) -> APIRouter:
     routes = APIRouter(prefix="/api/hub/id/account")
 
     def subject(authorization: str | None, action: str) -> str:
@@ -60,7 +64,17 @@ def router(login: LocalLogin, running: Running, preview: PreviewStore, key: str)
             for store in [preview, *running.linked_stores(person)]
             for name, level, state, created, kind, photo in store.linked_profiles(person)
         ]
-        return HubExport(hub=login.state().name, drivers=drivers)
+        packages = [
+            ExportedStation(
+                station_id=info.station_id,
+                name=info.name,
+                version=info.version,
+                saved_at=info.saved,
+                package=json.loads(body),
+            )
+            for info, body in stations.newest_of(person)
+        ]
+        return HubExport(hub=login.state().name, drivers=drivers, stations=packages)
 
     @routes.post("/removed", status_code=204)
     def removed(authorization: Auth = None) -> Response:
@@ -71,6 +85,7 @@ def router(login: LocalLogin, running: Running, preview: PreviewStore, key: str)
             login.remove_person(person)
             for store in [preview, *running.linked_stores(person)]:
                 store.remove_linked_drivers(person)
+            stations.remove_owner(person)
         return Response(status_code=204, headers={"Cache-Control": "no-store"})
 
     return routes

@@ -337,6 +337,12 @@ def test_ids_secrets_go_to_the_vault_and_out_of_the_environment(tmp_path: Path) 
     assert env.api["ID_API_SECRET"] == "app-hemlighet-1"
     assert env.api["ID_SMTP_PASSWORD_FILE"] == str(vault / "trainmeet_smtp-password")
     assert env.api["ID_API_INTERNAL"].startswith("http://127.0.0.1:")
+    # KONTO-31: the address Keycloak already has for CAD is where a removed account is told.
+    assert "ID_API_CAD" not in env.api
+    cad = {**SOURCE, "ID_CAD_URL": "https://cad.example.org"}
+    assert start.environments(cad, vault, data).api["ID_API_CAD"] == "https://cad.example.org"
+    cad["ID_API_CAD"] = "http://cad:8080"
+    assert start.environments(cad, vault, data).api["ID_API_CAD"] == "http://cad:8080"
 
     only_some = {"ID_PUBLIC_URL": "https://id.example.org", "ID_OWNERS": " "}
     assert start.write_vault(only_some, tmp_path / "tom") == []

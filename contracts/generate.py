@@ -505,6 +505,9 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     "trainmeet.cad-1.new-assembly": cad.NewAssembly,
     "trainmeet.cad-1.assembly-change": cad.AssemblyChange,
     "trainmeet.cad-1.assembly-removed": cad.AssemblyRemoved,
+    "trainmeet.cad-1.export": cad.CadExport,
+    "trainmeet.cad-1.owners-removed": cad.OwnersRemoved,
+    "trainmeet.cad-1.removed-count": cad.RemovedCount,
     "trainmeet.cad-1.studio-sources": cad.StudioSources,
     "trainmeet.cad-1.studio-source": cad.StudioSource,
     "trainmeet.cad-1.studio-graph": cad.StudioGraph,
@@ -3573,6 +3576,23 @@ def cad_openapi() -> str:
         "cadRemoveAssembly",
         "assembly-removed",
         problems=write,
+    )
+    # Only TrainMeet ID's own API calls these, with a token for its client (KONTO-31, ID13).
+    route(
+        "get",
+        a + "/id/export",
+        "cadExportForId",
+        "export",
+        query=(("person", {"type": "string", "format": "uuid"}),),
+        problems=(401, 403, 404),
+    )
+    route(
+        "post",
+        a + "/id/removed",
+        "cadRemovedById",
+        "removed-count",
+        "owners-removed",
+        problems=(401, 403, 404, 422),
     )
     route(
         "get",

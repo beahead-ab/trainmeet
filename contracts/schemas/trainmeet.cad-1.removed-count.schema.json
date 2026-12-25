@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.cad-1.removed-count.schema.json",
+  "title": "trainmeet.cad-1.removed-count",
+  "additionalProperties": true,
+  "properties": {
+    "removed": {
+      "description": "How many of the owners CAD had something of.",
+      "minimum": 0,
+      "title": "Removed",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "removed"
+  ],
+  "type": "object"
+}

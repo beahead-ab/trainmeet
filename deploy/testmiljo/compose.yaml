@@ -296,6 +296,7 @@ services:
       ID_SUPPORT_ADDRESS: ${ID_SUPPORT_ADDRESS:-support@trainmeet.se}
       # The person's file and the removal of an account reach Catalog here (KONTO-31, CAT-193).
       ID_API_CATALOG: http://catalog:8080
+      ID_API_CAD: http://cad:8080
       ID_API_HUBS: >-
         {"http://hub:8080":"${ID_HUB_ACCOUNT_KEY:?ID_HUB_ACCOUNT_KEY saknas}"}
       ID_SMTP_PASSWORD_FILE: /vault/trainmeet_smtp-password
