@@ -358,6 +358,7 @@ try {
     await page.setViewportSize({ width, height });
     const numbers = page.locator(".banoversikt .strecka .tagnummer");
     const expected = folded ? ["◀ 54206", "102 ▶"] : ["54206 ▶", "◀ 102"];
+    const minimum = folded && width === 1920 ? 13 : 9;
     await page.waitForFunction(({ text, previousBox }) => {
       const board = document.querySelector("#tracks-view .banoversikt[data-liten]");
       return board?.querySelector(".strecka .tagnummer")?.textContent === text
