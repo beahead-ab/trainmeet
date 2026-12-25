@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 // Studio › Prova (#85 del c, STUDIO-05, STUDIO-12, STUDIO-21, STUDIO-27): TKL's simulator runs a
 // train through every train route and every shunting route, one at a time from a clean state, in
 // the background. At level 3 against the pretend LocoNet, at level 1–2 with Kör. The page shows the
@@ -48,7 +49,7 @@ export const provaCalls: Calls = {
   connect: (address, code) => call<Connection>(`${TKL}/connection`, "POST", { address, code, prova: true }),
 };
 
-export const RESULT_LABEL: Record<Result, string> = { passed: "Gick igenom", failed: "Gick inte", skipped: "Hoppades över" };
+export const RESULT_LABEL: Record<Result, string> = { get passed() { return tr("Gick igenom"); }, get failed() { return tr("Gick inte"); }, get skipped() { return tr("Hoppades över"); } };
 const RESULT_MARK: Record<Result, string> = { passed: "✓", failed: "✗", skipped: "–" };
 const ORDER: Record<Result, number> = { failed: 0, skipped: 1, passed: 2 };
 
@@ -61,7 +62,7 @@ export function failuresFirst<T extends { result: Result }>(routes: T[]): T[] {
 }
 
 export function routeTitle(route: ProvaWay): string {
-  return `${route.kind === "train" ? "Tågväg" : "Växlingsväg"} ${route.start} → ${route.end}`;
+  return `${route.kind === "train" ? tr("Tågväg") : tr("Växlingsväg")} ${route.start} → ${route.end}`;
 }
 
 /** A route as the panel draws it, as Spårplan does. */
@@ -86,23 +87,23 @@ export function keepResult(way: ProvaWay | null, previous: ProvaData | null, nex
 
 /** How Prova runs the train, as the page says it. */
 export function simulatorText(view: ProvaData): string {
-  if (view.simulator === "pretend") return "Nivå 3 · låtsas-LocoNet: växlarna återrapporterar och spårledningarna styr tåget";
-  if (view.simulator === "kor") return `Nivå ${view.level} · ställverket med Kör, sektion för sektion`;
-  return "Ingen stationsmodell";
+  if (view.simulator === "pretend") return tr("Nivå 3 · låtsas-LocoNet: växlarna återrapporterar och spårledningarna styr tåget");
+  if (view.simulator === "kor") return tr("Nivå {0} · ställverket med Kör, sektion för sektion", view.level);
+  return tr("Ingen stationsmodell");
 }
 
 export function progressText(view: ProvaData): string {
-  const failed = view.failed ? ` · ${view.failed} gick inte` : "";
-  return `Provat ${view.done} av ${view.total} vägar${failed}`;
+  const failed = view.failed ? tr(" · {0} gick inte", view.failed) : "";
+  return tr("Provat {0} av {1} vägar{2}", view.done, view.total, failed);
 }
 
 function resultText(view: ProvaData): string {
-  return `${view.passed} gick igenom · ${view.failed} gick inte · ${view.total} vägar`;
+  return tr("{0} gick igenom · {1} gick inte · {2} vägar", view.passed, view.failed, view.total);
 }
 
 export function provkorText(provkor: Provkor): string {
-  if (provkor.running) return `Provkör: väg ${Math.min(provkor.done + 1, provkor.total)} av ${provkor.total}`;
-  return provkor.done ? `Provkört ${provkor.done} vägar` : "";
+  if (provkor.running) return tr("Provkör: väg {0} av {1}", Math.min(provkor.done + 1, provkor.total), provkor.total);
+  return provkor.done ? tr("Provkört {0} vägar", provkor.done) : "";
 }
 
 /** What the page's buttons do: each a call to TKL's server, whose answer is the next view. */
@@ -166,7 +167,7 @@ function useObservation<T>(read: () => Promise<T>, show: (next: T) => void, fail
     try {
       show(await work());
     } catch (reason) {
-      report(reason instanceof Error ? reason.message : "Det gick inte.");
+      report(reason instanceof Error ? reason.message : tr("Det gick inte."));
     } finally {
       writing.current = false;
       setBusy(false);
@@ -201,12 +202,12 @@ export function Prova({ calls = provaCalls, onChanged, onOpen }: { calls?: Calls
 
   // A second screen can also start, stop or invalidate Prova.
   const moving = !!view && (view.running || view.provkor.running);
-  const failed = useCallback((e: unknown) => setReadError(e instanceof Error ? e.message : "Kunde inte läsa provet."), []);
+  const failed = useCallback((e: unknown) => setReadError(e instanceof Error ? e.message : tr("Kunde inte läsa provet.")), []);
   const test = useObservation(calls.view, show, failed, moving ? POLL_MS : 1000);
   useObservation(calls.plan, setPlan, useCallback(() => setPlan(null), []));
   const link = useObservation(calls.connection, setConnection, useCallback(() => setConnection(null), []));
 
-  if (!view) return <p className="tom">{readError || "Läser Prova …"}</p>;
+  if (!view) return <p className="tom">{readError || tr("Läser Prova …")}</p>;
   return (
     <ProvaView
       view={view}
@@ -269,65 +270,65 @@ export function ProvaView({
   );
   return (
     <div className={"prova" + (onLayout ? " pa-banan" : "")}>
-      <section className="prova-status" aria-label="Provet">
+      <section className="prova-status" aria-label={tr("Provet")}>
         <div className="prov-titel">
           <div>
-            <p className="overrad">Studio · Steg 3 av 3</p>
-            <h1>Prova</h1>
+            <p className="overrad">{tr("Studio · Steg 3 av 3")}</p>
+            <h1>{tr("Prova")}</h1>
           </div>
           <div className="rad">
             {stale ? (
-              <strong className="prov-lage bana">Senaste svar · läget är okänt</strong>
+              <strong className="prov-lage bana">{tr("Senaste svar · läget är okänt")}</strong>
             ) : onLayout ? (
-              <strong className="prov-lage bana">Provkör på banan</strong>
+              <strong className="prov-lage bana">{tr("Provkör på banan")}</strong>
             ) : !noModel ? (
-              <span className="prov-lage">Prova · simulator</span>
+              <span className="prov-lage">{tr("Prova · simulator")}</span>
             ) : null}
             {view.running ? (
               <button type="button" disabled={busy} onClick={on.onStop}>
-                Avbryt
+                {tr("Avbryt")}
               </button>
             ) : (
               <button type="button" className="primar" disabled={busy || stale || noModel} onClick={on.onStart}>
-                {routes.length ? "Prova igen" : "Starta Prova"}
+                {routes.length ? tr("Prova igen") : tr("Starta Prova")}
               </button>
             )}
           </div>
         </div>
         <p className="liten prov-beskrivning">
           {onLayout
-            ? "Provkör lägger vägar på banan. Starta Prova kör ett separat prov i simulatorn."
-            : "Simulatorn kör ett tåg genom varje tågväg och växlingsväg, en väg i taget."}
+            ? tr("Provkör lägger vägar på banan. Starta Prova kör ett separat prov i simulatorn.")
+            : tr("Simulatorn kör ett tåg genom varje tågväg och växlingsväg, en väg i taget.")}
         </p>
         {error && !onLayout ? <p className="fel" role="alert">{error}</p> : null}
         <div className="prov-kort">
           <div className="prov-rubrik">
             {stale ? (
-              <strong>Väntar på nytt besked från TKL</strong>
+              <strong>{tr("Väntar på nytt besked från TKL")}</strong>
             ) : live ? (
-              <span><strong>{onLayout ? "På banan" : "Provas nu"} · {routeTitle(live)}</strong></span>
+              <span><strong>{onLayout ? tr("På banan") : tr("Provas nu")} · {routeTitle(live)}</strong></span>
             ) : view.tried ? (
               <p className="prova-klart" role="status">
-                <strong>Klart</strong> · Varje väg gick igenom. Stationen kan öppnas i Ställverket.
+                <strong>{tr("Klart")}</strong> {tr("· Varje väg gick igenom. Stationen kan öppnas i Ställverket.")}
               </p>
             ) : view.message && !view.running ? (
               <p className={view.invalidated || view.failed ? "notis varning" : "notis"} role="status">
                 {view.message}
               </p>
             ) : (
-              <strong>{view.running ? "Prova pågår" : "Simulatorn"}</strong>
+              <strong>{view.running ? tr("Prova pågår") : tr("Simulatorn")}</strong>
             )}
             <div className="rad">
-              <span className="liten">{stale ? "Senaste kända läge" : onLayout ? "Nivå 3 · LocoNet på banan" : simulatorText(view)}</span>
+              <span className="liten">{stale ? tr("Senaste kända läge") : onLayout ? tr("Nivå 3 · LocoNet på banan") : simulatorText(view)}</span>
               {panel && (
                 <button type="button" className="lank" aria-pressed={zoom} onClick={() => setZoom(!zoom)}>
-                  {zoom ? "Visa hela panelen" : "Förstora panelen"}
+                  {zoom ? tr("Visa hela panelen") : tr("Förstora panelen")}
                 </button>
               )}
             </div>
           </div>
           {panel ? (
-            <section className={zoom ? "panel-ruta forstorad" : "panel-ruta"} aria-label="Panelen" tabIndex={zoom ? 0 : undefined}>
+            <section className={zoom ? "panel-ruta forstorad" : "panel-ruta"} aria-label={tr("Panelen")} tabIndex={zoom ? 0 : undefined}>
               <PanelView panel={panel} form="schematic" route={lit ? asRoute(lit) : null} />
             </section>
           ) : null}
@@ -336,26 +337,26 @@ export function ProvaView({
               <div className="prov-val">
                 {selected ? (
                   <span>
-                    Visar valt resultat · {routeTitle(selected)}{" "}
-                    <button type="button" className="lank" onClick={() => on.onChoose(null)}>Släck</button>
+                    {tr("Visar valt resultat ·")} {routeTitle(selected)}{" "}
+                    <button type="button" className="lank" onClick={() => on.onChoose(null)}>{tr("Släck")}</button>
                   </span>
                 ) : live ? (
-                  <span className="prov-tecken"><span>Tågväg</span><span>Växlingsväg</span></span>
+                  <span className="prov-tecken"><span>{tr("Tågväg")}</span><span>{tr("Växlingsväg")}</span></span>
                 ) : (
-                  <span className="liten">Välj ett resultat nedanför för att se vägen på panelen.</span>
+                  <span className="liten">{tr("Välj ett resultat nedanför för att se vägen på panelen.")}</span>
                 )}
               </div>
             )}
             <div className="prova-framsteg">
               {onLayout ? (
                 <>
-                  <span>{view.provkor.done} av {view.provkor.total} provkörda på banan</span>
-                  <progress max={view.provkor.total || 1} value={view.provkor.done} aria-label="Provkör" />
+                  <span>{view.provkor.done} {tr("av")} {view.provkor.total} {tr("provkörda på banan")}</span>
+                  <progress max={view.provkor.total || 1} value={view.provkor.done} aria-label={tr("Provkör")} />
                 </>
               ) : (
                 <>
                   <span>{view.running ? progressText(view) + " …" : resultText(view)}</span>
-                  <progress max={view.total || 1} value={view.done} aria-label="Prova" />
+                  <progress max={view.total || 1} value={view.done} aria-label={tr("Prova")} />
                 </>
               )}
             </div>
@@ -396,14 +397,14 @@ function WayList({ routes, current, pending, running, chosen, onChoose, summary 
   const waiting = pending.filter(visible);
   const now = current && visible(current) ? current : null;
   const options = [
-    ["all", "Alla", ways.length],
-    ["train", "Tågvägar", trains],
-    ["shunting", "Växlingsvägar", ways.length - trains],
+    ["all", tr("Alla"), ways.length],
+    ["train", tr("Tågvägar"), trains],
+    ["shunting", tr("Växlingsvägar"), ways.length - trains],
   ] as const;
   return (
-    <section className="prov-kort prov-resultat" aria-label="Vägarna">
-      {summary && <p className="prov-simulator"><strong>Vägar i simulatorn</strong> · {summary}</p>}
-      <div className="prov-grupper" role="group" aria-label="Visa vägar">
+    <section className="prov-kort prov-resultat" aria-label={tr("Vägarna")}>
+      {summary && <p className="prov-simulator"><strong>{tr("Vägar i simulatorn")}</strong> · {summary}</p>}
+      <div className="prov-grupper" role="group" aria-label={tr("Visa vägar")}>
         {options.map(([value, name, count]) => (
           <button type="button" key={value} aria-pressed={kind === value} onClick={() => {
             if (value !== "all" && chosen && chosen.kind !== value) onChoose(null);
@@ -414,10 +415,10 @@ function WayList({ routes, current, pending, running, chosen, onChoose, summary 
         ))}
       </div>
       {now || shown.length || waiting.length ? (
-        <ul className="prova-vagar" aria-label="Provordning och resultat" tabIndex={0}>
+        <ul className="prova-vagar" aria-label={tr("Provordning och resultat")} tabIndex={0}>
           {now && (
             <li className="prov-nu" aria-current="step">
-              <span className="prova-namn">{routeTitle(now)}</span><span>Provas</span>
+              <span className="prova-namn">{routeTitle(now)}</span><span>{tr("Provas")}</span>
             </li>
           )}
           {shown.map(route => (
@@ -425,11 +426,11 @@ function WayList({ routes, current, pending, running, chosen, onChoose, summary 
           ))}
           {waiting.map(way => (
             <li className="prov-vantar" key={JSON.stringify([way.kind, way.start, way.end])}>
-              <span className="prova-namn">{routeTitle(way)}</span><span>{running ? "Väntar" : "Inte provad"}</span>
+              <span className="prova-namn">{routeTitle(way)}</span><span>{running ? tr("Väntar") : tr("Inte provad")}</span>
             </li>
           ))}
         </ul>
-      ) : <p className="liten">Inga resultat att visa ännu.</p>}
+      ) : <p className="liten">{tr("Inga resultat att visa ännu.")}</p>}
     </section>
   );
 }
@@ -465,41 +466,41 @@ function ProvkorPart({ provkor, busy, stale, error, chosen, on, onOpen }: {
     if (!unavailable && step) on.onAnswer(choice, step);
   }
   return (
-    <section className="ruta provkor" aria-label="Provkör">
-      <h2>Provkör på banan</h2>
+    <section className="ruta provkor" aria-label={tr("Provkör")}>
+      <h2>{tr("Provkör på banan")}</h2>
       {error && <p className="fel" role="alert">{error}</p>}
-      {onOpen && <button type="button" className="oppna-stallverk" onClick={onOpen}>Öppna Ställverket</button>}
-      <p className="liten">Med LocoNet lägger TKL vägarna en i taget. Kontrollera signal och växlar på banan efter återrapporten.</p>
+      {onOpen && <button type="button" className="oppna-stallverk" onClick={onOpen}>{tr("Öppna Ställverket")}</button>}
+      <p className="liten">{tr("Med LocoNet lägger TKL vägarna en i taget. Kontrollera signal och växlar på banan efter återrapporten.")}</p>
       {!provkor.available && !provkor.running ? <p className="liten">{provkor.reason}</p> : null}
       {provkor.running && provkor.route ? (
-        <div key={step} className="prova-fraga" role="alertdialog" aria-label="Provkör">
+        <div key={step} className="prova-fraga" role="alertdialog" aria-label={tr("Provkör")}>
           <p className="overrad">{provkorText(provkor)}</p>
           <h3>{routeTitle(provkor.route)}</h3>
           {stale ? (
-            <p className="notis varning">Vänta på ett nytt besked från TKL innan du svarar.</p>
+            <p className="notis varning">{tr("Vänta på ett nytt besked från TKL innan du svarar.")}</p>
           ) : !step ? (
-            <p className="notis varning">Uppdatera TKL och läs om Studio innan du svarar.</p>
+            <p className="notis varning">{tr("Uppdatera TKL och läs om Studio innan du svarar.")}</p>
           ) : null}
-          {provkor.question ? <p>{provkor.question}</p> : <p className="liten">{provkor.waiting ?? "Lägger vägen …"}</p>}
+          {provkor.question ? <p>{provkor.question}</p> : <p className="liten">{provkor.waiting ?? tr("Lägger vägen …")}</p>}
           <div className="rad">
             <button type="button" className="primar" disabled={unavailable || !provkor.question} onClick={() => answer("right")}>
-              Ja, det stämmer
+              {tr("Ja, det stämmer")}
             </button>
             <button type="button" disabled={unavailable || !provkor.question} onClick={() => answer("wrong")}>
-              Nej, fel
+              {tr("Nej, fel")}
             </button>
             <button type="button" disabled={unavailable} onClick={() => answer("skip")}>
-              Hoppa över
+              {tr("Hoppa över")}
             </button>
             <button type="button" className="lank" disabled={busy} onClick={on.onProvkorStop}>
-              Avsluta Provkör
+              {tr("Avsluta Provkör")}
             </button>
           </div>
         </div>
       ) : (
         <div className="rad">
           <button type="button" disabled={busy || stale || !provkor.available} onClick={on.onProvkor}>
-            Starta Provkör
+            {tr("Starta Provkör")}
           </button>
           {provkor.done ? <span className="liten">{provkorText(provkor)}</span> : null}
         </div>
@@ -520,14 +521,14 @@ function Provkorning({ connecting, connection, onConnect }: { connecting: boolea
   const [address, setAddress] = useState("");
   const [code, setCode] = useState("");
   return (
-    <section className="ruta prov-hubb" aria-label="Provkörning i hubben">
-      <h2>Med en provkörning i hubben</h2>
-      <p className="liten">Prova kan kopplas till en provkörning i Provbanan, med provkörningens kod. Aldrig till en riktig träff: hubben och TKL säger nej.</p>
+    <section className="ruta prov-hubb" aria-label={tr("Provkörning i hubben")}>
+      <h2>{tr("Med en provkörning i hubben")}</h2>
+      <p className="liten">{tr("Prova kan kopplas till en provkörning i Provbanan, med provkörningens kod. Aldrig till en riktig träff: hubben och TKL säger nej.")}</p>
       {connection?.connected ? (
         <p className={connection.preview ? "notis" : "notis varning"} role="status">
           {connection.preview
-            ? `Ansluten till en provkörning på ${connection.hub_name ?? connection.address ?? "hubben"} · ${connection.status === "approved" ? "godkänd" : "väntar på godkännande"}.`
-            : "TKL är ansluten till en riktig träff. Koppla från den i Inställningar innan Prova kopplas till en provkörning."}
+            ? tr("Ansluten till en provkörning på {0} · {1}.", connection.hub_name ?? connection.address ?? tr("hubben"), connection.status === "approved" ? tr("godkänd") : tr("väntar på godkännande"))
+            : tr("TKL är ansluten till en riktig träff. Koppla från den i Inställningar innan Prova kopplas till en provkörning.")}
         </p>
       ) : (
         <form
@@ -538,15 +539,15 @@ function Provkorning({ connecting, connection, onConnect }: { connecting: boolea
           }}
         >
           <label>
-            Hubbens adress
+            {tr("Hubbens adress")}
             <input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="http://trainmeet.local" />
           </label>
           <label>
-            Provkörningens kod
+            {tr("Provkörningens kod")}
             <input value={code} inputMode="numeric" onChange={(e) => setCode(e.target.value)} />
           </label>
           <button type="submit" disabled={connecting || !address.trim() || !code.trim()}>
-            Koppla Prova till provkörningen
+            {tr("Koppla Prova till provkörningen")}
           </button>
         </form>
       )}

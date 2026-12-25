@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 // Spårplan (#83): what the page works out from the station's panel, without React. The panel is
 // the engine's proposal on the grid or the panel built from the station's own track plan; both
 // come from TKL's server (contracts/tkl.py) and are only drawn here.
@@ -12,19 +13,19 @@ export const MODEL_LIMIT = 8 * 1024 * 1024;
 
 /** A model file as the import reads it: its text when it may go to TKL, or why not. */
 export function readModelFile(text: string): { text: string; name: string } | { error: string } {
-  if (text.length > MODEL_LIMIT) return { error: "Filen är för stor för en stationsmodell." };
+  if (text.length > MODEL_LIMIT) return { error: tr("Filen är för stor för en stationsmodell.") };
   let data: unknown;
   try {
     data = JSON.parse(text);
   } catch {
-    return { error: "Filen är inte JSON. Välj en stationsmodell, <station>.tkl.json." };
+    return { error: tr("Filen är inte JSON. Välj en stationsmodell, <station>.tkl.json.") };
   }
   if (!data || typeof data !== "object" || Array.isArray(data)) {
-    return { error: "Filen är inte en stationsmodell." };
+    return { error: tr("Filen är inte en stationsmodell.") };
   }
   const found = data as { format?: unknown; name?: unknown };
   if (found.format !== STATION_MODEL) {
-    return { error: `Filen är inte en stationsmodell: formatet ska vara ${STATION_MODEL}.` };
+    return { error: tr("Filen är inte en stationsmodell: formatet ska vara {0}.", STATION_MODEL) };
   }
   return { text, name: typeof found.name === "string" ? found.name : "stationen" };
 }
@@ -88,15 +89,15 @@ export function round(value: number): number {
 }
 
 export const SIGNAL_NAMES: Record<string, string> = {
-  hsi: "huvudsignal",
-  hdvsi: "huvuddvärgsignal",
-  dvsi: "dvärgsignal",
-  fsi: "försignal",
-  stop_lamp: "slutpunktsstopplykta",
+  get hsi() { return tr("huvudsignal"); },
+  get hdvsi() { return tr("huvuddvärgsignal"); },
+  get dvsi() { return tr("dvärgsignal"); },
+  get fsi() { return tr("försignal"); },
+  get stop_lamp() { return tr("slutpunktsstopplykta"); },
 };
 
 export const LEVELS: Record<number, string> = {
-  1: "Nivå 1 · spårplan",
-  2: "Nivå 2 · signaler och spårledningar",
-  3: "Nivå 3 · LocoNet",
+  get 1() { return tr("Nivå 1 · spårplan"); },
+  get 2() { return tr("Nivå 2 · signaler och spårledningar"); },
+  get 3() { return tr("Nivå 3 · LocoNet"); },
 };

@@ -1,3 +1,5 @@
+import { locale, language } from "@trainmeet/design";
+import { tr } from "./i18n";
 // Delställverk (#87, TKL97–TKL103). Two views of the same interlocking:
 //
 // - PartBox, at the top of the station's Ställverket: a part's request with Godkänn and Neka
@@ -155,13 +157,13 @@ export function PartBoxView({ state, say, working: busy, onWork, pointed = null,
   );
 }
 
-const sv: Say = (key, vars) => text("sv", key, vars);
+const sayHere: Say = (key, vars) => text(language(), key, vars);
 const storage = (): Storage | null => (typeof localStorage === "undefined" ? null : localStorage);
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
-const nowText = () => new Date().toLocaleTimeString("sv-SE");
-const SIDES: [PartSide, string][] = [
-  ["left", "Vänster"],
-  ["right", "Höger"],
+const nowText = () => new Date().toLocaleTimeString(locale());
+const sidesOptions = (): [PartSide, string][] => [
+  ["left", tr("Vänster")],
+  ["right", tr("Höger")],
 ];
 
 /** The part's own screen at /del/<id>: the model and the state fetched here, and followed with
@@ -214,10 +216,10 @@ export function DelSida({ partId, initial }: { partId: string; initial?: { plan:
     };
   }, [initial]);
   const calls = useMemo(() => api.part(partId), [partId]);
-  if (plan === undefined || state === undefined) return <p className="tom">Hämtar ställverket …</p>;
+  if (plan === undefined || state === undefined) return <p className="tom">{tr("Hämtar ställverket …")}</p>;
   const part = state ? partOf(state, partId) : null;
   if (!plan?.panel || !state || !part) {
-    return <p className="tom">Stationen har inget delställverk som heter {partId}. Delarna ritas i Studio och står i stationsmodellen.</p>;
+    return <p className="tom">{tr("Stationen har inget delställverk som heter")} {partId}{tr(". Delarna ritas i Studio och står i stationsmodellen.")}</p>;
   }
   return <DelPanel plan={plan} state={state} part={part} calls={calls} onState={setState} trains={initial?.trains} connection={connection} />;
 }
@@ -281,7 +283,7 @@ export function DelPanel({ plan, state: raw, part, calls, onState, trains: given
         after?.();
         return { valet: { ...valet, choice: null, said: { text: answer.message, ok: answer.accepted, at: new Date().toISOString() } }, state: answer.state };
       } catch (error) {
-        const told = error instanceof Problem || error instanceof Error ? error.message : "Något gick fel.";
+        const told = error instanceof Problem || error instanceof Error ? error.message : tr("Något gick fel.");
         return { valet: { ...valet, said: { text: told, ok: false, at: new Date().toISOString() } } };
       }
     });
@@ -289,7 +291,7 @@ export function DelPanel({ plan, state: raw, part, calls, onState, trains: given
   const give = () => {
     const what = givePress(part);
     if (what.kind === "none") {
-      say("Ingen väg att lämna tillbaka.", false);
+      say(tr("Ingen väg att lämna tillbaka."), false);
       setGiving(false);
     } else if (what.kind === "release") {
       setGiving(false);
@@ -299,7 +301,7 @@ export function DelPanel({ plan, state: raw, part, calls, onState, trains: given
       press(() => calls.giveBack(what.request));
     } else {
       setGiving(!giving);
-      say("Välj vägen som ska lämnas tillbaka.");
+      say(tr("Välj vägen som ska lämnas tillbaka."));
     }
   };
   const routeOut = (out: PartRouteOut) => {
@@ -331,15 +333,15 @@ export function DelPanel({ plan, state: raw, part, calls, onState, trains: given
   return (
     <div className="stv del-sida" data-part={part.id}>
       <div className="niva del-huvud">
-        <span className="niva-chip">Delställverk</span>
+        <span className="niva-chip">{tr("Delställverk")}</span>
         <h1>{part.name}</h1>
-        <span className="liten">i {plan.summary.name}s ställverk</span>
+        <span className="liten">{tr("i")} {plan.summary.name}{tr("s ställverk")}</span>
         <span className="tm-fyll" />
         <button
           type="button"
           className="sd-oppna"
           aria-pressed={deckOpen}
-          title="Rangerarens Stream Deck på skärmen: prova utan något deck alls"
+          title={tr("Rangerarens Stream Deck på skärmen: prova utan något deck alls")}
           onClick={() => {
             const open = !deckOpen;
             setDeckOpen(open);
@@ -354,31 +356,31 @@ export function DelPanel({ plan, state: raw, part, calls, onState, trains: given
       {deckOpen ? <DeckPanel screen={screen} plan={{ panel, drawn }} role={part.id} /> : null}
       {valet.said ? (
         <p className={`stv-svar ${valet.said.ok ? "ja" : "nej"}`} role={valet.said.ok ? "status" : "alert"}>
-          {valet.said.ok ? null : <b>Nej: </b>}
+          {valet.said.ok ? null : <b>{tr("Nej:")} </b>}
           {valet.said.text}
         </p>
       ) : null}
-      <section className="stv-ruta" aria-label={`${part.name}s panel`}>
+      <section className="stv-ruta" aria-label={tr("{0}s panel", part.name)}>
         <Panelen
           panel={panel}
           drawn={drawn}
           skin={skin}
-          say={sv}
+          say={sayHere}
           title={part.name}
           choice={valet.choice}
           height="56vh"
           area={area}
-          onPoint={(name) => void run(() => clickPoint(valet, name, asCalls, sv))}
+          onPoint={(name) => void run(() => clickPoint(valet, name, asCalls, sayHere))}
           onSwitch={(sw) => void run(() => clickSwitch(valet, sw, asCalls))}
           onRoute={(route) => setValet({ ...valet, route, confirm: null })}
         />
-        <p className="stv-hjalp liten">{valet.choice ? guidance(valet, sv) : `Klicka på en signal i ${part.name} för en växlingsväg, eller på en växel. Det gråa är stationens.`}</p>
+        <p className="stv-hjalp liten">{valet.choice ? guidance(valet, sayHere) : tr("Klicka på en signal i {0} för en växlingsväg, eller på en växel. Det gråa är stationens.", part.name)}</p>
         {mine.length ? (
           <div className="stv-vagar">
-            <span className="liten">Mina vägar:</span>
+            <span className="liten">{tr("Mina vägar:")}</span>
             {mine.map((r) => (
               <button key={r.id} type="button" className="vag shunting" disabled={working} onClick={() => press(() => calls.release(r.id))}>
-                Lös ut {routeName(r)}
+                {tr("Lös ut")} {routeName(r)}
               </button>
             ))}
           </div>
@@ -409,18 +411,18 @@ export function DelPanel({ plan, state: raw, part, calls, onState, trains: given
           say("Tut!");
         }}
         onFika={() => press(() => calls.fika(true))}
-        onClock={() => say(`Klockan är ${nowText()}.`)}
+        onClock={() => say(tr("Klockan är {0}.", nowText()))}
         onNumber={setNumber}
         onAnnounce={announce}
       />
       {part.fika ? (
-        <div className="del-fika" role="dialog" aria-label="Fika">
+        <div className="del-fika" role="dialog" aria-label={tr("Fika")}>
           <span className="kopp" aria-hidden="true">
             ☕
           </span>
-          <p>{part.name} har fika. Tågklareraren ser det.</p>
+          <p>{part.name} {tr("har fika. Tågklareraren ser det.")}</p>
           <button type="button" className="primar" disabled={working} onClick={() => press(() => calls.fika(false))}>
-            Tillbaka
+            {tr("Tillbaka")}
           </button>
         </div>
       ) : null}
@@ -460,18 +462,18 @@ export function DelKnappar(props: KnapparProps) {
   const streets = atEnd(part.streets ?? [], side);
   const routesOut = atEnd(part.routes_out ?? [], side);
   const refused = part.refused ?? [];
-  const time = (at: string) => new Date(at).toLocaleTimeString("sv-SE");
+  const time = (at: string) => new Date(at).toLocaleTimeString(locale());
   return (
     <div className="del-knappar">
-      <div className="del-ande" role="group" aria-label="Ände">
-        {SIDES.map(([id, name]) => (
+      <div className="del-ande" role="group" aria-label={tr("Ände")}>
+        {sidesOptions().map(([id, name]) => (
           <button key={id} type="button" aria-pressed={side === id} onClick={() => props.onSide(id)}>
             {name}
           </button>
         ))}
       </div>
       <section className="del-grupp" aria-labelledby="del-gator">
-        <h2 id="del-gator">Växelgator</h2>
+        <h2 id="del-gator">{tr("Växelgator")}</h2>
         <div className="del-rutnat">
           {streets.map((s) => (
             <StreetButton key={s.id} street={s} working={working} onPress={() => props.onStreet(s.id)} />
@@ -480,7 +482,7 @@ export function DelKnappar(props: KnapparProps) {
       </section>
       {ways.length ? (
         <section className="del-grupp" aria-labelledby="del-vagar">
-          <h2 id="del-vagar">Växlingsvägar</h2>
+          <h2 id="del-vagar">{tr("Växlingsvägar")}</h2>
           <div className="del-rutnat">
             {ways.map((w) => (
               <WayButton key={`${w.start} → ${w.end}`} way={w} giving={giving} working={working} onPress={() => props.onWay(w)} />
@@ -489,45 +491,45 @@ export function DelKnappar(props: KnapparProps) {
         </section>
       ) : null}
       <section className="del-grupp" aria-labelledby="del-ut">
-        <h2 id="del-ut">Begär väg ut</h2>
+        <h2 id="del-ut">{tr("Begär väg ut")}</h2>
         <div className="del-rutnat">
           {routesOut.map((out) => (
             <OutButton key={out.id} out={out} giving={giving} working={working} onPress={() => props.onOut(out)} />
           ))}
         </div>
       </section>
-      <div className="del-fot" role="group" aria-label="Delens knappar">
+      <div className="del-fot" role="group" aria-label={tr("Delens knappar")}>
         <button type="button" aria-pressed={giving} disabled={working} onClick={props.onGive}>
-          Lämna
+          {tr("Lämna")}
         </button>
         <button type="button" disabled={working} onClick={props.onDone}>
-          Klart
+          {tr("Klart")}
         </button>
         <button type="button" disabled={working} onClick={props.onGates}>
-          Grindar
+          {tr("Grindar")}
         </button>
         <button type="button" className={part.rings ? "ringer" : undefined} disabled={working} onClick={props.onRing}>
-          {part.rings ? "Ringer …" : "Ring"}
+          {part.rings ? tr("Ringer …") : tr("Ring")}
         </button>
         <button type="button" onClick={props.onHorn}>
-          Tuta
+          {tr("Tuta")}
         </button>
         <button type="button" disabled={working} onClick={props.onFika}>
-          Fika
+          {tr("Fika")}
         </button>
         <button type="button" onClick={props.onClock}>
-          Klocka
+          {tr("Klocka")}
         </button>
       </div>
       <section className="del-grupp" aria-labelledby="del-klart">
-        <h2 id="del-klart">Klart att skicka</h2>
+        <h2 id="del-klart">{tr("Klart att skicka")}</h2>
         <div className="del-rutnat">
           {(trains?.trains ?? []).map((t) => (
             <button key={t.call ?? t.number} type="button" data-train={t.number} className={ready.has(t.number) ? "anmald" : undefined} disabled={working || ready.has(t.number)} onClick={() => props.onAnnounce(t.number, t.call ?? null)}>
               <b className="tm-mono">{t.number}</b>
               <span className="liten">
-                {[t.track ? `spår ${t.track}` : null, t.departure].filter(Boolean).join(" · ") || "ur planen"}
-                {ready.has(t.number) ? " · anmält" : ""}
+                {[t.track ? tr("spår {0}", t.track) : null, t.departure].filter(Boolean).join(" · ") || tr("ur planen")}
+                {ready.has(t.number) ? tr(" · anmält") : ""}
               </span>
             </button>
           ))}
@@ -540,14 +542,14 @@ export function DelKnappar(props: KnapparProps) {
             props.onAnnounce(number, null);
           }}
         >
-          <input aria-label="Annat tågnummer" placeholder="Tågnummer" value={number} maxLength={8} size={8} onChange={(e) => props.onNumber(e.target.value)} />
+          <input aria-label={tr("Annat tågnummer")} placeholder={tr("Tågnummer")} value={number} maxLength={8} size={8} onChange={(e) => props.onNumber(e.target.value)} />
           <button type="submit" disabled={working || !number.trim()}>
-            Anmäl klart att skicka
+            {tr("Anmäl klart att skicka")}
           </button>
         </form>
       </section>
       <section className="del-grupp" aria-labelledby="del-nej">
-        <h2 id="del-nej">Nekat</h2>
+        <h2 id="del-nej">{tr("Nekat")}</h2>
         {refused.length ? (
           <ul className="handelser del-nekat">
             {refused.map((r, i) => (
@@ -557,21 +559,21 @@ export function DelKnappar(props: KnapparProps) {
             ))}
           </ul>
         ) : (
-          <p className="tom">Inget har nekats.</p>
+          <p className="tom">{tr("Inget har nekats.")}</p>
         )}
       </section>
     </div>
   );
 }
 
-const refuse = () => Promise.reject(new Problem("Delställverket gör inte det. Fråga tågklareraren.", 409));
+const refuse = () => Promise.reject(new Problem(tr("Delställverket gör inte det. Fråga tågklareraren."), 409));
 
 function StreetButton({ street, working, onPress }: { street: PartStreet; working: boolean; onPress: () => void }) {
   const state = street.laid ? "ligger" : street.possible === false ? "hindrad" : "ledig";
   return (
-    <button type="button" className={`del-knapp gata ${state}`} data-street={street.id} title={street.reason ?? `${street.name} mot ${street.track}`} disabled={working} onClick={onPress}>
+    <button type="button" className={`del-knapp gata ${state}`} data-street={street.id} title={street.reason ?? tr("{0} mot {1}", street.name, street.track)} disabled={working} onClick={onPress}>
       <b>{street.track}</b>
-      <span className="liten">{street.laid ? "ligger" : street.possible === false ? (street.reason ?? "hindrad") : street.name}</span>
+      <span className="liten">{street.laid ? tr("ligger") : street.possible === false ? (street.reason ?? tr("hindrad")) : street.name}</span>
     </button>
   );
 }
@@ -579,7 +581,7 @@ function StreetButton({ street, working, onPress }: { street: PartStreet; workin
 function WayButton({ way, giving, working, onPress }: { way: PartWay; giving: boolean; working: boolean; onPress: () => void }) {
   const state = way.route != null ? "ligger" : way.possible === false ? "hindrad" : "ledig";
   const ends = `${way.start} → ${way.end}`;
-  const under = way.route != null ? (giving ? "tryck: lös ut" : "ligger") : way.possible === false ? (way.reason ?? "hindrad") : ends;
+  const under = way.route != null ? (giving ? tr("tryck: lös ut") : tr("ligger")) : way.possible === false ? (way.reason ?? tr("hindrad")) : ends;
   return (
     <button type="button" className={`del-knapp vag ${state}`} data-way={ends} title={way.reason ?? ends} disabled={working} onClick={onPress}>
       <b>{wayName(way)}</b>
@@ -590,7 +592,7 @@ function WayButton({ way, giving, working, onPress }: { way: PartWay; giving: bo
 
 function OutButton({ out, giving, working, onPress }: { out: PartRouteOut; giving: boolean; working: boolean; onPress: () => void }) {
   const state = out.state === "approved" ? "godkand" : out.state === "waiting" ? "vantar" : out.possible === false ? "hindrad" : "ledig";
-  const under = out.state === "approved" ? (giving ? "tryck: lämna tillbaka" : "godkänd") : out.state === "waiting" ? "väntar på svar" : out.possible === false ? (out.reason ?? "hindrad") : "begär";
+  const under = out.state === "approved" ? (giving ? tr("tryck: lämna tillbaka") : tr("godkänd")) : out.state === "waiting" ? tr("väntar på svar") : out.possible === false ? (out.reason ?? tr("hindrad")) : tr("begär");
   return (
     <button type="button" className={`del-knapp ut ${state}`} data-route-out={out.id} title={out.reason ?? `${out.start} → ${out.end}`} disabled={working} onClick={onPress}>
       <b>{out.name}</b>

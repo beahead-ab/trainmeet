@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 // Delställverk (#87, TKL97–TKL103): what the box at the top of Ställverket and a part's own screen
 // show, without React. The interlocking decides everything (STV-43); this only puts its state in
 // order for the two screens.
@@ -93,8 +94,8 @@ export function waysAt(part: PartShown, panel: Panel, side: PartSide): PartWay[]
 /** A way as its button says it: the tracks it goes between, or its ends where it has none. */
 export function wayName(way: PartWay): string {
   if (way.from_track && way.to_track) return `${way.from_track} → ${way.to_track}`;
-  if (way.to_track) return `In ${way.to_track}`;
-  if (way.from_track) return `${way.from_track} ut`;
+  if (way.to_track) return tr("In {0}", way.to_track);
+  if (way.from_track) return tr("{0} ut", way.from_track);
   return `${way.start} → ${way.end}`;
 }
 
@@ -104,7 +105,7 @@ export type WayPress = { kind: "lay"; start: string; end: string } | { kind: "re
 
 export function wayPress(way: PartWay, giving: boolean): WayPress {
   if (way.route == null) return { kind: "lay", start: way.start, end: way.end };
-  return giving ? { kind: "release", route: way.route } : { kind: "say", text: `${wayName(way)} ligger. Tryck Lämna för att lösa ut den.` };
+  return giving ? { kind: "release", route: way.route } : { kind: "say", text: tr("{0} ligger. Tryck Lämna för att lösa ut den.", wayName(way)) };
 }
 
 /** The part's approved requests: what Lämna gives back. */
@@ -140,7 +141,7 @@ export type OutPress = { kind: "request"; id: string } | { kind: "return"; reque
 
 export function outPress(out: PartRouteOut, giving: boolean): OutPress {
   if (out.request && out.state === "approved") {
-    return giving ? { kind: "return", request: out.request } : { kind: "say", text: `${out.name} ligger. Tryck Lämna för att lämna tillbaka den.` };
+    return giving ? { kind: "return", request: out.request } : { kind: "say", text: tr("{0} ligger. Tryck Lämna för att lämna tillbaka den.", out.name) };
   }
   if (out.request) return { kind: "return", request: out.request };
   return { kind: "request", id: out.id };
@@ -164,12 +165,12 @@ export function givePress(part: PartShown): GivePress {
 export function placeLine(part: { id: string; name: string; own_place?: boolean | null }, places: PartPlace[] | null | undefined, connected: boolean): string | null {
   if (!part.own_place || !connected) return null;
   const found = (places ?? []).find((p) => p.part === part.id);
-  if (!found) return `${part.name} i Hubben: inte begärd. Anslut igen för att begära delens driftplats.`;
+  if (!found) return tr("{0} i Hubben: inte begärd. Anslut igen för att begära delens driftplats.", part.name);
   const said: Record<string, string> = {
-    waiting: "väntar på trafikledningen",
-    approved: "godkänd",
-    refused: "nekad",
-    revoked: "återkallad",
+    waiting: tr("väntar på trafikledningen"),
+    approved: tr("godkänd"),
+    refused: tr("nekad"),
+    revoked: tr("återkallad"),
   };
-  return `${part.name} i Hubben (${found.place}): ${said[found.status] ?? found.status}.`;
+  return tr("{0} i Hubben ({1}): {2}.", part.name, found.place, said[found.status] ?? found.status);
 }

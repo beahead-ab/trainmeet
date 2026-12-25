@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 // Inställningar (TKLAPP): Anslutning to the meet (KLAR-02, KLAR-13), Skärmar och ljud on this
 // screen (TKL33), and the PIN. The hub is found on the meet's network; over the internet the
 // dispatcher gives a code. The key from the approval stays in TKL's server. TKL in the cloud
@@ -37,24 +38,24 @@ export function Installningar(props: Props) {
   const item = (key: Part, label: string) => (
     <button key={key} type="button" aria-current={part === key ? "page" : undefined} onClick={() => onPart(key)}>
       {label}
-      {key === "anslutning" && waiting ? <span className="meny-vantar">väntar</span> : null}
-      {key === "uppdatering" && newer(props.program.status) ? <span className="meny-ny" aria-hidden="true">ny</span> : null}
+      {key === "anslutning" && waiting ? <span className="meny-vantar">{tr("väntar")}</span> : null}
+      {key === "uppdatering" && newer(props.program.status) ? <span className="meny-ny" aria-hidden="true">{tr("ny")}</span> : null}
     </button>
   );
   return (
     <div className="installningar stationens-val">
-      <nav className="sidomeny" aria-label="Inställningar">
-        <p className="meny-rubrik">Träffen</p>
-        {item("anslutning", "Anslutning")}
-        <p className="meny-rubrik">{cloud ? "Den här webbläsaren" : "Den här datorn"}</p>
-        {item("ljud", "Skärmar och ljud")}
-        {item("utseende", "Utseende")}
+      <nav className="sidomeny" aria-label={tr("Inställningar")}>
+        <p className="meny-rubrik">{tr("Träffen")}</p>
+        {item("anslutning", tr("Anslutning"))}
+        <p className="meny-rubrik">{cloud ? tr("Den här webbläsaren") : tr("Den här datorn")}</p>
+        {item("ljud", tr("Skärmar och ljud"))}
+        {item("utseende", tr("Utseende"))}
         {!state.login && item("pin", "PIN")}
-        {item("molnet", "TrainMeet ID och molnet")}
-        {!cloud && item("uppdatering", "Uppdatering")}
+        {item("molnet", tr("TrainMeet ID och molnet"))}
+        {!cloud && item("uppdatering", tr("Uppdatering"))}
         <p className="meny-station">
           <strong>{state.station?.name}</strong>
-          {state.software} · {cloud ? "i molnet" : "lokal"}
+          {state.software} · {cloud ? tr("i molnet") : "lokal"}
         </p>
       </nav>
       <div className="innehall">
@@ -75,16 +76,16 @@ export function Installningar(props: Props) {
 }
 
 const WAY: Record<Meet["way"], string> = {
-  here: "Molnhubben kör träffen",
-  relay: "Genom molnhubbens relä",
-  none: "Körs inte just nu",
-  preview: "Provkörning",
+  get here() { return tr("Molnhubben kör träffen"); },
+  get relay() { return tr("Genom molnhubbens relä"); },
+  get none() { return tr("Körs inte just nu"); },
+  get preview() { return tr("Provkörning"); },
 };
 
 /** How the meet is reached, in words. */
 export function wayOf(meet: Meet): string {
-  if (meet.way === "relay") return `${meet.hub_name ?? "Pi:n"} leder träffen · ${WAY.relay.toLowerCase()}`;
-  if (meet.way === "preview") return `${WAY.preview} på ${meet.hub_name ?? "molnhubben"}, skild från de riktiga träffarna`;
+  if (meet.way === "relay") return tr("{0} leder träffen · {1}", meet.hub_name ?? tr("Pi:n"), WAY.relay.toLowerCase());
+  if (meet.way === "preview") return tr("{0} på {1}, skild från de riktiga träffarna", WAY.preview, meet.hub_name ?? tr("molnhubben"));
   return WAY[meet.way];
 }
 
@@ -93,11 +94,11 @@ export function wayOf(meet: Meet): string {
 export function TraffarVy({ meets, chosen, code, sending, onChoose, onCode, onConnect }: { meets: Meets | null; chosen: number | null; code: string; sending: boolean; onChoose: (index: number) => void; onCode: (code: string) => void; onConnect: (meet: Meet) => void }) {
   return (
     <section className="ruta">
-      <h2>Träffar</h2>
-      <p className="liten">Träffarna i dina klubbar enligt TrainMeet ID, och Provbanan. Koden kommer från trafikledningen, eller från din provkörning i Provbanan.</p>
+      <h2>{tr("Träffar")}</h2>
+      <p className="liten">{tr("Träffarna i dina klubbar enligt TrainMeet ID, och Provbanan. Koden kommer från trafikledningen, eller från din provkörning i Provbanan.")}</p>
       {meets?.message ? <p className="fel">{meets.message}</p> : null}
       {meets === null ? (
-        <p className="tom">Hämtar träffarna …</p>
+        <p className="tom">{tr("Hämtar träffarna …")}</p>
       ) : (
         <ul className="traffar">
           {(meets.meets ?? []).map((meet, index) => (
@@ -119,16 +120,16 @@ export function TraffarVy({ meets, chosen, code, sending, onChoose, onCode, onCo
                     }}
                   >
                     <label>
-                      Kod
+                      {tr("Kod")}
                       <input value={code} onChange={(e) => onCode(e.target.value)} inputMode="numeric" autoComplete="off" maxLength={20} className="tm-mono" autoFocus />
                     </label>
                     <button type="submit" className="primar" disabled={sending || !code.trim()}>
-                      Anslut
+                      {tr("Anslut")}
                     </button>
                   </form>
                 ) : (
                   <button type="button" onClick={() => onChoose(index)}>
-                    Välj
+                    {tr("Välj")}
                   </button>
                 )
               ) : null}
@@ -147,7 +148,7 @@ function Traffar({ onConnect }: { onConnect: (address: string, code: string | nu
   const [sending, setSending] = useState(false);
   const [message, setMessage] = useState("");
   useEffect(() => {
-    api.meets().then(setMeets, (error: unknown) => setMeets({ meets: [], message: error instanceof Error ? error.message : "Träffarna gick inte att hämta." }));
+    api.meets().then(setMeets, (error: unknown) => setMeets({ meets: [], message: error instanceof Error ? error.message : tr("Träffarna gick inte att hämta.") }));
   }, []);
   const connect = async (meet: Meet) => {
     if (!meet.address) return;
@@ -156,7 +157,7 @@ function Traffar({ onConnect }: { onConnect: (address: string, code: string | nu
     try {
       await onConnect(meet.address, code.trim() || null);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Det gick inte att ansluta.");
+      setMessage(error instanceof Error ? error.message : tr("Det gick inte att ansluta."));
     } finally {
       setSending(false);
     }
@@ -187,7 +188,7 @@ export function Molnet({ initial }: { initial?: IdState }) {
     let active = true;
     void api.idState().then(
       next => { if (active) setState(next); },
-      (error: unknown) => { if (active) setMessage(error instanceof Error ? error.message : "Det gick inte att hämta kontot."); },
+      (error: unknown) => { if (active) setMessage(error instanceof Error ? error.message : tr("Det gick inte att hämta kontot.")); },
     );
     return () => { active = false; };
   }, [initial, reload]);
@@ -205,7 +206,7 @@ export function Molnet({ initial }: { initial?: IdState }) {
       const latest = await api.idState();
       setState(latest);
       if (result.revision && result.revision !== latest.revision) {
-        setMessage("Kontot eller versionen har ändrats. Granska uppgifterna innan du väljer igen.");
+        setMessage(tr("Kontot eller versionen har ändrats. Granska uppgifterna innan du väljer igen."));
       } else {
         setSaved(result);
       }
@@ -213,7 +214,7 @@ export function Molnet({ initial }: { initial?: IdState }) {
       if (error instanceof Problem && error.status === 412) {
         setState(await api.idState().catch(() => null));
       }
-      setMessage(error instanceof Error ? error.message : "Kontrollera kontot och försök igen.");
+      setMessage(error instanceof Error ? error.message : tr("Kontrollera kontot och försök igen."));
     } finally {
       setWorking(false);
     }
@@ -221,37 +222,37 @@ export function Molnet({ initial }: { initial?: IdState }) {
   if (!state) return message ? (
     <section className="ruta">
       <p className="fel" role="alert">{message}</p>
-      <button type="button" onClick={() => { setMessage(""); setReload(n => n + 1); }}>Hämta kontot igen</button>
+      <button type="button" onClick={() => { setMessage(""); setReload(n => n + 1); }}>{tr("Hämta kontot igen")}</button>
     </section>
-  ) : <p className="liten">Hämtar …</p>;
+  ) : <p className="liten">{tr("Hämtar …")}</p>;
   if (state.bound) {
     return (
       <section className="ruta" id="molnet">
-        <h2>TrainMeet ID och molnet</h2>
+        <h2>{tr("TrainMeet ID och molnet")}</h2>
         <p>
-          Inloggad som <b>{state.person ?? "–"}</b>.
+          {tr("Inloggad som")} <b>{state.person ?? "–"}</b>.
         </p>
         <p className="liten">
-          {`Stationen hör till ditt konto och ligger i molnet${state.saved ? `, version ${state.saved}` : ""}. Den här webbläsaren har en arbetskopia${state.changed ? " med ändringar som inte är sparade" : ""}. Spara i molnet står överst på sidan.`}
+          {tr("Stationen hör till ditt konto och ligger i molnet{0}. Den här webbläsaren har en arbetskopia{1}. Spara i molnet står överst på sidan.", state.saved ? `, version ${state.saved}` : "", state.changed ? tr(" med ändringar som inte är sparade") : "")}
         </p>
-        {state.changed ? <p className="varning">Logga ut tar bort arbetskopian här, med ändringarna som inte är sparade.</p> : null}
+        {state.changed ? <p className="varning">{tr("Logga ut tar bort arbetskopian här, med ändringarna som inte är sparade.")}</p> : null}
         <button
           type="button"
           onClick={() => {
             void (async () => {
               const latest = await api.state().catch(() => null);
-              const question = latest ? leaveQuestion(latest) : "TKL kan inte kontrollera ändringar. Vill du logga ut och lämna arbetskopian?";
+              const question = latest ? leaveQuestion(latest) : tr("TKL kan inte kontrollera ändringar. Vill du logga ut och lämna arbetskopian?");
               if (question && !window.confirm(question)) return;
               await api.idLogOut(latest?.account?.revision);
               location.assign("/");
-            })().catch((e: unknown) => setMessage(e instanceof Error ? e.message : "Det gick inte att logga ut. Försök igen."));
+            })().catch((e: unknown) => setMessage(e instanceof Error ? e.message : tr("Det gick inte att logga ut. Försök igen.")));
           }}
         >
-          Logga ut från TKL i molnet
+          {tr("Logga ut från TKL i molnet")}
         </button>
         {state.help_url ? (
           <p>
-            <a href={`${state.help_url}?${new URLSearchParams({ app: "tkl", sida: "/installningar/molnet", version: "" })}`}>Hjälp och fel</a>
+            <a href={`${state.help_url}?${new URLSearchParams({ app: "tkl", sida: "/installningar/molnet", version: "" })}`}>{tr("Hjälp och fel")}</a>
           </p>
         ) : null}
         {message ? <p className="fel" role="alert">{message}</p> : null}
@@ -261,50 +262,50 @@ export function Molnet({ initial }: { initial?: IdState }) {
   if (!state.available) {
     return (
       <section className="ruta">
-        <h2>TrainMeet ID och molnet</h2>
-        <p className="liten">Den här TKL har ingen inloggning med TrainMeet ID. Stationen stannar på datorn.</p>
+        <h2>{tr("TrainMeet ID och molnet")}</h2>
+        <p className="liten">{tr("Den här TKL har ingen inloggning med TrainMeet ID. Stationen stannar på datorn.")}</p>
       </section>
     );
   }
   return (
     <section className="ruta" id="molnet">
-      <h2>TrainMeet ID och molnet</h2>
+      <h2>{tr("TrainMeet ID och molnet")}</h2>
       {state.person ? (
         <>
           <p>
-            Inloggad som <b>{state.person}</b>.
+            {tr("Inloggad som")} <b>{state.person}</b>.
           </p>
           <p className="liten">
-            {state.local ? `Utsidan på datorn har version ${state.local}. ` : "Utsidan på datorn har ingen version än. "}
-            {state.saved ? `Den här datorn sparade senast version ${state.saved} i molnet.` : "Den här datorn har ännu inte sparat i molnet."}
-            {state.cloud ? ` Molnhubben: ${state.cloud}.` : ""}
+            {state.local ? tr("Utsidan på datorn har version {0}. ", state.local) : tr("Utsidan på datorn har ingen version än. ")}
+            {state.saved ? tr("Den här datorn sparade senast version {0} i molnet.", state.saved) : tr("Den här datorn har ännu inte sparat i molnet.")}
+            {state.cloud ? tr(" Molnhubben: {0}.", state.cloud) : ""}
           </p>
           <div className="knappar">
             <button id="spara-i-molnet" type="button" className="primar" disabled={working || !state.cloud} onClick={() => void local(null)}>
-              Spara i molnet
+              {tr("Spara i molnet")}
             </button>
             <button type="button" disabled={working} onClick={() => void local("logout")}>
-              Logga ut från ID
+              {tr("Logga ut från ID")}
             </button>
             {state.help_url ? (
-              <a href={`${state.help_url}?${new URLSearchParams({ app: "tkl", sida: "/installningar/molnet", version: "" })}`}>Hjälp och fel</a>
+              <a href={`${state.help_url}?${new URLSearchParams({ app: "tkl", sida: "/installningar/molnet", version: "" })}`}>{tr("Hjälp och fel")}</a>
             ) : null}
           </div>
-          {saved?.version ? <p role="status" id="sparad">{`Sparad som version ${saved.version} i molnet.`}</p> : null}
+          {saved?.version ? <p role="status" id="sparad">{tr("Sparad som version {0} i molnet.", saved.version)}</p> : null}
           {saved?.behind ? (
             <div className="notis" role="alert">
               <p>{saved.message}</p>
               <button id="spara-ovanpa" type="button" disabled={working} onClick={() => void local(saved.behind ?? null)}>
-                {`Spara ovanpå version ${saved.behind}`}
+                {tr("Spara ovanpå version {0}", saved.behind)}
               </button>
             </div>
           ) : null}
         </>
       ) : (
         <>
-          <p className="liten">Logga in med TrainMeet ID för att spara stationen i molnet och hämta den på en annan dator.</p>
+          <p className="liten">{tr("Logga in med TrainMeet ID för att spara stationen i molnet och hämta den på en annan dator.")}</p>
           <a id="id-login" className="knapp primar" href="/api/tkl/1/id/login">
-            Logga in med TrainMeet ID
+            {tr("Logga in med TrainMeet ID")}
           </a>
         </>
       )}
@@ -328,26 +329,26 @@ export function Pin({ onPin }: { onPin: (old: string, pin: string) => Promise<vo
       await onPin(old, pin);
       setOld("");
       setPin("");
-      setMessage("PIN-koden är bytt.");
+      setMessage(tr("PIN-koden är bytt."));
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Det gick inte.");
+      setMessage(error instanceof Error ? error.message : tr("Det gick inte."));
     }
   };
   return (
     <form className="ruta" onSubmit={submit}>
-      <h2>Byt PIN</h2>
+      <h2>{tr("Byt PIN")}</h2>
       <label>
-        Nuvarande PIN
+        {tr("Nuvarande PIN")}
         <input type="password" inputMode="numeric" value={old} onChange={(e) => setOld(e.target.value.replace(/\D/g, ""))} autoComplete="current-password" />
       </label>
       <label>
-        Ny PIN
+        {tr("Ny PIN")}
         <input type="password" inputMode="numeric" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} autoComplete="new-password" />
       </label>
-      <p className="liten">Minst fyra siffror. Andra skärmar får låsa upp igen.</p>
+      <p className="liten">{tr("Minst fyra siffror. Andra skärmar får låsa upp igen.")}</p>
       {message ? <p role="status">{message}</p> : null}
       <button type="submit" className="primar" disabled={old.length < 4 || pin.length < 4}>
-        Byt PIN
+        {tr("Byt PIN")}
       </button>
     </form>
   );

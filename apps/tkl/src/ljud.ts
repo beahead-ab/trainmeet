@@ -1,10 +1,11 @@
+import { tr } from "./i18n";
 // Ljud (TKL33, KLAR-07): for a request, a train on its way here and an alarm, each of which can
 // be turned off per numbered screen and station in this browser. Made with WebAudio.
 import type { Sound } from "./handelser";
 import { browserStorage } from "./browserStorage";
 
 export type Sounds = Record<Sound, boolean>;
-export const SOUND_NAMES: Record<Sound, string> = { request: "Begäran", coming: "Tåg på väg hit", alarm: "Larm" };
+export const SOUND_NAMES: Record<Sound, string> = { get request() { return tr("Begäran"); }, get coming() { return tr("Tåg på väg hit"); }, get alarm() { return tr("Larm"); } };
 const LEGACY = "tkl-ljud";
 const ALL_ON: Sounds = { request: true, coming: true, alarm: true };
 

@@ -196,7 +196,7 @@ async function connectRemote(page, code) {
 
 /** Norrby's own TKL at level 0, connected and approved for its place: the neighbour (FR3). */
 async function neighbourTkl(browser, hub, code) {
-  const context = await browser.newContext({ viewport: { width: 1600, height: 1000 } });
+  const context = await browser.newContext({ locale: "sv-SE", viewport: { width: 1600, height: 1000 } });
   const page = await context.newPage();
   await page.goto(`${NEIGHBOUR}/`);
   await page.getByText("Första start · tre rutor").waitFor();

@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 // Studio › Rita › Från CAD (#89 del d2, STUDIO-01, STUDIO-03, CAD-15, CAD-20): the person's
 // assemblies and approved modules in TrainMeet CAD, the one the station comes from, and Gör
 // förslaget: Rita's draft from the track graph, everything new or moved yellow until the owner
@@ -7,7 +8,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, Problem, type CadDiff, type CadSource, type FromCad } from "./api";
 
-const KIND: Record<string, string> = { assembly: "Anläggning", module: "Modul" };
+const KIND: Record<string, string> = { get assembly() { return tr("Anläggning"); }, get module() { return tr("Modul"); } };
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -25,32 +26,32 @@ export function FromCadView({ fromCad, busy, message, problems, onPropose, onClo
   const link = fromCad?.link ?? null;
   const pending = fromCad?.pending ?? null;
   return (
-    <section className="ruta ladda-upp fran-cad" aria-label="Från CAD">
+    <section className="ruta ladda-upp fran-cad" aria-label={tr("Från CAD")}>
       <div className="rad">
-        <h2>Från CAD</h2>
+        <h2>{tr("Från CAD")}</h2>
         <span className="tm-fyll" />
         <button type="button" className="lank" disabled={busy} onClick={onClose}>
-          Tillbaka till Rita
+          {tr("Tillbaka till Rita")}
         </button>
       </div>
       <p className="liten">
-        Välj en anläggning eller en godkänd modul ur TrainMeet CAD. Studio gör förslaget ur spårgrafen; signaler, spårledningar och vägar lägger du till här. Allt är gult tills du bekräftar det. CAD skapar aldrig en station.
+        {tr("Välj en anläggning eller en godkänd modul ur TrainMeet CAD. Studio gör förslaget ur spårgrafen; signaler, spårledningar och vägar lägger du till här. Allt är gult tills du bekräftar det. CAD skapar aldrig en station.")}
       </p>
-      {!fromCad ? <p className="liten">Hämtar dina anläggningar …</p> : null}
+      {!fromCad ? <p className="liten">{tr("Hämtar dina anläggningar …")}</p> : null}
       {fromCad && !fromCad.available ? <p className="liten ladda-gra">{fromCad.reason}</p> : null}
       {link ? (
         <p className="fran-cad-lank">
-          Stationen kommer från <strong>{link.name}</strong>, version {link.revision}. {link.registered ? "CAD visar stationen under Används i." : "CAD vet inte om det än; Studio säger till nästa gång CAD svarar."}
+          {tr("Stationen kommer från")} <strong>{link.name}</strong>, version {link.revision}. {link.registered ? tr("CAD visar stationen under Används i.") : tr("CAD vet inte om det än; Studio säger till nästa gång CAD svarar.")}
         </p>
       ) : null}
       {link && ((link.images ?? []).length || (link.missing ?? []).length) ? (
         <p className="liten" title={(link.missing ?? []).join("\n") || undefined}>
-          Mätbilder för Foto: {(link.images ?? []).length} av {(link.images ?? []).length + (link.missing ?? []).length} moduler, kvar med stationen. Slå på Mätbilden under i Foto i Ställverket.
+          {tr("Mätbilder för Foto:")} {(link.images ?? []).length} {tr("av")} {(link.images ?? []).length + (link.missing ?? []).length} {tr("moduler, kvar med stationen. Slå på Mätbilden under i Foto i Ställverket.")}
         </p>
       ) : null}
       {pending ? (
         <p className="fran-cad-lank gul-rad">
-          Utkastet i Rita kommer från <strong>{pending.name}</strong>, version {pending.revision}. Bekräfta och använd ritningen för att koppla stationen.
+          {tr("Utkastet i Rita kommer från")} <strong>{pending.name}</strong>, version {pending.revision}{tr(". Bekräfta och använd ritningen för att koppla stationen.")}
         </p>
       ) : null}
       {message ? (
@@ -75,10 +76,10 @@ export function FromCadView({ fromCad, busy, message, problems, onPropose, onClo
                   <div>
                     <strong>{source.name}</strong>{" "}
                     <span className="liten">
-                      {KIND[source.kind] ?? source.kind} · {source.scale} · version {source.revision} · {count((source.modules ?? []).length, "modul", "moduler")}
+                      {KIND[source.kind] ?? source.kind} · {source.scale} · version {source.revision} · {count((source.modules ?? []).length, tr("modul"), tr("moduler"))}
                       {source.owner ? ` · ${source.owner}` : ""}
                     </span>
-                    {(source.stations ?? []).length ? <div className="liten">Används i: {(source.stations ?? []).map((s) => s.name).join(", ")}</div> : null}
+                    {(source.stations ?? []).length ? <div className="liten">{tr("Används i:")} {(source.stations ?? []).map((s) => s.name).join(", ")}</div> : null}
                     {!source.ready ? (
                       <ul className="liten fran-cad-problem">
                         {(source.problems ?? []).map((p) => (
@@ -88,14 +89,14 @@ export function FromCadView({ fromCad, busy, message, problems, onPropose, onClo
                     ) : null}
                   </div>
                   <button type="button" className={linked ? "" : "primar"} disabled={busy || !source.ready} onClick={() => onPropose(source)}>
-                    {linked ? "Läs in igen" : "Gör förslaget i Rita"}
+                    {linked ? tr("Läs in igen") : tr("Gör förslaget i Rita")}
                   </button>
                 </li>
               );
             })}
           </ul>
         ) : (
-          <p className="liten">Du har inga anläggningar eller godkända moduler i TrainMeet CAD än. Sätt ihop dem under Anläggningar i CAD.</p>
+          <p className="liten">{tr("Du har inga anläggningar eller godkända moduler i TrainMeet CAD än. Sätt ihop dem under Anläggningar i CAD.")}</p>
         )
       ) : null}
     </section>
@@ -110,39 +111,39 @@ export function DiffView({ diff, onClose }: { diff: CadDiff; onClose?: () => voi
   const kept = diff.kept ?? [];
   const lost = diff.lost ?? [];
   return (
-    <section className="ruta fran-cad-skillnad" aria-label="Skillnaden mot CAD">
+    <section className="ruta fran-cad-skillnad" aria-label={tr("Skillnaden mot CAD")}>
       <div className="rad">
-        <h2>{diff.first ? "Förslaget ur TrainMeet CAD" : "Skillnaden mot förra gången"}</h2>
+        <h2>{diff.first ? tr("Förslaget ur TrainMeet CAD") : tr("Skillnaden mot förra gången")}</h2>
         <span className="tm-fyll" />
         {onClose ? (
           <button type="button" className="lank" onClick={onClose}>
-            Stäng
+            {tr("Stäng")}
           </button>
         ) : null}
       </div>
       {diff.first ? (
         <p className="liten">
-          {count(added.length, "spårbit", "spårbitar")} ur CAD{diff.replaced ? ", i stället för stationens egen ritning när du använder den" : ""}.
+          {count(added.length, tr("spårbit"), tr("spårbitar"))} {tr("ur CAD")}{diff.replaced ? tr(", i stället för stationens egen ritning när du använder den") : ""}.
         </p>
       ) : (
         <p>
           <span className="chip" data-skillnad="nytt">
-            Nytt {added.length}
+            {tr("Nytt")} {added.length}
           </span>{" "}
           <span className="chip" data-skillnad="borta">
-            Borta {removed.length}
+            {tr("Borta")} {removed.length}
           </span>{" "}
           <span className="chip" data-skillnad="flyttat">
-            Flyttat {moved.length}
+            {tr("Flyttat")} {moved.length}
           </span>
         </p>
       )}
       {!diff.first ? (
         <>
           {[
-            ["Nytt, gult", added],
-            ["Borta", removed],
-            ["Flyttat, gult igen", moved],
+            [tr("Nytt, gult"), added],
+            [tr("Borta"), removed],
+            [tr("Flyttat, gult igen"), moved],
           ].map(([title, list]) =>
             (list as typeof added).length ? (
               <div key={title as string}>
@@ -155,10 +156,10 @@ export function DiffView({ diff, onClose }: { diff: CadDiff; onClose?: () => voi
               </div>
             ) : null,
           )}
-          {kept.length ? <p className="ok">Kvar av det du har lagt till: {kept.join(", ")}.</p> : null}
+          {kept.length ? <p className="ok">{tr("Kvar av det du har lagt till:")} {kept.join(", ")}.</p> : null}
           {lost.length ? (
             <div className="liten">
-              <p>Granska det som tappat sin koppling i Rita.</p>
+              <p>{tr("Granska det som tappat sin koppling i Rita.")}</p>
               <ul>
                 {lost.map((l) => (
                   <li key={l}>{l}</li>
@@ -166,7 +167,7 @@ export function DiffView({ diff, onClose }: { diff: CadDiff; onClose?: () => voi
               </ul>
             </div>
           ) : null}
-          {!diff.panel ? <p className="liten">Motorn lägger ut panelen på nytt; rita om den om du vill.</p> : null}
+          {!diff.panel ? <p className="liten">{tr("Motorn lägger ut panelen på nytt; rita om den om du vill.")}</p> : null}
         </>
       ) : null}
     </section>
@@ -190,7 +191,7 @@ export function FranCad({ onProposal, onClose }: {
     try {
       await work();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Det gick inte.");
+      setMessage(error instanceof Error ? error.message : tr("Det gick inte."));
       setProblems(error instanceof Problem ? error.problems : []);
     } finally {
       setBusy(false);

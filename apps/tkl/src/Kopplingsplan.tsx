@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 // Koppla in uses the station's schematic geometry, including the owner's
 // positioning. A colour here describes an address, never a cleared route.
 import { useState, type KeyboardEvent } from "react";
@@ -28,31 +29,31 @@ export function Kopplingsplan({ view, plan, failed, filter, chosen, onFilter, on
   const panel = matching?.panel;
   const shown = filter ? items.filter((o) => o.kind === filter) : items;
   return (
-    <section className="kopplingsplan" aria-label="Kopplingslägen">
+    <section className="kopplingsplan" aria-label={tr("Kopplingslägen")}>
       <div className="koppla-filter">
-        <div role="group" aria-label="Visa på spårplanen">
+        <div role="group" aria-label={tr("Visa på spårplanen")}>
           {kinds.map((kind) => {
             const n = kind ? items.filter((o) => o.kind === kind).length : items.length;
             return (
               <button key={kind ?? "alla"} type="button" aria-pressed={kind === filter} disabled={!n} onClick={() => onFilter(kind)}>
-                {kind ? KIND_TITLE[kind] : "Alla"} <span>{n}</span>
+                {kind ? KIND_TITLE[kind] : tr("Alla")} <span>{n}</span>
               </button>
             );
           })}
         </div>
         {view.level_3.on && view.loconet.connected ? (
-          <span className="liten">På nivå 3 körs bara gröna objekt och Utan adress.</span>
+          <span className="liten">{tr("På nivå 3 körs bara gröna objekt och Utan adress.")}</span>
         ) : null}
-        {panel ? <button className="lank" type="button" aria-pressed={zoom} onClick={() => setZoom(!zoom)}>{zoom ? "Visa hela" : "Förstora"}</button> : null}
+        {panel ? <button className="lank" type="button" aria-pressed={zoom} onClick={() => setZoom(!zoom)}>{zoom ? tr("Visa hela") : tr("Förstora")}</button> : null}
       </div>
       {panel ? (
         <div className={zoom ? "koppla-bild stor" : "koppla-bild"} tabIndex={zoom ? 0 : undefined}>
           <Schematic panel={panel} circuits={matching.circuits ?? {}} items={items} filter={filter} chosen={chosen} onPick={onPick}
             reserved={view.question?.kind ?? view.learning?.kind} choices={view.question?.choices ?? []} />
-          {view.question?.kind === "track_circuit" ? <span className="givarsvar">Givare {view.question.address}</span> : null}
+          {view.question?.kind === "track_circuit" ? <span className="givarsvar">{tr("Givare")} {view.question.address}</span> : null}
         </div>
       ) : (
-        <p className="tom">{view.model_revision && !matching && !failed ? "Väntar på stationens spårplan." : "Spårplanen kan inte visas. Välj ett objekt i listan."}</p>
+        <p className="tom">{view.model_revision && !matching && !failed ? tr("Väntar på stationens spårplan.") : tr("Spårplanen kan inte visas. Välj ett objekt i listan.")}</p>
       )}
       <div className="koppla-tecken">
         {states.map((state) => (
@@ -107,7 +108,7 @@ function Schematic({ panel, circuits, items, filter, chosen, onPick, reserved, c
   }
   function marker(o?: KopplaObject) {
     if (!o || (filter && o.kind !== filter && o.kind !== reserved)) return { className: o ? "dampad" : "utan-objekt" };
-    const title = o.kind === "switch" ? "Växel " : o.kind === "signal" ? "Signal " : "";
+    const title = o.kind === "switch" ? tr("Växel ") : o.kind === "signal" ? "Signal " : "";
     const label = title + o.name + ", " + STATE_LABEL[o.state];
     if (o.kind === reserved && !choices.includes(o.name)) {
       return { role: "img", "aria-label": label, "data-lage": o.state, "data-fraga": chosen[o.kind] === o.name };
@@ -129,7 +130,7 @@ function Schematic({ panel, circuits, items, filter, chosen, onPick, reserved, c
     };
   }
   return (
-    <svg role="group" aria-label="Stationens spårplan" viewBox={`${left} ${box.y} ${right - left} ${box.height}`}
+    <svg role="group" aria-label={tr("Stationens spårplan")} viewBox={`${left} ${box.y} ${right - left} ${box.height}`}
       style={{ fontSize: font }} preserveAspectRatio="xMidYMid meet">
       {[...grouped].map(([track, lines]) => (
         <g key={track?.name ?? ""} {...marker(track)}>

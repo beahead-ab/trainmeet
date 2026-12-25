@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 // STV-05, STV-18, TKL33. Identify numbered windows, not physical connectors.
 // Only the number and window size travel over the same-origin channel. It
 // never carries a station command, a key, a login or traffic information.
@@ -144,10 +145,10 @@ export function useScreens(station: string, current: number, instance?: string |
       ok = false;
     }
     if (!ok && n !== current) {
-      setMessage("Kunde inte spara för den andra skärmen. Gör valet i det fönstret.");
+      setMessage(tr("Kunde inte spara för den andra skärmen. Gör valet i det fönstret."));
       return false;
     }
-    setMessage(ok ? "" : "Webbläsaren kan inte spara. Valet gäller tills du stänger det här fönstret.");
+    setMessage(ok ? "" : tr("Webbläsaren kan inte spara. Valet gäller tills du stänger det här fönstret."));
     setChoices(old => ({ ...old, [n]: next }));
     return ok;
   }

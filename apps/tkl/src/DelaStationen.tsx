@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 // Studio › Dela stationen (#87 del b, TKL97–TKL103): the owner divides the station into parts.
 // A part has a name, and is its own driftplats in Hubben with an id and a signature when it is
 // staffed on its own (TKL101). Its area is drawn on the station's panel, section by section,
@@ -28,7 +29,7 @@ import {
   renameStreet,
   routesOutAt,
   setBorder,
-  SIDES,
+  sidesOptions,
   streetsAt,
   toggleRouteOut,
   TOOLS,
@@ -44,7 +45,7 @@ import "./dela.css";
 
 const SAVE_AFTER_MS = 400;
 const REVIEW = "Stationen eller delarna har ändrats. Åtgärden stoppades. Granska det nya underlaget innan du fortsätter.";
-const STATES: Record<string, string> = { draft: "Utkast, sparat på datorn", in_use: "Används i Ställverket" };
+const STATES: Record<string, string> = { get draft() { return tr("Utkast, sparat på datorn"); }, get in_use() { return tr("Används i Ställverket"); } };
 
 export function DelaStationen({ onChanged }: { onChanged?: () => void }) {
   const [plan, setPlan] = useState<TrackPlan | null | undefined>(undefined);
@@ -85,14 +86,14 @@ export function DelaStationen({ onChanged }: { onChanged?: () => void }) {
       setPlan(current.drawing);
       load(current.view);
       setRetryRead(null);
-      if (review) setMessage(REVIEW);
-      else if (used) setMessage(used.revision === current.view.revision ? USED :
-        "Delarna togs i bruk. Stationen ändrades sedan igen. Granska det nya underlaget.");
+      if (review) setMessage(tr(REVIEW));
+      else if (used) setMessage(used.revision === current.view.revision ? tr(USED) :
+        tr("Delarna togs i bruk. Stationen ändrades sedan igen. Granska det nya underlaget."));
     } catch (error) {
       if (token !== reading.current) return;
       setRetryRead({ review, used });
-      const reason = error instanceof Error ? error.message : "TKL svarar inte.";
-      setMessage((review ? "Ditt äldre underlag stoppades. " : used ? "Delarna togs i bruk. " : "") + reason);
+      const reason = error instanceof Error ? error.message : tr("TKL svarar inte.");
+      setMessage((review ? tr("Ditt äldre underlag stoppades. ") : used ? tr("Delarna togs i bruk. ") : "") + reason);
     } finally {
       if (token === reading.current) setBusy(false);
     }
@@ -152,7 +153,7 @@ export function DelaStationen({ onChanged }: { onChanged?: () => void }) {
         await refresh(true);
         return;
       }
-      setMessage(error instanceof Error ? error.message : "Det gick inte.");
+      setMessage(error instanceof Error ? error.message : tr("Det gick inte."));
       setProblems(error instanceof Problem ? error.problems : []);
     } finally {
       setBusy(false);
@@ -161,16 +162,16 @@ export function DelaStationen({ onChanged }: { onChanged?: () => void }) {
 
   if (retryRead) return (
     <div className="tom-sida" role="alert" ref={notice} tabIndex={-1}>
-      <p>{message || "Hämtar stationen …"}</p>
-      <button type="button" disabled={busy} onClick={() => void refresh(retryRead.review, retryRead.used)}>Läs in igen</button>
+      <p>{message || tr("Hämtar stationen …")}</p>
+      <button type="button" disabled={busy} onClick={() => void refresh(retryRead.review, retryRead.used)}>{tr("Läs in igen")}</button>
     </div>
   );
 
-  if (plan === undefined || (plan && !view)) return <p className="tom">{message || "Hämtar stationen …"}</p>;
+  if (plan === undefined || (plan && !view)) return <p className="tom">{message || tr("Hämtar stationen …")}</p>;
   if (!plan?.panel || !view) {
     return (
       <div className="tom-sida">
-        <p>{message || "Stationen har ingen spårplan att dela. Importera eller rita stationen först, i Spårplan eller Rita."}</p>
+        <p>{message || tr("Stationen har ingen spårplan att dela. Importera eller rita stationen först, i Spårplan eller Rita.")}</p>
       </div>
     );
   }
@@ -254,46 +255,46 @@ export function DelaVy({ plan, view, parts, chosen, tool, side, marked, detail =
   };
   const hint = TOOLS.find((t) => t.tool === tool)?.hint ?? "";
   const choosePart = (
-    <nav className="spar-val dela-delar" aria-label="Delar">
+    <nav className="spar-val dela-delar" aria-label={tr("Delar")}>
       {parts.map((p) => (
         <button key={p.id} type="button" aria-pressed={p.id === chosen} onClick={() => onChoose(p.id)}>
           {p.name || p.id}
         </button>
       ))}
-      <button type="button" onClick={add}>+ Ny del</button>
+      <button type="button" onClick={add}>{tr("+ Ny del")}</button>
     </nav>
   );
   return (
     <div className="dela">
       <div className="sidrubrik">
-        <h1>Dela stationen</h1>
-        <p className="liten">Rita varje dels område och välj vem som styr gränsväxlarna. Delarna använder samma ställverk.</p>
+        <h1>{tr("Dela stationen")}</h1>
+        <p className="liten">{tr("Rita varje dels område och välj vem som styr gränsväxlarna. Delarna använder samma ställverk.")}</p>
       </div>
       <div className="rad dela-status">
         <span role="status" className={`chip ${draft || saving || saveError !== null ? "" : "gron"}`}>
-          {saving ? "Sparar …" : saveError !== null ? "Ej sparat" : STATES[view.state] ?? view.state}
+          {saving ? tr("Sparar …") : saveError !== null ? tr("Ej sparat") : STATES[view.state] ?? view.state}
         </span>
         {saveError !== null ? (
-          <button type="button" disabled={busy} onClick={onRetry}>Spara igen</button>
+          <button type="button" disabled={busy} onClick={onRetry}>{tr("Spara igen")}</button>
         ) : !saving ? (
-          <span className="liten">{blocking ? `${blocking} problem att rätta före Använd` : draft ? "Inga problem: delarna kan användas." : null}</span>
+          <span className="liten">{blocking ? tr("{0} problem att rätta före Använd", blocking) : draft ? tr("Inga problem: delarna kan användas.") : null}</span>
         ) : null}
         <span className="tm-fyll" />
         <button type="button" className="lank" disabled={busy || saving || (!draft && saveError === null)} onClick={onForget}>
-          Släng utkastet
+          {tr("Släng utkastet")}
         </button>
         <button type="button" className="primar" disabled={busy || saving || saveError !== null || !draft || blocking > 0} onClick={onUse}>
-          Använd
+          {tr("Använd")}
         </button>
       </div>
       {saveError !== null ? (
         <div className="fel" role="alert">
-          <p>Delarna sparades inte. Spara igen innan du lämnar sidan.</p>
+          <p>{tr("Delarna sparades inte. Spara igen innan du lämnar sidan.")}</p>
           <p>{saveError}</p>
         </div>
       ) : null}
       {message ? (
-        <div className={problems.length || message === REVIEW ? "fel" : "notis"} role="alert" ref={notice} tabIndex={-1}>
+        <div className={problems.length || message === tr(REVIEW) ? "fel" : "notis"} role="alert" ref={notice} tabIndex={-1}>
           <p>{message}</p>
           {problems.length ? (
             <ul>
@@ -307,8 +308,8 @@ export function DelaVy({ plan, view, parts, chosen, tool, side, marked, detail =
       {part ? (
         <>
           <div className="dela-yta">
-            <section className="ruta dela-panel-ruta" aria-label="Panelen">
-              <nav className="spar-val" aria-label="Verktyg">
+            <section className="ruta dela-panel-ruta" aria-label={tr("Panelen")}>
+              <nav className="spar-val" aria-label={tr("Verktyg")}>
                 {TOOLS.map((t) => (
                   <button key={t.tool} type="button" aria-pressed={tool === t.tool} onClick={() => onTool(t.tool)}>
                     {t.label}
@@ -318,7 +319,7 @@ export function DelaVy({ plan, view, parts, chosen, tool, side, marked, detail =
               <p className="liten">{hint}</p>
               <button type="button" className="dela-hoppa" onClick={(event) => {
                 event.currentTarget.closest(".dela-yta")?.querySelector<HTMLButtonElement>('.dela-delar button[aria-pressed="true"]')?.focus();
-              }}>Hoppa till vald del</button>
+              }}>{tr("Hoppa till vald del")}</button>
               <DelaPanel
                 panel={panel}
                 part={part}
@@ -335,19 +336,19 @@ export function DelaVy({ plan, view, parts, chosen, tool, side, marked, detail =
               <div className="rad dela-skala">
                 <div className="liten forklaring">
                   <span><i className="dela-omrade" />{part.name || part.id}</span>
-                  <span><i className="dela-ring" />Gränsväxel</span>
-                  <span><i className="dela-egen" />Egen växel</span>
-                  {parts.length > 1 ? <span><i className="dela-annan" />Annan del</span> : null}
+                  <span><i className="dela-ring" />{tr("Gränsväxel")}</span>
+                  <span><i className="dela-egen" />{tr("Egen växel")}</span>
+                  {parts.length > 1 ? <span><i className="dela-annan" />{tr("Annan del")}</span> : null}
                 </div>
-                <div className="spar-val" role="group" aria-label="Förstoring">
-                  <button type="button" aria-pressed={!detail} onClick={() => onDetail(false)}>Översikt</button>
-                  <button type="button" aria-pressed={detail} onClick={() => onDetail(true)}>Närbild</button>
+                <div className="spar-val" role="group" aria-label={tr("Förstoring")}>
+                  <button type="button" aria-pressed={!detail} onClick={() => onDetail(false)}>{tr("Översikt")}</button>
+                  <button type="button" aria-pressed={detail} onClick={() => onDetail(true)}>{tr("Närbild")}</button>
                 </div>
               </div>
             </section>
             <div className="dela-val">
-              <h2>Delar</h2>
-              <p className="dela-station"><strong>Stationen</strong> <span className="liten">Tågklareraren styr det som ligger utanför delarna.</span></p>
+              <h2>{tr("Delar")}</h2>
+              <p className="dela-station"><strong>{tr("Stationen")}</strong> <span className="liten">{tr("Tågklareraren styr det som ligger utanför delarna.")}</span></p>
               {choosePart}
               <DelForm
                 part={part}
@@ -369,8 +370,8 @@ export function DelaVy({ plan, view, parts, chosen, tool, side, marked, detail =
             </div>
           </div>
           <div className="dela-listor dela-vagar">
-            <div className="spar-val dela-ande" role="group" aria-label="Ände">
-              {SIDES.map(([id, name]) => (
+            <div className="spar-val dela-ande" role="group" aria-label={tr("Ände")}>
+              {sidesOptions().map(([id, name]) => (
                 <button key={id} type="button" aria-pressed={side === id} onClick={() => onSide(id)}>
                   {name}
                 </button>
@@ -383,13 +384,13 @@ export function DelaVy({ plan, view, parts, chosen, tool, side, marked, detail =
       ) : (
         <>
           {choosePart}
-          <p className="tom">Stationen har inga delar. Tryck Ny del för att dela den.</p>
+          <p className="tom">{tr("Stationen har inga delar. Tryck Ny del för att dela den.")}</p>
         </>
       )}
       {saving || saveError !== null ? (
-        <section className="kolumn dela-kontroller" aria-label="Kontroller">
-          <h2>Kontroller</h2>
-          <p>Stationen kontrollerar ändringarna när de sparas.</p>
+        <section className="kolumn dela-kontroller" aria-label={tr("Kontroller")}>
+          <h2>{tr("Kontroller")}</h2>
+          <p>{tr("Stationen kontrollerar ändringarna när de sparas.")}</p>
         </section>
       ) : <Kontroller list={list} parts={parts} onShow={show} />}
     </div>
@@ -476,10 +477,10 @@ export function DelaPanel({ panel, part, parts, found, sections, tool, marked, d
   }
   const labels = arrangeNames(names, keepClear, scale, u, box);
   return (
-    <div className="panel-ram" tabIndex={detail ? 0 : undefined} aria-label={detail ? "Rulla i närbilden" : undefined}>
+    <div className="panel-ram" tabIndex={detail ? 0 : undefined} aria-label={detail ? tr("Rulla i närbilden") : undefined}>
       <svg className="panel schematisk dela-svg" data-detail={detail ? "ja" : "nej"} data-tool={tool}
         style={detail ? { minWidth: Math.ceil(40 * box.width / u) } : undefined}
-        viewBox={`${round(box.x)} ${round(box.y)} ${round(box.width)} ${round(box.height)}`} role="group" aria-label={`${part.name}s område på panelen`} preserveAspectRatio="xMidYMid meet">
+        viewBox={`${round(box.x)} ${round(box.y)} ${round(box.width)} ${round(box.height)}`} role="group" aria-label={tr("{0}s område på panelen", part.name)} preserveAspectRatio="xMidYMid meet">
         <rect x={box.x} y={box.y} width={box.width} height={box.height} className="botten" />
         {/* Tint only the actual pieces. A bounding polygon would include
             neighbouring tracks and hide gaps when an area has several arms. */}
@@ -498,7 +499,7 @@ export function DelaPanel({ panel, part, parts, found, sections, tool, marked, d
                 className={`${kind}${isMarked("piece", line.piece) ? " dela-markerad" : ""}`}
                 points={points(line.cells, scale)}
                 strokeWidth={round((mine.piece(line.piece) ? 0.2 : 0.14) * u)}
-                {...(pieceButton ? { role: "button", tabIndex: 0, "aria-label": `Spårbit ${line.piece}`, "aria-pressed": mine.piece(line.piece), onClick: click, onKeyDown: press(click), style: { cursor: "pointer" } } : {})}
+                {...(pieceButton ? { role: "button", tabIndex: 0, "aria-label": tr("Spårbit {0}", line.piece), "aria-pressed": mine.piece(line.piece), onClick: click, onKeyDown: press(click), style: { cursor: "pointer" } } : {})}
               />
             );
           })}
@@ -514,7 +515,7 @@ export function DelaPanel({ panel, part, parts, found, sections, tool, marked, d
             const own = mine.switch(s.number);
             const at = border.get(s.number);
             const click = () => onSwitch(s.number);
-            const said = at ? `gränsväxel, ${at.owner === "part" ? "delens" : "stationens"}, mot delen ${at.towards_part}` : own ? "delens egen" : "";
+            const said = at ? tr("gränsväxel, {0}, mot delen {1}", at.owner === "part" ? tr("delens") : tr("stationens"), at.towards_part) : own ? tr("delens egen") : "";
             return (
               <g
                 key={s.node}
@@ -522,9 +523,9 @@ export function DelaPanel({ panel, part, parts, found, sections, tool, marked, d
                 data-own={own ? "ja" : undefined}
                 data-border={at ? at.owner ?? "station" : undefined}
                 className={isMarked("switch", s.number) ? "dela-markerad" : undefined}
-                {...(switchButton ? { role: "button", tabIndex: 0, "aria-label": `Växel ${s.number}`, "aria-pressed": tool === "border" ? !!at : own, onClick: click, onKeyDown: press(click), style: { cursor: "pointer" } } : {})}
+                {...(switchButton ? { role: "button", tabIndex: 0, "aria-label": tr("Växel {0}", s.number), "aria-pressed": tool === "border" ? !!at : own, onClick: click, onKeyDown: press(click), style: { cursor: "pointer" } } : {})}
               >
-                <title>{`Växel ${s.number}${said ? ` · ${said}` : ""}`}</title>
+                <title>{tr("Växel {0}{1}", s.number, said ? ` · ${said}` : "")}</title>
                 <circle cx={round(s.cell[0] * dx)} cy={round(s.cell[1] * dy)} r={round((at ? 0.4 : 0.22) * u)} className={at ? "grans" : own ? "egen" : "vaxel"} strokeWidth={round(0.1 * u)} />
               </g>
             );
@@ -544,7 +545,7 @@ export function DelaPanel({ panel, part, parts, found, sections, tool, marked, d
                 className={isMarked("signal", s.name) ? "dela-markerad" : undefined}
                 {...(signalButton ? { role: "button", tabIndex: 0, "aria-label": `Signal ${s.name}`, "aria-pressed": tool === "border_signals" ? atBorder : inside, onClick: click, onKeyDown: press(click), style: { cursor: "pointer" } } : {})}
               >
-                <title>{`Signal ${s.name}${atBorder ? " · vid gränsen" : inside ? " · i området" : ""}`}</title>
+                <title>{`Signal ${s.name}${atBorder ? tr(" · vid gränsen") : inside ? tr(" · i området") : ""}`}</title>
                 <circle cx={round(s.symbol[0] * dx)} cy={round(s.symbol[1] * dy)} r={round(Math.min(0.3 * u, hitRadius(s.symbol, centres, scale, u) * 0.84))} className={atBorder ? "grans" : inside ? "egen" : "signal"} strokeWidth={round(0.08 * u)} />
               </g>
             );
@@ -568,31 +569,31 @@ export function DelaPanel({ panel, part, parts, found, sections, tool, marked, d
 function DelForm({ part, parts, area, onPart, onRemove }: { part: StationPart; parts: StationPart[]; area: number; onPart: (part: StationPart) => void; onRemove: () => void }) {
   const idWrong = !validId(part.id) || parts.filter((p) => p.id === part.id).length > 1;
   return (
-    <section className="ruta dela-del" aria-label="Delen">
+    <section className="ruta dela-del" aria-label={tr("Delen")}>
       <label>
-        Namn
-        <input aria-label="Delens namn" value={part.name} onChange={(e) => onPart(renamed(part, e.target.value, parts))} />
+        {tr("Namn")}
+        <input aria-label={tr("Delens namn")} value={part.name} onChange={(e) => onPart(renamed(part, e.target.value, parts))} />
       </label>
-      <p className="dela-storlek"><strong>Område</strong> · {area === 1 ? "1 spårbit" : `${area} spårbitar`} · {(part.switches ?? []).length} egna växlar</p>
+      <p className="dela-storlek"><strong>{tr("Område")}</strong> · {area === 1 ? tr("1 spårbit") : tr("{0} spårbitar", area)} · {(part.switches ?? []).length} {tr("egna växlar")}</p>
       <label className="kryss">
         <input type="checkbox" checked={!!part.own_place} onChange={(e) => onPart({ ...part, own_place: e.target.checked })} />
-        <span><strong>Egen driftplats i Hubben</strong><br />Bemannas för sig på träffen.</span>
+        <span><strong>{tr("Egen driftplats i Hubben")}</strong><br />{tr("Bemannas för sig på träffen.")}</span>
       </label>
       {part.own_place ? (
         <label>
-          Signatur
-          <input aria-label="Driftplatsens signatur" className="tm-mono" value={part.code ?? ""} placeholder={part.name} onChange={(e) => onPart({ ...part, code: e.target.value || null })} />
+          {tr("Signatur")}
+          <input aria-label={tr("Driftplatsens signatur")} className="tm-mono" value={part.code ?? ""} placeholder={part.name} onChange={(e) => onPart({ ...part, code: e.target.value || null })} />
         </label>
       ) : (
-        <p className="liten">Delen syns inte i Hubben när samma person kör den och stationen.</p>
+        <p className="liten">{tr("Delen syns inte i Hubben när samma person kör den och stationen.")}</p>
       )}
       <label>
         Id
-        <input aria-label="Delens id" className="tm-mono" value={part.id} aria-invalid={idWrong} onChange={(e) => onPart({ ...part, id: e.target.value.trim() })} />
+        <input aria-label={tr("Delens id")} className="tm-mono" value={part.id} aria-invalid={idWrong} onChange={(e) => onPart({ ...part, id: e.target.value.trim() })} />
       </label>
-      <p className="liten">Öppna /del/{part.id} med samma PIN som TKL.</p>
+      <p className="liten">{tr("Öppna /del/")}{part.id} {tr("med samma PIN som TKL.")}</p>
       <button type="button" className="lank" onClick={onRemove}>
-        Ta bort delen
+        {tr("Ta bort delen")}
       </button>
     </section>
   );
@@ -604,15 +605,15 @@ function Gransvaxlar({ part, found, marked, onEdit, onMark }: ListProps & { onMa
   const border = part.border ?? [];
   const missing = (found?.border_switches ?? []).filter((b) => !border.some((m) => m.switch === b.switch));
   return (
-    <section className="ruta" aria-label="Gränsväxlar">
-      <h2>Gränsväxlar</h2>
+    <section className="ruta" aria-label={tr("Gränsväxlar")}>
+      <h2>{tr("Gränsväxlar")}</h2>
       {border.length ? (
         <table className="dela-grans">
           <thead>
             <tr>
-              <th>Växel</th>
-              <th>Ägare</th>
-              <th>Mot delen</th>
+              <th>{tr("Växel")}</th>
+              <th>{tr("Ägare")}</th>
+              <th>{tr("Mot delen")}</th>
               <th />
             </tr>
           </thead>
@@ -620,28 +621,28 @@ function Gransvaxlar({ part, found, marked, onEdit, onMark }: ListProps & { onMa
             {border.map((b) => (
               <tr key={b.switch} data-border-row={b.switch} className={marked?.kind === "switch" && marked.id === b.switch ? "dela-markerad" : undefined}
                 onFocus={() => onMark({ kind: "switch", id: b.switch })}>
-                <td data-rubrik="Växel" className="tm-mono">
-                  <button type="button" className="dela-hitta" aria-label={`Visa växel ${b.switch} på panelen`} onClick={(event) => {
+                <td data-rubrik={tr("Växel")} className="tm-mono">
+                  <button type="button" className="dela-hitta" aria-label={tr("Visa växel {0} på panelen", b.switch)} onClick={(event) => {
                     onMark({ kind: "switch", id: b.switch });
                     const target = event.currentTarget.closest(".dela-yta")?.querySelector(`[data-switch="${CSS.escape(b.switch)}"]`);
                     target?.scrollIntoView({ block: "center", inline: "center" });
                   }}>{b.switch}</button>
                 </td>
-                <td data-rubrik="Ägare">
-                  <select aria-label={`Ägare för ${b.switch}`} value={b.owner ?? "station"} onChange={(e) => onEdit((p) => setBorder(p, b.switch, { owner: e.target.value as BorderOwner }))}>
-                    <option value="station">Stationen</option>
-                    <option value="part">Delen</option>
+                <td data-rubrik={tr("Ägare")}>
+                  <select aria-label={tr("Ägare för {0}", b.switch)} value={b.owner ?? "station"} onChange={(e) => onEdit((p) => setBorder(p, b.switch, { owner: e.target.value as BorderOwner }))}>
+                    <option value="station">{tr("Stationen")}</option>
+                    <option value="part">{tr("Delen")}</option>
                   </select>
                 </td>
-                <td data-rubrik="Mot delen">
-                  <select aria-label={`Läge mot delen för ${b.switch}`} value={b.towards_part} onChange={(e) => onEdit((p) => setBorder(p, b.switch, { towards_part: e.target.value as "+" | "-" }))}>
-                    <option value="+">+ rakt</option>
-                    <option value="-">− avvikande</option>
+                <td data-rubrik={tr("Mot delen")}>
+                  <select aria-label={tr("Läge mot delen för {0}", b.switch)} value={b.towards_part} onChange={(e) => onEdit((p) => setBorder(p, b.switch, { towards_part: e.target.value as "+" | "-" }))}>
+                    <option value="+">{tr("+ rakt")}</option>
+                    <option value="-">{tr("− avvikande")}</option>
                   </select>
                 </td>
                 <td>
-                  <button type="button" className="lank" aria-label={`Ta bort gränsväxel ${b.switch}`} onClick={() => onEdit((p) => ({ ...p, border: (p.border ?? []).filter((m) => m.switch !== b.switch) }))}>
-                    Ta bort
+                  <button type="button" className="lank" aria-label={tr("Ta bort gränsväxel {0}", b.switch)} onClick={() => onEdit((p) => ({ ...p, border: (p.border ?? []).filter((m) => m.switch !== b.switch) }))}>
+                    {tr("Ta bort")}
                   </button>
                 </td>
               </tr>
@@ -649,14 +650,14 @@ function Gransvaxlar({ part, found, marked, onEdit, onMark }: ListProps & { onMa
           </tbody>
         </table>
       ) : (
-        <p className="tom">Inga gränsväxlar.</p>
+        <p className="tom">{tr("Inga gränsväxlar.")}</p>
       )}
       {missing.length ? (
         <p className="liten">
-          Vid gränsen:{" "}
+          {tr("Vid gränsen:")}{" "}
           {missing.map((b) => (
             <button key={b.switch} type="button" className="lank" onClick={() => onEdit((p) => ({ ...p, border: [...(p.border ?? []), b] }))}>
-              + {b.switch} ({b.towards_part} mot delen)
+              + {b.switch} ({b.towards_part} {tr("mot delen)")}
             </button>
           ))}
         </p>
@@ -670,15 +671,15 @@ type BorderOwner = "station" | "part";
 function Regler({ part, onEdit }: Omit<ListProps, "found">) {
   const rules = part.rules ?? { lays_towards_part: true, one_way: true };
   return (
-    <section className="ruta" aria-label="Regler">
-      <h2>Regler vid gränsen</h2>
+    <section className="ruta" aria-label={tr("Regler")}>
+      <h2>{tr("Regler vid gränsen")}</h2>
       <label className="kryss">
         <input type="checkbox" checked={rules.lays_towards_part ?? true} onChange={(e) => onEdit((p) => ({ ...p, rules: { ...rules, lays_towards_part: e.target.checked } }))} />
-        Delen får lägga stationens gränsväxlar mot sitt område, aldrig ut.
+        {tr("Delen får lägga stationens gränsväxlar mot sitt område, aldrig ut.")}
       </label>
       <label className="kryss">
         <input type="checkbox" checked={rules.one_way ?? true} onChange={(e) => onEdit((p) => ({ ...p, rules: { ...rules, one_way: e.target.checked } }))} />
-        En godkänd väg kan bara lämnas tillbaka av delen.
+        {tr("En godkänd väg kan bara lämnas tillbaka av delen.")}
       </label>
     </section>
   );
@@ -693,9 +694,9 @@ function Gator({ part, found, side, marked, onEdit }: ListProps & { side: PartSi
   const offered = streetsAt(found, part, side);
   const streets = part.streets ?? [];
   return (
-    <section className="ruta" aria-label="Växelgator">
-      <h2>Växelgator</h2>
-      <p className="liten">Välj ände och spår. TKL räknar fram växlarna ur spårplanen; namnge gatan som knappen ska säga den.</p>
+    <section className="ruta" aria-label={tr("Växelgator")}>
+      <h2>{tr("Växelgator")}</h2>
+      <p className="liten">{tr("Välj ände och spår. TKL räknar fram växlarna ur spårplanen; namnge gatan som knappen ska säga den.")}</p>
       <div className="dela-erbjudna">
         {offered.length ? (
           offered.map((s: SwitchStreet) => (
@@ -704,19 +705,19 @@ function Gator({ part, found, side, marked, onEdit }: ListProps & { side: PartSi
             </button>
           ))
         ) : (
-          <span className="liten">Inga fler spår att nå från den änden.</span>
+          <span className="liten">{tr("Inga fler spår att nå från den änden.")}</span>
         )}
       </div>
       {streets.length ? (
         <ul className="dela-lista">
           {streets.map((s) => (
             <li key={s.id} data-street={s.id} className={marked?.kind === "street" && marked.id === s.id ? "dela-markerad" : undefined}>
-              <input aria-label={`Namn på gatan ${s.id}`} value={s.name} onChange={(e) => onEdit((p) => renameStreet(p, s.id, e.target.value))} />
+              <input aria-label={tr("Namn på gatan {0}", s.id)} value={s.name} onChange={(e) => onEdit((p) => renameStreet(p, s.id, e.target.value))} />
               <span className="liten">
-                {s.side === "left" ? "vänster" : s.side === "right" ? "höger" : ""} → {s.track} · <span className="tm-mono">{positionsText(s.positions)}</span>
+                {s.side === "left" ? tr("vänster") : s.side === "right" ? tr("höger") : ""} → {s.track} · <span className="tm-mono">{positionsText(s.positions)}</span>
               </span>
               <button type="button" className="lank" onClick={() => onEdit((p) => removeStreet(p, s.id))}>
-                Ta bort
+                {tr("Ta bort")}
               </button>
             </li>
           ))}
@@ -730,9 +731,9 @@ function VagarUt({ part, found, side, marked, onEdit }: ListProps & { side: Part
   const offered = routesOutAt(found, side);
   const chosen = part.routes_out ?? [];
   return (
-    <section className="ruta" aria-label="Vägar ut">
-      <h2>Vägar ut</h2>
-      <p className="liten">Stationens växlingsvägar som börjar i området och lämnar det. Delen begär dem, och stationen lägger dem (RANG-03).</p>
+    <section className="ruta" aria-label={tr("Vägar ut")}>
+      <h2>{tr("Vägar ut")}</h2>
+      <p className="liten">{tr("Stationens växlingsvägar som börjar i området och lämnar det. Delen begär dem, och stationen lägger dem (RANG-03).")}</p>
       <ul className="dela-lista dela-erbjudna-vagar">
         {offered.map((r: RouteOut) => (
           <li key={`${r.start}|${r.end}`}>
@@ -741,22 +742,22 @@ function VagarUt({ part, found, side, marked, onEdit }: ListProps & { side: Part
               <span className="tm-mono">
                 {r.start} → {r.end}
               </span>
-              <span className="liten">spår {r.track}</span>
+              <span className="liten">{tr("spår")} {r.track}</span>
             </label>
           </li>
         ))}
-        {offered.length ? null : <li className="liten">Inga vägar lämnar området åt det hållet.</li>}
+        {offered.length ? null : <li className="liten">{tr("Inga vägar lämnar området åt det hållet.")}</li>}
       </ul>
       {chosen.length ? (
         <ul className="dela-lista">
           {chosen.map((r) => (
             <li key={r.id} data-route-out={r.id} className={marked?.kind === "route_out" && marked.id === r.id ? "dela-markerad" : undefined}>
-              <input aria-label={`Namn på vägen ut ${r.id}`} value={r.name} onChange={(e) => onEdit((p) => renameRouteOut(p, r.id, e.target.value))} />
+              <input aria-label={tr("Namn på vägen ut {0}", r.id)} value={r.name} onChange={(e) => onEdit((p) => renameRouteOut(p, r.id, e.target.value))} />
               <span className="liten tm-mono">
                 {r.start} → {r.end}
               </span>
               <button type="button" className="lank" onClick={() => onEdit((p) => toggleRouteOut(p, r))}>
-                Ta bort
+                {tr("Ta bort")}
               </button>
             </li>
           ))}
@@ -769,21 +770,21 @@ function VagarUt({ part, found, side, marked, onEdit }: ListProps & { side: Part
 function Kontroller({ list, parts, onShow }: { list: DelaCheck[]; parts: StationPart[]; onShow: (check: DelaCheck) => void }): ReactNode {
   const name = (id: string | null | undefined) => parts.find((p) => p.id === id)?.name ?? id ?? "";
   return (
-    <section className="kolumn dela-kontroller" aria-label="Kontroller">
-      <h2>Kontroller</h2>
+    <section className="kolumn dela-kontroller" aria-label={tr("Kontroller")}>
+      <h2>{tr("Kontroller")}</h2>
       {list.length ? (
         <ul className="dela-lista">
           {list.map((c, i) => (
             <li key={`${c.text}${i}`}>
               <button type="button" className={`dela-kontroll ${c.problem ?? true ? "problem" : "not"}`} data-check={c.kind ? `${c.kind}:${c.id ?? ""}` : undefined} onClick={() => onShow(c)}>
-                {c.problem ?? true ? "Problem" : "Att veta"}
+                {c.problem ?? true ? tr("Problem") : tr("Att veta")}
                 {c.part ? ` · ${name(c.part)}` : ""}: {c.text}
               </button>
             </li>
           ))}
         </ul>
       ) : (
-        <p className="ok">Inga problem: varje gata leder till sitt spår, vägarna ut börjar i området, gränsväxlarna har en ägare och områdena hänger ihop.</p>
+        <p className="ok">{tr("Inga problem: varje gata leder till sitt spår, vägarna ut börjar i området, gränsväxlarna har en ägare och områdena hänger ihop.")}</p>
       )}
     </section>
   );

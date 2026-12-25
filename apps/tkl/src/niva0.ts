@@ -1,11 +1,12 @@
+import { tr } from "./i18n";
 // Ställverket at level 0 (TKL12, TKL21): Tåg · Klarering · Händelser, worked out from the hub's
 // snapshot alone. TKL owns no clearance and no timetable (KLAR-09): it shows what the snapshot
 // says and offers what `allowed_actions` allows, nothing else. These are pure functions, so the
 // screen and its tests read the same thing.
 import type { Action, CallHere, Clearance, DriverMessage, Neighbour, Outside, SectionHere, Snapshot, TrainOnSection } from "./api";
 
-export const SIDE: Record<string, string> = { left: "Väster", right: "Öster" };
-export const TRACKS: Record<string, string> = { single: "enkelspår", double: "dubbelspår" };
+export const SIDE: Record<string, string> = { get left() { return tr("Väster"); }, get right() { return tr("Öster"); } };
+export const TRACKS: Record<string, string> = { get single() { return tr("enkelspår"); }, get double() { return tr("dubbelspår"); } };
 
 /** Only for the station's display. Commands and the wiring question need the exit id. */
 export function exitLabel(outside: Outside | null, id: string): string {
@@ -45,10 +46,10 @@ export function nameOf(snapshot: Snapshot, place: string | null | undefined): st
 
 /** Förarnas meddelanden (KLAR-27, LF10), in the words of the driver's app and Drift's Förare. */
 export const DRIVER: Record<DriverMessage["kind"], string> = {
-  delayed: "Försenad",
-  stopped_on_line: "Står på linjen",
-  needs_help: "Behöver hjälp",
-  engine_trouble: "Loket krånglar",
+  get delayed() { return tr("Försenad"); },
+  get stopped_on_line() { return tr("Står på linjen"); },
+  get needs_help() { return tr("Behöver hjälp"); },
+  get engine_trouble() { return tr("Loket krånglar"); },
 };
 
 /** The driver's latest word about a train here, on its way here or just left. Drift sends only
@@ -175,7 +176,7 @@ export function blocks(snapshot: Snapshot, outside: Outside | null): Block[] {
       section,
       neighbour,
       exitName,
-      heading: `${name} · ${line}${exit?.side ? ` · ${SIDE[exit.side]?.toLowerCase()}` : ""}${section.clearance_mode === "direct" ? " · direkt" : ""}`,
+      heading: `${name} · ${line}${exit?.side ? ` · ${SIDE[exit.side]?.toLowerCase()}` : ""}${section.clearance_mode === "direct" ? tr(" · direkt") : ""}`,
       asked,
       cleared,
       clearedIn,

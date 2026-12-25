@@ -33,6 +33,7 @@
 // Inställningar › Fjärrstyrning, som följer med en ny version av utsidan. Efter godkännandet ansluter
 // ett låtsat fjärrställverk till hubben och godkänns för Åsen; TKL lämnar stationen till det med
 // Lämna till …, ser Erbjuden med tiden kvar och tar tillbaka erbjudandet.
+import { stationLanguage } from "./sprak.mjs";
 import { chromium } from "playwright-core";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -547,6 +548,7 @@ try {
   await firstStart(page);
   await useGardsjo(page);
   await screenshot(page, "sparplan-gardsjo");
+  await stationLanguage(page, screenshot);
   await appearance(page);
   const tried = await prova(page);
   await studioDeck(page);

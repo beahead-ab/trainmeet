@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 // Stream Deck with WebHID (#86 del b, SD50): in Chrome and Edge the browser drives a real deck for
 // TKL in the cloud (tkl.trainmeet.se) and the reference stations. A local TKL owns its decks
 // over USB itself, so that they work without an open tab; a deck TKL owns is never opened twice.
@@ -382,11 +383,11 @@ export class Bridge {
  * a picture it has: the same picture again is a 304. */
 export async function fetchPixels(path: string): Promise<Pixels> {
   const response = await fetch(path, { credentials: "same-origin", cache: "no-cache" });
-  if (!response.ok) throw Object.assign(new Error(`Bilden kom inte: ${response.status}`), { status: response.status });
+  if (!response.ok) throw Object.assign(new Error(tr("Bilden kom inte: {0}", response.status)), { status: response.status });
   const bitmap = await createImageBitmap(await response.blob());
   const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
   const context = canvas.getContext("2d");
-  if (!context) throw new Error("Ingen canvas.");
+  if (!context) throw new Error(tr("Ingen canvas."));
   context.drawImage(bitmap, 0, 0);
   return { width: bitmap.width, height: bitmap.height, data: context.getImageData(0, 0, bitmap.width, bitmap.height).data };
 }
@@ -453,7 +454,7 @@ export async function release(serial: string): Promise<void> {
 export function notConnected(error: unknown): string {
   const given = (error as { message?: unknown } | null)?.message;
   const said = (typeof given === "string" ? given : String(error ?? "")).trim().replace(/[.\s]+$/, "");
-  return `Stream Deck gick inte att koppla in${said ? `: ${said}` : ""}. Stäng Elgatos eget program om det håller decket.`;
+  return tr("Stream Deck gick inte att koppla in{0}. Stäng Elgatos eget program om det håller decket.", said ? `: ${said}` : "");
 }
 
 /** Opens each deck the user chose, or the ones the browser already allows, unless it is open
@@ -474,16 +475,16 @@ export async function connect(decks: HidDeck[], api: BridgeApi, onChange: (bridg
     try {
       const how = await bridge.start();
       if (how === "owned") {
-        said.push(`${bridge.name}: ${OWNED}`);
+        said.push(`${bridge.name}: ${tr(OWNED)}`);
         continue;
       }
       released.delete(bridge.serial);
       const before = bridges.get(bridge.serial);
       if (before && before !== bridge) await before.close();
       bridges.set(bridge.serial, bridge);
-      said.push(`${bridge.name} är inkopplat med WebHID.`);
+      said.push(tr("{0} är inkopplat med WebHID.", bridge.name));
     } catch (error) {
-      said.push(`${bridge.name} gick inte att koppla in: ${error instanceof Error ? error.message : String(error)}`);
+      said.push(tr("{0} gick inte att koppla in: {1}", bridge.name, error instanceof Error ? error.message : String(error)));
     }
   }
   return said;

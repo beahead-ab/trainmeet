@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 // Fjärrstyrning in the station's own Ställverket (#36 del b): the operating form in a small bar
 // (FR5, FR36), Lämna till … with the offer and its time left (FR8), Ta tillbaka after a question
 // (FR7), and the station row over the panel (FR43): the station automats A3, A2 and A1, G for
@@ -38,7 +39,7 @@ export function DriftformView({ snapshot, busy, onSend, to, asking, onTo: setTo,
   const offered = !!remote?.offer;
   const canOffer = !fromAfar && !offered && said.mode === "manned" && !!remote?.controllable;
   return (
-    <section className={`driftform lage-${said.mode}`} aria-label="Driftform">
+    <section className={`driftform lage-${said.mode}`} aria-label={tr("Driftform")}>
       <span className="driftform-lage" data-mode={said.mode}>
         {said.title}
       </span>
@@ -47,8 +48,8 @@ export function DriftformView({ snapshot, busy, onSend, to, asking, onTo: setTo,
       {canOffer && receivers.length ? (
         <span className="driftform-lamna">
           <label>
-            Lämna till{" "}
-            <select aria-label="Lämna till" value={chosen?.client_id ?? ""} onChange={(e) => setTo(e.target.value)}>
+            {tr("Lämna till")}{" "}
+            <select aria-label={tr("Lämna till")} value={chosen?.client_id ?? ""} onChange={(e) => setTo(e.target.value)}>
               {receivers.map((r) => (
                 <option key={r.client_id} value={r.client_id}>
                   {receiverName(r)}
@@ -57,21 +58,21 @@ export function DriftformView({ snapshot, busy, onSend, to, asking, onTo: setTo,
             </select>
           </label>{" "}
           <button type="button" disabled={busy || !chosen} onClick={() => chosen && onSend("place.offer", { to: chosen.client_id })}>
-            Lämna
+            {tr("Lämna")}
           </button>
         </span>
       ) : null}
-      {canOffer && !receivers.length ? <span className="liten">Ingen kan ta emot stationen just nu.</span> : null}
-      {!remote?.controllable && said.mode === "manned" ? <span className="liten">Stationen kan inte fjärrstyras: den har ingen fjärrkatalog.</span> : null}
+      {canOffer && !receivers.length ? <span className="liten">{tr("Ingen kan ta emot stationen just nu.")}</span> : null}
+      {!remote?.controllable && said.mode === "manned" ? <span className="liten">{tr("Stationen kan inte fjärrstyras: den har ingen fjärrkatalog.")}</span> : null}
       {offered ? (
         <button type="button" disabled={busy} onClick={() => onSend("place.take_back", {})}>
-          Ta tillbaka erbjudandet
+          {tr("Ta tillbaka erbjudandet")}
         </button>
       ) : null}
       {fromAfar || said.mode === "automatic" ? (
         asking ? (
-          <span className="driftform-fraga" role="alertdialog" aria-label="Ta tillbaka stationen">
-            <span>{fromAfar ? `Ta tillbaka stationen från ${remote?.controller?.name}? Den blir bemannad, och låsta vägar ligger kvar tills tåget har gått.` : "Ta tillbaka stationen från automatiken?"}</span>{" "}
+          <span className="driftform-fraga" role="alertdialog" aria-label={tr("Ta tillbaka stationen")}>
+            <span>{fromAfar ? tr("Ta tillbaka stationen från {0}? Den blir bemannad, och låsta vägar ligger kvar tills tåget har gått.", remote?.controller?.name) : tr("Ta tillbaka stationen från automatiken?")}</span>{" "}
             <button
               type="button"
               className="primar"
@@ -81,15 +82,15 @@ export function DriftformView({ snapshot, busy, onSend, to, asking, onTo: setTo,
                 onSend("place.take_back", {});
               }}
             >
-              Ja, ta tillbaka
+              {tr("Ja, ta tillbaka")}
             </button>{" "}
             <button type="button" onClick={() => setAsking(false)}>
-              Avbryt
+              {tr("Avbryt")}
             </button>
           </span>
         ) : (
           <button type="button" disabled={busy} onClick={() => setAsking(true)}>
-            Ta tillbaka
+            {tr("Ta tillbaka")}
           </button>
         )
       ) : null}
@@ -124,12 +125,12 @@ export function StationsradView({ name, signature, specs, state, functions, snap
   const remote = controlled(snapshot, state);
   const { automats, locals } = stationRow(specs, state, functions, snapshot);
   const titleOf = (c: RowCode) => {
-    const by = c.by === "remote" ? " från fjärr" : c.by === "automat" ? " av sig själv" : c.by === "station" ? " på platsen" : "";
-    const waits = c.magazine ? " · en väg i magasinet" : "";
-    return `${c.code} ${c.on ? `inkopplad${by}` : "urkopplad"}${waits}${remote ? " · den som fjärrstyr kopplar in och ur" : ""}`;
+    const by = c.by === "remote" ? tr(" från fjärr") : c.by === "automat" ? tr(" av sig själv") : c.by === "station" ? tr(" på platsen") : "";
+    const waits = c.magazine ? tr(" · en väg i magasinet") : "";
+    return `${c.code} ${c.on ? tr("inkopplad{0}", by) : tr("urkopplad")}${waits}${remote ? tr(" · den som fjärrstyr kopplar in och ur") : ""}`;
   };
   return (
-    <div className="stationsrad" role="group" aria-label="Stationsraden">
+    <div className="stationsrad" role="group" aria-label={tr("Stationsraden")}>
       <span className="stationsrad-automater">
         {automats.map((c) => (
           <button
@@ -147,7 +148,7 @@ export function StationsradView({ name, signature, specs, state, functions, snap
             {c.code}
           </button>
         ))}
-        <span className="kod" title="G för genomgångstrafik kommer senare" style={{ color: ROW_COLOURS.off, opacity: 0.6 }}>
+        <span className="kod" title={tr("G för genomgångstrafik kommer senare")} style={{ color: ROW_COLOURS.off, opacity: 0.6 }}>
           G
         </span>
       </span>
@@ -166,16 +167,16 @@ export function StationsradView({ name, signature, specs, state, functions, snap
                     data-code={c.code}
                     style={{ color: c.colour }}
                     disabled={working || c.asked}
-                    title={c.asked ? `${c.code} begärd: väntar på svar` : `Begär det lokala området ${c.code} av den som fjärrstyr`}
+                    title={c.asked ? tr("{0} begärd: väntar på svar", c.code) : tr("Begär det lokala området {0} av den som fjärrstyr", c.code)}
                     onClick={() => onAsk("local_release.request", { code: c.code, all_day: allDay })}
                   >
                     {c.code}
                   </button>
                   {c.asked ? (
-                    <span className="liten">begärd</span>
+                    <span className="liten">{tr("begärd")}</span>
                   ) : (
                     <label className="liten">
-                      <input type="checkbox" checked={allDay} onChange={(e) => setAllDay(e.target.checked)} /> hela dagen
+                      <input type="checkbox" checked={allDay} onChange={(e) => setAllDay(e.target.checked)} /> {tr("hela dagen")}
                     </label>
                   )}
                 </span>
@@ -190,7 +191,7 @@ export function StationsradView({ name, signature, specs, state, functions, snap
                 style={{ color: c.colour }}
                 aria-pressed={c.on}
                 disabled={working || !c.fn}
-                title={c.on ? `${c.code} inkopplad: lämna tillbaka området` : `${c.code} urkopplad`}
+                title={c.on ? tr("{0} inkopplad: lämna tillbaka området", c.code) : tr("{0} urkopplad", c.code)}
                 onClick={() => c.fn && onLocal(c.fn, !c.on)}
               >
                 {c.code}

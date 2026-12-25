@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 // Händelser (KLAR-05): what happens at the station, latest first. The hub sends no history to a
 // station, so TKL writes its own journal from what changes between two snapshots, as the old TKL
 // did (trainmeet-clearance, journal rows from a poll). The time is the meet's clock.
@@ -19,7 +20,7 @@ export function happenings(before: Snapshot | null, now: Snapshot): Happening[] 
   const add = (id: string, text: string, sound?: Sound) => found.push({ id: key(id, now.place_revision), time, text, sound });
 
   if (before.clock.running !== now.clock.running) {
-    add("clock", now.clock.running ? "Trafikledningen startade klockan" : "Trafikledningen stoppade klockan");
+    add("clock", now.clock.running ? tr("Trafikledningen startade klockan") : tr("Trafikledningen stoppade klockan"));
   }
   const old = new Map(before.clearances.map((c) => [c.clearance_id, c]));
   for (const c of now.clearances) {
@@ -27,34 +28,34 @@ export function happenings(before: Snapshot | null, now: Snapshot): Happening[] 
     const from = nameOf(now, c.from_place);
     const to = nameOf(now, c.to_place);
     if (!was) {
-      if (c.to_place === here && c.status === "waiting") add(key("req", c.clearance_id), `${from} begär klart för ${c.train_number} hit`, "request");
-      if (c.to_place === here && c.status === "approved") add(key("direct", c.clearance_id), `${from} fick klart för ${c.train_number} hit (direkt)`);
-      if (c.from_place === here) add(key("ask", c.clearance_id), `Du begärde klart för ${c.train_number} mot ${to}`);
+      if (c.to_place === here && c.status === "waiting") add(key("req", c.clearance_id), tr("{0} begär klart för {1} hit", from, c.train_number), "request");
+      if (c.to_place === here && c.status === "approved") add(key("direct", c.clearance_id), tr("{0} fick klart för {1} hit (direkt)", from, c.train_number));
+      if (c.from_place === here) add(key("ask", c.clearance_id), tr("Du begärde klart för {0} mot {1}", c.train_number, to));
       continue;
     }
     if (was.status !== c.status) {
-      if (c.from_place === here && c.status === "approved") add(key("ok", c.clearance_id), `${to} gav klart för ${c.train_number}`);
-      if (c.from_place === here && c.status === "rejected") add(key("no", c.clearance_id), `${to} nekade ${c.train_number}`, "alarm");
-      if (c.to_place === here && c.status === "approved") add(key("gave", c.clearance_id), `Du gav klart för ${c.train_number} från ${from}`);
-      if (c.to_place === here && c.status === "rejected") add(key("refused", c.clearance_id), `Du nekade ${c.train_number} från ${from}`);
-      if (c.status === "cancelled") add(key("cancel", c.clearance_id), `Klareringen för ${c.train_number} återtogs`);
-      if (c.status === "invalidated") add(key("invalid", c.clearance_id), `Klareringen för ${c.train_number} gäller inte längre (spårbyte)`, "alarm");
+      if (c.from_place === here && c.status === "approved") add(key("ok", c.clearance_id), tr("{0} gav klart för {1}", to, c.train_number));
+      if (c.from_place === here && c.status === "rejected") add(key("no", c.clearance_id), tr("{0} nekade {1}", to, c.train_number), "alarm");
+      if (c.to_place === here && c.status === "approved") add(key("gave", c.clearance_id), tr("Du gav klart för {0} från {1}", c.train_number, from));
+      if (c.to_place === here && c.status === "rejected") add(key("refused", c.clearance_id), tr("Du nekade {0} från {1}", c.train_number, from));
+      if (c.status === "cancelled") add(key("cancel", c.clearance_id), tr("Klareringen för {0} återtogs", c.train_number));
+      if (c.status === "invalidated") add(key("invalid", c.clearance_id), tr("Klareringen för {0} gäller inte längre (spårbyte)", c.train_number), "alarm");
     }
     if (c.reminders > was.reminders && c.status === "waiting") {
-      const who = c.to_place === here ? `${from} väntar på svar för ${c.train_number}` : `${to} har inte svarat för ${c.train_number}`;
-      add(key("remind", c.clearance_id, c.reminders), `Påminnelse: ${who}`, "alarm");
+      const who = c.to_place === here ? tr("{0} väntar på svar för {1}", from, c.train_number) : tr("{0} har inte svarat för {1}", to, c.train_number);
+      add(key("remind", c.clearance_id, c.reminders), tr("Påminnelse: {0}", who), "alarm");
     }
   }
   const coming = new Set(before.on_the_way.map((t) => t.call));
   for (const t of now.on_the_way) {
     if (!coming.has(t.call)) {
-      const track = t.planned_track ? ` mot spår ${t.planned_track}` : "";
-      add(key("coming", t.call), `${t.train_number} avgick från ${nameOf(now, t.other_place)}${track}`, "coming");
+      const track = t.planned_track ? tr(" mot spår {0}", t.planned_track) : "";
+      add(key("coming", t.call), tr("{0} avgick från {1}{2}", t.train_number, nameOf(now, t.other_place), track), "coming");
     }
   }
   const left = new Set(before.have_left.map((t) => t.call));
   for (const t of now.have_left) {
-    if (!left.has(t.call)) add(key("left", t.call), `${t.train_number} avgick mot ${nameOf(now, t.other_place)}`);
+    if (!left.has(t.call)) add(key("left", t.call), tr("{0} avgick mot {1}", t.train_number, nameOf(now, t.other_place)));
   }
   const calls = new Map(before.calls.map((c) => [c.call, c]));
   // F5. A changed plan is not a movement, even when the station now displays a new track.
@@ -68,28 +69,28 @@ export function happenings(before: Snapshot | null, now: Snapshot): Happening[] 
       const text = planChangeText(row.before, row.after);
       if (!text) continue;
       corrected.set(row.call, row);
-      add(key("plan", now.context.version, row.call), `Plan v${now.context.version} · tåg ${row.train_number} · ${text}`);
+      add(key("plan", now.context.version, row.call), tr("Plan v{0} · tåg {1} · {2}", now.context.version, row.train_number, text));
     }
   }
   for (const c of now.calls) {
     const was = calls.get(c.call);
     if (!was) continue;
     if (was.arrival_state !== "arrived" && c.arrival_state === "arrived") {
-      add(key("in", c.call), `${c.train_number} ankom${c.track ? ` spår ${c.track}` : ""} (knapp)`);
+      add(key("in", c.call), tr("{0} ankom{1} (knapp)", c.train_number, c.track ? tr(" spår {0}", c.track) : ""));
     } else if (was.track !== c.track && c.track) {
       const change = corrected.get(c.call);
       if (change && change.before.track !== change.after.track && c.track === change.after.track &&
           c.planned_track === c.track && (!was.track || was.track === change.before.track)) continue;
-      add(key("track", c.call), `${c.train_number} till spår ${c.track}`);
+      add(key("track", c.call), tr("{0} till spår {1}", c.train_number, c.track));
     }
   }
   const said = new Set(before.driver_messages.map((m) => m.seq));
   for (const m of [...now.driver_messages].sort((a, b) => a.seq - b.seq)) {
-    if (!said.has(m.seq)) add(key("driver", m.seq), `Föraren på ${m.train_number ?? "ett tåg"}: ${DRIVER[m.kind]}`);
+    if (!said.has(m.seq)) add(key("driver", m.seq), tr("Föraren på {0}: {1}", m.train_number ?? tr("ett tåg"), DRIVER[m.kind]));
   }
   const lines = new Set(before.line_messages.map((m) => m.message_id));
   for (const m of now.line_messages) {
-    if (!lines.has(m.message_id) && !m.acknowledged) add(key("line", m.message_id), `${nameOf(now, m.from_place)}: linjen ledig`, "request");
+    if (!lines.has(m.message_id) && !m.acknowledged) add(key("line", m.message_id), tr("{0}: linjen ledig", nameOf(now, m.from_place)), "request");
   }
   return found.reverse();
 }

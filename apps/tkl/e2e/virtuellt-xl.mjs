@@ -73,7 +73,7 @@ async function until(test, what, ms = 10_000) {
 
 /** A context whose navigator.hid is the virtual XL. */
 async function withXl(browser, options) {
-  const context = await browser.newContext({ viewport: { width: 1400, height: 1000 } });
+  const context = await browser.newContext({ locale: "sv-SE", viewport: { width: 1400, height: 1000 } });
   await context.addInitScript({ content: `window.TM_VIRTUELLT_XL = ${JSON.stringify(options)};` });
   await context.addInitScript({ path: XL });
   return context;

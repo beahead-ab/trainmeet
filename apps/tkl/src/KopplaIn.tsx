@@ -1,3 +1,5 @@
+import { locale } from "@trainmeet/design";
+import { tr } from "./i18n";
 // Studio › Koppla in (#85, STUDIO-04, STUDIO-11, STUDIO-17, STUDIO-18, STUDIO-24): connect to
 // LocoNet through a LocoBuffer USB, a BTLocoBridge or the pretend LocoNet, see the MGP cards with
 // module and channel, and learn every object by touching the layout. Each switch, signal and
@@ -100,9 +102,9 @@ export function KopplaIn({ calls = kopplaIn, onProgress }: { calls?: Calls; onPr
     api.stationModel().then((result) => {
       if (!active) return;
       if (result?.model_revision === revision) setPlan(result);
-      else setPlanError("Stationen har ändrats. Läs in den nya spårplanen.");
+      else setPlanError(tr("Stationen har ändrats. Läs in den nya spårplanen."));
     }).catch(() => {
-      if (active) setPlanError("Det gick inte att hämta spårplanen.");
+      if (active) setPlanError(tr("Det gick inte att hämta spårplanen."));
     });
     return () => { active = false; };
   }, [revision, reload]);
@@ -160,7 +162,7 @@ export function KopplaIn({ calls = kopplaIn, onProgress }: { calls?: Calls; onPr
     };
   }, [calls, connected, busy]);
 
-  if (!view) return <p className="tom">{error || "Läser Koppla in …"} {error ? <button type="button" onClick={() => void run(calls.view)}>Försök igen</button> : null}</p>;
+  if (!view) return <p className="tom">{error || tr("Läser Koppla in …")} {error ? <button type="button" onClick={() => void run(calls.view)}>{tr("Försök igen")}</button> : null}</p>;
   return (
     <KopplaInView
       view={view}
@@ -283,13 +285,13 @@ export function KopplaInView({
   return (
     <div className="koppla-in">
       <header>
-        <div className="overrad">Studio · Steg 2 av 3 · Nivå {view.level}</div>
-        <h1>Koppla in</h1>
-        <p>Ställ en vagn, lägg om en växel eller skicka kör. TKL frågar vad som hände på banan.</p>
+        <div className="overrad">{tr("Studio · Steg 2 av 3 · Nivå")} {view.level}</div>
+        <h1>{tr("Koppla in")}</h1>
+        <p>{tr("Ställ en vagn, lägg om en växel eller skicka kör. TKL frågar vad som hände på banan.")}</p>
       </header>
       {offline ? (
         <p className="fel" role="alert">
-          Kontakten med TKL bröts. Du ser det senaste svaret. <button type="button" disabled={busy} onClick={onRetry}>Läs in igen</button>
+          {tr("Kontakten med TKL bröts. Du ser det senaste svaret.")} <button type="button" disabled={busy} onClick={onRetry}>{tr("Läs in igen")}</button>
         </p>
       ) : null}
       {error ? (
@@ -310,7 +312,7 @@ export function KopplaInView({
         </p>
       ) : null}
       <Connection loconet={loconet} cards={view.cards ?? []} ports={ports} busy={busy} on={on} />
-      {planError ? <p className="notis" role="status">{planError} <button type="button" disabled={busy} onClick={onReload}>Läs in igen</button></p> : null}
+      {planError ? <p className="notis" role="status">{planError} <button type="button" disabled={busy} onClick={onReload}>{tr("Läs in igen")}</button></p> : null}
       {objects.length || view.model_revision ? (
         <Kopplingsplan view={view} plan={plan} failed={!!planError} chosen={chosen} filter={filter} onFilter={setFilter} onPick={fromPlan} />
       ) : null}
@@ -319,23 +321,23 @@ export function KopplaInView({
           <Asking key={question.id} question={question} busy={busy || offline} onAnswer={answer} other={other} setOther={setOther} />
         ) : learning ? (
           <section className="ruta lar" role="status" tabIndex={-1}>
-            <p className="overrad">Spårledning · TKL lyssnar</p>
+            <p className="overrad">{tr("Spårledning · TKL lyssnar")}</p>
             <p>{learning.text} {inputs.length > 1
-              ? "Koppla in lyssnar efter en givare som ändrar läge."
-              : "Koppla in lyssnar efter givaren som slår till."}</p>
+              ? tr("Koppla in lyssnar efter en givare som ändrar läge.")
+              : tr("Koppla in lyssnar efter givaren som slår till.")}</p>
             {inputs.length > 1 ? (
               <div className="koppla-givare">
                 {inputs.map((s) => (
                   <div key={s.address} className="rad">
                     <span className={`lage ${s.confirmed ? "gron" : "gul"}`}>
-                      {s.address}{s.reversed ? " · omvänd" : ""} · {s.confirmed ? "bekräftad" : "ej bekräftad"}
+                      {s.address}{s.reversed ? tr(" · omvänd") : ""} · {s.confirmed ? tr("bekräftad") : tr("ej bekräftad")}
                     </span>
                     {pretend && <div className="rad">
                       <button type="button" disabled={busy || offline} onClick={() => on.onWagon(learning.name, true, s.address)}>
-                        Vagn på {s.address}
+                        {tr("Vagn på")} {s.address}
                       </button>
                       <button type="button" className="lank" disabled={busy || offline} onClick={() => on.onWagon(learning.name, false, s.address)}>
-                        Lyft av {s.address}
+                        {tr("Lyft av")} {s.address}
                       </button>
                     </div>}
                   </div>
@@ -343,7 +345,7 @@ export function KopplaInView({
               </div>
             ) : pretend ? (
               <button type="button" className="primar" disabled={busy || offline} onClick={() => on.onWagon(learning.name, true)}>
-                Ställ en vagn (låtsas)
+                {tr("Ställ en vagn (låtsas)")}
               </button>
             ) : null}
           </section>
@@ -383,9 +385,9 @@ function Connection({ loconet, cards, ports, busy, on }: { loconet: View["locone
     return (
       <section className="ruta buss" aria-label="LocoNet">
         <div className="rad">
-          <strong className="overrad">Banan</strong>
+          <strong className="overrad">{tr("Banan")}</strong>
           <span className={`tm-chip ${hardware ? "gron" : "gul"}`}>{loconet.label}</span>
-          {cards.length ? <span className="kort-svar">Kort som svarat {cards.map((card) => <a key={card.address} href={`#mgp-${card.address}`} title={card.name}>MGP {card.address}</a>)}</span> : null}
+          {cards.length ? <span className="kort-svar">{tr("Kort som svarat")} {cards.map((card) => <a key={card.address} href={`#mgp-${card.address}`} title={card.name}>MGP {card.address}</a>)}</span> : null}
           <span className="tm-fyll" />
           <button type="button" onClick={() => {
             const help = document.querySelector<HTMLDetailsElement>("#felsok");
@@ -394,12 +396,12 @@ function Connection({ loconet, cards, ports, busy, on }: { loconet: View["locone
               help.querySelector("summary")?.focus();
               help.scrollIntoView({ block: "start" });
             }
-          }}>Felsök</button>
+          }}>{tr("Felsök")}</button>
           <button type="button" disabled={busy} onClick={on.onDiscover}>
             Discover
           </button>
           <button type="button" disabled={busy} onClick={on.onDisconnect}>
-            Koppla från
+            {tr("Koppla från")}
           </button>
         </div>
       </section>
@@ -414,10 +416,10 @@ function Connection({ loconet, cards, ports, busy, on }: { loconet: View["locone
   return (
     <section className="ruta" aria-label="LocoNet">
       <h2>LocoNet</h2>
-      <p className="liten">LocoNet finns bara i en lokal TKL, på stationens dator eller en Raspberry Pi. Para BTLocoBridgen i datorn först.</p>
+      <p className="liten">{tr("LocoNet finns bara i en lokal TKL, på stationens dator eller en Raspberry Pi. Para BTLocoBridgen i datorn först.")}</p>
       <div className="anslut">
         <fieldset className="typer">
-          <legend>Anslutning</legend>
+          <legend>{tr("Anslutning")}</legend>
           {(["locobuffer", "btlocobridge", "pretend"] as LoconetType[]).map((t) => (
             <label key={t} className="kryss">
               <input type="radio" name="loconet-typ" checked={type === t} onChange={() => setType(t)} />
@@ -426,11 +428,11 @@ function Connection({ loconet, cards, ports, busy, on }: { loconet: View["locone
           ))}
         </fieldset>
         {type === "pretend" ? (
-          <p className="liten">Låtsas-LocoNet svarar som banan skulle, med stationens adresser. Det är läget Prova använder.</p>
+          <p className="liten">{tr("Låtsas-LocoNet svarar som banan skulle, med stationens adresser. Det är läget Prova använder.")}</p>
         ) : (
           <div>
             <label>
-              {type === "locobuffer" ? "Port" : "Adress eller parad port"}
+              {type === "locobuffer" ? "Port" : tr("Adress eller parad port")}
               <input list="loconet-portar" value={port} placeholder={type === "locobuffer" ? "/dev/ttyACM0" : "AA:BB:CC:DD:EE:FF"} onChange={(e) => setPort(e.target.value)} />
               <datalist id="loconet-portar">
                 {listed.map((p) => (
@@ -442,23 +444,23 @@ function Connection({ loconet, cards, ports, busy, on }: { loconet: View["locone
             </label>
             {type === "btlocobridge" ? (
               <label>
-                Kanal
+                {tr("Kanal")}
                 <input type="number" min={1} max={30} value={channel} className="kort-falt" onChange={(e) => setChannel(Number(e.target.value))} />
               </label>
             ) : null}
             {listed.length ? (
               <p className="liten">
-                Portar: {listed.map((p) => p.label).join(", ")}
+                {tr("Portar:")} {listed.map((p) => p.label).join(", ")}
               </p>
             ) : (
-              <p className="liten">Ingen port hittades. Sätt i LocoBuffern eller para BTLocoBridgen och läs in sidan igen.</p>
+              <p className="liten">{tr("Ingen port hittades. Sätt i LocoBuffern eller para BTLocoBridgen och läs in sidan igen.")}</p>
             )}
           </div>
         )}
       </div>
       <div className="rad">
         <button type="button" className="primar" disabled={busy} onClick={connect}>
-          Anslut
+          {tr("Anslut")}
         </button>
         {loconet.error ? <span className="fel">{loconet.error}</span> : null}
       </div>
@@ -482,11 +484,11 @@ function ObjectCard({ object, options, revision, busy, connected, on, onPick, ba
   const editing = draft?.name === name ? draft.edit : null;
   const setEditing = (edit: Edit | null) => setDraft(edit ? { name, edit } : null);
   if (background && !editing) return null;
-  const title = kind === "switch" ? "Växel" : kind === "signal" ? "Signal" : "Spårledning";
+  const title = kind === "switch" ? tr("Växel") : kind === "signal" ? "Signal" : tr("Spårledning");
   return (
     <section className="ruta koppla-objekt" data-slag={kind} aria-label={title}>
       <div className="rad">
-        <select aria-label={`Välj ${title.toLowerCase()}`} value={name} onChange={(e) => onPick(kind, e.target.value)}>
+        <select aria-label={tr("Välj {0}", title.toLowerCase())} value={name} onChange={(e) => onPick(kind, e.target.value)}>
           {options.map((item) => <option value={item.name} key={item.name}>{kind === "track_circuit" ? item.name : `${title} ${item.name}`}</option>)}
         </select>
         <span className={`lage ${STATE_CLASS[state]}`}>{STATE_LABEL[state].split(" · ").at(-1)}</span>
@@ -496,22 +498,22 @@ function ObjectCard({ object, options, revision, busy, connected, on, onPick, ba
           <>
             {object.sensors.map((s) => (
               <Fragment key={s.address}>
-                <dt>Givare {s.address}</dt>
+                <dt>{tr("Givare")} {s.address}</dt>
                 <dd className="koppla-ingang">
-                  {s.reversed ? "Omvänd" : "Normal"}
+                  {s.reversed ? tr("Omvänd") : "Normal"}
                   <span className={`lage ${s.confirmed ? "gron" : "gul"}`}>
-                    {s.confirmed ? "bekräftad" : "ej bekräftad"}
+                    {s.confirmed ? tr("bekräftad") : tr("ej bekräftad")}
                   </span>
                 </dd>
               </Fragment>
             ))}
-            <dt>Släpptid</dt><dd>{seconds(object.drop_delay ?? 0)} s</dd>
+            <dt>{tr("Släpptid")}</dt><dd>{seconds(object.drop_delay ?? 0)} s</dd>
           </>
         ) : (
-          <><dt>{kind === "track_circuit" ? "Givare" : "LocoNet-adress"}</dt><dd>{addressText(object)}</dd></>
+          <><dt>{kind === "track_circuit" ? tr("Givare") : tr("LocoNet-adress")}</dt><dd>{addressText(object)}</dd></>
         )}
-        {where(object) ? <><dt>Kort och kanal</dt><dd>{where(object)}</dd></> : null}
-        {kind === "switch" && state !== "without" ? <><dt>Återrapport</dt><dd>{object.feedback ? FEEDBACK_LABEL[object.feedback] : "ej vald"}</dd></> : null}
+        {where(object) ? <><dt>{tr("Kort och kanal")}</dt><dd>{where(object)}</dd></> : null}
+        {kind === "switch" && state !== "without" ? <><dt>{tr("Återrapport")}</dt><dd>{object.feedback ? FEEDBACK_LABEL[object.feedback] : tr("ej vald")}</dd></> : null}
       </dl>
       {object.note ? <p className="liten">{object.note}</p> : null}
       <div className="rad val">
@@ -522,7 +524,7 @@ function ObjectCard({ object, options, revision, busy, connected, on, onPick, ba
         <button type="button" aria-expanded={!!editing} onClick={() => {
           onPick(kind, name);
           setEditing(editing ? null : editOf(object, revision));
-        }}>{editing ? "Stäng" : "Ändra adress"}</button>
+        }}>{editing ? tr("Stäng") : tr("Ändra adress")}</button>
       </div>
       {editing ? <AddressForm object={object} revision={revision} busy={busy} on={on} editing={editing} setEditing={setEditing} /> : null}
     </section>
@@ -534,11 +536,11 @@ function Asking({ question, busy, onAnswer, other, setOther }: {
 }) {
   const choices = question.choices ?? [];
   return (
-    <section className="ruta fraga" aria-label="Fråga" aria-describedby="koppla-fraga" role="alertdialog" tabIndex={-1}>
-      <p className="overrad">{question.kind === "track_circuit" ? "Spårledning" : question.kind === "switch" ? "Växel" : "Signal"} · TKL lyssnar</p>
+    <section className="ruta fraga" aria-label={tr("Fråga")} aria-describedby="koppla-fraga" role="alertdialog" tabIndex={-1}>
+      <p className="overrad">{question.kind === "track_circuit" ? tr("Spårledning") : question.kind === "switch" ? tr("Växel") : "Signal"} {tr("· TKL lyssnar")}</p>
       <h2 id="koppla-fraga">{question.text}</h2>
       {question.kind === "track_circuit" && question.object ? (
-        <p className="liten">Bekräfta bara om det var {question.object}.{choices.length ? " Du kan också välja en annan spårledning." : ""}</p>
+        <p className="liten">{tr("Bekräfta bara om det var")} {question.object}.{choices.length ? tr(" Du kan också välja en annan spårledning.") : ""}</p>
       ) : null}
       {question.seen ? <p className="liten">{question.seen}</p> : null}
       <div className="rad">
@@ -551,9 +553,9 @@ function Asking({ question, busy, onAnswer, other, setOther }: {
       {choices.length ? (
         <div className="rad annan">
           <label className="kryss">
-            {question.object ? "Nej, det är" : "Det är"}
-            <select value={other} onChange={(e) => setOther(e.target.value)} aria-label="Spårledningen givaren hör till">
-              <option value="">Välj …</option>
+            {question.object ? tr("Nej, det är") : tr("Det är")}
+            <select value={other} onChange={(e) => setOther(e.target.value)} aria-label={tr("Spårledningen givaren hör till")}>
+              <option value="">{tr("Välj …")}</option>
               {choices.map((c) => (
                 <option key={c} value={c}>
                   {c}
@@ -562,7 +564,7 @@ function Asking({ question, busy, onAnswer, other, setOther }: {
             </select>
           </label>
           <button type="button" className={other ? "primar" : undefined} disabled={busy || !other} onClick={() => onAnswer(question.id, "yes", other)}>
-            Bekräfta
+            {tr("Bekräfta")}
           </button>
         </div>
       ) : null}
@@ -573,19 +575,19 @@ function Asking({ question, busy, onAnswer, other, setOther }: {
 function Level({ view, busy, on }: { view: View; busy: boolean; on: Handlers }) {
   const level = view.level_3;
   return (
-    <section className="ruta" aria-label="Nivå 3">
+    <section className="ruta" aria-label={tr("Nivå 3")}>
       <h2>
-        Nivå 3 <span className={`chip ${level.on ? "gron" : ""}`}>{level.on ? "På" : "Av"}</span>
+        {tr("Nivå 3")} <span className={`chip ${level.on ? "gron" : ""}`}>{level.on ? tr("På") : tr("Av")}</span>
       </h2>
       <p className="liten">
         {level.on
-          ? "Med LocoNet ansluten väntar ställverket på växlarnas återrapport, spårledningarna flyttar tågnumren och bara gröna objekt och Utan adress körs."
-          : "Nivå 3 är till för lokal TKL med LocoNet. Ange unika adresser och välj återrapport per växel."}
+          ? tr("Med LocoNet ansluten väntar ställverket på växlarnas återrapport, spårledningarna flyttar tågnumren och bara gröna objekt och Utan adress körs.")
+          : tr("Nivå 3 är till för lokal TKL med LocoNet. Ange unika adresser och välj återrapport per växel.")}
       </p>
       {level.reason ? <p>{level.reason}</p> : null}
       {level.problems?.length ? (
         <details className="hinder" open={level.problems.length <= 3}>
-          <summary>Att rätta för nivå 3 ({level.problems.length})</summary>
+          <summary>{tr("Att rätta för nivå 3 (")}{level.problems.length})</summary>
           <ul className="fel">
             {level.problems.map((p) => (
               <li key={p}>{p}</li>
@@ -595,11 +597,11 @@ function Level({ view, busy, on }: { view: View; busy: boolean; on: Handlers }) 
       ) : null}
       {level.on ? (
         <button type="button" disabled={busy} onClick={() => on.onLevel(2)}>
-          Slå av nivå 3
+          {tr("Slå av nivå 3")}
         </button>
       ) : (
         <button type="button" className="primar" disabled={busy || !level.possible} onClick={() => on.onLevel(3)}>
-          Slå på nivå 3
+          {tr("Slå på nivå 3")}
         </button>
       )}
     </section>
@@ -609,19 +611,19 @@ function Level({ view, busy, on }: { view: View; busy: boolean; on: Handlers }) 
 function Cards({ view, busy, connected, on }: { view: View; busy: boolean; connected: boolean; on: Handlers }) {
   const cards = view.cards ?? [];
   return (
-    <section className="ruta" id="mgp-kort" aria-label="MGP-korten">
-      <h2>Korten</h2>
+    <section className="ruta" id="mgp-kort" aria-label={tr("MGP-korten")}>
+      <h2>{tr("Korten")}</h2>
       {!cards.length ? (
-        <p className="liten">{connected ? "Tryck Discover så svarar korten med sin identitet." : "Inga kort."}</p>
+        <p className="liten">{connected ? tr("Tryck Discover så svarar korten med sin identitet.") : tr("Inga kort.")}</p>
       ) : (
         <table className="tabell">
           <thead>
             <tr>
-              <th>Kort</th>
-              <th>Typ</th>
-              <th>Serienummer</th>
-              <th>Modul</th>
-              <th>Kanaler</th>
+              <th>{tr("Kort")}</th>
+              <th>{tr("Typ")}</th>
+              <th>{tr("Serienummer")}</th>
+              <th>{tr("Modul")}</th>
+              <th>{tr("Kanaler")}</th>
             </tr>
           </thead>
           <tbody>
@@ -631,7 +633,7 @@ function Cards({ view, busy, connected, on }: { view: View; busy: boolean; conne
           </tbody>
         </table>
       )}
-      {view.discovered ? <p className="liten">Senaste Discover {new Date(view.discovered).toLocaleString("sv-SE")}.</p> : null}
+      {view.discovered ? <p className="liten">{tr("Senaste Discover")} {new Date(view.discovered).toLocaleString(locale())}.</p> : null}
     </section>
   );
 }
@@ -641,18 +643,18 @@ function CardRow({ card, busy, on }: { card: Card; busy: boolean; on: Handlers }
   const channels = card.channels ?? [];
   return (
     <tr id={`mgp-${card.address}`} tabIndex={-1}>
-      <td data-etikett="Kort" className="tm-mono">{card.address}</td>
+      <td data-etikett={tr("Kort")} className="tm-mono">{card.address}</td>
       <td>{card.name}</td>
-      <td data-etikett="Serienummer" className="tm-mono">{card.serial}</td>
+      <td data-etikett={tr("Serienummer")} className="tm-mono">{card.serial}</td>
       <td>
         <span className="rad">
-          <input className="kort-falt" value={module} placeholder="Modul" aria-label={`Modulen kort ${card.address} sitter i`} onChange={(e) => setModule(e.target.value)} />
+          <input className="kort-falt" value={module} placeholder={tr("Modul")} aria-label={tr("Modulen kort {0} sitter i", card.address)} onChange={(e) => setModule(e.target.value)} />
           <button type="button" disabled={busy || module === (card.module ?? "")} onClick={() => on.onModule(card.address, module.trim() || null)}>
-            Spara
+            {tr("Spara")}
           </button>
         </span>
       </td>
-      <td className="kanaler" data-etikett="Kanaler">
+      <td className="kanaler" data-etikett={tr("Kanaler")}>
         {channels.length
           ? channels.map((ch) => (
               <span key={ch.channel} className="kanal">
@@ -663,8 +665,8 @@ function CardRow({ card, busy, on }: { card: Card; busy: boolean; on: Handlers }
               </span>
             ))
           : card.base
-            ? `Basadress ${card.base}`
-            : "Basadressen kunde inte läsas."}
+            ? tr("Basadress {0}", card.base)
+            : tr("Basadressen kunde inte läsas.")}
       </td>
     </tr>
   );
@@ -675,16 +677,16 @@ function Objects({ view, busy, connected, pretend, on }: { view: View; busy: boo
   if (!objects.length) {
     return (
       <section className="ruta">
-        <h2>Objekten</h2>
+        <h2>{tr("Objekten")}</h2>
         <p className="tom">{view.model_revision
-          ? "Det finns inga växlar, signaler eller spårledningar att koppla in."
-          : "Stationen har ingen stationsmodell. Rita den eller importera den i Spårplan först."}</p>
+          ? tr("Det finns inga växlar, signaler eller spårledningar att koppla in.")
+          : tr("Stationen har ingen stationsmodell. Rita den eller importera den i Spårplan först.")}</p>
       </section>
     );
   }
   return (
-    <section className="ruta" aria-label="Objekten">
-      <h2>Objekten</h2>
+    <section className="ruta" aria-label={tr("Objekten")}>
+      <h2>{tr("Objekten")}</h2>
       <p className="lagen">
         {counts(objects).map(([state, n]) => (
           <span key={state} className={`lage ${STATE_CLASS[state]}`}>
@@ -701,11 +703,11 @@ function Objects({ view, busy, connected, pretend, on }: { view: View; busy: boo
             <table className="tabell">
               <thead>
                 <tr>
-                  <th>Namn</th>
-                  <th>Läge</th>
-                  <th>Adress</th>
-                  {kind === "switch" ? <th>Återrapport</th> : null}
-                  <th>Kort</th>
+                  <th>{tr("Namn")}</th>
+                  <th>{tr("Läge")}</th>
+                  <th>{tr("Adress")}</th>
+                  {kind === "switch" ? <th>{tr("Återrapport")}</th> : null}
+                  <th>{tr("Kort")}</th>
                   <th />
                 </tr>
               </thead>
@@ -736,10 +738,10 @@ function ObjectRow({ object, revision, busy, connected, pretend, on }: { object:
         <td>
           <span className={`lage ${STATE_CLASS[object.state]}`}>{STATE_LABEL[object.state]}</span>
         </td>
-        <td className="tm-mono" data-etikett="Adress">{addressText(object)}</td>
+        <td className="tm-mono" data-etikett={tr("Adress")}>{addressText(object)}</td>
         {kind === "switch" ? (
-          <td data-etikett="Återrapport">
-            {object.feedback ? FEEDBACK_LABEL[object.feedback] : without ? "–" : "ej vald"}
+          <td data-etikett={tr("Återrapport")}>
+            {object.feedback ? FEEDBACK_LABEL[object.feedback] : without ? "–" : tr("ej vald")}
             {object.feedback === "sensors" ? <span className="liten tm-mono"> {object.straight ?? "?"}/{object.diverging ?? "?"}</span> : null}
           </td>
         ) : null}
@@ -752,16 +754,16 @@ function ObjectRow({ object, revision, busy, connected, pretend, on }: { object:
           ) : null}
           {pretend && kind === "track_circuit" && !without ? (
             <button type="button" className="lank" disabled={busy} onClick={() => on.onWagon(object.name, true)}>
-              Vagn på
+              {tr("Vagn på")}
             </button>
           ) : null}
           {pretend && kind === "track_circuit" && !without ? (
             <button type="button" className="lank" disabled={busy} onClick={() => on.onWagon(object.name, false)}>
-              av
+              {tr("Vagn av")}
             </button>
           ) : null}
           <button type="button" className="lank" aria-expanded={!!editing} onClick={() => setEditing(editing ? null : editOf(object, revision))}>
-            {editing ? "Stäng" : "Ändra"}
+            {editing ? tr("Stäng") : tr("Ändra")}
           </button>
         </td>
       </tr>
@@ -781,13 +783,13 @@ function SensorRows({ object, edit, onEdit }: {
 }) {
   const rows = edit.sensors ?? [];
   if (edit.without || !rows.length) {
-    return <p className="liten">När du sparar tas alla givare bort från {object.name}.</p>;
+    return <p className="liten">{tr("När du sparar tas alla givare bort från")} {object.name}.</p>;
   }
   const update = (i: number, patch: { address?: string; reversed?: boolean }) =>
     onEdit({ ...edit, sensors: rows.map((row, index) => index === i ? { ...row, ...patch } : row) });
 
   return (
-    <div className="koppla-givare" role="group" aria-label={`Givare på ${object.name}`}>
+    <div className="koppla-givare" role="group" aria-label={tr("Givare på {0}", object.name)}>
       {rows.map((s, i) => {
         const address = addressNumber(s.address);
         const known = object.sensors?.some((a) =>
@@ -795,24 +797,24 @@ function SensorRows({ object, edit, onEdit }: {
         return (
           <div className="rad" key={i}>
             <label>
-              Givare {i + 1}
+              {tr("Givare")} {i + 1}
               <input className="kort-falt" inputMode="numeric" value={s.address}
                 onChange={(e) => update(i, { address: e.target.value })} />
             </label>
             <label className="kryss">
-              <input type="checkbox" checked={s.reversed} aria-label={`Omvänd polaritet för givare ${i + 1}`}
+              <input type="checkbox" checked={s.reversed} aria-label={tr("Omvänd polaritet för givare {0}", i + 1)}
                 onChange={(e) => update(i, { reversed: e.target.checked })} />
-              Omvänd
+              {tr("Omvänd")}
             </label>
-            <span className="liten">{known ? "Bekräftad" : "Ej bekräftad"}</span>
-            <button type="button" className="lank" aria-label={`Ta bort givare ${i + 1}`}
+            <span className="liten">{known ? tr("Bekräftad") : tr("Ej bekräftad")}</span>
+            <button type="button" className="lank" aria-label={tr("Ta bort givare {0}", i + 1)}
               onClick={() => onEdit({ ...edit, sensors: rows.filter((_, k) => i !== k) })}>
-              Ta bort
+              {tr("Ta bort")}
             </button>
           </div>
         );
       })}
-      <p className="liten">Släpptiden gäller hela spårledningen. Bekräfta varje givare för sig med Lär in.</p>
+      <p className="liten">{tr("Släpptiden gäller hela spårledningen. Bekräfta varje givare för sig med Lär in.")}</p>
     </div>
   );
 }
@@ -824,8 +826,8 @@ function AddressForm({ object, revision, busy, on, editing: edit, setEditing: on
 }) {
   if (edit.revision !== revision) return (
     <p role="alert">
-      Stationen har ändrats. Granska den nya raden ovan.
-      {" "}<button type="button" onClick={() => onEdit(editOf(object, revision))}>Utgå från den nya raden</button>
+      {tr("Stationen har ändrats. Granska den nya raden ovan.")}
+      {" "}<button type="button" onClick={() => onEdit(editOf(object, revision))}>{tr("Utgå från den nya raden")}</button>
     </p>
   );
   const onSave = () => {
@@ -837,12 +839,12 @@ function AddressForm({ object, revision, busy, on, editing: edit, setEditing: on
       {edit.sensors === null ? (
         <>
           <label>
-            Adress
+            {tr("Adress")}
             <input className="kort-falt" inputMode="numeric" value={edit.address} disabled={edit.without} onChange={(e) => onEdit({ ...edit, address: e.target.value })} />
           </label>
           <label className="kryss">
             <input type="checkbox" checked={edit.reversed} disabled={edit.without} onChange={(e) => onEdit({ ...edit, reversed: e.target.checked })} />
-            Omvänd polaritet
+            {tr("Omvänd polaritet")}
           </label>
         </>
       ) : (
@@ -853,18 +855,18 @@ function AddressForm({ object, revision, busy, on, editing: edit, setEditing: on
           ...edit,
           sensors: [...(edit.sensors ?? [{ address: edit.address, reversed: edit.reversed }]), { address: "", reversed: false }],
         })}>
-          Lägg till givare
+          {tr("Lägg till givare")}
         </button>
       )}
       <label className="kryss">
         <input type="checkbox" checked={edit.without} onChange={(e) => onEdit({ ...edit, without: e.target.checked })} />
-        Utan adress{switchRow ? " (manuell växel)" : object.kind === "signal" ? " (virtuell signal)" : " (ingen givare)"}
+        {tr("Utan adress")}{switchRow ? tr(" (manuell växel)") : object.kind === "signal" ? tr(" (virtuell signal)") : tr(" (ingen givare)")}
       </label>
       {switchRow && !edit.without ? (
         <label>
-          Återrapport
+          {tr("Återrapport")}
           <select value={edit.feedback} onChange={(e) => onEdit({ ...edit, feedback: e.target.value as FeedbackType | "" })}>
-            <option value="">Välj …</option>
+            <option value="">{tr("Välj …")}</option>
             {(Object.keys(FEEDBACK_LABEL) as FeedbackType[]).map((f) => (
               <option key={f} value={f}>
                 {FEEDBACK_LABEL[f]}
@@ -874,25 +876,25 @@ function AddressForm({ object, revision, busy, on, editing: edit, setEditing: on
         </label>
       ) : null}
       {object.kind === "track_circuit" && !edit.without ? (
-        <label title="Spårledningen räknas som belagd tills alla givare har varit fria så länge.">
-          Släpptid (sekunder)
+        <label title={tr("Spårledningen räknas som belagd tills alla givare har varit fria så länge.")}>
+          {tr("Släpptid (sekunder)")}
           <input className="kort-falt" inputMode="decimal" placeholder="0" value={edit.dropDelay} onChange={(e) => onEdit({ ...edit, dropDelay: e.target.value })} />
         </label>
       ) : null}
       {switchRow && edit.feedback === "sensors" && !edit.without ? (
         <>
           <label>
-            Givare rakt
+            {tr("Givare rakt")}
             <input className="kort-falt" value={edit.straight} onChange={(e) => onEdit({ ...edit, straight: e.target.value })} />
           </label>
           <label>
-            Givare avvikande
+            {tr("Givare avvikande")}
             <input className="kort-falt" value={edit.diverging} onChange={(e) => onEdit({ ...edit, diverging: e.target.value })} />
           </label>
         </>
       ) : null}
       <button type="button" className="primar" disabled={busy} onClick={onSave}>
-        Spara
+        {tr("Spara")}
       </button>
     </div>
   );
@@ -901,26 +903,26 @@ function AddressForm({ object, revision, busy, on, editing: edit, setEditing: on
 function Lyssna({ listen, connected, on }: { listen: Listen | null; connected: boolean; on: Handlers }) {
   return (
     <details id="felsok" className="ruta felsok" open={listen !== null} onToggle={(e) => on.onListen((e.target as HTMLDetailsElement).open)}>
-      <summary>Felsök › Lyssna</summary>
+      <summary>{tr("Felsök › Lyssna")}</summary>
       {listen === null ? (
-        <p className="liten">Öppna för att se de senaste LocoNet-meddelandena, avkodade.</p>
+        <p className="liten">{tr("Öppna för att se de senaste LocoNet-meddelandena, avkodade.")}</p>
       ) : !listen.messages?.length ? (
-        <p className="tom">{connected ? "Inga meddelanden än." : "LocoNet är inte anslutet."}</p>
+        <p className="tom">{connected ? tr("Inga meddelanden än.") : tr("LocoNet är inte anslutet.")}</p>
       ) : (
         <table className="tabell lyssna">
           <thead>
             <tr>
-              <th>Tid</th>
+              <th>{tr("Tid")}</th>
               <th />
               <th>Bytes</th>
-              <th>Betyder</th>
+              <th>{tr("Betyder")}</th>
             </tr>
           </thead>
           <tbody>
             {listen.messages.map((m, i) => (
               <tr key={`${m.at}-${i}`}>
                 <td className="tm-mono">{heardAt(m)}</td>
-                <td>{m.direction === "out" ? "ut" : "in"}</td>
+                <td>{m.direction === "out" ? tr("ut") : "in"}</td>
                 <td className="tm-mono">{m.hex}</td>
                 <td>
                   {m.text}

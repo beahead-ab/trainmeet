@@ -122,6 +122,25 @@ async function start({ showId = false, available = false, login = false, cloud =
         assert.equal(await page.locator(".pinrutor span").count(), 12);
         if (width === 390) await screenshot("390");
       }
+      // ST10. No navigation or setup request on a language change, even with both PINs filled.
+      await button("EN · Change the language to English").press("Enter");
+      await button("Set PIN and start").waitFor();
+      assert.equal(await page.locator("html").getAttribute("lang"), "en");
+      await page.getByRole("heading", { name: "Use this computer as the interlocking for Exempelby", exact: true }).waitFor();
+      assert.equal(await field("Name").inputValue(), station.name);
+      assert.equal(await field("Short name").inputValue(), station.station_id);
+      assert.equal(await field("Choose PIN").inputValue(), "1234");
+      assert.equal(await field("Repeat PIN").inputValue(), "1234");
+      assert.ok(await button("Set PIN and start").isEnabled());
+      for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: 900 });
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        await screenshot("en-" + width);
+      }
+      await button("SV · Byt språk till svenska").press("Space");
+      assert.equal(await page.locator("html").getAttribute("lang"), "sv");
+      assert.ok(await submit.isEnabled());
+      assert.equal(posted, 0);
       await page.emulateMedia({ colorScheme: "light" });
       await field("Namn").fill("M".repeat(40));
       await field("Kort namn").fill("x".repeat(80));

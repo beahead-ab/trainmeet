@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 // Fjärrbilden (#36 del c): the picture in the skin 95 on black, and the row under it where an
 // offer is taken or declined, a chosen route is sent with Lägg tågvägen or dropped with Avbryt,
 // the routes TKL asked for are taken away with Ta bort, and every station says its operating form
@@ -69,7 +70,7 @@ function Signal({ station, signal, onHit }: { station: DrawnStation; signal: Dra
           fill="transparent"
           role="button"
           tabIndex={0}
-          aria-label={signal.target ? `Mål ${signal.name} vid ${station.name}` : `Start ${signal.name} vid ${station.name}`}
+          aria-label={signal.target ? tr("Mål {0} vid {1}", signal.name, station.name) : tr("Start {0} vid {1}", signal.name, station.name)}
           onClick={work}
           onKeyDown={press(work)}
         />
@@ -94,9 +95,9 @@ function Station({ station, onHit, onCode }: { station: DrawnStation; onHit: (hi
           const work = () => onCode?.(station.place, c.code, c.on, c.local);
           const label = c.local
             ? c.on
-              ? `Ta tillbaka ${c.code} vid ${station.name}`
-              : `Ge ${c.code} vid ${station.name}`
-            : `${c.on ? "Koppla ur" : "Koppla in"} ${c.code} vid ${station.name}`;
+              ? tr("Ta tillbaka {0} vid {1}", c.code, station.name)
+              : tr("Ge {0} vid {1}", c.code, station.name)
+            : tr("{0} {1} vid {2}", c.on ? tr("Koppla ur") : tr("Koppla in"), c.code, station.name);
           return (
             <tspan
               key={c.code}
@@ -154,7 +155,7 @@ function Station({ station, onHit, onCode }: { station: DrawnStation; onHit: (hi
               </text>
             ) : null}
             {t.target ? <line x1={t.x1} x2={t.x2} y1={t.y} y2={t.y} stroke={SKIN.rings.goal} strokeWidth={0.08} strokeDasharray="0.3 0.2" /> : null}
-            {t.target || t.mine ? <rect className="fj-klick" x={t.x1} y={t.y - 0.45} width={t.x2 - t.x1} height={0.9} fill="transparent" role="button" tabIndex={0} aria-label={t.target ? `Mål spår ${t.label ?? t.id} vid ${station.name}` : `Lagd väg vid ${station.name}`} onClick={work} onKeyDown={press(work)} /> : null}
+            {t.target || t.mine ? <rect className="fj-klick" x={t.x1} y={t.y - 0.45} width={t.x2 - t.x1} height={0.9} fill="transparent" role="button" tabIndex={0} aria-label={t.target ? tr("Mål spår {0} vid {1}", t.label ?? t.id, station.name) : tr("Lagd väg vid {0}", station.name)} onClick={work} onKeyDown={press(work)} /> : null}
           </g>
         );
       })}
@@ -165,7 +166,7 @@ function Station({ station, onHit, onCode }: { station: DrawnStation; onHit: (hi
         .filter((e) => e.start)
         .map((e) => {
           const work = () => onHit({ kind: "exit", place: station.place, exit: e.exit });
-          return <circle key={`e${e.exit}`} className="fj-klick" cx={e.x} cy={e.y} r={0.7} fill="transparent" stroke={SKIN.rings.goal} strokeWidth={0.05} role="button" tabIndex={0} aria-label={`Start ${e.exit} vid ${station.name}`} onClick={work} onKeyDown={press(work)} />;
+          return <circle key={`e${e.exit}`} className="fj-klick" cx={e.x} cy={e.y} r={0.7} fill="transparent" stroke={SKIN.rings.goal} strokeWidth={0.05} role="button" tabIndex={0} aria-label={tr("Start {0} vid {1}", e.exit, station.name)} onClick={work} onKeyDown={press(work)} />;
         })}
       {station.numbers.map((n) => (
         <text
@@ -192,7 +193,7 @@ function Station({ station, onHit, onCode }: { station: DrawnStation; onHit: (hi
 /** The picture itself, in cells: a station's grid cell is one unit. */
 export function FjarrbildView({ drawn, onHit, onCode, stale = false }: { drawn: Drawn; onHit: (hit: Hit) => void; onCode?: (place: string, code: string, on: boolean, local: boolean) => void; stale?: boolean }) {
   return (
-    <svg className={`fjarrbild${stale ? " gammal-bild" : ""}`} viewBox={`${r2(drawn.x0)} 0 ${r2(drawn.width)} ${r2(drawn.height)}`} role="group" aria-label="Fjärrbilden" preserveAspectRatio="xMidYMin meet">
+    <svg className={`fjarrbild${stale ? " gammal-bild" : ""}`} viewBox={`${r2(drawn.x0)} 0 ${r2(drawn.width)} ${r2(drawn.height)}`} role="group" aria-label={tr("Fjärrbilden")} preserveAspectRatio="xMidYMin meet">
       <rect x={drawn.x0} y={0} width={drawn.width} height={drawn.height} fill={SKIN.ground} />
       {drawn.lines.map((line) => (
         <g key={line.id} data-line={line.id} data-occupied={line.occupied ? "ja" : "nej"}>
@@ -241,12 +242,12 @@ export function Automatknappar({ drawn, busy, onCode }: { drawn: Drawn; busy: bo
   const stations = drawn.stations.filter((s) => s.mine && s.codes.length);
   if (!stations.length) return null;
   return (
-    <div className="fj-automater" aria-label="Stationsautomaterna">
+    <div className="fj-automater" aria-label={tr("Stationsautomaterna")}>
       {stations.map((s) => (
         <span key={s.place} className="fj-automatrad" data-place={s.place}>
           <b>{s.name}</b>
           {s.codes.map((c) => {
-            const label = c.local ? (c.on ? `Ta tillbaka ${c.code} vid ${s.name}` : `Ge ${c.code} vid ${s.name}`) : `${c.on ? "Koppla ur" : "Koppla in"} ${c.code} vid ${s.name}`;
+            const label = c.local ? (c.on ? tr("Ta tillbaka {0} vid {1}", c.code, s.name) : tr("Ge {0} vid {1}", c.code, s.name)) : tr("{0} {1} vid {2}", c.on ? tr("Koppla ur") : tr("Koppla in"), c.code, s.name);
             return (
               <button key={c.code} type="button" className={`kod${c.on ? " pa" : ""}`} data-code={c.code} data-on={c.on ? "ja" : "nej"} disabled={busy} aria-label={label} onClick={() => onCode(s.place, c.code, c.on, c.local)}>
                 {c.code}
@@ -267,30 +268,30 @@ export function Teckenforklaring() {
     </svg>
   );
   return (
-    <ul className="fj-tecken" aria-label="Teckenförklaring">
-      <li>{swatch(SKIN.tracks.free, 0.18)} Ledigt</li>
-      <li>{swatch(SKIN.tracks.train)} Låst tågväg</li>
-      <li>{swatch(SKIN.tracks.occupied)} Belagt</li>
+    <ul className="fj-tecken" aria-label={tr("Teckenförklaring")}>
+      <li>{swatch(SKIN.tracks.free, 0.18)} {tr("Ledigt")}</li>
+      <li>{swatch(SKIN.tracks.train)} {tr("Låst tågväg")}</li>
+      <li>{swatch(SKIN.tracks.occupied)} {tr("Belagt")}</li>
       <li>
-        <b style={{ color: COLOURS.remote }}>ABC</b> Fjärrstyrd
+        <b style={{ color: COLOURS.remote }}>ABC</b> {tr("Fjärrstyrd")}
       </li>
       <li>
-        <b style={{ color: COLOURS.manned }}>ABC</b> Bemannad
+        <b style={{ color: COLOURS.manned }}>ABC</b> {tr("Bemannad")}
       </li>
       <li>
-        <b style={{ color: COLOURS.offered }}>ABC</b> Erbjuden
+        <b style={{ color: COLOURS.offered }}>ABC</b> {tr("Erbjuden")}
       </li>
       <li>
-        <b style={{ color: COLOURS.noContact }}>ABC</b> Kontakt saknas
+        <b style={{ color: COLOURS.noContact }}>ABC</b> {tr("Kontakt saknas")}
       </li>
       <li>
-        <b style={{ color: COLOURS.codeOn }}>A3</b> Automat inkopplad
+        <b style={{ color: COLOURS.codeOn }}>A3</b> {tr("Automat inkopplad")}
       </li>
       <li>
-        <span style={{ color: COLOURS.arrowRemote }}>▶</span> Fjärren lägger vägarna
+        <span style={{ color: COLOURS.arrowRemote }}>▶</span> {tr("Fjärren lägger vägarna")}
       </li>
       <li>
-        <span style={{ color: COLOURS.arrowAutomat }}>▶</span> Automaten lägger
+        <span style={{ color: COLOURS.arrowAutomat }}>▶</span> {tr("Automaten lägger")}
       </li>
     </ul>
   );
@@ -341,32 +342,32 @@ export function Vantar({ fjarr, choice, sent, notices, heardAt, now, busy, onLay
   const empty = !(fjarr?.offers ?? []).length && !parts.length && !ringing.length && !locals.length && !choice && !waiting.length && !notices.length;
   return (
     <section className="fj-ruta" aria-labelledby="fj-vantar">
-      <h2 id="fj-vantar">Väntar på dig</h2>
+      <h2 id="fj-vantar">{tr("Väntar på dig")}</h2>
       {(fjarr?.offers ?? []).map((offer) => (
         <div key={offer.place} className="fj-rad erbjudande" data-offer={offer.place}>
-          <b>{name(offer.place)}</b> erbjuder sig
-          <span className="liten"> · {clockText(timeLeft(offer, heardAt, now))} kvar</span>
+          <b>{name(offer.place)}</b> {tr("erbjuder sig")}
+          <span className="liten"> · {clockText(timeLeft(offer, heardAt, now))} {tr("kvar")}</span>
           <span className="tm-fyll" />
           <button type="button" className="primar" disabled={busy} onClick={() => onOffer(offer.place, true)}>
-            Ta emot
+            {tr("Ta emot")}
           </button>
           <button type="button" disabled={busy} onClick={() => onOffer(offer.place, false)}>
-            Avböj
+            {tr("Avböj")}
           </button>
         </div>
       ))}
       {locals.map(({ place, name: at, request }) => (
         <div key={`${place}:${request.code}`} className="fj-rad lokal-begaran" data-local-request={request.code} data-place={place}>
           <span>
-            <b>{at}</b> begär {request.code}
-            {request.all_day ? <span className="liten"> · hela dagen</span> : null}
+            <b>{at}</b> {tr("begär")} {request.code}
+            {request.all_day ? <span className="liten"> {tr("· hela dagen")}</span> : null}
           </span>
           <span className="tm-fyll" />
           <button type="button" className="primar" disabled={busy || !onLocal} onClick={() => onLocal?.(place, request.code, true)}>
-            Ge
+            {tr("Ge")}
           </button>
           <button type="button" disabled={busy || !onLocal} onClick={() => onLocal?.(place, request.code, false)}>
-            Neka
+            {tr("Neka")}
           </button>
         </div>
       ))}
@@ -375,19 +376,19 @@ export function Vantar({ fjarr, choice, sent, notices, heardAt, now, busy, onLay
         return (
           <div key={`${place}:${request.request_id}`} className="fj-rad del-begaran" data-part-request={request.request_id} data-place={place}>
             <span>
-              <b>{request.part_name ?? request.part}</b> begär <b>{request.said ?? request.text}</b> vid {at}
-              {request.note ? <span className="liten fj-not"> · Godkänd men inte lagd än: {request.note}</span> : null}
+              <b>{request.part_name ?? request.part}</b> {tr("begär")} <b>{request.said ?? request.text}</b> {tr("vid")} {at}
+              {request.note ? <span className="liten fj-not"> {tr("· Godkänd men inte lagd än:")} {request.note}</span> : null}
             </span>
             <span className="tm-fyll" />
             {done ? (
-              <span className="chip">Svar skickat · väntar på {at}s ställverk</span>
+              <span className="chip">{tr("Svar skickat · väntar på")} {at}{tr("s ställverk")}</span>
             ) : (
               <>
                 <button type="button" className="primar" disabled={busy || !onPart} onClick={() => onPart?.(place, request.part, request.request_id, true)}>
-                  Godkänn
+                  {tr("Godkänn")}
                 </button>
                 <button type="button" disabled={busy || !onPart} onClick={() => onPart?.(place, request.part, request.request_id, false)}>
-                  Neka
+                  {tr("Neka")}
                 </button>
               </>
             )}
@@ -400,14 +401,14 @@ export function Vantar({ fjarr, choice, sent, notices, heardAt, now, busy, onLay
         return (
           <div key={key} className="fj-rad del-ring" data-ring={ring.part} data-place={ring.place}>
             <span>
-              <b>{ring.partName}</b> ringer vid {ring.name}
+              <b>{ring.partName}</b> {tr("ringer vid")} {ring.name}
             </span>
             <span className="tm-fyll" />
             {done ? (
-              <span className="chip">Svar skickat · väntar på {ring.name}s ställverk</span>
+              <span className="chip">{tr("Svar skickat · väntar på")} {ring.name}{tr("s ställverk")}</span>
             ) : (
               <button type="button" className="primar" disabled={busy || !onRing} onClick={() => onRing?.(ring.place, ring.part)}>
-                Svara
+                {tr("Svara")}
               </button>
             )}
           </div>
@@ -418,17 +419,17 @@ export function Vantar({ fjarr, choice, sent, notices, heardAt, now, busy, onLay
           {chosen ? (
             <>
               <span>
-                <b>{routeLabel(chosen, choice.route ?? "")}</b> vid {name(choice.place)} <span className="chip fj-blinkar">blinkar</span>
+                <b>{routeLabel(chosen, choice.route ?? "")}</b> {tr("vid")} {name(choice.place)} <span className="chip fj-blinkar">{tr("blinkar")}</span>
               </span>
               <span className="tm-fyll" />
               <button type="button" className="primar" disabled={busy} onClick={onLay}>
-                Lägg tågvägen
+                {tr("Lägg tågvägen")}
               </button>
             </>
           ) : (
             <>
               <span>
-                Start <b>{choice.start}</b> vid {name(choice.place)}. Välj målet i bilden
+                Start <b>{choice.start}</b> {tr("vid")} {name(choice.place)}{tr(". Välj målet i bilden")}
                 {targets.length ? ":" : "."}
               </span>
               {targets.map((r) => (
@@ -440,15 +441,15 @@ export function Vantar({ fjarr, choice, sent, notices, heardAt, now, busy, onLay
             </>
           )}
           <button type="button" disabled={busy} onClick={onDrop}>
-            Avbryt
+            {tr("Avbryt")}
           </button>
         </div>
       ) : null}
       {waiting.map((s) => (
         <div key={s.request_id} className="fj-rad" data-sent={s.request_id}>
-          <b>{routeLabel(routeOf(fjarr, s.place, s.route), s.route)}</b> vid {name(s.place)}
+          <b>{routeLabel(routeOf(fjarr, s.place, s.route), s.route)}</b> {tr("vid")} {name(s.place)}
           <span className="tm-fyll" />
-          <span className="chip">Begärd · väntar på {name(s.place)}s ställverk</span>
+          <span className="chip">{tr("Begärd · väntar på")} {name(s.place)}{tr("s ställverk")}</span>
         </div>
       ))}
       {notices.map((n) => (
@@ -458,13 +459,13 @@ export function Vantar({ fjarr, choice, sent, notices, heardAt, now, busy, onLay
             <>
               <span className="tm-fyll" />
               <button type="button" disabled={busy} onClick={() => n.again && onAgain(n.again.place, n.again.route)}>
-                Försök igen
+                {tr("Försök igen")}
               </button>
             </>
           ) : null}
         </div>
       ))}
-      {empty ? <p className="tom">Inget väntar. Tryck på en startsignal i en station du styr, sedan på målet.</p> : null}
+      {empty ? <p className="tom">{tr("Inget väntar. Tryck på en startsignal i en station du styr, sedan på målet.")}</p> : null}
     </section>
   );
 }
@@ -477,24 +478,24 @@ export function Lagda({ fjarr, busy, marked, onRemove }: { fjarr: Fjarr | null; 
   const routes = places.flatMap((p) => myRoutes(p, me).map((r) => ({ place: p, route: r })));
   return (
     <section className="fj-ruta" aria-labelledby="fj-lagda">
-      <h2 id="fj-lagda">Tågvägar och stationer</h2>
+      <h2 id="fj-lagda">{tr("Tågvägar och stationer")}</h2>
       {routes.length ? (
         routes.map(({ place, route }) => (
           <div key={route.request_id} className={`fj-rad${marked === route.request_id ? " markerad" : ""}`} data-route={route.request_id} data-state={route.state}>
-            <b>{routeLabel(routeOf(fjarr, place.place.place, route.route), route.route)}</b> vid {place.place.name}
+            <b>{routeLabel(routeOf(fjarr, place.place.place, route.route), route.route)}</b> {tr("vid")} {place.place.name}
             <span className="tm-fyll" />
-            <span className={`chip${route.state === "locked" ? " gron" : ""}`}>{route.state === "locked" ? "Låst" : "Begärd"}</span>
+            <span className={`chip${route.state === "locked" ? " gron" : ""}`}>{route.state === "locked" ? tr("Låst") : tr("Begärd")}</span>
             {(fjarr?.controls ?? []).includes(place.place.place) ? (
               <button type="button" disabled={busy} onClick={() => onRemove(place.place.place, route.request_id)}>
-                Ta bort
+                {tr("Ta bort")}
               </button>
             ) : (
-              <span className="liten">ligger kvar tills tåget har gått</span>
+              <span className="liten">{tr("ligger kvar tills tåget har gått")}</span>
             )}
           </div>
         ))
       ) : (
-        <p className="tom">Inga tågvägar lagda härifrån.</p>
+        <p className="tom">{tr("Inga tågvägar lagda härifrån.")}</p>
       )}
       <ul className="fj-stationer">
         {places.map((p) => {
@@ -506,7 +507,7 @@ export function Lagda({ fjarr, busy, marked, onRemove }: { fjarr: Fjarr | null; 
               <b>{p.place.name}</b>
               <span className="liten"> {modeName(mode)}</span>
               <span className="tm-fyll" />
-              <span className="liten">{p.controller ? (p.controller.client_id === me ? "styrs härifrån" : `styrs av ${p.controller.name}`) : p.controllable ? "kan fjärrstyras" : "kan inte fjärrstyras"}</span>
+              <span className="liten">{p.controller ? (p.controller.client_id === me ? tr("styrs härifrån") : tr("styrs av {0}", p.controller.name)) : p.controllable ? tr("kan fjärrstyras") : tr("kan inte fjärrstyras")}</span>
             </li>
           );
         })}
@@ -521,14 +522,14 @@ export function KlaraAttSkicka({ fjarr, busy, onMove, onSent }: { fjarr: Fjarr |
   const lists = readyLists(fjarr);
   return (
     <section className="fj-ruta" aria-labelledby="fj-klara">
-      <h2 id="fj-klara">Klara att skicka</h2>
+      <h2 id="fj-klara">{tr("Klara att skicka")}</h2>
       {lists.length ? (
         lists.map((list) => (
           <div key={list.place} className="fj-klara" data-ready-place={list.place}>
             <h3>
-              {list.name} <span className="liten">· efter avgångstiden</span>
+              {list.name} <span className="liten">{tr("· efter avgångstiden")}</span>
             </h3>
-            <ol aria-label={`Klara att skicka vid ${list.name}`}>
+            <ol aria-label={tr("Klara att skicka vid {0}", list.name)}>
               {list.trains.map((train, k) => {
                 const move = (step: number) => {
                   const to = readyStep(list.trains, train.train_number, step);
@@ -540,14 +541,14 @@ export function KlaraAttSkicka({ fjarr, busy, onMove, onSent }: { fjarr: Fjarr |
                       <b className="tm-mono">{train.train_number}</b> · {readyText(train)}
                     </span>
                     <span className="tm-fyll" />
-                    <button type="button" aria-label={`Flytta tåg ${train.train_number} uppåt`} disabled={busy || k === 0} onClick={() => move(-1)}>
+                    <button type="button" aria-label={tr("Flytta tåg {0} uppåt", train.train_number)} disabled={busy || k === 0} onClick={() => move(-1)}>
                       ▲
                     </button>
-                    <button type="button" aria-label={`Flytta tåg ${train.train_number} nedåt`} disabled={busy || k === list.trains.length - 1} onClick={() => move(1)}>
+                    <button type="button" aria-label={tr("Flytta tåg {0} nedåt", train.train_number)} disabled={busy || k === list.trains.length - 1} onClick={() => move(1)}>
                       ▼
                     </button>
-                    <button type="button" aria-label={`Tåg ${train.train_number} är skickat`} disabled={busy} onClick={() => onSent(list.place, train.train_number)}>
-                      Skickat
+                    <button type="button" aria-label={tr("Tåg {0} är skickat", train.train_number)} disabled={busy} onClick={() => onSent(list.place, train.train_number)}>
+                      {tr("Skickat")}
                     </button>
                   </li>
                 );
@@ -556,12 +557,12 @@ export function KlaraAttSkicka({ fjarr, busy, onMove, onSent }: { fjarr: Fjarr |
           </div>
         ))
       ) : (
-        <p className="tom">Inga tåg är anmälda klara att skicka vid stationerna du styr.</p>
+        <p className="tom">{tr("Inga tåg är anmälda klara att skicka vid stationerna du styr.")}</p>
       )}
     </section>
   );
 }
 
-const modeName = (mode: string) => ({ manned: "Bemannad", offered: "Erbjuden", remote: "Fjärrstyrd", no_contact: "Kontakt saknas", automatic: "Automatik" })[mode] ?? mode;
+const modeName = (mode: string) => ({ manned: tr("Bemannad"), offered: tr("Erbjuden"), remote: tr("Fjärrstyrd"), no_contact: tr("Kontakt saknas"), automatic: tr("Automatik") })[mode] ?? mode;
 
 export { reasonText };

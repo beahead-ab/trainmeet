@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 // Skalen (STV-12, STV-41, STV-45): a skin is the symbols, colours, line widths and fonts that
 // are laid over the panel's geometry, which is the same in every skin. The drawing
 // (stallverk.ts) says what each thing is in logical terms; the skin says how it looks. 85
@@ -17,7 +18,7 @@ export type SkinId = "85" | "95" | "59" | "manover" | "foto";
 /** The standard skins, which Manöver takes its symbols from (STV-46). */
 export type StandardId = "85" | "95" | "59";
 /** Every skin by name, in the order they are offered. */
-export const SKIN_NAMES: Record<SkinId, string> = { "85": "85", "95": "95", "59": "59", manover: "Manöver", foto: "Foto" };
+export const SKIN_NAMES: Record<SkinId, string> = { "85": "85", "95": "95", "59": "59", manover: "Manöver", get foto() { return tr("Foto"); } };
 export const SKIN_ORDER: SkinId[] = ["85", "95", "59", "manover", "foto"];
 
 /** A shape in the symbol's own frame: x along the direction the signal applies, y across it

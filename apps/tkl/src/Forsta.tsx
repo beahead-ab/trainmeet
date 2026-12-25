@@ -1,3 +1,5 @@
+import { language } from "@trainmeet/design";
+import { tr } from "./i18n";
 // Första start, tre rutor (TKLAPP, TKL18). ID is optional and only opens after local setup.
 import { useRef, useState, type FormEvent } from "react";
 import type { State } from "./api";
@@ -54,9 +56,9 @@ function Step({ n, title, done = false }: { n: number; title: string; done?: boo
       <span className="steg">
         <span className="ordning">{done ? <span className="bock">✓</span> : null}<span>{n}</span></span>
         {title}
-        {n === 3 ? <span className="valfritt">Valfritt</span> : <>
-          {done ? <span className="bekraftat">Klar</span> : null}
-          <span className="aktiv">Nu</span>
+        {n === 3 ? <span className="valfritt">{tr("Valfritt")}</span> : <>
+          {done ? <span className="bekraftat">{tr("Klar")}</span> : null}
+          <span className="aktiv">{tr("Nu")}</span>
         </>}
       </span>
     </legend>
@@ -81,7 +83,8 @@ export function FirstStart({ cloud, onSetUp }: { cloud: boolean; onSetUp: SetUpS
   const pinOk = /^[0-9]{4,12}$/.test(pin);
   const same = pinOk && pin === again;
   const mismatch = !!again && pin !== again;
-  const owner = !station ? "stationens" : /[sxz]$/i.test(station) ? station : station + "s";
+  const device = cloud ? tr("den här webbläsaren") : tr("den här datorn");
+  const owner = language() === "en" || /[sxz]$/i.test(station) ? station : station + "s";
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!nameOk || !same || saving.current) return;
@@ -91,7 +94,7 @@ export function FirstStart({ cloud, onSetUp }: { cloud: boolean; onSetUp: SetUpS
     try {
       await onSetUp(station, id, pin, showId);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Det gick inte att starta TKL.");
+      setMessage(error instanceof Error ? error.message : tr("Det gick inte att starta TKL."));
     } finally {
       saving.current = false;
       setBusy(false);
@@ -99,16 +102,16 @@ export function FirstStart({ cloud, onSetUp }: { cloud: boolean; onSetUp: SetUpS
   };
   return (
     <form className="stationsstart" onSubmit={submit} aria-busy={busy}>
-      <p className="overrad">Första start · tre rutor</p>
-      <h1>Gör {cloud ? "den här webbläsaren" : "den här datorn"} till {owner} ställverk</h1>
+      <p className="overrad">{tr("Första start · tre rutor")}</p>
+      <h1>{station ? tr("Gör {0} till {1} ställverk", device, owner) : tr("Gör {0} till stationens ställverk", device)}</h1>
       <p className="starttext">{cloud
-        ? "Utan TrainMeet ID hör stationen till den här webbläsaren. Välj en PIN för att låsa upp TKL."
-        : "Du låser upp TKL med en PIN på datorn. TrainMeet ID är valfritt. Du kan köra ställverket och klarera tåg på träffens nät även utan internet."}</p>
+        ? tr("Utan TrainMeet ID hör stationen till den här webbläsaren. Välj en PIN för att låsa upp TKL.")
+        : tr("Du låser upp TKL med en PIN på datorn. TrainMeet ID är valfritt. Du kan köra ställverket och klarera tåg på träffens nät även utan internet.")}</p>
       <div className="startrutor">
         <fieldset disabled={busy}>
-          <Step title="Stationen" n={1} done={nameOk} />
+          <Step title={tr("Stationen")} n={1} done={nameOk} />
           <label>
-            Namn
+            {tr("Namn")}
             <input
               value={name}
               onChange={event => setName(event.target.value)}
@@ -119,9 +122,9 @@ export function FirstStart({ cloud, onSetUp }: { cloud: boolean; onSetUp: SetUpS
               aria-describedby={name && !station ? "namnhjalp" : undefined}
             />
           </label>
-          {name && !station ? <p id="namnhjalp" className="startfel" role="alert">Skriv stationens namn.</p> : null}
+          {name && !station ? <p id="namnhjalp" className="startfel" role="alert">{tr("Skriv stationens namn.")}</p> : null}
           <label>
-            Kort namn
+            {tr("Kort namn")}
             <input
               value={id}
               onChange={event => {
@@ -140,43 +143,43 @@ export function FirstStart({ cloud, onSetUp }: { cloud: boolean; onSetUp: SetUpS
           </label>
           <p id="idhjalp" className={idError ? "startfel" : ""} aria-live="polite">
             {idError
-              ? "Börja med A–Z, a–z eller 0–9. Därefter går även punkt, kolon, bindestreck och understreck bra."
-              : "Det korta namnet blir stationens id i Studio och Hubben. Det följer med till varje träff."}
+              ? tr("Börja med A–Z, a–z eller 0–9. Därefter går även punkt, kolon, bindestreck och understreck bra.")
+              : tr("Det korta namnet blir stationens id i Studio och Hubben. Det följer med till varje träff.")}
           </p>
-          <p className="startrad">Har du redan ett id? Skriv det i Kort namn.</p>
+          <p className="startrad">{tr("Har du redan ett id? Skriv det i Kort namn.")}</p>
         </fieldset>
         <fieldset disabled={busy}>
           <Step title="PIN" n={2} done={same} />
-          <p>Du skriver PIN-koden när TKL startar och när du låser upp {cloud ? "stationen i webbläsaren" : "ställverket på datorn"}.</p>
-          <Pin label="Välj PIN" value={pin} onChange={setPin} />
-          <Pin label="Skriv den igen" value={again} onChange={setAgain} invalid={mismatch} />
+          <p>{tr("Du skriver PIN-koden när TKL startar och när du låser upp")} {cloud ? tr("stationen i webbläsaren") : tr("ställverket på datorn")}.</p>
+          <Pin label={tr("Välj PIN")} value={pin} onChange={setPin} />
+          <Pin label={tr("Skriv den igen")} value={again} onChange={setAgain} invalid={mismatch} />
           <p id="pinrad-hjalp" aria-live="polite">
-            {same ? <span className="lika">✓ Lika</span> : mismatch ? <span className="startfel">Inte lika än. </span> : null}
-            Minst fyra siffror. Högst tolv.
+            {same ? <span className="lika">{tr("✓ Lika")}</span> : mismatch ? <span className="startfel">{tr("Inte lika än.")} </span> : null}
+            {tr("Minst fyra siffror. Högst tolv.")}
           </p>
         </fieldset>
         <fieldset disabled={busy}>
           <Step title="TrainMeet ID" n={3} />
-          <p>Med TrainMeet ID kan du</p>
+          <p>{tr("Med TrainMeet ID kan du")}</p>
           <ul>
-            <li>synka stationens utsida till Hubben</li>
-            <li>spara stationen och använda TKL i molnet.</li>
+            <li>{tr("synka stationens utsida till Hubben")}</li>
+            <li>{tr("spara stationen och använda TKL i molnet.")}</li>
           </ul>
           <p aria-live="polite">{showId
-            ? "Efter starten öppnas TrainMeet ID och molnet. Där kan du logga in om ID är tillgängligt."
-            : "Du kan välja det senare under Inställningar › TrainMeet ID och molnet."}</p>
+            ? tr("Efter starten öppnas TrainMeet ID och molnet. Där kan du logga in om ID är tillgängligt.")
+            : tr("Du kan välja det senare under Inställningar › TrainMeet ID och molnet.")}</p>
           <div className="startval">
-            <button type="button" aria-pressed={showId} onClick={() => setShowId(true)}>Visa ID efter start</button>
-            <button type="button" aria-pressed={!showId} onClick={() => setShowId(false)}>Senare</button>
+            <button type="button" aria-pressed={showId} onClick={() => setShowId(true)}>{tr("Visa ID efter start")}</button>
+            <button type="button" aria-pressed={!showId} onClick={() => setShowId(false)}>{tr("Senare")}</button>
           </div>
         </fieldset>
       </div>
       {message ? <p className="startfel" role="alert">{message}</p> : null}
       <footer>
-        <p><span aria-hidden="true">ⓘ</span> {station || "Stationen"} startar på <strong>nivå 0</strong>. Du klarerar med grannarna. Lägg till spår och utfarter i Studio.</p>
-        <span>{cloud ? "Stationen hör till webbläsaren." : "Du väljer själv när du vill dela stationen."}</span>
+        <p><span aria-hidden="true">ⓘ</span> {station || tr("Stationen")} {tr("startar på")} <strong>{tr("nivå 0")}</strong>{tr(". Du klarerar med grannarna. Lägg till spår och utfarter i Studio.")}</p>
+        <span>{cloud ? tr("Stationen hör till webbläsaren.") : tr("Du väljer själv när du vill dela stationen.")}</span>
         <button type="submit" className="primar" disabled={!nameOk || !same || busy}>
-          {busy ? "Startar …" : "Lås med PIN och starta"}
+          {busy ? tr("Startar …") : tr("Lås med PIN och starta")}
         </button>
       </footer>
     </form>
@@ -193,14 +196,14 @@ export function Locked({ state, onUnlock }: { state: State; onUnlock: (pin: stri
       await onUnlock(pin);
     } catch (error) {
       setPin("");
-      setMessage(error instanceof Error ? error.message : "Det gick inte.");
+      setMessage(error instanceof Error ? error.message : tr("Det gick inte."));
     }
   };
   return (
     <form className="last" onSubmit={submit}>
       <h1>{state.station?.name ?? "TKL"}</h1>
-      <p>TKL är låst. Skriv PIN-koden.</p>
-      {state.locked ? <p className="liten">Låst för hela stationen: också Stream Deck visar bara klockan (SD30).</p> : null}
+      <p>{tr("TKL är låst. Skriv PIN-koden.")}</p>
+      {state.locked ? <p className="liten">{tr("Låst för hela stationen: också Stream Deck visar bara klockan (SD30).")}</p> : null}
       <label>
         PIN
         <input value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} inputMode="numeric" type="password" autoComplete="current-password" maxLength={12} autoFocus />
@@ -211,7 +214,7 @@ export function Locked({ state, onUnlock }: { state: State; onUnlock: (pin: stri
         </p>
       ) : null}
       <button type="submit" className="primar" disabled={pin.length < 4}>
-        Lås upp
+        {tr("Lås upp")}
       </button>
     </form>
   );

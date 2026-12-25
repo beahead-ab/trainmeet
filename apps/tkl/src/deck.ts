@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 // Stream Deck on the screen (#86 del a, SD59): what the keys look like and how a press becomes a
 // hold. TKL's server computes every key's face with the locked colours (SD3); the screen only
 // draws it, as the prototype draws its canvas (src/streamdeck.js, rita): the background, the
@@ -76,7 +77,7 @@ export function keyStyle(face: DeckFace, now: number, size = KEY): CSSProperties
 
 /** A face for every key when the interlocking does not answer: never an old state (SD21). */
 export function noContact(size: number): DeckFace[] {
-  return Array.from({ length: size }, () => ({ type: "contact", text: "Ingen", under: "kontakt", bg: "#16191c", fg: "#8b95a1", dim: true, label: "Ingen kontakt" }) as DeckFace);
+  return Array.from({ length: size }, () => ({ type: "contact", text: tr("Ingen"), under: "kontakt", bg: "#16191c", fg: "#8b95a1", dim: true, label: tr("Ingen kontakt") }) as DeckFace);
 }
 
 /** The keys' faces as the screen draws them: Ingen kontakt when TKL does not answer. */

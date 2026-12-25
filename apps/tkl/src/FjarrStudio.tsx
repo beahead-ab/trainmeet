@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 // Studio › Inställningar › Fjärrstyrning (#36 del b, TKL46, FR10, FR16, FR24, FR29, FR40): the
 // owner chooses which of the station's train routes may be requested from afar, by line end, in
 // from it and out to it, with the quick choices alla, inga, alla utom ett spår and bara vissa
@@ -12,9 +13,9 @@ import { useEffect, useState } from "react";
 import { api, Problem, type AutomatKind, type AutomatSpec, type Fjarr, type FjarrStudio as Studio, type ReceiverKind } from "./api";
 import { codeFor, grouped, KIND_NAMES, quick, quickOf, routeName, stillThere, tracksOf, type Quick } from "./fjarrstation";
 
-const RECEIVERS: [ReceiverKind, string][] = [
-  ["neighbours", "Grannar längs linjen"],
-  ["remote", "Fjärrställverk"],
+const receiversOptions = (): [ReceiverKind, string][] => [
+  ["neighbours", tr("Grannar längs linjen")],
+  ["remote", tr("Fjärrställverk")],
 ];
 /** The kept choice as it can be kept again: without the routes a new drawing took away. */
 const draftOf = (found: Studio): Fjarr => ({ ...found.settings, routes: stillThere(found.candidates ?? [], found.settings.routes ?? []) });
@@ -35,15 +36,15 @@ export function FjarrStudio({ initial }: { initial?: Studio }) {
         setStudio(found);
         setDraft(draftOf(found));
       })
-      .catch((error: unknown) => setMessage(error instanceof Error ? error.message : "TKL svarar inte."));
+      .catch((error: unknown) => setMessage(error instanceof Error ? error.message : tr("TKL svarar inte.")));
   }, [initial]);
 
-  if (!studio || !draft) return <p className="tom">{message || "Läser fjärrstyrningen …"}</p>;
+  if (!studio || !draft) return <p className="tom">{message || tr("Läser fjärrstyrningen …")}</p>;
   const candidates = studio.candidates ?? [];
   if (studio.level < 1) {
     return (
       <section className="ruta fjarr-studio">
-        <h2>Fjärrstyrning</h2>
+        <h2>{tr("Fjärrstyrning")}</h2>
         <p>{studio.note}</p>
       </section>
     );
@@ -67,9 +68,9 @@ export function FjarrStudio({ initial }: { initial?: Studio }) {
       const kept = await api.saveFjarr(draft);
       setStudio(kept);
       setDraft(draftOf(kept));
-      setMessage("Sparat. Fjärrkatalogen följer med nästa version av utsidan, i Studio › Utsidan.");
+      setMessage(tr("Sparat. Fjärrkatalogen följer med nästa version av utsidan, i Studio › Utsidan."));
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Det gick inte att spara.");
+      setMessage(error instanceof Error ? error.message : tr("Det gick inte att spara."));
       setProblems(error instanceof Problem ? error.problems : []);
     } finally {
       setBusy(false);
@@ -81,40 +82,40 @@ export function FjarrStudio({ initial }: { initial?: Studio }) {
         <section className="ruta">
           <div className="fjarr-katalog-huvud">
             <div>
-              <h2>Fjärrkatalogen</h2>
+              <h2>{tr("Fjärrkatalogen")}</h2>
               <p aria-live="polite">
-                <b>{chosen.size}</b> av {candidates.length} tågvägar går att fjärrstyra
+                <b>{chosen.size}</b> {tr("av")} {candidates.length} {tr("tågvägar går att fjärrstyra")}
               </p>
             </div>
-            <div className="fjarr-snabbval" role="group" aria-label="Snabbval">
+            <div className="fjarr-snabbval" role="group" aria-label={tr("Snabbval")}>
               <button type="button" aria-pressed={now?.kind === "all"} onClick={() => pick({ kind: "all" })}>
-                Alla
+                {tr("Alla")}
               </button>
-              <select aria-label="Alla utom ett spår" className={now?.kind === "except" ? "valt" : undefined} value={now?.kind === "except" ? now.track : ""} onChange={(e) => e.target.value && pick({ kind: "except", track: e.target.value })}>
-                <option value="">Alla utom …</option>
+              <select aria-label={tr("Alla utom ett spår")} className={now?.kind === "except" ? "valt" : undefined} value={now?.kind === "except" ? now.track : ""} onChange={(e) => e.target.value && pick({ kind: "except", track: e.target.value })}>
+                <option value="">{tr("Alla utom …")}</option>
                 {tracks.map((t) => (
                   <option key={t.id} value={t.id}>
-                    Alla utom {t.label.charAt(0).toLowerCase() + t.label.slice(1)}
+                    {tr("Alla utom")} {t.label.charAt(0).toLowerCase() + t.label.slice(1)}
                   </option>
                 ))}
               </select>
               <button type="button" aria-pressed={now?.kind === "none"} onClick={() => pick({ kind: "none" })}>
-                Inga
+                {tr("Inga")}
               </button>
             </div>
           </div>
           {studio.note ? <p className="liten">{studio.note}</p> : null}
           {gone ? (
             <p className="notis">
-              {gone} {gone === 1 ? "tågväg i katalogen finns inte i spårplanen längre. Den" : "tågvägar i katalogen finns inte i spårplanen längre. De"} tas bort när du sparar.
+              {gone} {gone === 1 ? tr("tågväg i katalogen finns inte i spårplanen längre. Den") : tr("tågvägar i katalogen finns inte i spårplanen längre. De")} {tr("tas bort när du sparar.")}
             </p>
           ) : null}
           {grouped(candidates).map((group) => (
             <div key={group.exit} className="fjarr-utfart">
               {(
                 [
-                  [`In från ${group.name}`, group.into],
-                  [`Ut mot ${group.name}`, group.out],
+                  [tr("In från {0}", group.name), group.into],
+                  [tr("Ut mot {0}", group.name), group.out],
                 ] as const
               ).map(([title, list]) =>
                 list.length ? (
@@ -122,7 +123,7 @@ export function FjarrStudio({ initial }: { initial?: Studio }) {
                     <legend>
                       <span>{title}</span>{" "}
                       <span className="tm-mono">
-                        {list.filter((c) => chosen.has(c.id)).length} av {list.length}
+                        {list.filter((c) => chosen.has(c.id)).length} {tr("av")} {list.length}
                       </span>
                     </legend>
                     {list.map((c) => (
@@ -140,33 +141,33 @@ export function FjarrStudio({ initial }: { initial?: Studio }) {
             </div>
           ))}
           <p className="fjarr-vaxling">
-            <b>Växlingsvägar</b> är alltid lokala. Behöver någon växla ger den som fjärrstyr ett lokalt område.
+            <b>{tr("Växlingsvägar")}</b> {tr("är alltid lokala. Behöver någon växla ger den som fjärrstyr ett lokalt område.")}
           </p>
         </section>
         <aside>
           <section className="ruta">
-            <h2>Det katalogen gör</h2>
-            <p>Den som fjärrstyr kan bara begära tågvägar ur katalogen. Hubben säger nej till andra utan att fråga stationen.</p>
+            <h2>{tr("Det katalogen gör")}</h2>
+            <p>{tr("Den som fjärrstyr kan bara begära tågvägar ur katalogen. Hubben säger nej till andra utan att fråga stationen.")}</p>
           </section>
           <section className="ruta">
-            <h2>Det katalogen inte gör</h2>
-            <p>Den prövar ingenting. Stationens ställverk prövar varje tågväg som om den lagts här: fritt spår, växlarnas läge och fientliga vägar.</p>
+            <h2>{tr("Det katalogen inte gör")}</h2>
+            <p>{tr("Den prövar ingenting. Stationens ställverk prövar varje tågväg som om den lagts här: fritt spår, växlarnas läge och fientliga vägar.")}</p>
           </section>
         </aside>
       </div>
       <section className="ruta">
-        <h2>Stationsautomaterna</h2>
+        <h2>{tr("Stationsautomaterna")}</h2>
         <p className="liten">
-          Automaterna sitter i stationens eget ställverk. A3 är automatdrift, A2 en enstaka förbigång och A1 ett enstaka möte; AN och AU automatdrift på ned- och uppspåret, för infartssignalen. Den förvalda kopplar stationen in själv efter 90 sekunder utan kontakt med den som fjärrstyr.
+          {tr("Automaterna sitter i stationens eget ställverk. A3 är automatdrift, A2 en enstaka förbigång och A1 ett enstaka möte; AN och AU automatdrift på ned- och uppspåret, för infartssignalen. Den förvalda kopplar stationen in själv efter 90 sekunder utan kontakt med den som fjärrstyr.")}
         </p>
         <div className="fjarr-tabell">
           <table>
             <thead>
               <tr>
-                <th>Kod</th>
-                <th>Slag</th>
-                <th>Infartssignal</th>
-                <th>Förvald</th>
+                <th>{tr("Kod")}</th>
+                <th>{tr("Slag")}</th>
+                <th>{tr("Infartssignal")}</th>
+                <th>{tr("Förvald")}</th>
                 <th />
               </tr>
             </thead>
@@ -174,12 +175,12 @@ export function FjarrStudio({ initial }: { initial?: Studio }) {
               {automats.map((a, i) => (
                 <tr key={`${a.code}-${i}`}>
                   <td>
-                    <input aria-label={`Automat ${i + 1}, kod`} className="tm-mono kort-falt" value={a.code} maxLength={12} onChange={(e) => setAutomat(i, { code: e.target.value.trim() })} />
+                    <input aria-label={tr("Automat {0}, kod", i + 1)} className="tm-mono kort-falt" value={a.code} maxLength={12} onChange={(e) => setAutomat(i, { code: e.target.value.trim() })} />
                   </td>
                   <td>{KIND_NAMES[a.kind]}</td>
                   <td>
                     {a.kind === "an" || a.kind === "au" ? (
-                      <select aria-label={`Automat ${i + 1}, infartssignal`} value={a.signals?.[0] ?? ""} onChange={(e) => setAutomat(i, { signals: e.target.value ? [e.target.value] : [] })}>
+                      <select aria-label={tr("Automat {0}, infartssignal", i + 1)} value={a.signals?.[0] ?? ""} onChange={(e) => setAutomat(i, { signals: e.target.value ? [e.target.value] : [] })}>
                         <option value="">–</option>
                         {(studio.entry_signals ?? []).map((s) => (
                           <option key={s} value={s}>
@@ -190,13 +191,13 @@ export function FjarrStudio({ initial }: { initial?: Studio }) {
                     ) : a.kind === "local_release" ? (
                       <span className="liten">{a.function}</span>
                     ) : (
-                      <span className="liten">alla</span>
+                      <span className="liten">{tr("alla")}</span>
                     )}
                   </td>
-                  <td>{a.kind === "local_release" ? null : <input type="radio" name="forvald" aria-label={`${a.code} förvald`} checked={a.default ?? false} onChange={() => setAutomat(i, { default: true })} />}</td>
+                  <td>{a.kind === "local_release" ? null : <input type="radio" name="forvald" aria-label={tr("{0} förvald", a.code)} checked={a.default ?? false} onChange={() => setAutomat(i, { default: true })} />}</td>
                   <td>
                     <button type="button" className="lank" onClick={() => setDraft({ ...draft, automats: automats.filter((_, j) => j !== i) })}>
-                      Ta bort
+                      {tr("Ta bort")}
                     </button>
                   </td>
                 </tr>
@@ -219,31 +220,31 @@ export function FjarrStudio({ initial }: { initial?: Studio }) {
             </button>
           ))}
           <button type="button" className="lank" onClick={() => setDraft({ ...draft, automats: studio.suggested ?? [] })}>
-            Föreslå
+            {tr("Föreslå")}
           </button>
         </div>
       </section>
       <section className="ruta">
-        <h2>Vem som får ta emot stationen</h2>
-        {RECEIVERS.map(([kind, label]) => (
+        <h2>{tr("Vem som får ta emot stationen")}</h2>
+        {receiversOptions().map(([kind, label]) => (
           <label key={kind} className="rad">
             <input
               type="checkbox"
               checked={!receivers.length || receivers.includes(kind)}
               onChange={(e) => {
-                const all = receivers.length ? receivers : RECEIVERS.map(([k]) => k);
+                const all = receivers.length ? receivers : receiversOptions().map(([k]) => k);
                 const next = e.target.checked ? [...all, kind] : all.filter((k) => k !== kind);
-                setDraft({ ...draft, receivers: next.length === RECEIVERS.length ? [] : [...new Set(next)] });
+                setDraft({ ...draft, receivers: next.length === receiversOptions().length ? [] : [...new Set(next)] });
               }}
             />{" "}
             {label}
           </label>
         ))}
-        <p className="liten">Vilka grannarna är avgörs på träffen, när utfarterna kopplas till sträckorna.</p>
+        <p className="liten">{tr("Vilka grannarna är avgörs på träffen, när utfarterna kopplas till sträckorna.")}</p>
       </section>
       {studio.outside?.overview ? (
         <p className="liten">
-          Översikten för fjärrbilden: {studio.outside.overview.tracks?.length ?? 0} spårbitar, {studio.outside.overview.links?.length ?? 0} växlar som streck, {studio.outside.overview.signals?.length ?? 0} huvudsignaler.
+          {tr("Översikten för fjärrbilden:")} {studio.outside.overview.tracks?.length ?? 0} {tr("spårbitar,")} {studio.outside.overview.links?.length ?? 0} {tr("växlar som streck,")} {studio.outside.overview.signals?.length ?? 0} {tr("huvudsignaler.")}
         </p>
       ) : null}
       {problems.length || studio.problems?.length ? (
@@ -255,10 +256,10 @@ export function FjarrStudio({ initial }: { initial?: Studio }) {
       ) : null}
       {message ? <p role="status">{message}</p> : null}
       <div className="fot rad">
-        <span className="liten">{studio.kept ? "Sparat med stationsmodellen." : "Inget sparat än: det här är förslaget, utan fjärrkatalog."}</span>
+        <span className="liten">{studio.kept ? tr("Sparat med stationsmodellen.") : tr("Inget sparat än: det här är förslaget, utan fjärrkatalog.")}</span>
         <span className="tm-fyll" />
         <button type="button" className="primar" disabled={busy || !changed} onClick={() => void save()}>
-          Spara
+          {tr("Spara")}
         </button>
       </div>
     </div>

@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 // Inställningar › Skärmar och ljud, TKLAPP 09. The preview draws the actual
 // plan, without live signalling. The clock comes from the approved place.
 import { useEffect, useState } from "react";
@@ -8,8 +9,8 @@ import { PROPORTION, SCREEN_NUMBERS, SKIN_NAMES, SKIN_ORDER, skinOf, type Screen
 import { points, viewBox } from "./sparplan";
 import type { Screens } from "./useScreens";
 
-const views: [ScreenView, string][] = [
-  ["all", "Ställverket"], ["panel", "Spårplanen"], ["row", "Tåg · Klarering · Händelser"], ["clock", "Klocka"],
+const viewsOptions = (): [ScreenView, string][] => [
+  ["all", tr("Ställverket")], ["panel", tr("Spårplanen")], ["row", tr("Tåg · Klarering · Händelser")], ["clock", tr("Klocka")],
 ];
 
 function Preview({ panel, screen, clock }: { panel: Panel | null; screen: Screen; clock?: string }) {
@@ -23,7 +24,7 @@ function Preview({ panel, screen, clock }: { panel: Panel | null; screen: Screen
     <>
       {box && panel ? (
         <div className="skarm-plan" style={{ height: screen.view === "panel" ? "100%" : screen.proportion + "%" }}>
-          {photo && !soft ? <span>Foto saknar geometri</span> : (
+          {photo && !soft ? <span>{tr("Foto saknar geometri")}</span> : (
             <svg viewBox={[box.x, box.y, box.width, box.height].join(" ")} fill="none" stroke={skin.tracks.free}>
               {panel.lines.map(line => (
                 <polyline key={line.piece} vectorEffect="non-scaling-stroke" strokeWidth="1.6"
@@ -60,31 +61,31 @@ function Card({ screens, number, width, height, panel, clock }: DisplayProps & {
         <span className="skarm-siffra tm-mono">{number}</span>
         <Preview screen={{ ...screen, view: kind }} panel={panel} clock={clock} />
       </div>
-      <h2 id={"skarm-" + number}>Skärm {number} {current ? <span>· det här fönstret</span> : null}</h2>
-      <label>Visar
+      <h2 id={"skarm-" + number}>{tr("Skärm")} {number} {current ? <span>{tr("· det här fönstret")}</span> : null}</h2>
+      <label>{tr("Visar")}
         <select value={kind} onChange={event => change({ view: event.target.value as ScreenView })}>
-          {views.map(([id, label]) => (
+          {viewsOptions().map(([id, label]) => (
             <option key={id} value={id} disabled={!panel && (id === "panel" || id === "all")}>{label}</option>
           ))}
         </select>
       </label>
       <div className="skarm-par">
-        <label>Skal
+        <label>{tr("Skal")}
           <select value={plan ? screen.skin : ""} disabled={!plan}
             onChange={event => change({ skin: event.target.value as SkinId })}>
-            {!plan ? <option value="">Ingen spårplan</option> : null}
+            {!plan ? <option value="">{tr("Ingen spårplan")}</option> : null}
             {SKIN_ORDER.map(id => (
               <option key={id} value={id} disabled={id === "foto" && !photoReady}>
-                {id === "foto" && !photoReady ? "Foto · kräver geometri från CAD" : SKIN_NAMES[id]}
+                {id === "foto" && !photoReady ? tr("Foto · kräver geometri från CAD") : SKIN_NAMES[id]}
               </option>
             ))}
           </select>
         </label>
-        <label>Proportion
+        <label>{tr("Proportion")}
           {kind === "all" ? (
             <span className="skarm-reglage">
               <input type="range" min={PROPORTION.min} max={PROPORTION.max} step={2} value={screen.proportion}
-                aria-label="Proportion" aria-valuetext={screen.proportion + " procent"}
+                aria-label={tr("Proportion")} aria-valuetext={screen.proportion + tr(" procent")}
                 onChange={event => change({ proportion: Number(event.target.value) })} />
               <span className="tm-mono">{screen.proportion} %</span>
             </span>
@@ -92,14 +93,14 @@ function Card({ screens, number, width, height, panel, clock }: DisplayProps & {
         </label>
       </div>
       <p className="skarm-hjalp">{kind === "clock"
-        ? clock ? "Tiden kommer från Hubben." : "Klockan väntar på tid från Hubben."
-        : plan && screen.skin === "foto" && !photoReady ? "Foto kräver geometri från CAD."
-        : kind === "all" ? "Bara spårplanens höjd ändras." : ""}</p>
-      <h3>Ljud på skärm {number}</h3>
+        ? clock ? tr("Tiden kommer från Hubben.") : tr("Klockan väntar på tid från Hubben.")
+        : plan && screen.skin === "foto" && !photoReady ? tr("Foto kräver geometri från CAD.")
+        : kind === "all" ? tr("Bara spårplanens höjd ändras.") : ""}</p>
+      <h3>{tr("Ljud på skärm")} {number}</h3>
       {(Object.keys(SOUND_NAMES) as (keyof Sounds)[]).map(sound => (
         <label key={sound} className="skarm-ljud">
           {SOUND_NAMES[sound]}
-          <span aria-hidden="true">{sounds[sound] ? "på" : "av"}</span>
+          <span aria-hidden="true">{(sounds[sound] ? tr("På") : tr("Av")).toLowerCase()}</span>
           <input type="checkbox" checked={sounds[sound]}
             onChange={event => screens.change(number, { sounds: { [sound]: event.target.checked } })} />
         </label>
@@ -110,15 +111,15 @@ function Card({ screens, number, width, height, panel, clock }: DisplayProps & {
 
 export function Skarmar({ screens, level, clock }: Omit<DisplayProps, "panel"> & { level: number }) {
   const [panel, setPanel] = useState<Panel | null>(null);
-  const [message, setMessage] = useState(level > 0 ? "Hämtar spårplanen …" : "");
+  const [message, setMessage] = useState(level > 0 ? tr("Hämtar spårplanen …") : "");
   useEffect(() => {
     if (level < 1) return;
     let active = true;
     void api.stationModel().then(plan => {
       if (!active) return;
       setPanel(plan?.panel ?? null);
-      setMessage(plan?.panel ? "" : "TKL har ingen spårplan att visa.");
-    }).catch(() => { if (active) setMessage("Kunde inte hämta spårplanen. Öppna Skärmar och ljud igen."); });
+      setMessage(plan?.panel ? "" : tr("TKL har ingen spårplan att visa."));
+    }).catch(() => { if (active) setMessage(tr("Kunde inte hämta spårplanen. Öppna Skärmar och ljud igen.")); });
     return () => { active = false; };
   }, [level]);
   const next = SCREEN_NUMBERS.find(n => !screens.visible.some(w => w.n === n));
@@ -126,16 +127,16 @@ export function Skarmar({ screens, level, clock }: Omit<DisplayProps, "panel"> &
     <div className="skarmval">
       <div className="anslut-rubrik">
         <div>
-          <p className="overrad">Inställningar · Den här webbläsaren</p>
-          <h1>Skärmar och ljud</h1>
-          <p>Varje skärm är ett numrerat TKL-fönster. Måtten är fönstrets bredd och höjd i pixlar.</p>
+          <p className="overrad">{tr("Inställningar · Den här webbläsaren")}</p>
+          <h1>{tr("Skärmar och ljud")}</h1>
+          <p>{tr("Varje skärm är ett numrerat TKL-fönster. Måtten är fönstrets bredd och höjd i pixlar.")}</p>
         </div>
         <div className="skarm-knappar">
-          <button type="button" onClick={screens.identify}>Identifiera skärmar</button>
-          <button type="button" disabled={!screens.shared} onClick={screens.search}>Sök skärmar igen</button>
+          <button type="button" onClick={screens.identify}>{tr("Identifiera skärmar")}</button>
+          <button type="button" disabled={!screens.shared} onClick={screens.search}>{tr("Sök skärmar igen")}</button>
         </div>
       </div>
-      {!screens.shared ? <p role="status">Webbläsaren kan bara visa det här fönstret. Gör övriga val i respektive fönster.</p> : null}
+      {!screens.shared ? <p role="status">{tr("Webbläsaren kan bara visa det här fönstret. Gör övriga val i respektive fönster.")}</p> : null}
       {message ? <p role="status">{message}</p> : null}
       <div className="skarmkort-lista">
         {screens.visible.map(({ n, width, height }) => (
@@ -143,17 +144,17 @@ export function Skarmar({ screens, level, clock }: Omit<DisplayProps, "panel"> &
         ))}
       </div>
       <div className="skarm-vyer">
-        <strong className="overrad">Vyerna</strong>
-        <span>Ställverket</span><span>Tåg · Klarering · Händelser</span><span>Klocka</span>
-        <p>Banöversikt, Tågdiagram och Översikt tilldelar du i Hubben under Klienter.</p>
+        <strong className="overrad">{tr("Vyerna")}</strong>
+        <span>{tr("Ställverket")}</span><span>{tr("Tåg · Klarering · Händelser")}</span><span>{tr("Klocka")}</span>
+        <p>{tr("Banöversikt, Tågdiagram och Översikt tilldelar du i Hubben under Klienter.")}</p>
       </div>
       <div className="skarm-fot">
         <div>
-          <p>Valen sparas direkt i webbläsaren. Ljudet gäller per station och skärmnummer.</p>
-          {level < 1 ? <p>På nivå 0 kan du visa Tåg · Klarering · Händelser eller Klocka.</p> : null}
+          <p>{tr("Valen sparas direkt i webbläsaren. Ljudet gäller per station och skärmnummer.")}</p>
+          {level < 1 ? <p>{tr("På nivå 0 kan du visa Tåg · Klarering · Händelser eller Klocka.")}</p> : null}
           {screens.message ? <p role="alert">{screens.message}</p> : null}
         </div>
-        {next ? <a href={"/?skarm=" + next} target="_blank" rel="noopener">Öppna skärm {next}</a> : null}
+        {next ? <a href={"/?skarm=" + next} target="_blank" rel="noopener">{tr("Öppna skärm")} {next}</a> : null}
       </div>
     </div>
   );
@@ -165,17 +166,17 @@ export function ScreenClock({ screen, clock, view, name, unavailable, onSettings
   const time = !unavailable && view && !view.stale && clock ? view.snapshot?.clock : null;
   const running = !!time?.running;
   return (
-    <section className="skarmklocka" aria-label="Klocka">
+    <section className="skarmklocka" aria-label={tr("Klocka")}>
       <header>
         <strong>{view?.snapshot?.place.name ?? name}</strong>
-        {time ? <span>Dag {time.game_day} · ×{time.speed}</span> : null}
+        {time ? <span>{tr("Dag")} {time.game_day} · ×{time.speed}</span> : null}
       </header>
       {time ? <time className="tm-mono">{clock}</time> : null}
       <p role="status" data-running={running}>
-        {time ? (running ? "Klockan går" : "Klockan står still")
-          : unavailable ?? (view?.stale ? view.message || "Ingen kontakt med Hubben." : "Väntar på tid från Hubben.")}
+        {time ? (running ? tr("Klockan går") : tr("Klockan står still"))
+          : unavailable ?? (view?.stale ? view.message || tr("Ingen kontakt med Hubben.") : tr("Väntar på tid från Hubben."))}
       </p>
-      <button type="button" onClick={onSettings}>Skärm {screen} · Skärmar och ljud</button>
+      <button type="button" onClick={onSettings}>{tr("Skärm")} {screen} {tr("· Skärmar och ljud")}</button>
     </section>
   );
 }

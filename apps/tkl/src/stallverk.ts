@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 // Ställverket at level 1–2 (#84): what the panel shows and how a click goes, without React. The
 // panel's geometry comes from the station's Panel (the engine's layout or the plan, #83) and the
 // state from the interlocking (GET /stallverk); this module puts the two together in logical
@@ -647,7 +648,7 @@ export const NOTHING: Valet = { choice: null, route: null, confirm: null, said: 
 const said = (text: string, ok: boolean, now: () => Date): Said => ({ text, ok, at: now().toISOString() });
 
 function heard(error: unknown): string {
-  return error instanceof Problem ? error.message : error instanceof Error ? error.message : "Något gick fel.";
+  return error instanceof Problem ? error.message : error instanceof Error ? error.message : tr("Något gick fel.");
 }
 
 /** An answer from the interlocking: the new state, and its words as yes or no. */

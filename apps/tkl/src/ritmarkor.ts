@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 import type { Cell, FullModel, Geometry, Ref } from "./rita";
 import { nodeAt, pieceAt } from "./rita";
 
@@ -54,8 +55,8 @@ export function objectsAt(model: FullModel, geometry: Geometry, at: Cell): Ref[]
 }
 
 const kinds: Record<Ref["kind"], string> = {
-  node: "punkt", piece: "spår", switch: "växel", signal: "signal", derailer: "spårspärr",
-  circuit: "spårledning", lever: "spak", exit: "utfart", line_place: "linjeplats",
+  get node() { return tr("punkt"); }, get piece() { return tr("spår"); }, get switch() { return tr("växel"); }, signal: "signal", get derailer() { return tr("spårspärr"); },
+  get circuit() { return tr("spårledning"); }, get lever() { return tr("spak"); }, get exit() { return tr("utfart"); }, get line_place() { return tr("linjeplats"); },
 };
 
 export function objectLabel(ref: Ref) {

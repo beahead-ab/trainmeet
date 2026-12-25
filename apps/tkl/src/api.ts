@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 // TKL's own API (contracts/tkl.py), with the types generated from the contracts. Nothing here is
 // typed by hand. The session is an HttpOnly cookie the page never sees, and the key from the
 // approval stays in TKL's server (H31).
@@ -220,7 +221,7 @@ export async function readPlace(path: string): Promise<View> {
   try {
     const view = await call<RawView>(path, "GET", undefined, undefined, undefined, {}, controller.signal);
     if (controller.signal.aborted || (!view?.stale && !view?.snapshot)) {
-      throw new Problem("Ingen kontakt med TKL. Försöker igen …", 0);
+      throw new Problem(tr("Ingen kontakt med TKL. Försöker igen …"), 0);
     }
     return viewed(view);
   } finally {
@@ -252,7 +253,7 @@ export async function call<T>(
     credentials: "same-origin",
     cache: "no-store",
   }).catch(() => null);
-  if (!response) throw new Problem("Ingen kontakt med TKL. Försöker igen …", 0);
+  if (!response) throw new Problem(tr("Ingen kontakt med TKL. Försöker igen …"), 0);
   if (response.status === 204) return undefined as T;
   const answer: unknown = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -262,7 +263,7 @@ export async function call<T>(
       const problems = Array.isArray(told.problems) ? told.problems.filter((p): p is string => typeof p === "string") : [];
       throw new Problem(told.message, response.status, problems);
     }
-    throw new Problem(typeof said === "string" ? said : "Något gick fel. Försök igen.", response.status);
+    throw new Problem(typeof said === "string" ? said : tr("Något gick fel. Försök igen."), response.status);
   }
   return answer as T;
 }
