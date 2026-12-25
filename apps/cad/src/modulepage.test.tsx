@@ -34,11 +34,21 @@ describe("Modulens sida", () => {
   it("offers Godkänn on a draft to the one who may change it, and nothing to a viewer", () => {
     expect(page({ module: STATION })).toContain(">Godkänn</button>");
     expect(page({ module: STATION })).toContain("Ändra måtten");
-    const viewer = page({ module: { ...STATION, may_edit: false, owner: { kind: "person", id: CLUB.id, name: "Kim Ek" } } });
+    const viewer = page({ module: { ...STATION, may_edit: false, may_share: false, owner: { kind: "person", id: CLUB.id, name: "Kim Ek" } } });
     expect(viewer).not.toContain(">Godkänn</button>");
     expect(viewer).not.toContain("Ändra måtten");
     expect(viewer).toContain('<fieldset class="cad-kort cad-vem" disabled="">');
     expect(viewer).toContain("Ägare: Kim Ek.");
+  });
+
+  it("offers Dela med en person to the one who hands out the module's roles", () => {
+    const owner = page({ module: { ...STATION, may_share: true } });
+    expect(owner).toContain(">Dela med en person</button>");
+    expect(owner).toContain("på din sida i TrainMeet ID");
+    const editor = page({ module: { ...STATION, may_share: false, owner: { kind: "person", id: CLUB.id, name: "Kim Ek" } } });
+    expect(editor).not.toContain("Dela med en person");
+    expect(editor).toContain("Ägare: Kim Ek.");
+    expect(editor).toContain("Du får ändra den.");
   });
 
   it("lists the history, newest first, with the versions to look at", () => {

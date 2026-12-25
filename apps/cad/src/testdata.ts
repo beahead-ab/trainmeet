@@ -59,6 +59,7 @@ export const STATION: Module = {
   created_at: NOW,
   used_in: [],
   may_edit: true,
+  may_share: true,
   latest: 1,
   photo: null,
   keep_original: false,
