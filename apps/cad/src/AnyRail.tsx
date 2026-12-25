@@ -12,12 +12,14 @@ import {
   type AnyRailImport,
   type AnyRailMeasures,
   type AnyRailModule,
+  type AnyRailStats,
   type AnyRailSwitch,
   type CheckItem,
   type Scale,
   SCALES,
   type TrackGraph,
 } from "./api";
+import { count } from "./common";
 import { pathOf, segsOf, Vandskiva } from "./Drawing";
 import { anyrailPath, ANYRAIL_PATH, assemblyPath, modulePath, PATHS } from "./routes";
 
@@ -32,18 +34,18 @@ const number = (n: number, decimals = 1) => n.toLocaleString("sv-SE", { maximumF
 
 /** A measure as the page shows it: in cm or mm, as the specification gives it (AR5, AR6). */
 type MeasureKey = "track_width" | "join_distance" | "lateral" | "crossing_node" | "crossing_angle" | "backward_length" | "tight_radius";
-type Measure = { key: MeasureKey; label: string; unit: "cm" | "mm" | "°"; more: boolean };
+type Measure = { key: MeasureKey; label: string; what: string; unit: "cm" | "mm" | "°"; more: boolean };
 
 const valueOf = (measures: AnyRailMeasures, key: MeasureKey): number => Number(measures[key] ?? 0);
 
 export const MEASURES: Measure[] = [
-  { key: "track_width", label: "Spårbredd", unit: "cm", more: false },
-  { key: "join_distance", label: "Skarvavstånd", unit: "cm", more: false },
-  { key: "lateral", label: "Sidledsfel", unit: "mm", more: false },
-  { key: "crossing_node", label: "Korsning minst från en nod", unit: "cm", more: true },
-  { key: "crossing_angle", label: "Korsning flaggas under", unit: "°", more: true },
-  { key: "backward_length", label: "Bakåtbit kortare än", unit: "cm", more: true },
-  { key: "tight_radius", label: "Flexbåge ritas om under radien", unit: "mm", more: true },
+  { key: "track_width", label: "Spårets bredd", what: "Linjer med den här bredden läses som spår. Tunna linjer tolkas inte.", unit: "cm", more: false },
+  { key: "join_distance", label: "Skarvar sammanfogas inom", what: "Två spårändar närmare varandra än så blir en skarv, om de är motriktade.", unit: "cm", more: false },
+  { key: "lateral", label: "Största sidledsfel i en skarv", what: "Ligger ändarna mer i sidled än så sammanfogas de inte.", unit: "mm", more: false },
+  { key: "crossing_node", label: "Korsning: minsta avstånd från en nod", what: "Spår som korsar varandra närmare en nod än så blir ingen korsning.", unit: "cm", more: true },
+  { key: "crossing_angle", label: "Korsning: flaggas under vinkeln", what: "En flackare korsning flaggas som troligt ritfel.", unit: "°", more: true },
+  { key: "backward_length", label: "Bakåtbit: tas bort under", what: "Kortare bakåtbitar tas bort.", unit: "cm", more: true },
+  { key: "tight_radius", label: "Flexbåge: ritas om under radien", what: "En snävare flexbåge ritas om som en jämn kurva.", unit: "mm", more: true },
 ];
 
 /** The measure in the unit shown, from CAD's mm. */
@@ -182,15 +184,149 @@ export type AnyRailViewProps = {
   onCreate?: () => void;
 };
 
-function readMeasures(form: HTMLFormElement, before: AnyRailMeasures): AnyRailMeasures | null {
-  const next: Record<string, unknown> = { ...before };
-  for (const m of MEASURES) {
-    const field = form.elements.namedItem(m.key) as HTMLInputElement | null;
-    const value = stored(m, field?.value ?? "");
-    if (value === null) return null;
-    next[m.key] = value;
-  }
-  return next as unknown as AnyRailMeasures;
+/** Vad som ändras: the file read with the defaults beside the reading with these measures. */
+const COMPARED: [string, (stats: AnyRailStats) => number][] = [
+  ["Moduler", (stats) => stats.modules],
+  ["Växlar", (stats) => stats.switches],
+  ["Korsningar", (stats) => stats.crossings],
+  ["Antagna växlar", (stats) => stats.assumed],
+  ["Växlar över en skarv", (stats) => stats.switches_over_joint],
+];
+
+/** Måtten för filen (AR5, AR6, bild anyrail-matt): each measure with what it does and its
+ * default. What is typed is marked at once; the file is read again on Tolka om filen. */
+function MeasuresForm({ found, busy, onMeasures }: { found: AnyRailImport; busy?: boolean; onMeasures?: AnyRailViewProps["onMeasures"] }) {
+  const defaults = found.defaults ?? found.measures;
+  const presets = Object.fromEntries(MEASURES.map((m) => [m.key, shown(m, valueOf(defaults, m.key))])) as Record<MeasureKey, string>;
+  const [typed, setTyped] = useState(() => Object.fromEntries(MEASURES.map((m) => [m.key, shown(m, valueOf(found.measures, m.key))])) as Record<MeasureKey, string>);
+  const [scale, setScale] = useState<Scale>(found.scale);
+  const isChanged = (m: Measure) => stored(m, typed[m.key]) !== valueOf(defaults, m.key);
+  const changed = MEASURES.filter(isChanged);
+  const wrong = MEASURES.some((m) => stored(m, typed[m.key]) === null);
+  const read = MEASURES.filter((m) => valueOf(found.measures, m.key) !== valueOf(defaults, m.key));
+  const send = (texts: Record<MeasureKey, string>) => {
+    const next: Record<string, unknown> = { ...found.measures };
+    for (const m of MEASURES) next[m.key] = stored(m, texts[m.key]);
+    onMeasures?.(scale, next as unknown as AnyRailMeasures);
+  };
+  const row = (m: Measure) => (
+    <div key={m.key} className={`cad-anyrail-rad${isChanged(m) ? " andrad" : ""}`}>
+      <div>
+        <label htmlFor={`matt-${m.key}`}>{m.label}</label> {isChanged(m) ? <span className="cad-tagg gul">Ändrat</span> : null}
+        <p className="cad-dampad" id={`vad-${m.key}`}>
+          {m.what}
+        </p>
+      </div>
+      <span className="cad-anyrail-varde">
+        <input
+          id={`matt-${m.key}`}
+          aria-describedby={`vad-${m.key}`}
+          inputMode="decimal"
+          name={m.key}
+          value={typed[m.key]}
+          onChange={(event) => {
+            const text = event.currentTarget.value;
+            setTyped((before) => ({ ...before, [m.key]: text }));
+          }}
+        />
+        <span>{m.unit}</span>
+        <span className="cad-dampad">
+          Förval {presets[m.key]} {m.unit}
+        </span>
+        {isChanged(m) ? (
+          <button
+            type="button"
+            className="cad-lank"
+            aria-label={`Återställ ${m.label} till förvalet ${presets[m.key]} ${m.unit}`}
+            onClick={() => setTyped((before) => ({ ...before, [m.key]: presets[m.key] }))}
+          >
+            Återställ
+          </button>
+        ) : null}
+      </span>
+    </div>
+  );
+  const compare = found.default_stats;
+  return (
+    <div className={`cad-anyrail-tolkning${compare ? " jamford" : ""}`}>
+      <form
+        className="cad-kort cad-anyrail-matt"
+        aria-labelledby="matt-rubrik"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!wrong) send(typed);
+        }}
+      >
+        <h2 id="matt-rubrik">Så tolkas filen</h2>
+        <p className="cad-dampad">
+          Ändra måtten bara när filen tolkas fel. Samma fil med samma mått ger alltid samma resultat; samplingen var 10:e mm är fast.
+        </p>
+        <div className="cad-anyrail-rad">
+          <label htmlFor="matt-skala">Skala</label>
+          <span className="cad-anyrail-varde">
+            <select id="matt-skala" name="skala" value={scale} onChange={(event) => setScale(event.currentTarget.value as Scale)}>
+              {SCALES.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </span>
+        </div>
+        {MEASURES.filter((m) => !m.more).map(row)}
+        <details className="cad-anyrail-fler">
+          <summary>
+            Fler mått <span className="cad-dampad">korsningar, bakåtbitar och snäva radier</span>
+          </summary>
+          {MEASURES.filter((m) => m.more).map(row)}
+        </details>
+        <p className="cad-dampad">
+          {read.length ? `Filen är läst med ändrade mått: ${read.map((m) => m.label.toLowerCase()).join(", ")}.` : "Filen är läst med förvalen."}
+        </p>
+        {wrong ? (
+          <p className="cad-fel" role="alert">
+            Skriv ett tal i varje mått.
+          </p>
+        ) : null}
+        <div className="cad-knapprad">
+          <button type="submit" className="tm-knapp primar" disabled={busy || wrong}>
+            Tolka om filen
+          </button>
+          {changed.length ? (
+            <button type="button" className="tm-knapp" disabled={busy} onClick={() => (read.length ? send(presets) : setTyped(presets))}>
+              Återställ förvalen
+            </button>
+          ) : null}
+        </div>
+      </form>
+      {compare ? (
+        <div className="cad-kort">
+          <h2>Vad som ändras</h2>
+          <p className="cad-dampad">Tolkningen med förvalen mot tolkningen med dina mått. Titta här innan du går vidare till kontrollerna.</p>
+          <table className="cad-tabell cad-anyrail-jamfor">
+            <thead>
+              <tr>
+                <th>
+                  <span className="cad-dold">Det som tolkas</span>
+                </th>
+                <th>Förvalen</th>
+                <th>Dina mått</th>
+              </tr>
+            </thead>
+            <tbody>
+              {COMPARED.map(([label, of]) => (
+                <tr key={label} className={of(compare) === of(found.stats) ? undefined : "andrad"}>
+                  <th scope="row">{label}</th>
+                  <td>{of(compare)}</td>
+                  <td>{of(found.stats)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+    </div>
+  );
 }
 
 export function AnyRailView(props: AnyRailViewProps) {
@@ -200,25 +336,6 @@ export function AnyRailView(props: AnyRailViewProps) {
   const switches = found.switches ?? [];
   const assumed = switches.filter((s) => s.assumed);
   const open = assumed.filter((s) => !(s.confirm && confirmed.has(s.confirm)));
-  const measures = found.measures;
-  const defaults = found.defaults ?? measures;
-  const changed = MEASURES.filter((m) => valueOf(measures, m.key) !== valueOf(defaults, m.key));
-  const field = (m: Measure) => (
-    <label key={m.key} className="cad-matt-falt">
-      <span>
-        {m.label} <span className="cad-dampad">({m.unit})</span>
-      </span>
-      <input name={m.key} inputMode="decimal" defaultValue={shown(m, valueOf(measures, m.key))} />
-      <span className="cad-dampad">förval {shown(m, valueOf(defaults, m.key))}</span>
-    </label>
-  );
-  const submit = (event: { preventDefault: () => void; currentTarget: HTMLFormElement }) => {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const next = readMeasures(form, measures);
-    const scale = (form.elements.namedItem("skala") as HTMLSelectElement | null)?.value as Scale | undefined;
-    if (next && props.onMeasures) props.onMeasures(scale ?? found.scale, next);
-  };
   return (
     <section className="cad-sida cad-anyrail" aria-labelledby="rubrik">
       <nav className="cad-brodsmulor" aria-label="Var du är">
@@ -247,7 +364,8 @@ export function AnyRailView(props: AnyRailViewProps) {
         </p>
       ) : null}
       <p className="cad-anyrail-sammanfattning">
-        {stats.parts} delar · {modules.length} moduler · {stats.switches} växlar, varav {stats.assumed} antagna · {stats.crossings} korsningar ·{" "}
+        {stats.parts} delar · {count(modules.length, "modul", "moduler")} · {count(stats.switches, "växel", "växlar")}, varav{" "}
+        {count(stats.assumed, "antagen", "antagna")} · {count(stats.crossings, "korsning", "korsningar")} ·{" "}
         {stats.station_tracks} stationsspår
       </p>
 
@@ -255,40 +373,7 @@ export function AnyRailView(props: AnyRailViewProps) {
         <AnyRailDrawing found={found} chosen={chosen} confirmed={confirmed} />
       </div>
 
-      <form className="cad-kort cad-anyrail-matt" aria-labelledby="matt-rubrik" onSubmit={submit}>
-        <h2 id="matt-rubrik">Måtten för filen</h2>
-        <p className="cad-dampad">
-          Förvalen fungerar för de flesta filer. Tolkas filen fel kan du ställa om måtten för den här filen. Samma mått ger alltid samma
-          resultat; samplingen var 10:e mm är fast.
-        </p>
-        <div className="cad-anyrail-falt">
-          <label className="cad-matt-falt">
-            <span>Skala</span>
-            <select name="skala" defaultValue={found.scale}>
-              {SCALES.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
-          </label>
-          {MEASURES.filter((m) => !m.more).map(field)}
-        </div>
-        <details className="cad-anyrail-fler">
-          <summary>Fler mått</summary>
-          <div className="cad-anyrail-falt">{MEASURES.filter((m) => m.more).map(field)}</div>
-        </details>
-        <p className="cad-dampad">
-          {changed.length
-            ? `Ändrat mot förvalen: ${changed.map((m) => m.label.toLowerCase()).join(", ")}.`
-            : "Filen är läst med förvalen."}
-        </p>
-        <div className="cad-knapprad">
-          <button type="submit" className="tm-knapp" disabled={props.busy}>
-            Läs om med måtten
-          </button>
-        </div>
-      </form>
+      <MeasuresForm key={found.revision} found={found} busy={props.busy} onMeasures={props.onMeasures} />
 
       <div className="cad-kort" aria-labelledby="moduler-rubrik">
         <div className="cad-rubrikrad">
@@ -317,7 +402,8 @@ export function AnyRailView(props: AnyRailViewProps) {
               </span>
               {m.standard ? <span className="cad-tagg gron">Standard {m.standard}</span> : <span className="cad-tagg gul">Inte standardmått</span>}
               <span className="cad-dampad">
-                {m.switches} växlar{m.assumed ? `, ${m.assumed} antagna` : ""}
+                {count(m.switches, "växel", "växlar")}
+                {m.assumed ? `, ${count(m.assumed, "antagen", "antagna")}` : ""}
               </span>
             </li>
           ))}
@@ -328,7 +414,7 @@ export function AnyRailView(props: AnyRailViewProps) {
         <h2 id="vaxlar-rubrik">Växlarna</h2>
         {assumed.length ? (
           <p>
-            {open.length ? `${open.length} antagna växlar står gula.` : "Alla antagna växlar är bekräftade."} En antagen växel är där ett flexspår delar sig
+            {open.length ? `${count(open.length, "antagen växel står gul", "antagna växlar står gula")}.` : "Alla antagna växlar är bekräftade."} En antagen växel är där ett flexspår delar sig
             utan växel i AnyRail; den måste bekräftas innan modulen kan godkännas.
           </p>
         ) : (
@@ -448,7 +534,9 @@ export function AnyRailView(props: AnyRailViewProps) {
           <>
             <p>
               {chosen.size} av {modules.length} moduler godkända.{" "}
-              {open.length ? `${open.length} antagna växlar är inte bekräftade: de modulerna kan inte godkännas i biblioteket förrän du bekräftat dem.` : ""}
+              {open.length
+                ? `${count(open.length, "antagen växel är inte bekräftad", "antagna växlar är inte bekräftade")}: moduler med antagna växlar kan inte godkännas i biblioteket förrän du bekräftat dem.`
+                : ""}
             </p>
             <div className="cad-knapprad">
               <button type="button" className="tm-knapp primar" disabled={props.busy || chosen.size === 0} onClick={props.onCreate}>

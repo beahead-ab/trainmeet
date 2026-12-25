@@ -85,6 +85,7 @@ from contracts.tokens import (
     TokenReserve,
     TokenSettings,
     TokenShop,
+    TokenUse,
 )
 from id import driver_cards, migrate
 from id import login as id_login
@@ -497,6 +498,11 @@ def create_app(
     def my_tokens(person: Person) -> list[TokenBalance]:
         """The person's balance and their clubs' (TOKEN-01)."""
         return tokens.balances_for(person.id)
+
+    @app.get(API + "/tokens/use")
+    def token_use(person: Person) -> TokenUse:
+        """Senaste dragningarna and Tak per dygn (TOKEN-18, TK15)."""
+        return tokens.use_for(person.id)
 
     @app.get(API + "/tokens/shop")
     def token_shop(_: Person) -> TokenShop:

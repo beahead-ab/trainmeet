@@ -31,12 +31,15 @@ from contracts.id import ProblemCode
 from contracts.tokens import (
     TRAINMEET_AI_REVISION,
     TokenBalance,
+    TokenCap,
     TokenDraw,
+    TokenDrawn,
     TokenOwner,
     TokenOwnerKind,
     TokenReservation,
     TokenReservationState,
     TokenReserve,
+    TokenUse,
 )
 from id.db import Database
 from id.roles import Refused, not_found
@@ -47,6 +50,8 @@ FREE_CLUB: Final = 300
 """Månadens gratiskvot per klubb (TK10, TOKEN-14)."""
 HOLD: Final = timedelta(minutes=30)
 """How long a reservation is held before it goes back by itself."""
+DRAWS_SHOWN: Final = 20
+"""How many of the latest draws the web app shows."""
 STORAGE_APPS: Final = frozenset({"catalog"})
 """The apps that bill their own storage over the free level (CAT-132, TOKEN-16): they alone may
 reserve without a person, from the owner's balance."""
@@ -98,15 +103,42 @@ class Tokens:
     def balances_for(self, person: UUID) -> list[TokenBalance]:
         """The person's own balance and their clubs', for the web app (TOKEN-01)."""
         with self.db.transaction() as conn:
-            clubs = conn.execute(
-                "SELECT DISTINCT c.id, c.name FROM role_grant g JOIN club c "
-                "ON c.id::text = g.resource_id WHERE g.resource_kind = 'club' "
-                "AND g.person_id = %s AND g.role IN ('admin', 'member') ORDER BY c.name",
-                (person,),
+            return [self._balance(conn, account) for account in self._accounts_of(conn, person)]
+
+    def use_for(self, person: UUID) -> TokenUse:
+        """The latest draws from the person's balances, and today's use of each cap per day
+        (TOKEN-18). A club's draws say what they were for, not who made them."""
+        with self.db.transaction() as conn:
+            accounts = {row["id"]: row for row in self._accounts_of(conn, person)}
+            balances = {ident: self._balance(conn, row) for ident, row in accounts.items()}
+            rows = conn.execute(
+                "SELECT * FROM token_reservation WHERE account_id = ANY(%s) AND state = 'drawn' "
+                "AND drawn > 0 ORDER BY settled_at DESC, id LIMIT %s",
+                (list(accounts), DRAWS_SHOWN),
             ).fetchall()
-            owners = [TokenOwner(kind=TokenOwnerKind.PERSON, id=person)]
-            owners += [TokenOwner(kind=TokenOwnerKind.CLUB, id=row["id"]) for row in clubs]
-            return [self._balance(conn, self._account(conn, owner)) for owner in owners]
+            return TokenUse(
+                draws=[
+                    TokenDrawn(
+                        at=row["settled_at"],
+                        owner=balances[row["account_id"]].owner,
+                        title=balances[row["account_id"]].title,
+                        app=row["app"],
+                        what=row["what"],
+                        drawn=row["drawn"],
+                    )
+                    for row in rows
+                ],
+                caps=[
+                    TokenCap(
+                        owner=balances[ident].owner,
+                        title=balances[ident].title,
+                        used_today=self._used_today(conn, ident),
+                        daily_cap=cap,
+                    )
+                    for ident, account in accounts.items()
+                    if (cap := self._cap(account)) is not None
+                ],
+            )
 
     def balance(self, person: UUID, owner: TokenOwner) -> TokenBalance:
         """What an app asks before it starts, to show the price and the balance (TOKEN-01)."""
@@ -148,9 +180,7 @@ class Tokens:
             available = free_left + account["bought"]
             if asked.amount > available:
                 raise no_tokens(available, asked.amount)
-            if self.caps is not None and asked.amount:
-                person_cap, club_cap = self.caps()
-                cap = person_cap if asked.owner.kind == TokenOwnerKind.PERSON else club_cap
+            if asked.amount and (cap := self._cap(account)) is not None:
                 today = self._used_today(conn, account["id"])
                 if today + asked.amount > cap:
                     raise Refused(
@@ -338,6 +368,18 @@ class Tokens:
                 403, ProblemCode.FORBIDDEN, "Klubbens saldo används bara av klubbens medlemmar."
             )
 
+    def _accounts_of(self, conn: Connection[DictRow], person: UUID) -> list[dict[str, Any]]:
+        """The person's own account and their clubs', as a member or the admin."""
+        clubs = conn.execute(
+            "SELECT DISTINCT c.id, c.name FROM role_grant g JOIN club c "
+            "ON c.id::text = g.resource_id WHERE g.resource_kind = 'club' "
+            "AND g.person_id = %s AND g.role IN ('admin', 'member') ORDER BY c.name",
+            (person,),
+        ).fetchall()
+        owners = [TokenOwner(kind=TokenOwnerKind.PERSON, id=person)]
+        owners += [TokenOwner(kind=TokenOwnerKind.CLUB, id=row["id"]) for row in clubs]
+        return [self._account(conn, owner) for owner in owners]
+
     def _account(self, conn: Connection[DictRow], owner: TokenOwner) -> dict[str, Any]:
         """The owner's account, made the first time, with its row locked for the transaction."""
         column = "person_id" if owner.kind == TokenOwnerKind.PERSON else "club_id"
@@ -423,6 +465,13 @@ class Tokens:
                 "UPDATE token_account SET bought = bought + %s WHERE id = %s",
                 (bought, account["id"]),
             )
+
+    def _cap(self, account: dict[str, Any]) -> int | None:
+        """The account's cap per day (TK15), if there are any."""
+        if self.caps is None:
+            return None
+        person_cap, club_cap = self.caps()
+        return person_cap if account["person_id"] is not None else club_cap
 
     def _used_today(self, conn: Connection[DictRow], account: UUID) -> int:
         """What an account has reserved or drawn today, in Swedish time (TK15)."""

@@ -34,7 +34,7 @@ describe("Import från AnyRail (#91)", () => {
       expect(before).not.toContain(`name="${name}"`);
       expect(after).toContain(`name="${name}"`);
     }
-    expect(html).toContain('<details class="cad-anyrail-fler"><summary>Fler mått</summary>');
+    expect(html).toContain('<details class="cad-anyrail-fler"><summary>Fler mått ');
     expect(html).toContain('inputMode="decimal" name="track_width" value="1,65"');
     expect(html).toContain('inputMode="decimal" name="join_distance" value="4"');
     expect(html).toContain('inputMode="decimal" name="lateral" value="6"');
@@ -44,6 +44,27 @@ describe("Import från AnyRail (#91)", () => {
     expect(measure && shown(measure, 16.5)).toBe("1,65");
     expect(measure && stored(measure, "1,8")).toBe(18);
     expect(measure && stored(measure, "inget")).toBeNull();
+  });
+
+  it("says what each measure does, marks a changed one and gives its preset back (bild anyrail-matt)", () => {
+    const html = page();
+    expect(html).toContain("Linjer med den här bredden läses som spår. Tunna linjer tolkas inte.");
+    expect(html).not.toContain("Ändrat</span>");
+    expect(html).not.toContain("Återställ");
+    const measures = { ...ANYRAIL.measures, join_distance: 50 };
+    const changed = page({ found: { ...ANYRAIL, defaults: ANYRAIL.measures, measures } });
+    expect(changed.match(/Ändrat<\/span>/g)?.length).toBe(1);
+    expect(changed).toContain('aria-label="Återställ Skarvar sammanfogas inom till förvalet 4 cm"');
+    expect(changed).toContain("Återställ förvalen");
+  });
+
+  it("compares the reading with the presets and the one with your measures", () => {
+    expect(page()).not.toContain("Vad som ändras");
+    const default_stats = { ...ANYRAIL.stats, modules: 18, switches: 59, crossings: 5, assumed: 15, switches_over_joint: 2 };
+    const html = page({ found: { ...ANYRAIL, default_stats } });
+    expect(html).toContain("Vad som ändras");
+    expect(html).toContain('<th scope="row">Växlar</th><td>59</td>');
+    expect(html).toContain(`<td>59</td><td>${ANYRAIL.stats.switches}</td>`);
   });
 
   it("proposes the modules on the drawing, to approve each or all, with their standard size", () => {
@@ -62,7 +83,7 @@ describe("Import från AnyRail (#91)", () => {
     const open = page();
     expect(open).toContain(`<li class="antagen" data-vaxel="${ASSUMED?.number}">`);
     expect(open).toContain('class="cad-anyrail-vaxel antagen"');
-    expect(open).toContain("1 antagna växlar står gula.");
+    expect(open).toContain("1 antagen växel står gul.");
     const done = page({ confirmed: new Set([ASSUMED?.confirm ?? ""]) });
     expect(done).not.toContain('class="cad-anyrail-vaxel antagen"');
     expect(done).toContain("· bekräftad");

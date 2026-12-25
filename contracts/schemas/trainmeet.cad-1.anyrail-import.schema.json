@@ -2174,6 +2174,18 @@
     "stats": {
       "$ref": "#/$defs/AnyRailStats"
     },
+    "default_stats": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AnyRailStats"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Vad som ändras: what the defaults find, when the measures are others."
+    },
     "graph": {
       "$ref": "#/$defs/TrackGraph",
       "description": "The whole station in the drawing's mm."

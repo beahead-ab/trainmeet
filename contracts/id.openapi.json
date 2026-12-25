@@ -2132,6 +2132,33 @@
         }
       }
     },
+    "/api/id/1/tokens/use": {
+      "get": {
+        "operationId": "tokenUse",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.id-1.token-use"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ID säger nej",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.id-1.problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/id/1/tokens/shop": {
       "get": {
         "operationId": "tokenShop",
@@ -6300,6 +6327,146 @@
         "title": "TokenPackage",
         "type": "object"
       },
+      "trainmeet.id-1.token-use": {
+        "additionalProperties": true,
+        "description": "Senaste dragningarna och taken, för personens eget saldo och klubbarnas.",
+        "properties": {
+          "draws": {
+            "description": "De senaste först.",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.id-1.token-use.TokenDrawn"
+            },
+            "maxItems": 20,
+            "title": "Draws",
+            "type": "array"
+          },
+          "caps": {
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.id-1.token-use.TokenCap"
+            },
+            "title": "Caps",
+            "type": "array"
+          }
+        },
+        "required": [
+          "draws",
+          "caps"
+        ],
+        "title": "TokenUse",
+        "type": "object"
+      },
+      "trainmeet.id-1.token-use.TokenCap": {
+        "additionalProperties": true,
+        "description": "Taket per dygn för ett saldo och det som är använt i dag, i svensk tid (TOKEN-18).",
+        "properties": {
+          "owner": {
+            "$ref": "#/components/schemas/trainmeet.id-1.token-use.TokenOwner"
+          },
+          "title": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          },
+          "used_today": {
+            "description": "Draget eller reserverat i dag.",
+            "minimum": 0,
+            "title": "Used Today",
+            "type": "integer"
+          },
+          "daily_cap": {
+            "minimum": 0,
+            "title": "Daily Cap",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "owner",
+          "title",
+          "used_today",
+          "daily_cap"
+        ],
+        "title": "TokenCap",
+        "type": "object"
+      },
+      "trainmeet.id-1.token-use.TokenDrawn": {
+        "additionalProperties": true,
+        "description": "En dragning: det som ett arbete kostade och vems saldo det togs från. Vem i klubben som\ngjorde arbetet står inte.",
+        "properties": {
+          "at": {
+            "description": "När det drogs.",
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/trainmeet.id-1.token-use.TokenOwner"
+          },
+          "title": {
+            "description": "Vems saldo, som i TokenBalance.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          },
+          "app": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "App",
+            "type": "string"
+          },
+          "what": {
+            "description": "Vad arbetet var, som appen sa när den reserverade.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "What",
+            "type": "string"
+          },
+          "drawn": {
+            "minimum": 1,
+            "title": "Drawn",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "at",
+          "owner",
+          "title",
+          "app",
+          "what",
+          "drawn"
+        ],
+        "title": "TokenDrawn",
+        "type": "object"
+      },
+      "trainmeet.id-1.token-use.TokenOwner": {
+        "additionalProperties": true,
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/trainmeet.id-1.token-use.TokenOwnerKind"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id"
+        ],
+        "title": "TokenOwner",
+        "type": "object"
+      },
+      "trainmeet.id-1.token-use.TokenOwnerKind": {
+        "description": "Vems saldo (TK1): personens, för egna fordon och moduler, eller klubbens, för\nträffarnas import (TK16).",
+        "enum": [
+          "person",
+          "club"
+        ],
+        "title": "TokenOwnerKind",
+        "type": "string"
+      },
       "trainmeet.id-1.token-purchase": {
         "additionalProperties": true,
         "description": "Köp ett paket till sitt eget saldo, eller till klubbens som dess administratör.",
@@ -6605,6 +6772,12 @@
             "description": "Webbsökningar som mätaren gjorde (TOKEN-30).",
             "title": "Searches",
             "type": "integer"
+          },
+          "free_used": {
+            "default": 0,
+            "description": "Använt av alla saldons gratiskvoter.",
+            "title": "Free Used",
+            "type": "integer"
           }
         },
         "required": [
@@ -6742,6 +6915,12 @@
             "default": 0,
             "description": "Webbsökningar som mätaren gjorde (TOKEN-30).",
             "title": "Searches",
+            "type": "integer"
+          },
+          "free_used": {
+            "default": 0,
+            "description": "Använt av alla saldons gratiskvoter.",
+            "title": "Free Used",
             "type": "integer"
           }
         },
