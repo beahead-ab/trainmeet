@@ -127,6 +127,9 @@ export type ShellProps = {
   consent?: PhotoConsent | null;
   storage?: StorageUse | null;
   onUpload?: (start: PhotoStart, files: File[]) => void;
+  /** The photos dropped on Ny modul, for Ladda upp ett foto. */
+  photos?: File[];
+  onPhotos?: (files: File[]) => void;
   onRead?: (corners: Point[], kant1: number, ai: boolean, consent: boolean, gableA?: number, frame?: number) => void;
   onOrientation?: (kant1: number, gableA: number) => void;
   onAnswer?: (key: string, answer: string) => void;
@@ -226,14 +229,15 @@ function Page(props: ShellProps) {
     );
   }
   if (route.page === "library") {
-    return props.list ? <LibraryPage list={props.list} navigate={navigate} onSearch={props.onSearch} now={props.now} /> : <p className="cad-sida">Hämtar modulerna …</p>;
+    return props.list ? <LibraryPage list={props.list} navigate={navigate} onSearch={props.onSearch} now={props.now} onBalanceChange={props.onBalanceChange} /> : <p className="cad-sida">Hämtar modulerna …</p>;
   }
   if (route.page === "new") {
-    return <NewModulePage tokens={session.tokens} navigate={navigate} scale={props.scale} onBalanceChange={props.onBalanceChange} />;
+    return <NewModulePage tokens={session.tokens} navigate={navigate} scale={props.scale} onBalanceChange={props.onBalanceChange} onPhotos={props.onPhotos} />;
   }
   if (route.page === "upload") {
     return (
       <UploadPage
+        photos={props.photos}
         scale={props.scale ?? "H0"}
         consent={props.consent ?? null}
         storage={props.storage}
@@ -539,6 +543,7 @@ function LibraryApp() {
   const [consent, setConsent] = useState<PhotoConsent | null>(null);
   const [offerChange, refreshOffer] = useState(0);
   const [storage, setStorage] = useState<StorageUse | null>(null);
+  const [photos, setPhotos] = useState<File[]>([]);
   /** Follows the job again after Läs av, which keeps its id. */
   const [follows, setFollows] = useState(0);
   const query = useRef("");
@@ -807,6 +812,8 @@ function LibraryApp() {
     search,
     error,
     navigate,
+    photos,
+    onPhotos: setPhotos,
     onBalanceChange: refreshBalance,
     onMobileModule: refreshModule,
     onLibrary: (chosen) => {
@@ -919,6 +926,7 @@ function LibraryApp() {
       api.uploadPhotos(start, files).then((job) => {
         setBusy(false);
         setPhotoJob(job);
+        setPhotos([]);
         navigate(photoPath(job.module, job.id));
       }, photoFailed);
     },

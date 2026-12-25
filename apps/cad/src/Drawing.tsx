@@ -1,7 +1,7 @@
 // The module drawn from its track graph in SVG: the board, Kant 1, the tracks and the gables with
 // their norm. A curve is turned so that its string lies level, as in the view Kurvmodul.
 import type { GableLabel, Shape, TrackGraph } from "./api";
-import { pointOn, preview, type Point, type Seg } from "./geometry";
+import { pointOn, preview, toChord, type Point, type Seg } from "./geometry";
 
 type Props = {
   shape: Shape;
@@ -13,6 +13,8 @@ type Props = {
   gables?: GableLabel[] | [string, string];
   /** A small picture for the library: no texts. */
   small?: boolean;
+  /** The measures on the drawing, as in the views Rak modul and Kurvmodul. */
+  measured?: boolean;
   title?: string;
 };
 
@@ -99,8 +101,95 @@ export function Vandskiva({ id, at, radius, unit, turn = (p) => p }: { id: strin
   );
 }
 
+/** A dimension line with its two ends and its number beside it. Vertical ones have the number
+ * outside, horizontal ones below. */
+function Matt({ from, to, text, unit, out }: { from: Point; to: Point; text: string; unit: number; out: -1 | 0 | 1 }) {
+  const mid: Point = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2];
+  const tick = unit * 0.7;
+  const ends = out
+    ? `M${f(from[0] - tick)} ${f(from[1])}h${f(tick * 2)}M${f(to[0] - tick)} ${f(to[1])}h${f(tick * 2)}`
+    : `M${f(from[0])} ${f(from[1] - tick)}v${f(tick * 2)}M${f(to[0])} ${f(to[1] - tick)}v${f(tick * 2)}`;
+  return (
+    <g>
+      <path className="cad-mattlinje" d={`M${f(from[0])} ${f(from[1])}L${f(to[0])} ${f(to[1])}${ends}`} strokeWidth={unit * 0.25} />
+      <text
+        x={f(mid[0] + out * unit * 1.2)}
+        y={f(out ? mid[1] + unit * 0.8 : mid[1] + unit * 3)}
+        fontSize={unit * 2.4}
+        textAnchor={out ? (out < 0 ? "end" : "start") : "middle"}
+        className="cad-matt"
+      >
+        {text}
+      </text>
+    </g>
+  );
+}
+
+const whole = (n: number) => String(Math.round(n));
+
+/** A gable's chain from Kant 1 (Kant 1 → spår 1, spår 1 → spår 2 …), and its width outside it.
+ * Where the tracks lie close, every other number stands further out. */
+function GableMeasures({ at, top, width, tracks, unit, out }: { at: number; top: number; width?: number; tracks: number[]; unit: number; out: -1 | 1 }) {
+  const steps = tracks.map((to, i) => ({ from: i ? (tracks[i - 1] ?? 0) : 0, to }));
+  const close = steps.some((step, i) => i > 0 && step.to - step.from < unit * 2.8);
+  const x = (units: number) => at + out * unit * units;
+  return (
+    <>
+      {steps.map((step, i) => {
+        const line = x(close && i % 2 ? 8 : 2.5);
+        return <Matt key={i} from={[line, top + step.from]} to={[line, top + step.to]} text={whole(step.to - step.from)} unit={unit} out={out} />;
+      })}
+      {width != null ? <Matt from={[x(close ? 14 : 9), top]} to={[x(close ? 14 : 9), top + width]} text={whole(width)} unit={unit} out={out} /> : null}
+    </>
+  );
+}
+
+/** The measures as the owner takes them: a straight module's length, width and gables, and a
+ * curve's string and sagitta at track 1 with the radius and the angle they give. */
+function Measures({ shape, tracks, unit, bottom, turn }: { shape: Shape; tracks: [number[], number[]]; unit: number; bottom: number; turn: Turn }) {
+  if (shape.kind !== "curve") {
+    const trapezoid = shape.kind === "trapezoid";
+    return (
+      <g>
+        <GableMeasures at={0} top={0} width={trapezoid ? shape.width_a : undefined} tracks={tracks[0]} unit={unit} out={-1} />
+        <GableMeasures at={shape.length} top={trapezoid ? (shape.offset ?? 0) : 0} width={trapezoid ? shape.width_b : shape.width} tracks={tracks[1]} unit={unit} out={1} />
+        <Matt from={[0, bottom + unit * 2.5]} to={[shape.length, bottom + unit * 2.5]} text={whole(shape.length)} unit={unit} out={0} />
+      </g>
+    );
+  }
+  const track1 = tracks[0][0] ?? 0;
+  const a = turn(pointOn(shape, track1, track1, 0));
+  const b = turn(pointOn(shape, track1, track1, shape.angle));
+  const top = turn(pointOn(shape, track1, track1, shape.angle / 2));
+  const chord: Point = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const far = turn(pointOn(shape, track1, shape.width, shape.angle / 2));
+  const { chord: string, sagitta } = toChord(shape.radius, shape.angle);
+  const down = Math.sign(far[1] - top[1]) || 1;
+  const text = { fontSize: unit * 2.4, className: "cad-matt" };
+  return (
+    <g>
+      <path className="cad-mattlinje" d={`M${f(a[0])} ${f(a[1])}L${f(b[0])} ${f(b[1])}`} strokeWidth={unit * 0.25} strokeDasharray={`${unit} ${unit * 0.7}`} />
+      <path className="cad-mattlinje" d={`M${f(chord[0])} ${f(chord[1])}L${f(top[0])} ${f(top[1])}`} strokeWidth={unit * 0.35} />
+      <circle className="cad-mattpunkt" cx={f(a[0])} cy={f(a[1])} r={unit * 0.6} />
+      <circle className="cad-mattpunkt" cx={f(b[0])} cy={f(b[1])} r={unit * 0.6} />
+      <text x={f(b[0] + unit * 1.6)} y={f(b[1] + unit * 0.8)} textAnchor="start" {...text}>
+        {`snöre ${whole(string)}`}
+      </text>
+      <text x={f(top[0] + unit * 1.2)} y={f(top[1] - down * unit * 1.2)} textAnchor="start" {...text}>
+        {`pilhöjd ${whole(sagitta)}`}
+      </text>
+      <text x={f(far[0])} y={f(far[1] - down * unit * 2.6)} textAnchor="middle" {...text}>
+        {`R ${whole(shape.radius)} till spår 1`}
+      </text>
+      <text x={f(far[0])} y={f(far[1] + down * unit * 3)} textAnchor="middle" {...text}>
+        {`${whole(shape.angle)}°`}
+      </text>
+    </g>
+  );
+}
+
 /** The module seen from above (ovanifrån). */
-export function ModuleDrawing({ shape, tracks, graph, gables, small = false, title }: Props) {
+export function ModuleDrawing({ shape, tracks, graph, gables, small = false, measured = false, title }: Props) {
   const [a, b] = tracks;
   const track1 = a[0] ?? 0;
   const turn = turner(shape);
@@ -115,8 +204,10 @@ export function ModuleDrawing({ shape, tracks, graph, gables, small = false, tit
   const minY = Math.min(...ys);
   const w = Math.max(...xs) - minX;
   const h = Math.max(...ys) - minY;
-  const pad = small ? Math.max(w, h) * 0.04 : Math.max(w, h) * 0.12;
-  const view = `${f(minX - pad)} ${f(minY - pad * (small ? 1 : 1.6))} ${f(w + 2 * pad)} ${f(h + pad * (small ? 2 : 3.2))}`;
+  const pad = small ? Math.max(w, h) * 0.04 : Math.max(w, h) * (measured ? 0.17 : 0.12);
+  const view = measured && !small
+    ? `${f(minX - pad)} ${f(minY - pad * 0.5)} ${f(w + 2 * pad)} ${f(h + pad * 1.2)}`
+    : `${f(minX - pad)} ${f(minY - pad * (small ? 1 : 1.6))} ${f(w + 2 * pad)} ${f(h + pad * (small ? 2 : 3.2))}`;
   const unit = Math.max(w, h) / 100;
   // Where the tracks between the gables are not known, a short solid stub at each gable and a
   // dashed line onwards: "okänt" (the view Rak modul).
@@ -133,6 +224,7 @@ export function ModuleDrawing({ shape, tracks, graph, gables, small = false, tit
   const gableA = turn([0, 0]);
   const endB: Point = shape.kind === "curve" ? pointOn(shape, track1, 0, shape.angle) : [shape.length, shape.kind === "trapezoid" ? (shape.offset ?? 0) : 0];
   const gableB = turn(endB);
+  const below = minY + h + (measured ? unit * 10 : pad * 0.9);
   return (
     <svg
       className={small ? "cad-ritning liten" : "cad-ritning"}
@@ -164,6 +256,7 @@ export function ModuleDrawing({ shape, tracks, graph, gables, small = false, tit
           ) : null}
         </g>
       ))}
+      {measured && !small ? <Measures shape={shape} tracks={tracks} unit={unit} bottom={minY + h} turn={turn} /> : null}
       {!small ? (
         <g className="cad-texter" fontSize={unit * 2.6}>
           {shape.kind === "curve" ? (
@@ -175,10 +268,10 @@ export function ModuleDrawing({ shape, tracks, graph, gables, small = false, tit
               KANT 1
             </text>
           )}
-          <text x={gableA[0]} y={minY + h + pad * 0.9} textAnchor="start" className="cad-gavel-text">
+          <text x={gableA[0]} y={below} textAnchor="start" className="cad-gavel-text">
             GAVEL A{labelA ? ` · ${labelA}` : ""}
           </text>
-          <text x={gableB[0]} y={minY + h + pad * 0.9} textAnchor="end" className="cad-gavel-text">
+          <text x={gableB[0]} y={below} textAnchor="end" className="cad-gavel-text">
             GAVEL B{labelB ? ` · ${labelB}` : ""}
           </text>
         </g>

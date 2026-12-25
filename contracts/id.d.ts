@@ -516,6 +516,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/id/1/tokens/use": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["tokenUse"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/id/1/tokens/shop": {
         parameters: {
             query?: never;
@@ -2407,6 +2423,87 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * TokenUse
+         * @description Senaste dragningarna och taken, för personens eget saldo och klubbarnas.
+         */
+        "trainmeet.id-1.token-use": {
+            /**
+             * Draws
+             * @description De senaste först.
+             */
+            draws: components["schemas"]["trainmeet.id-1.token-use.TokenDrawn"][];
+            /** Caps */
+            caps: components["schemas"]["trainmeet.id-1.token-use.TokenCap"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * TokenCap
+         * @description Taket per dygn för ett saldo och det som är använt i dag, i svensk tid (TOKEN-18).
+         */
+        "trainmeet.id-1.token-use.TokenCap": {
+            owner: components["schemas"]["trainmeet.id-1.token-use.TokenOwner"];
+            /** Title */
+            title: string;
+            /**
+             * Used Today
+             * @description Draget eller reserverat i dag.
+             */
+            used_today: number;
+            /** Daily Cap */
+            daily_cap: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * TokenDrawn
+         * @description En dragning: det som ett arbete kostade och vems saldo det togs från. Vem i klubben som
+         *     gjorde arbetet står inte.
+         */
+        "trainmeet.id-1.token-use.TokenDrawn": {
+            /**
+             * At
+             * Format: date-time
+             * @description När det drogs.
+             */
+            at: string;
+            owner: components["schemas"]["trainmeet.id-1.token-use.TokenOwner"];
+            /**
+             * Title
+             * @description Vems saldo, som i TokenBalance.
+             */
+            title: string;
+            /** App */
+            app: string;
+            /**
+             * What
+             * @description Vad arbetet var, som appen sa när den reserverade.
+             */
+            what: string;
+            /** Drawn */
+            drawn: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /** TokenOwner */
+        "trainmeet.id-1.token-use.TokenOwner": {
+            kind: components["schemas"]["trainmeet.id-1.token-use.TokenOwnerKind"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * TokenOwnerKind
+         * @description Vems saldo (TK1): personens, för egna fordon och moduler, eller klubbens, för
+         *     träffarnas import (TK16).
+         * @enum {string}
+         */
+        "trainmeet.id-1.token-use.TokenOwnerKind": "person" | "club";
+        /**
          * TokenPurchase
          * @description Köp ett paket till sitt eget saldo, eller till klubbens som dess administratör.
          */
@@ -2588,6 +2685,12 @@ export interface components {
              * @default 0
              */
             searches: number;
+            /**
+             * Free Used
+             * @description Använt av alla saldons gratiskvoter.
+             * @default 0
+             */
+            free_used: number;
         } & {
             [key: string]: unknown;
         };
@@ -2672,6 +2775,12 @@ export interface components {
              * @default 0
              */
             searches: number;
+            /**
+             * Free Used
+             * @description Använt av alla saldons gratiskvoter.
+             * @default 0
+             */
+            free_used: number;
         } & {
             [key: string]: unknown;
         };
@@ -6197,6 +6306,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["trainmeet.id-1.token-balance"][];
+                };
+            };
+            /** @description ID säger nej */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.id-1.problem"];
+                };
+            };
+        };
+    };
+    tokenUse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.id-1.token-use"];
                 };
             };
             /** @description ID säger nej */

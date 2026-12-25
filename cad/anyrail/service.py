@@ -42,6 +42,7 @@ from contracts.cad import (
     AnyRailMeasures,
     AnyRailSettings,
     AnyRailStart,
+    AnyRailStats,
     AnyRailSwitch,
     AssemblyChange,
     AssemblyPart,
@@ -147,8 +148,24 @@ class AnyRailImports:
                 self._cache.popitem(last=False)
         return made
 
+    def _default_stats(
+        self, digest: str, data: bytes, name: str, scale: Scale, measures: AnyRailMeasures
+    ) -> AnyRailStats | None:
+        """What the defaults find in the file, to compare other measures with (AR5). None with
+        the defaults, and when the file cannot be read with them."""
+        if measures == AnyRailMeasures():
+            return None
+        try:
+            return self._result(digest, data, name, scale, AnyRailMeasures()).stats
+        except Refused:
+            return None
+
     def _answer(
-        self, row: dict[str, Any], result: interpret.Result, layout_area: tuple[float, float]
+        self,
+        row: dict[str, Any],
+        result: interpret.Result,
+        layout_area: tuple[float, float],
+        default_stats: AnyRailStats | None = None,
     ) -> AnyRailImport:
         ident = row["id"]
         stem = outputs.stem(str(row["name"]))
@@ -194,6 +211,7 @@ class AnyRailImports:
             switches=result.switches,
             checks=result.checks,
             stats=result.stats,
+            default_stats=default_stats,
             graph=result.graph,
             drawing=result.drawing,
             left_out=result.left_out,
@@ -246,7 +264,8 @@ class AnyRailImports:
             "created": None,
             "created_at": datetime.now(UTC),
         }
-        answer = self._answer(row, result, (layout.length, layout.width))
+        compared = self._default_stats(digest, data, clean, scale, measures)
+        answer = self._answer(row, result, (layout.length, layout.width), compared)
         with self.db.transaction() as conn:
             conn.execute(
                 "INSERT INTO person (id, name) VALUES (%s, %s) ON CONFLICT (id) DO NOTHING",
@@ -283,9 +302,9 @@ class AnyRailImports:
         row = self._row(who, ident)
         if change.base != int(row["revision"]):
             raise changed()
-        result = self._result(
-            str(row["sha256"]), bytes(row["data"]), str(row["name"]), change.scale, change.measures
-        )
+        file = (str(row["sha256"]), bytes(row["data"]), str(row["name"]), change.scale)
+        compared = self._default_stats(*file, change.measures)
+        result = self._result(*file, change.measures)
         layout_area = tuple(AnyRailImport.model_validate(row["result"]).area)
         with self.db.transaction() as conn:
             locked = conn.execute(
@@ -298,7 +317,7 @@ class AnyRailImports:
                 raise changed()
             revision = change.base + 1
             fresh = {**row, "revision": revision, "scale": change.scale.value}
-            answer = self._answer(fresh, result, (layout_area[0], layout_area[1]))
+            answer = self._answer(fresh, result, (layout_area[0], layout_area[1]), compared)
             conn.execute(
                 "UPDATE anyrail_import SET scale = %s, measures = %s, revision = %s, result = %s, "
                 "updated_at = now() WHERE id = %s",

@@ -27,6 +27,9 @@ import { chromium, devices } from "playwright-core";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 
+/** A photo's address without its signature, which is new every half hour. */
+const photoPath = (address) => address.split("?")[0];
+
 function fakeCamera() {
   const dir = mkdtempSync(join(tmpdir(), "cad-kamera-"));
   const file = join(dir, "kamera.mjpeg");
@@ -261,7 +264,8 @@ export async function mobil(page, { base, shot, check, chrome }) {
         }
       }
       await page.getByRole("button", { name: "Fotot under" }).press("Enter");
-      assert.equal(await drawing.locator("image").getAttribute("href"), image);
+      // The same photo: its address is signed again every half hour, so only the path is compared.
+      assert.equal(photoPath(await drawing.locator("image").getAttribute("href")), photoPath(image));
       await page.getByRole("button", { name: "Fotot under" }).press("Enter");
       assert.equal(await drawing.locator("image").count(), 0);
     }
