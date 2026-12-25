@@ -401,6 +401,19 @@ async function main() {
     await picture(page).getByRole("button", { name: `Start 51 vid ${NAME}` }).click();
     await picture(page).getByRole("button", { name: `Mål 33 vid ${NAME}` }).click();
     check((await trackState(page, "3")) === "chosen", "Den valda vägen blinkar inte.");
+    const label = page.locator(".fj-vald");
+    check(await label.evaluate((el) => getComputedStyle(el).animationName === "none" && getComputedStyle(el).opacity === "1"),
+      "Texten för den valda vägen ska synas hela tiden.");
+    const chosen = station(page).locator(".fj-blink").first();
+    check(await chosen.evaluate((el) => getComputedStyle(el).animationName === "fj-blink"), "Den valda vägen blinkar inte.");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    try {
+      check(await chosen.evaluate((el) => getComputedStyle(el).animationName === "none" && getComputedStyle(el).strokeDasharray !== "none"),
+        "Vid minskad rörelse ska den valda vägen vara streckad.");
+      await screenshot(page, "vald-minskad-rorelse");
+    } finally {
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+    }
     await screenshot(page, "vald-blinkar");
     await zoomPicture(page);
     await page.getByRole("button", { name: "Lägg tågvägen" }).click();

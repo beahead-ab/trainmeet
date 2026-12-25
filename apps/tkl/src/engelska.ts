@@ -520,7 +520,7 @@ export const en = {
   "Svar skickat · väntar på {name}s ställverk": "Answer sent · waiting for the interlocking of {name}",
   Svara: "Answer",
   "vid {name}": "at {name}",
-  blinkar: "flashes",
+  "Vald väg": "Selected route",
   "Lägg tågvägen": "Lay the train route",
   "vid {name}. Välj målet i bilden{v}": "at {name}. Choose the goal in the view{v}",
   Avbryt: "Cancel",
