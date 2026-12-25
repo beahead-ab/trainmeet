@@ -77,14 +77,25 @@ try {
     // exchange messages. Advance the clock only when a new state should be reached.
     await page.clock.pauseAt(new Date(Date.now() + 2000));
     const show = async next => {
-      current = next;
+      // Hold the next event until the page clock has stopped. A response to an
+      // earlier poll must not start the new train's guard while time is advancing.
+      let deliver;
+      const ready = new Promise(resolve => { deliver = resolve; });
+      await page.route("**/api/terminal/events", async route => {
+        await ready;
+        await route.fulfill({
+          contentType: "text/event-stream", body: "event: frame\ndata: " + JSON.stringify(next) + "\n\n",
+        });
+      }, { times: 1 });
       const received = page.waitForResponse(async response => {
         if (!response.url().endsWith("/events")) return false;
         return (await response.text()).includes(`"view_token":"${next.view_token}"`);
       });
       // The simulated event stream reconnects once a second.
       await page.clock.fastForward(1000);
+      deliver();
       await received;
+      current = next;
       await page.locator("#lcd").filter({ hasText: next.lines[0].trim() }).waitFor();
     };
     const incoming = {
