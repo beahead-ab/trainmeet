@@ -405,6 +405,17 @@ class Tags:
                 raise Refused(
                     422, ProblemCode.NOT_READY, "Spara fordonet som klart innan du kopplar en tagg."
                 )
+            # A stale request to replace a tag cannot take the place of a newer wait.
+            if replace is not None:
+                current = conn.execute(
+                    "SELECT 1 FROM tag_assignment WHERE id = %s AND vehicle_id = %s "
+                    "AND owner_id = %s AND ended_at IS NULL FOR UPDATE",
+                    (replace, vehicle, owner),
+                ).fetchone()
+                if current is None:
+                    raise Refused(
+                        409, ProblemCode.TAG_CHANGED, "Kopplingen har ändrats. Öppna kortet igen."
+                    )
             conn.execute(
                 "INSERT INTO pending_link (owner_id, vehicle_id, replace, expires_at) "
                 "VALUES (%(o)s, %(v)s, %(r)s, now() + make_interval(mins => %(m)s)) "

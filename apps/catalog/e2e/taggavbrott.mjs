@@ -60,6 +60,38 @@ export async function interruptedTag(page, base, screenshot) {
     await dialog.getByText("Koppla taggen till Gbs 7209?", { exact: true }).waitFor();
     await dialog.getByRole("button", { name: "Avbryt", exact: true }).click();
     assert.equal(writes.length, 0, "Ingenting ska kopplas eller ersättas på ett nytt försök.");
+
+    // CAT-89. The other phone removes the link while the first is choosing its replacement.
+    const linked = await create("/tags/" + tag.uid + "/link", { vehicle: car.id, confirm: true });
+    const old = linked.tags[0].assignment;
+    await create("/tags/pending", { vehicle: car.id, replace: old });
+    const replacement = await create("/tags/simulated");
+    await page.goto(base + "/t/" + replacement.uid);
+    const offer = page.getByRole("button", { name: "Koppla till Gbs 7209", exact: true });
+    await offer.waitFor();
+    const other = await page.context().browser().newPage({ locale: "sv-SE", viewport: { width: 320, height: 640 } });
+    try {
+      await other.goto(base + "/logga-in");
+      await other.getByRole("button", { name: "Provkonto B", exact: true }).click();
+      await other.waitForURL(base + "/fordon");
+      await other.goto(base + "/fordon/" + car.id);
+      const unlink = { name: "Koppla bort", exact: true };
+      await other.getByRole("button", unlink).click();
+      const confirmation = other.getByRole("dialog", unlink);
+      await confirmation.getByText(/från Gbs 7209/).waitFor();
+      await screenshot(other, "tagg-bort-fran-andra-telefonen");
+      await confirmation.getByRole("button", unlink).click();
+      await other.getByText("Ingen tagg än.", { exact: true }).waitFor();
+    } finally {
+      await other.close();
+    }
+    await offer.click();
+    await page.getByRole("alert").filter({ hasText: "Kopplingen har ändrats. Öppna kortet igen." }).waitFor();
+    assert.equal(await dialog.count(), 0, "En inaktuell ersättning får inte bli en ny koppling.");
+    assert.equal(writes.length, 0);
+    const answer = await page.request.get(api + "/tags/" + replacement.uid);
+    assert.equal((await answer.json()).outcome, "unknown");
+    await screenshot(page, "tagg-andrad");
   } finally {
     page.off("request", observe);
     await page.setViewportSize(size);
