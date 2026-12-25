@@ -103,6 +103,7 @@ def info_of(
     tokens = tokens_of(person.id) if person is not None and tokens_of is not None else None
     return hub.HubInfo(
         name=state.name,
+        default_language=state.default_language if role is not None else None,
         set_up=state.set_up,
         logged_in=role is not None,
         admin=role == ADMIN,
@@ -225,6 +226,19 @@ def router(
             login.rename(change.name)
         except InvalidSetup as error:
             raise HTTPException(422, str(error)) from error
+        return info_now(session_of(session, authorization)).model_dump(mode="json")
+
+    @routes.post("/language")
+    def set_language(
+        change: hub.LanguageChange,
+        response: Response,
+        session: SessionCookie = None,
+        authorization: Authorization = None,
+    ) -> dict[str, Any]:
+        """SYNK-07. Only the local administrator can change the machine default."""
+        response.headers["Cache-Control"] = "no-store"
+        require_admin(login, session, authorization)
+        login.set_language(change.language)
         return info_now(session_of(session, authorization)).model_dump(mode="json")
 
     @routes.post("/pin", status_code=204)

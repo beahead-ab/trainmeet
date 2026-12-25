@@ -3,6 +3,7 @@ import { cloudLoginAddress, hub, Problem, type AiService, type AiServiceChange, 
 import { DISTURBANCES, lostLabels, WHERE, dayName } from "./drift";
 import { Built } from "./StartPage";
 import { Chip, Chips } from "./ui";
+import { followHubLanguage, type Language } from "@trainmeet/design";
 import { LanguageButton, LOCALE, t } from "./i18n";
 
 // Inställningar (TRAFIK-30, TRAFIK-31, H48, H50): reached with the gear in the header. Inside
@@ -31,6 +32,9 @@ export type SettingsProps = {
   onAi?: (change: AiServiceChange) => Promise<boolean>;
   onAiOff?: () => void;
   /** På den här hubben (SYNK-07): resolves true when the hub kept the new name. */
+  /** Older Hubs omit default_language. null follows the browser. */
+  defaultLanguage?: Language | null;
+  onDefaultLanguage?: (value: Language | null) => Promise<boolean>;
   onRename?: (name: string) => Promise<boolean>;
   /** Byt PIN: the current PIN first. Resolves true when it was changed. */
   onPin?: (pin: string, newPin: string) => Promise<boolean>;
@@ -166,7 +170,18 @@ export function SettingsPage(props: SettingsProps) {
               </dl>
             )}
             {version && <Built version={version} />}
-            <p><LanguageButton /></p>
+            <p className="rad">
+              <LanguageButton />
+              {props.defaultLanguage !== undefined && (
+                <button type="button" onClick={() => followHubLanguage(props.defaultLanguage)}>
+                  {t("Följ grundspråket")}
+                </button>
+              )}
+            </p>
+            {owner && props.defaultLanguage !== undefined && props.onDefaultLanguage && (
+              <MachineLanguage key={props.defaultLanguage ?? "auto"}
+                current={props.defaultLanguage} save={props.onDefaultLanguage} />
+            )}
           </section>
           <Natet admin={owner} />
           <Uppdatering admin={owner} />
@@ -961,6 +976,47 @@ const PIN = /^[0-9]{6,12}$/;
 
 /** På den här hubben (SYNK-07): the hub's name, and a new PIN with the current one first. A
  * forgotten PIN is set with physical access to the Pi (H46, SYNK-27). */
+function MachineLanguage({ current, save }: {
+  current: Language | null;
+  save: (value: Language | null) => Promise<boolean>;
+}) {
+  const [choice, setChoice] = useState(current);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const submit = async () => {
+    if (busy || choice === current) return;
+    setBusy(true);
+    try {
+      setFailed(!await save(choice));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="installning">
+      <label className="etikett" htmlFor="hub-language">{t("Grundspråk på den här hubben")}</label>
+      <span className="rad">
+        <select id="hub-language" value={choice ?? ""} disabled={busy} aria-describedby="hub-language-hint"
+          onChange={event => {
+            const value = event.target.value;
+            setFailed(false);
+            setChoice(value === "sv" || value === "en" ? value : null);
+          }}>
+          <option value="">{t("Webbläsarens språk")}</option>
+          <option value="sv" lang="sv">Svenska</option>
+          <option value="en" lang="en">English</option>
+        </select>
+        <button id="hub-language-save" type="button" onClick={() => void submit()}
+          disabled={busy || choice === current}>{busy ? t("Sparar…") : t("Spara grundspråket")}</button>
+      </span>
+      <p className="liten" id="hub-language-hint">
+        {t("Gäller inloggade i Hubben som inte har valt eget språk. Deltagare och träffens skärmar behåller sina språk.")}
+      </p>
+      {failed && <p role="alert">{t("Kontrollera grundspråket igen när du har kontakt med Hubben.")}</p>}
+    </div>
+  );
+}
+
 export function NamnOchPin({ hubName, onRename, onPin }: SettingsProps) {
   const [name, setName] = useState(hubName);
   const [pin, setPin] = useState("");

@@ -96,3 +96,25 @@ def test_a_forgotten_pin_is_set_with_a_file_on_the_usb_stick(
     assert "6–12 siffror" in (usb / forgotten.FAILED).read_text()
     assert login.log_in(NEW)
     assert NEW not in caplog.text and "abc" not in caplog.text
+
+
+def test_machine_language_survives_restart_but_does_not_override_visitors(
+    hub: TestClient, tmp_path: Path
+) -> None:
+    path = "/api/hub/language"
+    guest = TestClient(hub.app)
+    assert hub.get("/api/hub").json()["default_language"] is None
+    assert guest.post(path, json={"language": "en"}).status_code == 401
+    saved = hub.post(path, json={"language": "en"})
+    assert saved.status_code == 200 and saved.json()["default_language"] == "en"
+    assert saved.headers["Cache-Control"] == "no-store"
+    assert guest.get("/api/hub").json()["default_language"] is None
+    for invalid in [{}, {"language": "no"}, {"language": "sv", "name": "Ny"}]:
+        assert hub.post(path, json=invalid).status_code == 422
+    assert hub.post("/api/hub/name", json={"name": "Väster"}).json()["default_language"] == "en"
+    other = TestClient(create_app(BuildInfo(version="0.1.0"), preview_db=tmp_path / "prov.db"))
+    assert other.post("/api/hub/login", json={"pin": PIN}).status_code == 200
+    assert other.get("/api/hub").json()["default_language"] == "en"
+    assert other.post(path, json={"language": "sv"}).json()["default_language"] == "sv"
+    assert hub.post(path, json={"language": None}).json()["default_language"] is None
+    assert other.get("/api/hub").json()["default_language"] is None

@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.hub-1.language.schema.json",
+  "title": "trainmeet.hub-1.language",
+  "additionalProperties": false,
+  "description": "Grundspråk på den här hubben (SYNK-07, ST10). Tomt värde återgår till webbläsarens språk.",
+  "properties": {
+    "language": {
+      "anyOf": [
+        {
+          "enum": [
+            "sv",
+            "en"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Language"
+    }
+  },
+  "required": [
+    "language"
+  ],
+  "type": "object"
+}
