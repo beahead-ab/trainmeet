@@ -21,6 +21,9 @@ APPS = ("design", "cad", "tkl", "hubben", "planering", "skarmar", "trafikledning
 NAMES = ('"LOKFÖRAREN"', '"Lokföraren"', "<b>Lokföraren</b>")
 DATA: dict[str, tuple[str, ...]] = {
     "tkl": (
+        # Persisted origin.note values from tkl/studio/rita.py. They identify proposals.
+        '"Förslag ur en uppladdad ritning"',
+        '"Förslag ur TrainMeet CAD"',
         "`Fält ${i + 1}`",
         "`Spår ${track.id}`",
         "`Spår ${track}`",
