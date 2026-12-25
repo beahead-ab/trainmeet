@@ -490,6 +490,8 @@ export const en = {
   "Lagd väg vid {name}": "Laid route at {name}",
   "Start {exit} vid {name}": "Start {exit} at {name}",
   Fjärrbilden: "Remote view",
+  "På spåret": "On the track",
+  "På väg hit": "Approaching",
   Stationsautomaterna: "The station automations",
   Teckenförklaring: "Legend",
   Ledigt: "Free",
