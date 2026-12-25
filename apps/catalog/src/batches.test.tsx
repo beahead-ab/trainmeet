@@ -296,7 +296,7 @@ describe("the queue and the drafts (CAT-147, CAT-148, CAT-152)", () => {
     expect(html).toContain("Inget ifyllt än");
     expect(html).toContain(`<p class="cat-hjalp">${TOKENS_OUT}</p>`);
     expect(html).toContain('<span class="cat-pill cat-pill-kort-manual">Fyll i själv</span>');
-    expect(html).toContain('aria-label="Läs av foto 4 igen">Läs av igen</button>');
+    expect(html).toContain('aria-label="Läs av igen, foto 4">Läs av igen</button>');
     expect(html.match(/Läs av igen</g)).toHaveLength(1);
     expect(html).toContain('<button type="button" class="tm-knapp primar">Godkänn alla (4)</button>');
     expect(canApprove(out)).toBe(true);

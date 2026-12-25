@@ -55,7 +55,7 @@ try {
     assert.ok(await area.evaluate(el => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1));
     await shot("hel");
     await dialog.getByRole("button", { name: "Förstora" }).press("Enter");
-    await dialog.getByRole("button", { name: "Sjöhagen", exact: true }).press("Space");
+    await dialog.getByRole("button", { name: /^Sjö Sjöhagen/ }).press("Space");
     assert.equal(await dialog.locator(".plats.vald .kod").textContent(), "Sjö");
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "detached" });

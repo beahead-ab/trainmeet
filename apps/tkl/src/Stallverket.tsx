@@ -59,7 +59,7 @@ export function Stallverket({ view, outside, journal, screen, sounds, busy: send
       <nav className="niva-genvagar" aria-label="På stationen">
         <a href="#kol-tag">Tåg</a>
         <a href="#kol-klarering" aria-label={waiting ? `Klarering, ${waiting} väntar på svar` : undefined}>
-          Klarering{waiting > 0 && <span>{waiting}</span>}
+          Klarering{waiting > 0 && <> <span>{waiting}</span></>}
         </a>
         <a href="#kol-handelser">Händelser</a>
       </nav>
@@ -116,8 +116,8 @@ function TrackChoice({ call, snapshot, outside, busy, onSend }: { call: CallHere
         close();
       }
     }}>
-      <button type="button" ref={trigger} disabled={busy} className="chip knapp-chip" aria-label={`Byt spår för ${call.train_number}`}
-        aria-description={label} aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button type="button" ref={trigger} disabled={busy} className="chip knapp-chip" aria-label={`${label}, byt spår för ${call.train_number}`}
+        aria-expanded={open} onClick={() => setOpen(!open)}>
         {label} ▾
       </button>
       {open && (

@@ -378,6 +378,9 @@
   background: #0e1114;
   border-color: #2a2f37;
 }
+.mob-app.mork .mob-steg li {
+  color: #9aa1ad;
+}
 .mob-app.mork .mob-huvud h1 {
   color: #ffffff;
 }

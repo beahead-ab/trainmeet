@@ -3,7 +3,7 @@
 // and the owner's measures against it (the view Foto-kontroll); Längden ur fotot when only the
 // width is known (Matt-ur-foto); and Osäkert parti, where the owner answers what the code and
 // the AI could not agree on (Osakert). Code measures; AI only reads which tracks connect (CAD2).
-import { linkClick, type Navigate } from "@trainmeet/design";
+import { linkClick, OutOfTokens, type Navigate } from "@trainmeet/design";
 import { useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import type { Module, PhotoChoice, PhotoConsent, PhotoJob, PhotoLayer, PhotoMeasure, PhotoQuestion, PhotoStart, Scale, StorageUse } from "./api";
 import { count, dayText } from "./common";
@@ -44,6 +44,12 @@ export function PriceText({ consent }: { consent: PhotoConsent | null }) {
         <span className="cad-dampad">
           {" "}
           {consent.payer ? `${consent.payer} har` : "Du har"} {consent.balance} tokens.
+        </span>
+      ) : null}
+      {consent.balance != null && consent.balance < consent.price ? (
+        <span className="cad-dampad">
+          {" "}
+          <OutOfTokens />
         </span>
       ) : null}
     </p>

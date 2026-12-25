@@ -3,7 +3,7 @@
 // ordinary form until the owner accepts or edits them, and Spara accepts the rest (CAT-136). A
 // reading stores nothing (CAT-143): Spara makes the vehicle through its own address, and the
 // photos become its pictures afterwards. The logic is in reading.ts.
-import { linkClick } from "@trainmeet/design";
+import { linkClick, ownAiUrl } from "@trainmeet/design";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { api, PICTURE_KINDS, READING_PICTURES, type Place, type ReadingConsent, type SuggestedField, type Vehicle } from "./api";
 import { Crumbs, Dialog, ErrorLine, isOwner, problemText, title, type Ctx, type T } from "./common";
@@ -66,12 +66,17 @@ function Crumb({ ctx }: { ctx: Ctx }) {
   return <Crumbs ctx={ctx} items={[{ href: PATHS.vehicles, label: ctx.t("vehicles") }, { label: ctx.t("photoTitle") }]} />;
 }
 
-/** Köp tokens i TrainMeet ID, where one buys more (TOKEN-01). Also Lägg till flera's. */
+/** Köp tokens i TrainMeet ID, or use one's own AI (TOKEN-01, TOKEN-04). Also Lägg till flera's. */
 export function BuyTokens({ ctx }: { ctx: Ctx }) {
   return ctx.tokensUrl ? (
-    <a className="tm-knapp" href={ctx.tokensUrl}>
-      {ctx.t("buyTokens")}
-    </a>
+    <div className="cat-knappar">
+      <a className="tm-knapp" href={ctx.tokensUrl}>
+        {ctx.t("buyTokens")}
+      </a>
+      <a className="tm-knapp" href={ownAiUrl(ctx.tokensUrl)}>
+        {ctx.t("useOwnAi")}
+      </a>
+    </div>
   ) : (
     <p>{ctx.t("buyTokens")}.</p>
   );

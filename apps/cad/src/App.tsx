@@ -1,6 +1,6 @@
 // TrainMeet CAD's web app: the header and the pages from the state (Shell), and the state from
 // CAD's API (App). Shell fetches nothing, so the tests can render it.
-import { AccountMenu, AppSwitcher, hostedLinks, Header, linkClick, type App as SwitcherApp, type Navigate } from "@trainmeet/design";
+import { AccountMenu, AppSwitcher, hostedLinks, Header, linkClick, TokensUrl, type App as SwitcherApp, type Navigate } from "@trainmeet/design";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LatestRead } from "./latestRead";
 import {
@@ -405,7 +405,7 @@ export function Shell(props: ShellProps) {
   const current = tabOf(route);
   const tab = (href: string, label: string, key: typeof current) => ({ href, label, current: current === key });
   return (
-    <>
+    <TokensUrl.Provider value={session?.tokens_url ?? null}>
       <a className="tm-hoppa" href="#innehall">
         Hoppa till innehållet
       </a>
@@ -478,7 +478,7 @@ export function Shell(props: ShellProps) {
           </>
         ) : null}
       </footer>
-    </>
+    </TokensUrl.Provider>
   );
 }
 
