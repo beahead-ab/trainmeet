@@ -369,7 +369,7 @@ label.kryss input {
 }
 .steg li.klart::marker {
   content: "✓ ";
-  color: #1f7a3a;
+  color: light-dark(#1f7a3a, #6de897);
 }
 .tom-sida {
   max-width: 520px;
@@ -523,7 +523,7 @@ svg.panel .signal.planerad {
   color: #c4352b;
 }
 .sparplan .ok {
-  color: #1f7a3a;
+  color: light-dark(#1f7a3a, #6de897);
   font-weight: 600;
 }
 .vag-knappar {
@@ -539,10 +539,12 @@ svg.panel .signal.planerad {
 .vag-knappar button.vag.train[aria-pressed="true"] {
   background: #7fd13b;
   border-color: #5fa526;
+  color: #000000;
 }
 .vag-knappar button.vag.shunting[aria-pressed="true"] {
   background: #f2d33a;
   border-color: #c9ab18;
+  color: #000000;
 }
 @media (max-width: 980px) {
   .sparplan-kolumner {
@@ -862,10 +864,10 @@ svg.stv-panel [role="button"]:focus-visible [data-switch-key] text {
 }
 .stv-svar.nej,
 .stv-handelser li.nej {
-  color: #b42318;
+  color: light-dark(#b42318, #ff958e);
 }
 .stv-svar.ja {
-  color: #1f7a3a;
+  color: light-dark(#1f7a3a, #6de897);
 }
 .stv-vagar {
   display: flex;
@@ -996,7 +998,9 @@ svg.stv-panel [role="button"]:focus-visible [data-switch-key] text {
   font-size: 14px;
 }
 .manover-ruta fieldset input {
-  width: auto;
+  flex: none;
+  width: 24px;
+  height: 24px;
   margin: 0;
 }
 .manover-etiketter {
@@ -1029,7 +1033,7 @@ svg.stv-panel [role="button"]:focus-visible [data-switch-key] text {
   align-items: center;
 }
 .manover-ruta .fel-text {
-  color: #b42318;
+  color: light-dark(#b42318, #ff958e);
 }
 
 /* Rita (#85). Red for loose ends (RS7), yellow for assumptions (RS5). */
@@ -1308,7 +1312,7 @@ svg.rita-rutnat .forslag-punkt {
   margin-bottom: 10px;
 }
 .ladda-fragor li.obesvarad strong {
-  color: #b54708;
+  color: light-dark(#b54708, #ffbf3c);
 }
 .ladda-underlag img {
   max-width: 100%;
@@ -1340,7 +1344,7 @@ svg.rita-rutnat .forslag-punkt {
   border-bottom: 1px solid var(--tm-line, #d0d5dd);
 }
 .fran-cad-lista > li.ej-klar strong {
-  color: #b54708;
+  color: light-dark(#b54708, #ffbf3c);
 }
 .fran-cad-problem {
   margin: 4px 0 0;

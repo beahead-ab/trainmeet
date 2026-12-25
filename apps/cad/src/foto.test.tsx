@@ -297,7 +297,7 @@ describe("Fotot under in Ritningen", () => {
       stats: { ...DRAWING.stats, deviation: { median: 0.08, max: 0.94, count: 2792 } },
     };
     const html = renderToStaticMarkup(<Ritningen module={PHOTOGRAPHED} view={view} changes={0} undone={0} />);
-    expect(html).toContain('aria-pressed="true">Fotot under</button>');
+    expect(html).toContain('<button type="button" role="tab" aria-selected="true">Fotot under</button>');
     expect(html).toContain('class="cad-fotolager" href="/api/cad/1/photos/file/matbild.jpg" x="-10.5" y="-10.5" width="1521" height="721"');
     expect(html).toContain('class="cad-skiva genomskinlig"');
     expect(html).toContain(">AI-förslag</span>");

@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { Draft, ImportPreview } from "./api";
-import { matchesColumns } from "./Kolumnfilter";
+import { Kolumnfilter, matchesColumns } from "./Kolumnfilter";
 import { changedFields, changesOf, clockValue, DataPage, shownValue, type Edit } from "./Data.tsx";
 import { byStation, days, describePreview, Facts, reportSummary, sourceKind } from "./data";
 import { defaultsFrom, defaultsText, describeDefaults, StandardTracks, trainTypes } from "./StandardTracks";
@@ -61,6 +61,20 @@ describe("Data, filters for individual columns (S5)", () => {
     expect(show({ Källa: "REGEL" })).toBe(false);
     expect(show({ Säkerhet: "sure" })).toBe(false);
     expect(matchesColumns(table, "place:sjv", { Källa: "–", Säkerhet: "–" }, facts, draft.sources)).toBe(true);
+  });
+
+  it("names the button by what it shows, also with filters on (WCAG 2.5.3)", () => {
+    const html = renderToStaticMarkup(<Kolumnfilter table={table} fields={{ Från: "Nby", Till: "Sjv" }} facts={facts}
+      sources={[]} onChange={go}>{null}</Kolumnfilter>);
+    expect(html).toContain('aria-label="Kolumnfilter · 2 aktiva för Sträckor"');
+    expect(html).toContain("Kolumnfilter<b> · 2</b>");
+  });
+
+  it("lets the keyboard scroll a table that has no row to stop at (WCAG 2.1.1)", () => {
+    const scroller = (given: Draft) => page(false, given).match(/<div class="rulla"[^>]*>/g);
+    const empty = { ...draft, package: { ...draft.package, sections: [] } } as Draft;
+    expect(scroller(draft)).toEqual(['<div class="rulla">', '<div class="rulla">']);
+    expect(scroller(empty)?.[1]).toBe('<div class="rulla" tabindex="0" role="group" aria-labelledby="block-sections">');
   });
 
   it("offers the same collapsed filters to the reader and the planner", () => {

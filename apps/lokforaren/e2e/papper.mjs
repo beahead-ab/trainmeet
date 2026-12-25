@@ -81,7 +81,7 @@ export async function testPapper(browser, origin) {
     assert.match(await page.locator(".lok-forbered").innerText(), /03:01/);
     assert.match(await line.innerText(), /03:10:30/);
     assert.match(await banner.innerText(), /Väntar på trafikledningen/);
-    assert.equal(await summary.getAttribute("aria-label"), "Dina foton (2)");
+    assert.equal(await summary.getAttribute("aria-label"), "Dina foton, 2");
     assert.ok(!await banner.locator("img").first().isVisible());
     await shot("vantar");
 
@@ -133,7 +133,7 @@ export async function testPapper(browser, origin) {
       lok.set({ me: { ...me, paper: { ...me.paper, pages: 4, photos } } });
     });
     await dialog.waitFor({ state: "detached" });
-    assert.equal(await summary.getAttribute("aria-label"), "Dina foton (4)");
+    assert.equal(await summary.getAttribute("aria-label"), "Dina foton, 4");
     await page.evaluate(() => window.scrollTo(0, 0));
     await checkTop();
     await summary.press("Enter");

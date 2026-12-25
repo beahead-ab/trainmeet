@@ -61,7 +61,7 @@ export function Kolumnfilter({ table, fields, facts, sources, onChange, children
       <div className="blockhuvud">
         {children}
         <button type="button" className="lank kolumnval" aria-controls={id} aria-expanded={open}
-          aria-label={`Kolumnfilter för ${table.label}${count ? ", " + count + " aktiva" : ""}`}
+          aria-label={`Kolumnfilter${count ? ` · ${count} aktiva` : ""} för ${table.label}`}
           onClick={() => setOpen(!open)}>
           Kolumnfilter{count > 0 && <b> · {count}</b>}
         </button>

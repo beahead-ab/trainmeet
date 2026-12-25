@@ -192,7 +192,7 @@ function Station({ station, onHit, onCode }: { station: DrawnStation; onHit: (hi
 /** The picture itself, in cells: a station's grid cell is one unit. */
 export function FjarrbildView({ drawn, onHit, onCode, stale = false }: { drawn: Drawn; onHit: (hit: Hit) => void; onCode?: (place: string, code: string, on: boolean, local: boolean) => void; stale?: boolean }) {
   return (
-    <svg className={`fjarrbild${stale ? " gammal-bild" : ""}`} viewBox={`${r2(drawn.x0)} 0 ${r2(drawn.width)} ${r2(drawn.height)}`} role="img" aria-label="Fjärrbilden" preserveAspectRatio="xMidYMin meet">
+    <svg className={`fjarrbild${stale ? " gammal-bild" : ""}`} viewBox={`${r2(drawn.x0)} 0 ${r2(drawn.width)} ${r2(drawn.height)}`} role="group" aria-label="Fjärrbilden" preserveAspectRatio="xMidYMin meet">
       <rect x={drawn.x0} y={0} width={drawn.width} height={drawn.height} fill={SKIN.ground} />
       {drawn.lines.map((line) => (
         <g key={line.id} data-line={line.id} data-occupied={line.occupied ? "ja" : "nej"}>

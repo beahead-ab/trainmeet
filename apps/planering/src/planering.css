@@ -1310,7 +1310,7 @@ main.planering #confirm-all { min-height: 44px; max-width: 100%; white-space: no
 }
 .bekrafta { display: flex; gap: 12px; align-items: center; justify-content: space-between;
   background: #fbf5e6; border: 1px solid #ecdcae; border-radius: 10px; padding: 10px 12px; margin: 12px 0; }
-a.understruken { text-decoration: underline; }
+main.planering a.understruken { text-decoration: underline; }
 #transcribe { margin-top: 12px; }
 .knapprad { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
 .lada .problem { color: var(--rod); background: #fdf0ef; border: 1px solid #f3c9c4; border-radius: 8px; padding: 10px 12px; margin: 12px 0 0; }
