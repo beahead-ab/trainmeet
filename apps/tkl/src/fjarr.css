@@ -92,9 +92,15 @@ svg.fjarrbild .fj-klick:focus-visible {
     opacity: 0.12;
   }
 }
-svg.fjarrbild .fj-blink,
-.fj-blinkar {
+/* Only the track flashes. The message and the command stay readable throughout. */
+svg.fjarrbild .fj-blink {
   animation: fj-blink 0.9s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  svg.fjarrbild .fj-blink {
+    animation: none;
+    stroke-dasharray: 0.45 0.18;
+  }
 }
 .fj-tecken {
   display: flex;

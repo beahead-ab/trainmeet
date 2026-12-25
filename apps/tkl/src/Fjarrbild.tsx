@@ -419,7 +419,7 @@ export function Vantar({ fjarr, choice, sent, notices, heardAt, now, busy, onLay
           {chosen ? (
             <>
               <span>
-                <b>{routeLabel(chosen, choice.route ?? "")}</b> {t("vid {name}", { name: name(choice.place) })} <span className="chip fj-blinkar">{t("blinkar")}</span>
+                <b>{routeLabel(chosen, choice.route ?? "")}</b> {t("vid {name}", { name: name(choice.place) })} <span className="chip fj-vald">{t("Vald väg")}</span>
               </span>
               <span className="tm-fyll" />
               <button type="button" className="primar" disabled={busy} onClick={onLay}>
