@@ -13,38 +13,38 @@ import { mmText, type Point } from "./geometry";
 import { dimensions, DrawingView, GableMarks } from "./FotomattBild";
 import { compared, samePhoto, withMeasurement, type MeasureChoice } from "./fotomatt";
 import { drawingPath, editPath, modulePath, PATHS, photoPath, type PhotoView } from "./routes";
+import { LOCALE, t } from "./i18n";
 
 export const MAX_PHOTOS = 4;
 const MB = 1024 * 1024;
 
-const nr = (value: number, digits = 1) => value.toLocaleString("sv-SE", { maximumFractionDigits: digits, useGrouping: false });
+const nr = (value: number, digits = 1) => value.toLocaleString(LOCALE, { maximumFractionDigits: digits, useGrouping: false });
 
 /** The price before the photo is read: 12 tokens per measuring image, follow-ups included, or
  * nothing with the account's own AI or without AI (CAD3, CAD-29). */
 export function PriceText({ consent }: { consent: PhotoConsent | null }) {
-  if (!consent) return <p className="cad-dampad">Hämtar priset …</p>;
+  if (!consent) return <p className="cad-dampad">{t("Hämtar priset …")}</p>;
   if (!consent.available) {
     return (
       <p className="cad-dampad">
-        {consent.message ?? "AI-avläsningen går inte att använda just nu."} Utan AI är det gratis: du svarar själv på vilka spår som
-        hänger ihop.
+        {t("{v} Utan AI är det gratis: du svarar själv på vilka spår som hänger ihop.", { v: consent.message ?? t("AI-avläsningen går inte att använda just nu.") })}
       </p>
     );
   }
   if (consent.own_ai) {
     return (
       <p className="cad-pris">
-        <b>Gratis</b> med din egen AI ({consent.own_ai}).{consent.payer ? ` · ${consent.payer}` : ""}
+        <b>{t("Gratis")}</b> {t("med din egen AI ({own_ai}).{v}", { own_ai: consent.own_ai, v: consent.payer ? ` · ${consent.payer}` : "" })}
       </p>
     );
   }
   return (
     <p className="cad-pris">
-      <b>{consent.price} tokens</b> för mätbilden, med följdfrågorna. Samma bild igen kostar inget.
+      <b>{consent.price} tokens</b> {t("för mätbilden, med följdfrågorna. Samma bild igen kostar inget.")}
       {consent.balance != null ? (
         <span className="cad-dampad">
           {" "}
-          {consent.payer ? `${consent.payer} har` : "Du har"} {consent.balance} tokens.
+          {consent.payer ? t("{payer} har", { payer: consent.payer }) : t("Du har")} {consent.balance} tokens.
         </span>
       ) : null}
       {consent.balance != null && consent.balance < consent.price ? (
@@ -117,13 +117,13 @@ export function PhotoDrop({ label, onFiles }: { label: string; onFiles?: (files:
         />
         <Icon name="upp" />
         <span>
-          <b>Dra hit fotot</b> eller <span className="cad-lank">välj fil</span>
+          <b>{t("Dra hit fotot")}</b> {t("eller")} <span className="cad-lank">{t("välj fil")}</span>
         </span>
-        <span className="cad-dampad">Alla fyra hörnen ska synas</span>
+        <span className="cad-dampad">{t("Alla fyra hörnen ska synas")}</span>
       </label>
       {refused ? (
         <p className="cad-fel" role="alert">
-          Fotona ska vara JPG eller PNG, högst {MAX_PHOTOS}.
+          {t("Fotona ska vara JPG eller PNG, högst {maxPhotos}.", { maxPhotos: MAX_PHOTOS })}
         </p>
       ) : null}
     </>
@@ -194,25 +194,24 @@ export function PhotoUpload({ module, scale, consent, storage, busy, error, navi
         submit();
       }}
     >
-      <h2>{module ? "Ladda upp ett foto av modulen" : "Ladda upp ett foto"}</h2>
+      <h2>{module ? t("Ladda upp ett foto av modulen") : t("Ladda upp ett foto")}</h2>
       <p className="cad-dampad">
-        Ett foto rakt ovanifrån med hela modulen och lite av golvet runt om. En lång modul får tas i 2–4 foton som överlappar; de sys
-        ihop till ett. Bredden ger fotot dess skala, och längden kan räknas fram ur fotot.
+        {t("Ett foto rakt ovanifrån med hela modulen och lite av golvet runt om. En lång modul får tas i 2–4 foton som överlappar; de sys ihop till ett. Bredden ger fotot dess skala, och längden kan räknas fram ur fotot.")}
       </p>
       {module ? null : (
         <>
           <label className="cad-falt">
-            <span>Namn</span>
+            <span>{t("Namn")}</span>
             <input name="foto-namn" required maxLength={80} value={name} onChange={(event) => setName(event.currentTarget.value)} />
           </label>
           <div className="cad-falt">
-            <span>Form</span>
-            <div className="cad-segment" role="radiogroup" aria-label="Form">
+            <span>{t("Form")}</span>
+            <div className="cad-segment" role="radiogroup" aria-label={t("Form")}>
               {(
                 [
-                  ["straight", "Rak"],
-                  ["trapezoid", "Trapets"],
-                  ["curve", "Kurva"],
+                  ["straight", t("Rak")],
+                  ["trapezoid", t("Trapets")],
+                  ["curve", t("Kurva")],
                 ] as const
               ).map(([value, label]) => (
                 <button key={value} type="button" role="radio" aria-checked={kind === value} onClick={() => setKind(value)}>
@@ -223,7 +222,7 @@ export function PhotoUpload({ module, scale, consent, storage, busy, error, navi
           </div>
           <div className="cad-rad">
             <label className="cad-matt-falt">
-              <span>{kind === "trapezoid" ? "Bredd vid gavel A" : "Bredd"}</span>
+              <span>{kind === "trapezoid" ? t("Bredd vid gavel A") : t("Bredd")}</span>
               <span className="cad-mm">
                 <input name="foto-bredd" inputMode="decimal" value={width} onChange={(event) => setWidth(event.currentTarget.value)} />
                 <span aria-hidden="true">mm</span>
@@ -231,7 +230,7 @@ export function PhotoUpload({ module, scale, consent, storage, busy, error, navi
             </label>
             {kind === "trapezoid" ? (
               <label className="cad-matt-falt">
-                <span>Bredd vid gavel B</span>
+                <span>{t("Bredd vid gavel B")}</span>
                 <span className="cad-mm">
                   <input name="foto-bredd-b" inputMode="decimal" value={widthB} onChange={(event) => setWidthB(event.currentTarget.value)} />
                   <span aria-hidden="true">mm</span>
@@ -240,9 +239,9 @@ export function PhotoUpload({ module, scale, consent, storage, busy, error, navi
             ) : null}
             {kind !== "curve" ? (
               <label className="cad-matt-falt">
-                <span>Längd (om du vet den)</span>
+                <span>{t("Längd (om du vet den)")}</span>
                 <span className="cad-mm">
-                  <input name="foto-langd" inputMode="decimal" placeholder="ur fotot" value={length} onChange={(event) => setLength(event.currentTarget.value)} />
+                  <input name="foto-langd" inputMode="decimal" placeholder={t("ur fotot")} value={length} onChange={(event) => setLength(event.currentTarget.value)} />
                   <span aria-hidden="true">mm</span>
                 </span>
               </label>
@@ -251,37 +250,36 @@ export function PhotoUpload({ module, scale, consent, storage, busy, error, navi
           {kind === "curve" ? (
             <div className="cad-ruta">
               <p className="cad-dampad">
-                Mät spår 1 med ett snöre från spårmitten vid gavel A till spårmitten vid gavel B (kordan), och pilhöjden från snörets mitt till spåret.
-                Radien och vinkeln räknas fram exakt, utan avrundning.
+                {t("Mät spår 1 med ett snöre från spårmitten vid gavel A till spårmitten vid gavel B (kordan), och pilhöjden från snörets mitt till spåret. Radien och vinkeln räknas fram exakt, utan avrundning.")}
               </p>
               <div className="cad-rad">
                 <label className="cad-matt-falt">
-                  <span>Korda</span>
+                  <span>{t("Korda")}</span>
                   <span className="cad-mm">
                     <input name="foto-korda" inputMode="decimal" value={chord} onChange={(event) => setChord(event.currentTarget.value)} />
                     <span aria-hidden="true">mm</span>
                   </span>
                 </label>
                 <label className="cad-matt-falt">
-                  <span>Pilhöjd</span>
+                  <span>{t("Pilhöjd")}</span>
                   <span className="cad-mm">
                     <input name="foto-pilhojd" inputMode="decimal" value={sagitta} onChange={(event) => setSagitta(event.currentTarget.value)} />
                     <span aria-hidden="true">mm</span>
                   </span>
                 </label>
                 <label className="cad-matt-falt">
-                  <span>Spår 1 från Kant 1</span>
+                  <span>{t("Spår 1 från Kant 1")}</span>
                   <span className="cad-mm">
                     <input name="foto-spar1" inputMode="decimal" value={track1} onChange={(event) => setTrack1(event.currentTarget.value)} />
                     <span aria-hidden="true">mm</span>
                   </span>
                 </label>
               </div>
-              <div className="cad-segment" role="radiogroup" aria-label="Kant 1 på kurvan">
+              <div className="cad-segment" role="radiogroup" aria-label={t("Kant 1 på kurvan")}>
                 {(
                   [
-                    ["outer", "Kant 1 ytterst"],
-                    ["inner", "Kant 1 innerst"],
+                    ["outer", t("Kant 1 ytterst")],
+                    ["inner", t("Kant 1 innerst")],
                   ] as const
                 ).map(([value, label]) => (
                   <button key={value} type="button" role="radio" aria-checked={edge === value} onClick={() => setEdge(value)}>
@@ -294,8 +292,8 @@ export function PhotoUpload({ module, scale, consent, storage, busy, error, navi
         </>
       )}
       <div className="cad-falt">
-        <span>Foton, 1–{MAX_PHOTOS} av samma modul</span>
-        <PhotoDrop label={`Foton, 1–${MAX_PHOTOS} av samma modul`} onFiles={setFiles} />
+        <span>{t("Foton, 1–{maxPhotos} av samma modul", { maxPhotos: MAX_PHOTOS })}</span>
+        <PhotoDrop label={t("Foton, 1–{maxPhotos} av samma modul", { maxPhotos: MAX_PHOTOS })} onFiles={setFiles} />
       </div>
       {files.length ? (
         <p className="cad-dampad" role="status">
@@ -304,13 +302,12 @@ export function PhotoUpload({ module, scale, consent, storage, busy, error, navi
       ) : null}
       <label className="cad-kryss">
         <input type="checkbox" name="spara-original" checked={keep} onChange={(event) => setKeep(event.currentTarget.checked)} />
-        Spara originalet. Annars sparas det tills modulen godkänns, högst 30 dagar, och räknas inte i ditt utrymme.
+        {t("Spara originalet. Annars sparas det tills modulen godkänns, högst 30 dagar, och räknas inte i ditt utrymme.")}
       </label>
       <div className="cad-ruta cad-prisruta">
         <PriceText consent={consent} />
         <p className="cad-dampad">
-          Du ser priset igen innan fotot läses av. Utan AI är det gratis. Fotots plats och kamerans uppgifter tas bort innan något sparas.
-          {storage ? ` Ditt utrymme för modulfoton: ${nr(storage.used / MB)} av ${nr(storage.limit / MB, 0)} MB.` : ""}
+          {t("Du ser priset igen innan fotot läses av. Utan AI är det gratis. Fotots plats och kamerans uppgifter tas bort innan något sparas.{v}", { v: storage ? t(" Ditt utrymme för modulfoton: {nr} av {nr2} MB.", { nr: nr(storage.used / MB), nr2: nr(storage.limit / MB, 0) }) : "" })}
         </p>
       </div>
       {error ? (
@@ -321,11 +318,11 @@ export function PhotoUpload({ module, scale, consent, storage, busy, error, navi
       <div className="cad-knapprad">
         {module ? null : (
           <a className="tm-knapp" href={PATHS.new} onClick={linkClick(navigate, PATHS.new)}>
-            Avbryt
+            {t("Avbryt")}
           </a>
         )}
         <button type="submit" className="tm-knapp primar" disabled={!ready || busy}>
-          {busy ? "Laddar upp …" : "Ladda upp"}
+          {busy ? t("Laddar upp …") : t("Ladda upp")}
         </button>
       </div>
     </form>
@@ -371,22 +368,21 @@ export function SketchUpload({ scale, consent, busy, error, navigate, onUpload }
         );
       }}
     >
-      <h2>Ladda upp en skiss</h2>
+      <h2>{t("Ladda upp en skiss")}</h2>
       <p className="cad-dampad">
-        En handritad spårplan, skannad eller fotad, med modulernas ramar utritade. Du väljer sedan ramen som är den här modulen. Spåren ritas om
-        som raka och bågar som följer skissen, ± 20 mm, tills du mäter eller godkänner.
+        {t("En handritad spårplan, skannad eller fotad, med modulernas ramar utritade. Du väljer sedan ramen som är den här modulen. Spåren ritas om som raka och bågar som följer skissen, ± 20 mm, tills du mäter eller godkänner.")}
       </p>
       <label className="cad-falt">
-        <span>Namn</span>
+        <span>{t("Namn")}</span>
         <input name="skiss-namn" required maxLength={80} value={name} onChange={(event) => setName(event.currentTarget.value)} />
       </label>
       <div className="cad-falt">
-        <span>Form</span>
-        <div className="cad-segment" role="radiogroup" aria-label="Form">
+        <span>{t("Form")}</span>
+        <div className="cad-segment" role="radiogroup" aria-label={t("Form")}>
           {(
             [
-              ["straight", "Rak"],
-              ["trapezoid", "Trapets"],
+              ["straight", t("Rak")],
+              ["trapezoid", t("Trapets")],
             ] as const
           ).map(([value, label]) => (
             <button key={value} type="button" role="radio" aria-checked={kind === value} onClick={() => setKind(value)}>
@@ -397,14 +393,14 @@ export function SketchUpload({ scale, consent, busy, error, navigate, onUpload }
       </div>
       <div className="cad-rad">
         <label className="cad-matt-falt">
-          <span>Längd</span>
+          <span>{t("Längd")}</span>
           <span className="cad-mm">
             <input name="skiss-langd" inputMode="decimal" value={length} onChange={(event) => setLength(event.currentTarget.value)} />
             <span aria-hidden="true">mm</span>
           </span>
         </label>
         <label className="cad-matt-falt">
-          <span>{kind === "trapezoid" ? "Bredd vid gavel A" : "Bredd"}</span>
+          <span>{kind === "trapezoid" ? t("Bredd vid gavel A") : t("Bredd")}</span>
           <span className="cad-mm">
             <input name="skiss-bredd" inputMode="decimal" value={width} onChange={(event) => setWidth(event.currentTarget.value)} />
             <span aria-hidden="true">mm</span>
@@ -412,7 +408,7 @@ export function SketchUpload({ scale, consent, busy, error, navigate, onUpload }
         </label>
         {kind === "trapezoid" ? (
           <label className="cad-matt-falt">
-            <span>Bredd vid gavel B</span>
+            <span>{t("Bredd vid gavel B")}</span>
             <span className="cad-mm">
               <input name="skiss-bredd-b" inputMode="decimal" value={widthB} onChange={(event) => setWidthB(event.currentTarget.value)} />
               <span aria-hidden="true">mm</span>
@@ -421,14 +417,13 @@ export function SketchUpload({ scale, consent, busy, error, navigate, onUpload }
         ) : null}
       </div>
       <label className="cad-falt cad-filval">
-        <span>Skissen</span>
+        <span>{t("Skissen")}</span>
         <input type="file" name="skiss" accept="image/jpeg,image/png" onChange={(event) => setFile(event.currentTarget.files?.[0] ?? null)} />
       </label>
       <div className="cad-ruta cad-prisruta">
         <PriceText consent={consent} />
         <p className="cad-dampad">
-          Koden läser spåren. AI:n frågas bara om ett parti koden inte kan avgöra, till samma pris som ett foto: 12 tokens för skissen, med
-          följdfrågorna. Utan AI är det gratis.
+          {t("Koden läser spåren. AI:n frågas bara om ett parti koden inte kan avgöra, till samma pris som ett foto: 12 tokens för skissen, med följdfrågorna. Utan AI är det gratis.")}
         </p>
       </div>
       {error ? (
@@ -438,10 +433,10 @@ export function SketchUpload({ scale, consent, busy, error, navigate, onUpload }
       ) : null}
       <div className="cad-knapprad">
         <a className="tm-knapp" href={PATHS.new} onClick={linkClick(navigate, PATHS.new)}>
-          Avbryt
+          {t("Avbryt")}
         </a>
         <button type="submit" className="tm-knapp primar" disabled={!ready || busy}>
-          {busy ? "Laddar upp …" : "Ladda upp skissen"}
+          {busy ? t("Laddar upp …") : t("Ladda upp skissen")}
         </button>
       </div>
     </form>
@@ -451,18 +446,18 @@ export function SketchUpload({ scale, consent, busy, error, navigate, onUpload }
 export function SketchPage(props: UploadProps) {
   return (
     <section className="cad-sida" aria-labelledby="rubrik">
-      <nav className="cad-brodsmulor" aria-label="Var du är">
+      <nav className="cad-brodsmulor" aria-label={t("Var du är")}>
         <a href={PATHS.library} onClick={linkClick(props.navigate, PATHS.library)}>
-          Moduler
+          {t("Moduler")}
         </a>{" "}
         ›{" "}
         <a href={PATHS.new} onClick={linkClick(props.navigate, PATHS.new)}>
-          Ny modul
+          {t("Ny modul")}
         </a>{" "}
-        › <span aria-current="page">Från en skiss</span>
+        › <span aria-current="page">{t("Från en skiss")}</span>
       </nav>
       <div className="cad-rubrikrad">
-        <h1 id="rubrik">Ny modul ur en skiss</h1>
+        <h1 id="rubrik">{t("Ny modul ur en skiss")}</h1>
       </div>
       <SketchUpload {...props} />
     </section>
@@ -473,18 +468,18 @@ export function SketchPage(props: UploadProps) {
 export function UploadPage(props: UploadProps) {
   return (
     <section className="cad-sida" aria-labelledby="rubrik">
-      <nav className="cad-brodsmulor" aria-label="Var du är">
+      <nav className="cad-brodsmulor" aria-label={t("Var du är")}>
         <a href={PATHS.library} onClick={linkClick(props.navigate, PATHS.library)}>
-          Moduler
+          {t("Moduler")}
         </a>{" "}
         ›{" "}
         <a href={PATHS.new} onClick={linkClick(props.navigate, PATHS.new)}>
-          Ny modul
+          {t("Ny modul")}
         </a>{" "}
-        › <span aria-current="page">Ladda upp ett foto</span>
+        › <span aria-current="page">{t("Ladda upp ett foto")}</span>
       </nav>
       <div className="cad-rubrikrad">
-        <h1 id="rubrik">Ny modul ur ett foto</h1>
+        <h1 id="rubrik">{t("Ny modul ur ett foto")}</h1>
       </div>
       <PhotoUpload {...props} />
     </section>
@@ -539,7 +534,7 @@ function CornerEditor({
   const svg = useRef<SVGSVGElement>(null);
   const [dragging, setDragging] = useState<number | null>(null);
   const preview = job.preview;
-  if (!preview) return <p className="cad-dampad">Fotot finns inte längre.</p>;
+  if (!preview) return <p className="cad-dampad">{t("Fotot finns inte längre.")}</p>;
   const unit = Math.max(preview.width, preview.height) / 100;
   const at = (event: ReactPointerEvent): Point | null => {
     const box = svg.current?.getBoundingClientRect();
@@ -561,7 +556,7 @@ function CornerEditor({
       className="cad-fotobild"
       viewBox={`0 0 ${preview.width} ${preview.height}`}
       role="img"
-      aria-label="Fotot med modulens hörn"
+      aria-label={t("Fotot med modulens hörn")}
       onPointerMove={move}
       onPointerUp={() => setDragging(null)}
       onPointerLeave={() => setDragging(null)}
@@ -587,12 +582,12 @@ function CornerEditor({
           >
             <title>
               {side === kant1
-                ? "Kant 1"
+                ? t("Kant 1")
                 : side === gableA
-                  ? "Gavel A"
+                  ? t("Gavel A")
                   : besideKant1(side, kant1)
-                    ? "Gör den här gaveln till gavel A"
-                    : "Gör den här sidan till Kant 1"}
+                    ? t("Gör den här gaveln till gavel A")
+                    : t("Gör den här sidan till Kant 1")}
             </title>
           </line>
         );
@@ -614,13 +609,13 @@ function CornerEditor({
       ))}
       <g className="cad-fototexter" fontSize={unit * 2.6}>
         <text x={kant[0]} y={kant[1] - unit * 1.8} textAnchor="middle">
-          KANT 1
+          {t("KANT 1")}
         </text>
         <text x={gableAt[0]} y={gableAt[1]} textAnchor="middle">
-          GAVEL A
+          {t("GAVEL A")}
         </text>
         <text x={gableBt[0]} y={gableBt[1]} textAnchor="middle">
-          GAVEL B
+          {t("GAVEL B")}
         </text>
       </g>
     </svg>
@@ -630,11 +625,11 @@ function CornerEditor({
 /** The photo as taken in, with the AI's tracks over it when the job is read. */
 function PhotoWithTracks({ job, tracks }: { job: PhotoJob; tracks: boolean }) {
   const preview = job.preview;
-  if (!preview) return <p className="cad-dampad">Originalfotot är borttaget.</p>;
+  if (!preview) return <p className="cad-dampad">{t("Originalfotot är borttaget.")}</p>;
   const unit = Math.max(preview.width, preview.height) / 100;
   const corners = (job.corners?.corners ?? []) as Point[];
   return (
-    <svg className="cad-fotobild" viewBox={`0 0 ${preview.width} ${preview.height}`} role="img" aria-label={job.profile === "skiss" ? (tracks ? "Skissen med spåren" : "Skissen") : tracks ? (job.ai ? "Fotot med AI:ns spår" : "Fotot med spåren") : "Fotot"}>
+    <svg className="cad-fotobild" viewBox={`0 0 ${preview.width} ${preview.height}`} role="img" aria-label={job.profile === "skiss" ? (tracks ? t("Skissen med spåren") : t("Skissen")) : tracks ? (job.ai ? t("Fotot med AI:ns spår") : t("Fotot med spåren")) : t("Fotot")}>
       <image href={preview.url} width={preview.width} height={preview.height} />
       {tracks
         ? (job.tracks_on_photo ?? []).map((line, i) => (
@@ -677,7 +672,7 @@ export function MeasurementImage({ layer, name }: { layer: PhotoLayer; name: str
       className="cad-fotobild"
       viewBox={`${f(grid.x0)} ${f(grid.y0)} ${f(grid.width / grid.ppm)} ${f(grid.height / grid.ppm)}`}
       role="img"
-      aria-label={`Mätbilden av ${name}`}
+      aria-label={t("Mätbilden av {name}", { name })}
     >
       <PhotoImage layer={layer} />
     </svg>
@@ -707,7 +702,7 @@ function Straightened({ module, job, measures, under }: { module: Module; job: P
   const segs = segsOf(module.graph);
   const marked = (module.graph.nodes ?? []).filter(n => n.type === "buffer_stop" || n.type === "switch");
   const drawing = (
-    <svg className="cad-ritning cad-kontrollbild" data-status={module.status} viewBox={view} role="img" aria-label="Uträtad ritning">
+    <svg className="cad-ritning cad-kontrollbild" data-status={module.status} viewBox={view} role="img" aria-label={t("Uträtad ritning")}>
       <path className="cad-skiva" d={poly(board, p => p, true)} strokeWidth={unit * 0.25} />
       {under && job.measure && <PhotoImage layer={job.measure} opacity={0.55} />}
       <path className="cad-kant1" d={poly(kantOne(shape, track1), p => p, false)} strokeWidth={unit * 0.68} />
@@ -721,11 +716,11 @@ function Straightened({ module, job, measures, under }: { module: Module; job: P
         </g>
       ))}
       <g className="cad-texter" fontSize={unit * 1.86}>
-        <text x={left} y={top - unit * 1.9} className="cad-kant1-text">KANT 1</text>
-        <text x={left} y={maxY - unit * 1.6} className="cad-gavel-text">GAVEL A</text>
-        <text x={right} y={maxY - unit * 1.6} textAnchor="end" className="cad-gavel-text">GAVEL B</text>
+        <text x={left} y={top - unit * 1.9} className="cad-kant1-text">{t("KANT 1")}</text>
+        <text x={left} y={maxY - unit * 1.6} className="cad-gavel-text">{t("GAVEL A")}</text>
+        <text x={right} y={maxY - unit * 1.6} textAnchor="end" className="cad-gavel-text">{t("GAVEL B")}</text>
         {marked.map(n => {
-          const label = n.type === "buffer_stop" ? "stickspår" : module.graph.switches?.find(s => s.node === n.id)?.number;
+          const label = n.type === "buffer_stop" ? t("stickspår") : module.graph.switches?.find(s => s.node === n.id)?.number;
           const [x, y] = n.at;
           return <g key={n.id}>
             {n.type === "buffer_stop" && <path className="cad-spar" d={`M${x} ${y - unit * 1.4}v${unit * 2.8}`} strokeWidth={unit * .6} />}
@@ -763,9 +758,9 @@ export type PhotoPageProps = {
 
 function Crumbs({ module, here, navigate }: { module: Module; here: string; navigate?: Navigate }) {
   return (
-    <nav className="cad-brodsmulor" aria-label="Var du är">
+    <nav className="cad-brodsmulor" aria-label={t("Var du är")}>
       <a href={PATHS.library} onClick={linkClick(navigate, PATHS.library)}>
-        Moduler
+        {t("Moduler")}
       </a>{" "}
       ›{" "}
       <a href={modulePath(module.id)} onClick={linkClick(navigate, modulePath(module.id))}>
@@ -816,32 +811,31 @@ function ConfirmCorners({ module, job, consent, busy, onRead }: Pick<PhotoPagePr
     <div className="cad-fotolayout">
       <div className="cad-kort cad-fotokort">
         <div className="cad-kortrubrik">
-          <h2>{sketch ? "Skissen" : "Fotot"}</h2>
+          <h2>{sketch ? t("Skissen") : t("Fotot")}</h2>
           <span className="cad-dampad">
-            {sketch
+            {t("{v} · tryck på den långsida som är Kant 1 och på gavel A", { v: sketch
               ? job.frames?.length
-                ? `${count(job.frames.length, "ram hittad", "ramar hittade")}, välj modulens`
-                : "Dra hörnen till modulens ram"
+                ? t("{count}, välj modulens", { count: count(job.frames.length, t("ram hittad"), t("ramar hittade")) })
+                : t("Dra hörnen till modulens ram")
               : job.corners?.found
                 ? job.corners.certain
-                  ? "4 hörn hittade"
-                  : "4 hörn hittade, dra dem rätt om de ligger fel"
-                : "Dra hörnen till modulens hörn"}{" "}
-            · tryck på den långsida som är Kant 1 och på gavel A
+                  ? t("4 hörn hittade")
+                  : t("4 hörn hittade, dra dem rätt om de ligger fel")
+                : t("Dra hörnen till modulens hörn") })}
           </span>
         </div>
         {sketch && job.frames?.length ? (
-          <div className="cad-knapprad" role="radiogroup" aria-label="Modulens ram">
+          <div className="cad-knapprad" role="radiogroup" aria-label={t("Modulens ram")}>
             {job.frames.map((_, index) => (
               <button key={index} type="button" role="radio" aria-checked={frame === index} className="tm-knapp liten" onClick={() => chooseFrame(index)}>
-                Ram {index + 1}
+                {t("Ram {v}", { v: index + 1 })}
               </button>
             ))}
           </div>
         ) : null}
         {outlines.length ? (
-          <div className="cad-knapprad" role="radiogroup" aria-label="Vilken kontur följer modulens kant?">
-            <span className="cad-dampad">Vilken kontur följer modulens kant?</span>
+          <div className="cad-knapprad" role="radiogroup" aria-label={t("Vilken kontur följer modulens kant?")}>
+            <span className="cad-dampad">{t("Vilken kontur följer modulens kant?")}</span>
             {outlines.map((o) => (
               <button
                 key={o.id}
@@ -866,10 +860,10 @@ function ConfirmCorners({ module, job, consent, busy, onRead }: Pick<PhotoPagePr
               setAChosen(true);
             }}
           >
-            Spegla: gavel A i andra änden
+            {t("Spegla: gavel A i andra änden")}
           </button>
           <button type="button" className="tm-knapp liten" onClick={() => side(opposite(kant1))}>
-            Andra långsidan som Kant 1
+            {t("Andra långsidan som Kant 1")}
           </button>
           <button
             type="button"
@@ -879,43 +873,42 @@ function ConfirmCorners({ module, job, consent, busy, onRead }: Pick<PhotoPagePr
               setGableA((gableA + 1) % 4);
             }}
           >
-            Vrid ett kvarts varv
+            {t("Vrid ett kvarts varv")}
           </button>
         </div>
         <p className={job.corners?.derived ? "cad-ruta" : "cad-dampad"} role={job.corners?.derived ? "status" : undefined}>
-          {job.corners?.why ?? "Tryck på den långsida som är Kant 1 och på gavel A."}{" "}
+          {job.corners?.why ?? t("Tryck på den långsida som är Kant 1 och på gavel A.")}{" "}
           {gableA === (kant1 + 3) % 4
-            ? "Från gavel A längs Kant 1 ligger modulen till höger, sett ovanifrån."
-            : "Speglad: från gavel A längs Kant 1 ligger modulen till vänster, sett ovanifrån."}
+            ? t("Från gavel A längs Kant 1 ligger modulen till höger, sett ovanifrån.")
+            : t("Speglad: från gavel A längs Kant 1 ligger modulen till vänster, sett ovanifrån.")}
           {job.message ? ` ${job.message}` : ""}
         </p>
       </div>
       <div className="cad-sidokolumn">
         <div className="cad-kort">
-          <h2 className="cad-overrubrik">Läs av fotot</h2>
+          <h2 className="cad-overrubrik">{t("Läs av fotot")}</h2>
           <dl className="cad-fakta-lista">
-            <dt>Modul</dt>
+            <dt>{t("Modul")}</dt>
             <dd>
               {module.name} · {module.scale}
             </dd>
-            <dt>Bredd</dt>
+            <dt>{t("Bredd")}</dt>
             <dd className="tm-mono">
               {module.shape.kind === "trapezoid" ? `${nr(module.shape.width_a)}/${nr(module.shape.width_b)}` : module.shape.kind === "straight" ? nr(module.shape.width) : "–"} mm
             </dd>
-            <dt>Längd</dt>
-            <dd className="tm-mono">{job.length_given && module.shape.kind !== "curve" ? `${nr(module.shape.length)} mm` : "ur fotot"}</dd>
+            <dt>{t("Längd")}</dt>
+            <dd className="tm-mono">{job.length_given && module.shape.kind !== "curve" ? `${nr(module.shape.length)} mm` : t("ur fotot")}</dd>
           </dl>
           <PriceText consent={consent} />
           {needsYes ? (
-            <div className="cad-samtycke" role="group" aria-label="Vad som skickas">
+            <div className="cad-samtycke" role="group" aria-label={t("Vad som skickas")}>
               <p>{consent?.text}</p>
               <p className="cad-dampad">
-                Bara mätbilden skickas, utan fotots plats och kamerans uppgifter. AI:n får svara med fasta svar om vilka spår som hänger ihop;
-                koden mäter. Du godkänner det en gång.
+                {t("Bara mätbilden skickas, utan fotots plats och kamerans uppgifter. AI:n får svara med fasta svar om vilka spår som hänger ihop; koden mäter. Du godkänner det en gång.")}
               </p>
               <label className="cad-kryss">
                 <input type="checkbox" name="samtycke" checked={agreed} onChange={(event) => setAccepted(event.currentTarget.checked ? consent : null)} />
-                Jag godkänner att mätbilden skickas till {consent?.sent_to}.
+                {t("Jag godkänner att mätbilden skickas till")} {consent?.sent_to}.
               </label>
             </div>
           ) : null}
@@ -927,14 +920,14 @@ function ConfirmCorners({ module, job, consent, busy, onRead }: Pick<PhotoPagePr
                 disabled={busy || corners.length !== 4 || (needsYes && !agreed)}
                 onClick={() => onRead?.(corners, kant1, true, needsYes && agreed, gableA, frame)}
               >
-                {consent?.price ? `Läs av med AI · ${consent.price} tokens` : "Läs av med AI"}
+                {consent?.price ? t("Läs av med AI · {price} tokens", { price: consent.price }) : t("Läs av med AI")}
               </button>
             ) : null}
             <button type="button" className={aiPossible ? "tm-knapp" : "tm-knapp primar"} disabled={busy || corners.length !== 4} onClick={() => onRead?.(corners, kant1, false, false, gableA, frame)}>
-              Läs av utan AI · gratis
+              {t("Läs av utan AI · gratis")}
             </button>
           </div>
-          <p className="cad-dampad">Utan AI svarar du själv på vilka spår som hänger ihop. Allt är ett förslag tills du godkänner spårplanen.</p>
+          <p className="cad-dampad">{t("Utan AI svarar du själv på vilka spår som hänger ihop. Allt är ett förslag tills du godkänner spårplanen.")}</p>
         </div>
       </div>
     </div>
@@ -944,12 +937,12 @@ function ConfirmCorners({ module, job, consent, busy, onRead }: Pick<PhotoPagePr
 function Progress({ job }: { job: PhotoJob }) {
   return (
     <div className="cad-kort cad-fotoprogress" role="status" aria-live="polite">
-      <h2>{job.state === "queued" ? "Väntar i kön" : "Läser av fotot"}</h2>
-      <progress max={100} value={job.progress} aria-label="Hur långt det har kommit" />
+      <h2>{job.state === "queued" ? t("Väntar i kön") : t("Läser av fotot")}</h2>
+      <progress max={100} value={job.progress} aria-label={t("Hur långt det har kommit")} />
       <p>
         {job.step} · {job.progress} %
       </p>
-      <p className="cad-dampad">Det tar ungefär en halv minut på ett vanligt foto. Du kan gå härifrån; modulen får en ny version när det är klart.</p>
+      <p className="cad-dampad">{t("Det tar ungefär en halv minut på ett vanligt foto. Du kan gå härifrån; modulen får en ny version när det är klart.")}</p>
     </div>
   );
 }
@@ -971,7 +964,7 @@ function MeasureRow({ measure, previous, module, busy, onUse, navigate }: {
         </span>
         <span>{measure.label}</span>
         <span className="tm-mono">{owner} · ≈ {photo}</span>
-        {kept && <button className="cad-andra-matt" type="button" onClick={() => setKept(false)}>Visa avvikelsen</button>}
+        {kept && <button className="cad-andra-matt" type="button" onClick={() => setKept(false)}>{t("Visa avvikelsen")}</button>}
       </li>
     );
   }
@@ -999,10 +992,10 @@ function MeasureRow({ measure, previous, module, busy, onUse, navigate }: {
         <b className="tm-mono">{owner} · ≈ {photo}</b>
       </div>
       <p>
-        {off == null ? "Du har inget mått här." : key === "proportion" ? "Längden i förhållande till bredden skiljer sig från fotot."
-          : `${nr(off)} mm ifrån, mer än fotots ± ${nr(measure.plus_minus)} mm.`}
+        {off == null ? t("Du har inget mått här.") : key === "proportion" ? t("Längden i förhållande till bredden skiljer sig från fotot.")
+          : t("{nr} mm ifrån, mer än fotots ± {nr2} mm.", { nr: nr(off), nr2: nr(measure.plus_minus) })}
         {showSpacing
-          ? ` Från spår ${previous.track} till ${track} är det cirka ${nr(measure.photo - previous.photo)} mm i fotot och ${nr(measure.owner! - ownerBefore)} mm enligt dina mått.`
+          ? t(" Från spår {track} till {track2} är det cirka {nr} mm i fotot och {nr2} mm enligt dina mått.", { track: previous.track ?? "", track2: track ?? "", nr: nr(measure.photo - previous.photo), nr2: nr(measure.owner! - ownerBefore) })
           : null}
       </p>
       {module.may_edit && module.latest === module.version && (editing ? (
@@ -1011,27 +1004,27 @@ function MeasureRow({ measure, previous, module, busy, onUse, navigate }: {
           if (!busy && canSave && typed) onUse?.(typed);
         }}>
           <label>
-            {gable ? "Från Kant 1 till spårmitt" : measure.label} (mm)
+            {gable ? t("Från Kant 1 till spårmitt") : measure.label} (mm)
             <input autoFocus inputMode="decimal" value={entry} onChange={e => setEntry(e.target.value)} />
           </label>
-          {entry && !canSave && <span role="alert">{gable ? "Ange ett nytt mått innanför gaveln i spårens ordning." : "Ange ett nytt mått i millimeter."}</span>}
+          {entry && !canSave && <span role="alert">{gable ? t("Ange ett nytt mått innanför gaveln i spårens ordning.") : t("Ange ett nytt mått i millimeter.")}</span>}
           <div className="cad-knapprad">
-            <button type="submit" className="tm-knapp primar" disabled={busy || !canSave}>Spara måttet</button>
-            <button type="button" className="tm-knapp" disabled={busy} onClick={() => setEditing(false)}>Avbryt</button>
+            <button type="submit" className="tm-knapp primar" disabled={busy || !canSave}>{t("Spara måttet")}</button>
+            <button type="button" className="tm-knapp" disabled={busy} onClick={() => setEditing(false)}>{t("Avbryt")}</button>
           </div>
         </form>
       ) : (
         <div className="cad-knapprad">
           {proposal ? (
-            <button type="button" className="tm-knapp" disabled={busy} onClick={() => setEditing(true)}>Mät om</button>
+            <button type="button" className="tm-knapp" disabled={busy} onClick={() => setEditing(true)}>{t("Mät om")}</button>
           ) : (
-            <a className="tm-knapp" href={editPath(module.id)} onClick={linkClick(navigate, editPath(module.id))}>Mät om</a>
+            <a className="tm-knapp" href={editPath(module.id)} onClick={linkClick(navigate, editPath(module.id))}>{t("Mät om")}</a>
           )}
           {proposal && withMeasurement(module, proposal) && (
-            <button type="button" className="tm-knapp" disabled={busy} onClick={() => onUse?.(proposal)}>Använd {photo}</button>
+            <button type="button" className="tm-knapp" disabled={busy} onClick={() => onUse?.(proposal)}>{t("Använd {photo}", { photo })}</button>
           )}
           {measure.owner != null && (
-            <button type="button" className="tm-knapp" disabled={busy} onClick={() => setKept(true)}>Behåll {owner}</button>
+            <button type="button" className="tm-knapp" disabled={busy} onClick={() => setKept(true)}>{t("Behåll {owner}", { owner })}</button>
           )}
         </div>
       ))}
@@ -1051,20 +1044,19 @@ function Orientation({ job, busy, onOrientation }: { job: PhotoJob; busy?: boole
   return (
     <div className="cad-kort cad-orientering">
       <div className="cad-kortrubrik">
-        <h2>Kant 1 och gavel A</h2>
+        <h2>{t("Kant 1 och gavel A")}</h2>
         <span className="cad-fyll" />
-        <span className="cad-tagg gron">Kostar inget</span>
+        <span className="cad-tagg gron">{t("Kostar inget")}</span>
       </div>
       <p className="cad-dampad">
-        {mirrored ? "Speglad: modulen ligger till vänster om Kant 1 från gavel A." : "Modulen ligger till höger om Kant 1 från gavel A, som CAD ritar den."} Ett annat val
-        räknas om ur samma mätbild, utan ny avläsning.
+        {t("{v} Ett annat val räknas om ur samma mätbild, utan ny avläsning.", { v: mirrored ? t("Speglad: modulen ligger till vänster om Kant 1 från gavel A.") : t("Modulen ligger till höger om Kant 1 från gavel A, som CAD ritar den.") })}
       </p>
       <div className="cad-knappstapel">
         <button type="button" className="tm-knapp" disabled={busy} onClick={() => onOrientation?.(kant1, opposite(gableA))}>
-          Byt gavel A och B
+          {t("Byt gavel A och B")}
         </button>
         <button type="button" className="tm-knapp" disabled={busy} onClick={() => onOrientation?.(opposite(kant1), gableA)}>
-          Kant 1 på andra långsidan
+          {t("Kant 1 på andra långsidan")}
         </button>
       </div>
     </div>
@@ -1103,34 +1095,31 @@ function Result({ module, job, navigate, onAnswer, onUseMeasure, onApprovePlan, 
   const worstPm = Math.max(job.length_plus_minus ?? 0, ...measures.map((m) => m.plus_minus));
   return (
     <>
-      <ul className="cad-kort cad-kedjerad" aria-label="Vad fotot gav">
+      <ul className="cad-kort cad-kedjerad" aria-label={t("Vad fotot gav")}>
         <li>
-          <span className="cad-ok">✓</span> 4 hörn {job.corners?.found ? "hittade" : "satta"}
+          <span className="cad-ok">✓</span> {t("4 hörn {v}", { v: job.corners?.found ? t("hittade") : t("satta") })}
         </li>
         <li>
-          <span className="cad-ok">✓</span> Bilden uträtad
-          {quality ? ` · ${nr(quality.px_per_mm)} px per mm` : ""}
+          <span className="cad-ok">✓</span> {t("Bilden uträtad{v}", { v: quality ? ` · ${nr(quality.px_per_mm)} px per mm` : "" })}
         </li>
         {gauge?.value != null ? (
           <li>
-            <span className={gauge.agrees ? "cad-ok" : "cad-varning"}>{gauge.agrees ? "✓" : "⚠"}</span> Skala från spårvidden · {module.scale}{" "}
-            {nr(gauge.nominal)} mm på {gauge.places} ställen
+            <span className={gauge.agrees ? "cad-ok" : "cad-varning"}>{gauge.agrees ? "✓" : "⚠"}</span> {t("Skala från spårvidden · {scale} {nr} mm på {places} ställen", { scale: module.scale, nr: nr(gauge.nominal), places: gauge.places })}
           </li>
         ) : null}
         <li>
-          <span className="cad-ok">✓</span> Spåren ritade
+          <span className="cad-ok">✓</span> {t("Spåren ritade")}
         </li>
         {measures.length ? (
           <li className={agree < measures.length ? "avviker" : undefined}>
-            <span className={agree < measures.length ? "cad-varning" : "cad-ok"}>{agree < measures.length ? "⚠" : "✓"}</span> {agree} av{" "}
-            {measures.length} mått stämmer
+            <span className={agree < measures.length ? "cad-varning" : "cad-ok"}>{agree < measures.length ? "⚠" : "✓"}</span> {t("{agree} av {measures} mått stämmer", { agree, measures: measures.length })}
           </li>
         ) : null}
         <li className="cad-fyll" aria-hidden="true" />
-        <li className="cad-dampad">mätosäkerhet ±{nr(worstPm)} mm</li>
+        <li className="cad-dampad">{t("mätosäkerhet ±{nr} mm", { nr: nr(worstPm) })}</li>
       </ul>
       {quality && quality.gates.some((g) => g.level !== "ok") ? (
-        <ul className="cad-ruta cad-grindar" aria-label="Fotots kvalitet">
+        <ul className="cad-ruta cad-grindar" aria-label={t("Fotots kvalitet")}>
           {quality.gates
             .filter((g) => g.level !== "ok")
             .map((g) => (
@@ -1144,65 +1133,65 @@ function Result({ module, job, navigate, onAnswer, onUseMeasure, onApprovePlan, 
         <div className="cad-hoger">
           <div className="cad-kort cad-fotokort">
             <div className="cad-kortrubrik">
-              <h2>{savedImage ? "Mätbilden" : sketch ? "Skissen" : "Fotot"}</h2>
+              <h2>{savedImage ? t("Mätbilden") : sketch ? t("Skissen") : t("Fotot")}</h2>
               <span className="cad-dampad">
-                {savedImage ? "från" : sketch ? "inläst" : "taget"} {dayText(job.created_at)}
-                {job.ai ? ` · läst av ${job.ai}` : " · läst utan AI"}
+                {savedImage ? t("från") : sketch ? t("inläst") : t("taget")} {dayText(job.created_at)}
+                {job.ai ? t(" · läst av {ai}", { ai: job.ai }) : t(" · läst utan AI")}
               </span>
-              {savedImage && <span className="cad-dampad">{sketch ? "Originalskissen är borttagen." : "Originalfotot är borttaget."}</span>}
+              {savedImage && <span className="cad-dampad">{sketch ? t("Originalskissen är borttagen.") : t("Originalfotot är borttaget.")}</span>}
               <span className="cad-fyll" />
-              {job.preview && <div className="cad-vaxel" role="group" aria-label="Visa">
+              {job.preview && <div className="cad-vaxel" role="group" aria-label={t("Visa")}>
                 <button type="button" aria-pressed={!tracks} onClick={() => setTracks(false)}>
-                  {sketch ? "Bara skissen" : "Bara fotot"}
+                  {sketch ? t("Bara skissen") : t("Bara fotot")}
                 </button>
                 <button type="button" aria-pressed={tracks} onClick={() => setTracks(true)}>
-                  {sketch || !job.ai ? "Med spåren" : "Med AI-spåren"}
+                  {sketch || !job.ai ? t("Med spåren") : t("Med AI-spåren")}
                 </button>
               </div>}
             </div>
             <div className="cad-kontrollfoto">
               {savedImage ? <MeasurementImage layer={savedImage} name={module.name} /> : <PhotoWithTracks job={job} tracks={tracks} />}
               {job.preview && <span className="cad-fotonyckel" aria-hidden="true">
-                {!!job.corners?.corners?.length && <span>hörn</span>}
-                {tracks && !!job.tracks_on_photo?.length && <span className="cad-fotosparet">{job.ai && !sketch ? "AI-spår" : "spår"}</span>}
+                {!!job.corners?.corners?.length && <span>{t("hörn")}</span>}
+                {tracks && !!job.tracks_on_photo?.length && <span className="cad-fotosparet">{job.ai && !sketch ? t("AI-spår") : t("spår")}</span>}
               </span>}
             </div>
           </div>
           <div className="cad-kort">
             <div className="cad-kortrubrik">
-              <h2>Uträtad ritning</h2>
-              <span className="cad-dampad">fotot omräknat till millimeter</span>
+              <h2>{t("Uträtad ritning")}</h2>
+              <span className="cad-dampad">{t("fotot omräknat till millimeter")}</span>
               <span className="cad-fyll" />
               <span className="cad-legend">
-                {approved ? <><i /> Godkända spår</> : (
-                  <><i className="streckad orange" /> {sketch ? "Förslag ur skissen" : job.ai ? "AI-förslag" : "Spårförslag"}</>
+                {approved ? <><i /> {t("Godkända spår")}</> : (
+                  <><i className="streckad orange" /> {sketch ? t("Förslag ur skissen") : job.ai ? t("AI-förslag") : t("Spårförslag")}</>
                 )}
               </span>
               <span className="cad-legend">
-                <i className="egen" /> Dina mått
+                <i className="egen" /> {t("Dina mått")}
               </span>
               {job.measure && (
                 <button type="button" className="tm-knapp cad-under" aria-pressed={under} onClick={() => setUnder(!under)}>
-                  {sketch ? "Skissen under" : "Fotot under"}
+                  {sketch ? t("Skissen under") : t("Fotot under")}
                 </button>
               )}
             </div>
             <Straightened module={module} job={job} measures={measures} under={under} />
             <p className="cad-dampad cad-centrerad">
-              {length != null ? `${nr(length, 0)}${photoWidth != null ? ` × ${nr(photoWidth, 0)}` : ""} mm enligt fotot` : "Längden räknas inte ur fotot"}
-              {job.length_given && shape.kind !== "curve" ? ` · du angav ${nr(shape.length, 0)} × ${nr(width, 0)}` : ""}
+              {length != null ? t("{nr}{v} mm enligt fotot", { nr: nr(length, 0), v: photoWidth != null ? ` × ${nr(photoWidth, 0)}` : "" }) : t("Längden räknas inte ur fotot")}
+              {job.length_given && shape.kind !== "curve" ? t(" · du angav {nr} × {nr2}", { nr: nr(shape.length, 0), nr2: nr(width, 0) }) : ""}
             </p>
           </div>
         </div>
         <div className="cad-sidokolumn">
           <div className="cad-kort">
             <div className="cad-kortrubrik">
-              <h2>Dina mått mot fotot</h2>
+              <h2>{t("Dina mått mot fotot")}</h2>
               <span className="cad-fyll" />
-              <span className="cad-dampad">du · fotot</span>
+              <span className="cad-dampad">{t("du · fotot")}</span>
             </div>
             {approved && module.may_edit && module.version === module.latest && (
-              <p className="cad-dampad">Dina mått gäller. Sparar du nya mått får du ett nytt utkast.</p>
+              <p className="cad-dampad">{t("Dina mått gäller. Sparar du nya mått får du ett nytt utkast.")}</p>
             )}
             <ul className="cad-mattlista">
               {measures.map((m) => (
@@ -1214,7 +1203,7 @@ function Result({ module, job, navigate, onAnswer, onUseMeasure, onApprovePlan, 
             {!job.length_given && length != null ? (
               <p>
                 <a href={photoPath(module.id, job.id, "langd")} onClick={linkClick(navigate, photoPath(module.id, job.id, "langd"))}>
-                  Längden ur fotot: {nr(length, 0)} mm ± {nr(job.length_plus_minus ?? 0)}
+                  {t("Längden ur fotot: {nr} mm ± {nr2}", { nr: nr(length, 0), nr2: nr(job.length_plus_minus ?? 0) })}
                 </a>
               </p>
             ) : null}
@@ -1249,38 +1238,38 @@ function Result({ module, job, navigate, onAnswer, onUseMeasure, onApprovePlan, 
           ))}
           <div className="cad-kort">
             <div className="cad-kortrubrik">
-              <h2>Spårplanen</h2>
-              {approved ? <span className="cad-status godkand">Godkänd</span> : (
-                <span className="cad-tagg forslag">{sketch ? "Förslag ur skissen, ± 20 mm" : job.ai ? "AI-förslag" : "Spårförslag"}</span>
+              <h2>{t("Spårplanen")}</h2>
+              {approved ? <span className="cad-status godkand">{t("Godkänd")}</span> : (
+                <span className="cad-tagg forslag">{sketch ? t("Förslag ur skissen, ± 20 mm") : job.ai ? t("AI-förslag") : t("Spårförslag")}</span>
               )}
             </div>
             {summary ? (
               <dl className="cad-fakta-lista">
-                <dt>Spår vid gavlarna</dt>
+                <dt>{t("Spår vid gavlarna")}</dt>
                 <dd>
-                  {summary.tracks_a} vid A · {summary.tracks_b} vid B
+                  {t("{tracks_a} vid A · {tracks_b} vid B", { tracks_a: summary.tracks_a, tracks_b: summary.tracks_b })}
                 </dd>
-                <dt>Växlar</dt>
+                <dt>{t("Växlar")}</dt>
                 <dd>{summary.switches}</dd>
                 {summary.crossings ? (
                   <>
-                    <dt>Korsningar</dt>
+                    <dt>{t("Korsningar")}</dt>
                     <dd>{summary.crossings}</dd>
                   </>
                 ) : null}
                 {summary.ends ? (
                   <>
-                    <dt>Stickspår</dt>
-                    <dd>{count(summary.ends, "med stoppbock", "med stoppbock")}</dd>
+                    <dt>{t("Stickspår")}</dt>
+                    <dd>{count(summary.ends, t("med stoppbock"), t("med stoppbock"))}</dd>
                   </>
                 ) : null}
-                <dt>Spår totalt</dt>
+                <dt>{t("Spår totalt")}</dt>
                 <dd>≈ {nr(summary.track_length / 1000)} m</dd>
                 {summary.deviation ? (
                   <>
-                    <dt>Avviker från {sketch ? "skissen" : "fotot"}</dt>
+                    <dt>{t("Avviker från {v}", { v: sketch ? t("skissen") : t("fotot") })}</dt>
                     <dd>
-                      median {nr(summary.deviation.median, 2)} mm, högst {nr(summary.deviation.max, 2)} mm
+                      {t("median {nr} mm, högst {nr2} mm", { nr: nr(summary.deviation.median, 2), nr2: nr(summary.deviation.max, 2) })}
                     </dd>
                   </>
                 ) : null}
@@ -1288,27 +1277,27 @@ function Result({ module, job, navigate, onAnswer, onUseMeasure, onApprovePlan, 
             ) : null}
             {!approved && topology.length ? (
               <p className="cad-ruta">
-                {count(topology.length, "parti", "partier")} att kontrollera innan spårplanen kan godkännas.{" "}
+                {t("{count} att kontrollera innan spårplanen kan godkännas.", { count: count(topology.length, t("parti"), t("partier")) })}{" "}
                 <a href={photoPath(module.id, job.id, "osakert", topology[0]?.key)} onClick={linkClick(navigate, photoPath(module.id, job.id, "osakert", topology[0]?.key))}>
-                  Svara
+                  {t("Svara")}
                 </a>
               </p>
             ) : null}
             <div className="cad-knappstapel">
               {approved ? (
                 <a className="tm-knapp primar" href={overview} onClick={linkClick(navigate, overview)}>
-                  Visa modulen
+                  {t("Visa modulen")}
                 </a>
               ) : (
                 <button type="button" className="tm-knapp primar" disabled={busy || !module.may_edit || topology.length > 0 || module.version !== module.latest} onClick={() => onApprovePlan?.()}>
-                  Godkänn spårplanen
+                  {t("Godkänn spårplanen")}
                 </button>
               )}
               <a className="tm-knapp" href={drawingPath(module.id)} onClick={linkClick(navigate, drawingPath(module.id))}>
-                Rätta i ritningen
+                {t("Rätta i ritningen")}
               </a>
             </div>
-            {!approved && <p className="cad-dampad">Spårplanen sparas som förslag tills du godkänt den. Dina mått ändras bara om du själv väljer det.</p>}
+            {!approved && <p className="cad-dampad">{t("Spårplanen sparas som förslag tills du godkänt den. Dina mått ändras bara om du själv väljer det.")}</p>}
           </div>
         </div>
       </div>
@@ -1323,16 +1312,16 @@ function Kontroll(props: PhotoPageProps) {
   const toCheck = disagree + open.length;
   return (
     <section className="cad-sida" aria-labelledby="rubrik">
-      <Crumbs module={module} here="Foto och kontroll" navigate={navigate} />
+      <Crumbs module={module} here={t("Foto och kontroll")} navigate={navigate} />
       <div className="cad-rubrikrad">
-        <h1 id="rubrik">Foto och kontroll</h1>
+        <h1 id="rubrik">{t("Foto och kontroll")}</h1>
         <span className="cad-pill tm-mono">{module.number}</span>
         {job?.state === "done" && (module.status === "approved" ? (
-          <span className="cad-status godkand">Version {module.version} godkänd</span>
-        ) : toCheck ? <span className="cad-tagg orange">{count(toCheck, "sak att kolla", "saker att kolla")}</span> : null)}
+          <span className="cad-status godkand">{t("Version {version} godkänd", { version: module.version })}</span>
+        ) : toCheck ? <span className="cad-tagg orange">{count(toCheck, t("sak att kolla"), t("saker att kolla"))}</span> : null)}
         <span className="cad-fyll" />
         <a className="tm-knapp" href={modulePath(module.id, "foto")} onClick={linkClick(navigate, modulePath(module.id, "foto"))}>
-          Byt foto
+          {t("Byt foto")}
         </a>
       </div>
       {props.error ? (
@@ -1340,7 +1329,7 @@ function Kontroll(props: PhotoPageProps) {
           {props.error}
         </p>
       ) : null}
-      {!job ? <p>Hämtar fotot …</p> : null}
+      {!job ? <p>{t("Hämtar fotot …")}</p> : null}
       {job && (job.state === "corners" || job.state === "failed") ? <ConfirmCorners key={job.id} {...props} job={job} /> : null}
       {job && (job.state === "queued" || job.state === "running") ? <Progress job={job} /> : null}
       {job && job.state === "done" ? <Result key={job.id} {...props} job={job} /> : null}
@@ -1357,8 +1346,8 @@ function Langd(props: PhotoPageProps) {
   if (!job || job.state !== "done" || job.length == null) {
     return (
       <section className="cad-sida">
-        <Crumbs module={module} here="Längden ur fotot" navigate={navigate} />
-        <p>{job ? "Fotot är inte läst än." : "Hämtar fotot …"}</p>
+        <Crumbs module={module} here={t("Längden ur fotot")} navigate={navigate} />
+        <p>{job ? t("Fotot är inte läst än.") : t("Hämtar fotot …")}</p>
       </section>
     );
   }
@@ -1375,9 +1364,9 @@ function Langd(props: PhotoPageProps) {
   const kontroll = photoPath(module.id, job.id);
   return (
     <section className="cad-sida" aria-labelledby="rubrik">
-      <nav className="cad-brodsmulor" aria-label="Var du är">
+      <nav className="cad-brodsmulor" aria-label={t("Var du är")}>
         <a href={PATHS.library} onClick={linkClick(navigate, PATHS.library)}>
-          Moduler
+          {t("Moduler")}
         </a>{" "}
         ›{" "}
         <a href={modulePath(module.id)} onClick={linkClick(navigate, modulePath(module.id))}>
@@ -1385,15 +1374,15 @@ function Langd(props: PhotoPageProps) {
         </a>{" "}
         ›{" "}
         <a href={kontroll} onClick={linkClick(navigate, kontroll)}>
-          Foto och kontroll
+          {t("Foto och kontroll")}
         </a>
       </nav>
       <div className="cad-rubrikrad">
-        <h1 id="rubrik">Längden ur fotot</h1>
-        <span className="cad-tagg orange">Förslag</span>
+        <h1 id="rubrik">{t("Längden ur fotot")}</h1>
+        <span className="cad-tagg orange">{t("Förslag")}</span>
         <span className="cad-fyll" />
         <button type="button" className="tm-knapp" onClick={() => input.current?.focus()}>
-          Jag skriver in längden
+          {t("Jag skriver in längden")}
         </button>
         <button
           type="button"
@@ -1403,7 +1392,7 @@ function Langd(props: PhotoPageProps) {
             navigate?.(kontroll);
           }}
         >
-          ✓ Använd {nr(length, 0)} mm
+          {t("✓ Använd {nr} mm", { nr: nr(length, 0) })}
         </button>
       </div>
       <div className="cad-fotolayout">
@@ -1414,13 +1403,13 @@ function Langd(props: PhotoPageProps) {
                 className="cad-fotobild"
                 viewBox={`${f(job.measure.grid.x0 - 4)} ${f(job.measure.grid.y0 - 4)} ${f(job.measure.grid.width / job.measure.grid.ppm + 8)} ${f(job.measure.grid.height / job.measure.grid.ppm + 8)}`}
                 role="img"
-                aria-label={`Mätbilden, längden ≈ ${nr(length, 0)} mm`}
+                aria-label={t("Mätbilden, längden ≈ {nr} mm", { nr: nr(length, 0) })}
               >
                 <PhotoImage layer={job.measure} />
                 <line className="cad-langdlinje" x1={0} y1={width - 4} x2={length} y2={width - 4} strokeWidth={3} strokeDasharray="14 8" />
                 <line className="cad-breddlinje" x1={length - 6} y1={0} x2={length - 6} y2={width} strokeWidth={4} />
                 <text className="cad-langdtext" x={length / 2} y={width - 18} textAnchor="middle" fontSize={Math.max(18, width / 22)}>
-                  längd ≈ {nr(length, 0)} mm
+                  {t("längd ≈ {nr} mm", { nr: nr(length, 0) })}
                 </text>
                 <text className="cad-breddtext" x={length - 18} y={width / 2} textAnchor="end" fontSize={Math.max(18, width / 22)}>
                   {nr(width, 0)}
@@ -1429,72 +1418,71 @@ function Langd(props: PhotoPageProps) {
             ) : null}
           </div>
           <p className="cad-dampad cad-bildtext">
-            <span>Fotot uträtat till {quality ? nr(quality.px_per_mm) : "–"} px per mm</span>
-            <span>{job.corners?.found ? "Hörnen hittade i alla fyra" : "Hörnen satta för hand"}</span>
-            <span>{tilt < 3 ? "Taget nästan rakt ovanifrån" : `Taget ${nr(tilt)}° från rakt ovanifrån, uträtat`}</span>
+            <span>{t("Fotot uträtat till {v} px per mm", { v: quality ? nr(quality.px_per_mm) : "–" })}</span>
+            <span>{job.corners?.found ? t("Hörnen hittade i alla fyra") : t("Hörnen satta för hand")}</span>
+            <span>{tilt < 3 ? t("Taget nästan rakt ovanifrån") : t("Taget {nr}° från rakt ovanifrån, uträtat", { nr: nr(tilt) })}</span>
           </p>
         </div>
         <div className="cad-sidokolumn">
           <div className="cad-kort">
-            <h2 className="cad-overrubrik">Dina mått</h2>
+            <h2 className="cad-overrubrik">{t("Dina mått")}</h2>
             <dl className="cad-fakta-lista">
-              <dt>Bredd</dt>
+              <dt>{t("Bredd")}</dt>
               <dd className="tm-mono">{nr(width)} mm</dd>
-              <dt>Längd</dt>
-              <dd>{job.length_given && shape.kind !== "curve" ? <span className="tm-mono">{nr(shape.length)} mm</span> : "ej ifylld"}</dd>
+              <dt>{t("Längd")}</dt>
+              <dd>{job.length_given && shape.kind !== "curve" ? <span className="tm-mono">{nr(shape.length)} mm</span> : t("ej ifylld")}</dd>
             </dl>
           </div>
           <div className="cad-kort">
-            <h2 className="cad-overrubrik">Uträknat ur fotot</h2>
+            <h2 className="cad-overrubrik">{t("Uträknat ur fotot")}</h2>
             <p className="cad-stortal">
               <b>{nr(length, 0)}</b> mm <span className="cad-dampad">± {nr(pm)} mm</span>
             </p>
             <p>
-              Bredden {nr(width, 0)} mm och de fyra hörnen ger skalan längs båda ledderna. Det fungerar också för trapetsmoduler, där
-              förskjutningen räknas fram samtidigt.
+              {t("Bredden {nr} mm och de fyra hörnen ger skalan längs båda ledderna. Det fungerar också för trapetsmoduler, där förskjutningen räknas fram samtidigt.", { nr: nr(width, 0) })}
             </p>
           </div>
           <div className="cad-kort">
-            <h2 className="cad-overrubrik">Kontroll med spåret</h2>
+            <h2 className="cad-overrubrik">{t("Kontroll med spåret")}</h2>
             <table className="cad-tabell">
               <thead>
                 <tr>
-                  <th scope="col">Mätning</th>
-                  <th scope="col">Värde</th>
+                  <th scope="col">{t("Mätning")}</th>
+                  <th scope="col">{t("Värde")}</th>
                   <th scope="col">
-                    <span className="cad-dold">Stämmer</span>
+                    <span className="cad-dold">{t("Stämmer")}</span>
                   </th>
                 </tr>
               </thead>
               <tbody>
                 <tr>
-                  <th scope="row">Sliperdelning, raka spår</th>
+                  <th scope="row">{t("Sliperdelning, raka spår")}</th>
                   <td className="tm-mono">{sleepers?.straight != null ? `${nr(sleepers.straight, 2)} mm` : "–"}</td>
-                  <td>{sleepers?.straight != null ? <span className="cad-tagg gron">✓ mätt</span> : <span className="cad-tagg">inga raka</span>}</td>
+                  <td>{sleepers?.straight != null ? <span className="cad-tagg gron">{t("✓ mätt")}</span> : <span className="cad-tagg">{t("inga raka")}</span>}</td>
                 </tr>
                 <tr>
-                  <th scope="row">Sliperdelning, sneda spåret{sleepers?.slanting_angle != null ? ` (${nr(sleepers.slanting_angle, 0)}°)` : ""}</th>
+                  <th scope="row">{t("Sliperdelning, sneda spåret{v}", { v: sleepers?.slanting_angle != null ? ` (${nr(sleepers.slanting_angle, 0)}°)` : "" })}</th>
                   <td className="tm-mono">{sleepers?.slanting != null ? `${nr(sleepers.slanting, 2)} mm` : "–"}</td>
                   <td>
                     {sleepers?.agree == null ? (
-                      <span className="cad-tagg">inga sneda</span>
+                      <span className="cad-tagg">{t("inga sneda")}</span>
                     ) : sleepers.agree ? (
-                      <span className="cad-tagg gron">✓ lika</span>
+                      <span className="cad-tagg gron">{t("✓ lika")}</span>
                     ) : (
-                      <span className="cad-tagg orange">olika</span>
+                      <span className="cad-tagg orange">{t("olika")}</span>
                     )}
                   </td>
                 </tr>
                 <tr>
-                  <th scope="row">Spårvidd</th>
+                  <th scope="row">{t("Spårvidd")}</th>
                   <td className="tm-mono">{gauge?.value != null ? `${nr(gauge.value, 2)} mm` : "–"}</td>
                   <td>
                     {gauge?.agrees == null ? (
-                      <span className="cad-tagg">för brusig</span>
+                      <span className="cad-tagg">{t("för brusig")}</span>
                     ) : gauge.agrees ? (
                       <span className="cad-tagg gron">✓ {nr(gauge.nominal)}</span>
                     ) : (
-                      <span className="cad-tagg orange">inte {nr(gauge.nominal)}</span>
+                      <span className="cad-tagg orange">{t("inte {nr}", { nr: nr(gauge.nominal) })}</span>
                     )}
                   </td>
                 </tr>
@@ -1502,24 +1490,24 @@ function Langd(props: PhotoPageProps) {
             </table>
             <p className="cad-dampad">
               {sleepers?.agree
-                ? "Sliperdelningen är densamma på raka och sneda spår, så skalan stämmer på längden också."
+                ? t("Sliperdelningen är densamma på raka och sneda spår, så skalan stämmer på längden också.")
                 : sleepers?.agree === false
-                  ? "Sliperdelningen skiljer mellan raka och sneda spår: kontrollera hörnen innan du litar på längden."
-                  : "Modulen har inget snett spår att jämföra med; längden vilar på hörnen och bredden."}
-              {gauge?.agrees == null ? " Spårvidden varierar för mycket för att användas här." : ""}
+                  ? t("Sliperdelningen skiljer mellan raka och sneda spår: kontrollera hörnen innan du litar på längden.")
+                  : t("Modulen har inget snett spår att jämföra med; längden vilar på hörnen och bredden.")}
+              {gauge?.agrees == null ? t(" Spårvidden varierar för mycket för att användas här.") : ""}
             </p>
           </div>
           <div className="cad-kort">
-            <h2 className="cad-overrubrik">Mät gärna själv</h2>
+            <h2 className="cad-overrubrik">{t("Mät gärna själv")}</h2>
             <label className="cad-falt cad-uppmatt">
-              <span>Uppmätt längd</span>
+              <span>{t("Uppmätt längd")}</span>
               <span className="cad-mm">
                 <input ref={input} name="uppmatt-langd" inputMode="decimal" placeholder={nr(length, 0)} value={typed} onChange={(event) => setTyped(event.currentTarget.value)} />
                 <span aria-hidden="true">mm</span>
               </span>
             </label>
             <p className={outside ? "cad-fel" : "cad-dampad"} role={outside ? "alert" : undefined}>
-              Får du under {nr(length - pm, 0)} eller över {nr(length + pm, 0)} mm stämmer något inte. Lita på tumstocken och ta ett nytt foto.
+              {t("Får du under {nr} eller över {nr2} mm stämmer något inte. Lita på tumstocken och ta ett nytt foto.", { nr: nr(length - pm, 0), nr2: nr(length + pm, 0) })}
             </p>
             <button
               type="button"
@@ -1530,7 +1518,7 @@ function Langd(props: PhotoPageProps) {
                 navigate?.(kontroll);
               }}
             >
-              Spara {typed.trim() ? `${typed.trim()} mm` : "längden"}
+              {t("Spara {v}", { v: typed.trim() ? `${typed.trim()} mm` : t("längden") })}
             </button>
           </div>
         </div>
@@ -1542,12 +1530,12 @@ function Langd(props: PhotoPageProps) {
 // --- Osäkert parti ------------------------------------------------------------------------------
 
 const SKETCH_HINT: Record<string, string> = {
-  two_switches: "Spåren förbinds. Ett tåg kan byta spår här.",
-  crossing: "Spåren korsar utan förbindelse. Inga växlar.",
-  single_slip: "En korsning där ett tåg kan byta spår åt ena hållet.",
-  double_slip: "En korsning där ett tåg kan byta spår åt båda hållen.",
-  joined: "Spåren hänger ihop.",
-  apart: "Spåren hänger inte ihop här.",
+  two_switches: t("Spåren förbinds. Ett tåg kan byta spår här."),
+  crossing: t("Spåren korsar utan förbindelse. Inga växlar."),
+  single_slip: t("En korsning där ett tåg kan byta spår åt ena hållet."),
+  double_slip: t("En korsning där ett tåg kan byta spår åt båda hållen."),
+  joined: t("Spåren hänger ihop."),
+  apart: t("Spåren hänger inte ihop här."),
 };
 
 /** A choice's sketch: two tracks in grey with the black centre lines, as the view Osakert. */
@@ -1603,10 +1591,10 @@ export function CloseupApproval({ file, consent, busy, onSend, onCancel }: {
     <div className="cad-kort">
       <b>{file.name}</b>
       {consent?.available ? (
-        <p>Närbilden skickas utan metadata till {consent.sent_to}. {consent.payer ? `${consent.payer} · ` : ""}{consent.price} tokens.</p>
-      ) : <p>{consent?.message ?? "Hämtar priset …"}</p>}
-      <button type="button" className="tm-knapp" disabled={busy} onClick={onCancel}>Avbryt</button>{" "}
-      <button type="button" className="tm-knapp primar" disabled={busy || !consent?.available} onClick={onSend}>Skicka närbild</button>
+        <p>{t("Närbilden skickas utan metadata till {sent_to}. {v}{price} tokens.", { sent_to: consent.sent_to, v: consent.payer ? `${consent.payer} · ` : "", price: consent.price })}</p>
+      ) : <p>{consent?.message ?? t("Hämtar priset …")}</p>}
+      <button type="button" className="tm-knapp" disabled={busy} onClick={onCancel}>{t("Avbryt")}</button>{" "}
+      <button type="button" className="tm-knapp primar" disabled={busy || !consent?.available} onClick={onSend}>{t("Skicka närbild")}</button>
     </div>
   );
 }
@@ -1622,11 +1610,11 @@ function Osakert(props: PhotoPageProps) {
   if (!job || !asked) {
     return (
       <section className="cad-sida">
-        <Crumbs module={module} here="Att kolla" navigate={navigate} />
-        <h1>Inget parti att kontrollera</h1>
+        <Crumbs module={module} here={t("Att kolla")} navigate={navigate} />
+        <h1>{t("Inget parti att kontrollera")}</h1>
         <p>
           <a href={kontroll} onClick={linkClick(navigate, kontroll)}>
-            Till Foto och kontroll
+            {t("Till Foto och kontroll")}
           </a>
         </p>
       </section>
@@ -1641,14 +1629,14 @@ function Osakert(props: PhotoPageProps) {
   const choice = asked.choices.find((c) => c.id === chosen);
   return (
     <section className="cad-sida" aria-labelledby="rubrik">
-      <Crumbs module={module} here="Att kolla" navigate={navigate} />
+      <Crumbs module={module} here={t("Att kolla")} navigate={navigate} />
       <div className="cad-rubrikrad">
-        <h1 id="rubrik">Ett parti att kontrollera</h1>
+        <h1 id="rubrik">{t("Ett parti att kontrollera")}</h1>
         <span className="cad-tagg gul">
-          ⚠ {number} av {all.length}
+          {t("⚠ {number} av {all}", { number, all: all.length })}
         </span>
         <span className="cad-dampad">
-          Övriga {count(switches, "växel", "växlar")} och {count(gableTracks, "gavelspår", "gavelspår")} är klara
+          {t("Övriga {count} och {count2} är klara", { count: count(switches, t("växel"), t("växlar")), count2: count(gableTracks, t("gavelspår"), t("gavelspår")) })}
         </span>
       </div>
       {props.error ? (
@@ -1664,7 +1652,7 @@ function Osakert(props: PhotoPageProps) {
                 className="cad-fotobild"
                 viewBox={`${f(asked.at[0] - span)} ${f(asked.at[1] - span * 0.5)} ${f(span * 2)} ${f(span)}`}
                 role="img"
-                aria-label="Partiet förstorat ur fotot"
+                aria-label={t("Partiet förstorat ur fotot")}
               >
                 <PhotoImage layer={layer} />
                 <ellipse className="cad-osakert-ring" cx={asked.at[0]} cy={asked.at[1]} rx={span * 0.32} ry={span * 0.22} strokeWidth={2.5} strokeDasharray="10 7" />
@@ -1680,15 +1668,14 @@ function Osakert(props: PhotoPageProps) {
             ) : null}
           </div>
           <p className="cad-dampad">
-            Förstorat ur fotot, {mmText(Math.min(asked.at[0], fromB))} mm från gavel {asked.at[0] <= fromB ? "A" : "B"}.
-            {job.quality ? ` Fotot gav ${nr(job.quality.px_per_mm)} px per mm${job.quality.px_per_mm < 2 ? ", så här finns bara några få pixlar per räl." : "."}` : ""}
+            {t("Förstorat ur fotot, {mmText} mm från gavel {v}.{v2}", { mmText: mmText(Math.min(asked.at[0], fromB)), v: asked.at[0] <= fromB ? "A" : "B", v2: job.quality ? (job.quality.px_per_mm < 2 ? t(" Fotot gav {n} px per mm, så här finns bara några få pixlar per räl.", { n: nr(job.quality.px_per_mm) }) : t(" Fotot gav {n} px per mm.", { n: nr(job.quality.px_per_mm) })) : "" })}
           </p>
         </div>
         <div className="cad-hoger">
           <div className="cad-kort">
-            <h2 className="cad-overrubrik">{asked.source === "ai" ? "Vad AI:n ser" : "Vad koden ser"}</h2>
+            <h2 className="cad-overrubrik">{asked.source === "ai" ? t("Vad AI:n ser") : t("Vad koden ser")}</h2>
             <p>{asked.text}</p>
-            {asked.closeup_ai ? <p className="cad-dampad">Med närbilden: {asked.closeup_ai}</p> : null}
+            {asked.closeup_ai ? <p className="cad-dampad">{t("Med närbilden: {closeup_ai}", { closeup_ai: asked.closeup_ai })}</p> : null}
           </div>
           <div className="cad-val" role="radiogroup" aria-label={asked.title}>
             {asked.choices.map((c) => (
@@ -1696,8 +1683,8 @@ function Osakert(props: PhotoPageProps) {
                 <span className="cad-valrubrik">
                   <input type="radio" name="parti" value={c.id} checked={chosen === c.id} onChange={() => setChosen(c.id)} />
                   <b>{c.text}</b>
-                  {c.id === asked.ai ? <span className="cad-tagg forslag">AI:n</span> : null}
-                  {c.id === asked.code && asked.code !== asked.ai ? <span className="cad-tagg">koden</span> : null}
+                  {c.id === asked.ai ? <span className="cad-tagg forslag">{t("AI:n")}</span> : null}
+                  {c.id === asked.code && asked.code !== asked.ai ? <span className="cad-tagg">{t("koden")}</span> : null}
                 </span>
                 {c.sketch ? <Sketch kind={c.sketch} /> : null}
                 <span className="cad-dampad">{c.hint ?? (c.sketch ? SKETCH_HINT[c.sketch] : "")}</span>
@@ -1709,12 +1696,12 @@ function Osakert(props: PhotoPageProps) {
               ◉
             </span>
             <span>
-              <b>Ta en närbild av partiet</b>
+              <b>{t("Ta en närbild av partiet")}</b>
               <br />
-              <span className="cad-dampad">Håll mobilen 30 cm ovanför. AI:n tittar igen med närbilden.</span>
+              <span className="cad-dampad">{t("Håll mobilen 30 cm ovanför. AI:n tittar igen med närbilden.")}</span>
             </span>
             <span className="cad-fyll" />
-            <span className="cad-pill">{consent?.own_ai ? "gratis" : `◎ ${consent?.price ?? 12} tokens`}</span>
+            <span className="cad-pill">{consent?.own_ai ? t("gratis") : `◎ ${consent?.price ?? 12} tokens`}</span>
             <input
               className="cad-dold"
               type="file"
@@ -1733,13 +1720,13 @@ function Osakert(props: PhotoPageProps) {
               onSend={() => { onCloseup?.(asked.key, closeup.file); setCloseup(null); }} />
           ) : null}
           <div className="cad-sparrad">
-            <span className="cad-dampad">Resten av spårplanen påverkas inte av valet.</span>
+            <span className="cad-dampad">{t("Resten av spårplanen påverkas inte av valet.")}</span>
             <span className="cad-fyll" />
             <a className="tm-knapp" href={kontroll} onClick={linkClick(navigate, kontroll)}>
-              Fråga mig senare
+              {t("Fråga mig senare")}
             </a>
             <button type="button" className="tm-knapp primar" disabled={busy || !chosen} onClick={() => chosen && onAnswer?.(asked.key, chosen)}>
-              ✓ Spara{choice ? `: ${choice.text.toLowerCase()}` : ""}
+              {t("✓ Spara{v}", { v: choice ? `: ${choice.text.toLowerCase()}` : "" })}
             </button>
           </div>
         </div>
@@ -1754,9 +1741,9 @@ export function PhotoPage(props: PhotoPageProps): ReactNode {
   if (job && !samePhoto(module, job)) {
     const current = modulePath(module.id, "foto");
     return <section className="cad-sida">
-      <h1>Foto och kontroll</h1>
-      <p role="status">Fotot hör inte till den här versionen av modulen.</p>
-      <a className="tm-knapp" href={current} onClick={linkClick(navigate, current)}>Visa modulens foto</a>
+      <h1>{t("Foto och kontroll")}</h1>
+      <p role="status">{t("Fotot hör inte till den här versionen av modulen.")}</p>
+      <a className="tm-knapp" href={current} onClick={linkClick(navigate, current)}>{t("Visa modulens foto")}</a>
     </section>;
   }
   if (props.view === "langd") return <Langd {...props} />;
@@ -1793,30 +1780,30 @@ export function PhotoTab({ module, consent, storage, busy, error, navigate, now 
         <div className="cad-fotolayout">
           <div className="cad-kort cad-fotokort">
             <div className="cad-kortrubrik">
-              <h2>Mätbilden</h2>
+              <h2>{t("Mätbilden")}</h2>
               <span className="cad-dampad">
-                uträtad till millimeter · {dayText(photo.taken_at)} · bildkedjan {photo.chain}
+                {t("uträtad till millimeter · {dayText} · bildkedjan {chain}", { dayText: dayText(photo.taken_at), chain: photo.chain })}
               </span>
             </div>
             <MeasurementImage name={module.name} layer={{ job: photo.job, url: photo.display_url, grid: photo.grid }} />
             <p className="cad-knapprad">
               <a className="tm-knapp" href={photoPath(module.id, photo.job)} onClick={linkClick(navigate, photoPath(module.id, photo.job))}>
-                Foto och kontroll
+                {t("Foto och kontroll")}
               </a>
               <a className="tm-knapp" href={photo.measure_url} download>
-                Hämta mätbilden
+                {t("Hämta mätbilden")}
               </a>
             </p>
           </div>
           <div className="cad-sidokolumn">
             <div className="cad-kort">
-              <h2 className="cad-overrubrik">Originalet</h2>
+              <h2 className="cad-overrubrik">{t("Originalet")}</h2>
               <p>
                 {photo.original_kept
-                  ? "Originalet sparas och räknas i ditt utrymme."
+                  ? t("Originalet sparas och räknas i ditt utrymme.")
                   : days != null
-                    ? `Originalet sparas till modulen godkänns, högst ${count(days, "dag", "dagar")} till (${dayText(photo.original_until ?? "")}).`
-                    : "Originalet är borttaget. Mätbilden finns kvar."}
+                    ? t("Originalet sparas till modulen godkänns, högst {count} till ({dayText}).", { count: count(days, t("dag"), t("dagar")), dayText: dayText(photo.original_until ?? "") })
+                    : t("Originalet är borttaget. Mätbilden finns kvar.")}
               </p>
               <label className="cad-kryss">
                 <input
@@ -1826,17 +1813,16 @@ export function PhotoTab({ module, consent, storage, busy, error, navigate, now 
                   disabled={!module.may_edit || busy || (!photo.original_kept && days == null)}
                   onChange={(event) => onPhotoSettings?.({ keep_original: event.currentTarget.checked })}
                 />
-                Spara original
+                {t("Spara original")}
               </label>
               {storage ? (
                 <p className="cad-dampad">
-                  Ditt utrymme för modulfoton: {nr(storage.used / MB)} av {nr(storage.limit / MB, 0)} MB, skilt från Catalogs.
-                  {storage.waiting ? ` ${nr(storage.waiting / MB)} MB original väntar på godkännande och räknas inte.` : ""}
+                  {t("Ditt utrymme för modulfoton: {nr} av {nr2} MB, skilt från Catalogs.{v}", { nr: nr(storage.used / MB), nr2: nr(storage.limit / MB, 0), v: storage.waiting ? t(" {nr} MB original väntar på godkännande och räknas inte.", { nr: nr(storage.waiting / MB) }) : "" })}
                 </p>
               ) : null}
             </div>
             <div className="cad-kort">
-              <h2 className="cad-overrubrik">Träna TrainMeets spårmodell</h2>
+              <h2 className="cad-overrubrik">{t("Träna TrainMeets spårmodell")}</h2>
               <label className="cad-kryss">
                 <input
                   type="checkbox"
@@ -1845,30 +1831,28 @@ export function PhotoTab({ module, consent, storage, busy, error, navigate, now 
                   disabled={!module.may_edit || busy}
                   onChange={(event) => onPhotoSettings?.({ training: event.currentTarget.checked })}
                 />
-                Ja, TrainMeet får använda mätbilden och spårplanen för att träna sin spårmodell.
+                {t("Ja, TrainMeet får använda mätbilden och spårplanen för att träna sin spårmodell.")}
               </label>
               <p className="cad-dampad">
-                {module.training_at ? `Du sa ja ${dayText(module.training_at)}. ` : ""}Bara mätbilden och geometrin, aldrig originalet. Inget tränas
-                än. Du kan ändra dig när som helst.
+                {t("{v}Bara mätbilden och geometrin, aldrig originalet. Inget tränas än. Du kan ändra dig när som helst.", { v: module.training_at ? t("Du sa ja {dayText}. ", { dayText: dayText(module.training_at) }) : "" })}
               </p>
             </div>
             <div className="cad-kort">
-              <h2 className="cad-overrubrik">Bildkedjan</h2>
+              <h2 className="cad-overrubrik">{t("Bildkedjan")}</h2>
               <p>
-                Läst med version {photo.chain}.{" "}
-                {photo.newer_chain ? "En nyare version finns. Samma foto ger samma resultat tills du räknar om." : "Det är den senaste versionen."}
+                {t("Läst med version {chain}. {v}", { chain: photo.chain, v: photo.newer_chain ? t("En nyare version finns. Samma foto ger samma resultat tills du räknar om.") : t("Det är den senaste versionen.") })}
               </p>
               <button type="button" className="tm-knapp" disabled={!photo.newer_chain || !module.may_edit || old || busy} onClick={() => onRecompute?.(photo.job)}>
-                Räkna om med nya versionen
+                {t("Räkna om med nya versionen")}
               </button>
-              <p className="cad-dampad">Spåren behåller sina nummer. Det kostar inget att räkna om.</p>
+              <p className="cad-dampad">{t("Spåren behåller sina nummer. Det kostar inget att räkna om.")}</p>
             </div>
           </div>
         </div>
       ) : (
         <div className="cad-kort">
-          <h2>Modulen är inte fotad än</h2>
-          <p>Fota modulen ovanifrån så ritar koden spåren och jämför dina mått med fotot.</p>
+          <h2>{t("Modulen är inte fotad än")}</h2>
+          <p>{t("Fota modulen ovanifrån så ritar koden spåren och jämför dina mått med fotot.")}</p>
         </div>
       )}
       {module.may_edit && !old ? (

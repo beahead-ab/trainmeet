@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { readScreen, saveScreen, screenKey, SCREEN_NUMBERS as numbers, type Screen } from "./skal";
 import { browserStorage } from "./browserStorage";
 import { readSounds, saveSounds, soundKey, type Sounds } from "./ljud";
+import { t } from "./i18n";
 
 type WindowSize = { n: number; width: number; height: number };
 type WindowMessage =
@@ -144,10 +145,10 @@ export function useScreens(station: string, current: number, instance?: string |
       ok = false;
     }
     if (!ok && n !== current) {
-      setMessage("Kunde inte spara för den andra skärmen. Gör valet i det fönstret.");
+      setMessage(t("Kunde inte spara för den andra skärmen. Gör valet i det fönstret."));
       return false;
     }
-    setMessage(ok ? "" : "Webbläsaren kan inte spara. Valet gäller tills du stänger det här fönstret.");
+    setMessage(ok ? "" : t("Webbläsaren kan inte spara. Valet gäller tills du stänger det här fönstret."));
     setChoices(old => ({ ...old, [n]: next }));
     return ok;
   }

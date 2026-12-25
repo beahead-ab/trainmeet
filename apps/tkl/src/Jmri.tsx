@@ -2,6 +2,7 @@
 // the read and the owner's explicit choice. It is never sent to CAD.
 import { useRef, useState } from "react";
 import { api, type JmriPanel } from "./api";
+import { t } from "./i18n";
 
 const byName = new Intl.Collator("sv", { numeric: true });
 const list = (items: string[]) => [...items].sort(byName.compare).join(", ");
@@ -11,13 +12,13 @@ export function PanelSummary({ panel }: { panel: JmriPanel }) {
   return (
     <div className="jmri-resultat">
       <dl>
-        <div><dt>Spårbitar</dt><dd>{panel.pieces}</dd></div>
-        <div><dt>Växlar och korsningar</dt><dd>{panel.switches}</dd></div>
-        <div><dt>Signaler</dt><dd>{panel.signals}</dd></div>
+        <div><dt>{t("Spårbitar")}</dt><dd>{panel.pieces}</dd></div>
+        <div><dt>{t("Växlar och korsningar")}</dt><dd>{panel.switches}</dd></div>
+        <div><dt>{t("Signaler")}</dt><dd>{panel.signals}</dd></div>
       </dl>
-      {panel.tracks.length ? <p><strong>Stationsspår</strong> {list(panel.tracks)}</p> : null}
-      {panel.exits.length ? <p><strong>Utfarter</strong> {list(panel.exits)}</p> : null}
-      {panel.manual?.length ? <p>Granska {panel.manual.length === 1 ? "den interna växeln" : "de interna växlarna"} {list(panel.manual)}. Förslaget är att lägga om {panel.manual.length === 1 ? "den" : "dem"} för hand.</p> : null}
+      {panel.tracks.length ? <p><strong>{t("Stationsspår")}</strong> {list(panel.tracks)}</p> : null}
+      {panel.exits.length ? <p><strong>{t("Utfarter")}</strong> {list(panel.exits)}</p> : null}
+      {panel.manual?.length ? <p>{t("Granska {v} {list}. Förslaget är att lägga om {v2} för hand.", { v: panel.manual.length === 1 ? t("den interna växeln") : t("de interna växlarna"), list: list(panel.manual), v2: panel.manual.length === 1 ? t("den") : t("dem") })}</p> : null}
       {panel.notes?.map((text, i) => <p key={i}>{text}</p>)}
     </div>
   );
@@ -52,11 +53,11 @@ export function Jmri({ draft, onClose, onProposal }: Props) {
     setGroup(false);
     if (!file) return;
     try {
-      if (file.size > 16 * 1024 * 1024) throw new Error("Välj en JMRI-fil på högst 16 MB.");
+      if (file.size > 16 * 1024 * 1024) throw new Error(t("Välj en JMRI-fil på högst 16 MB."));
       const { panels } = await api.jmriPanels(file);
       if (current === ticket.current) setRead({ file, panels });
     } catch (error) {
-      if (current === ticket.current) setMessage(error instanceof Error ? error.message : "Filen gick inte att läsa.");
+      if (current === ticket.current) setMessage(error instanceof Error ? error.message : t("Filen gick inte att läsa."));
     } finally {
       if (current === ticket.current) setReading(false);
     }
@@ -69,28 +70,28 @@ export function Jmri({ draft, onClose, onProposal }: Props) {
     try {
       await onProposal(read.file, panel.key, group);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "TKL kunde inte göra ett förslag.");
+      setMessage(error instanceof Error ? error.message : t("TKL kunde inte göra ett förslag."));
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <section className="jmri ruta" aria-label="JMRI-underlag">
+    <section className="jmri ruta" aria-label={t("JMRI-underlag")}>
       <div className="rad">
-        <h2>Spårplan från JMRI</h2>
+        <h2>{t("Spårplan från JMRI")}</h2>
         <span className="tm-fyll" />
-        <button type="button" className="lank" onClick={onClose} disabled={saving}>Tillbaka till Rita</button>
+        <button type="button" className="lank" onClick={onClose} disabled={saving}>{t("Tillbaka till Rita")}</button>
       </div>
-      <p>Välj en XML-fil från Layout Editor eller en zip med en sådan fil. TKL läser spårplanen här och sparar inte filen. Högst 16 MB även uppackad.</p>
-      <p className="liten">Styrlogik, skript och adresser följer inte med. Kontrollera spår, signaler och växlar i Rita. Koppla in gör du separat.</p>
+      <p>{t("Välj en XML-fil från Layout Editor eller en zip med en sådan fil. TKL läser spårplanen här och sparar inte filen. Högst 16 MB även uppackad.")}</p>
+      <p className="liten">{t("Styrlogik, skript och adresser följer inte med. Kontrollera spår, signaler och växlar i Rita. Koppla in gör du separat.")}</p>
       <div className="jmri-val">
-        <label>JMRI-fil
+        <label>{t("JMRI-fil")}
           <span className="jmri-fil">
-            <input aria-label="JMRI-fil" type="file" accept=".xml,.zip" disabled={saving}
+            <input aria-label={t("JMRI-fil")} type="file" accept=".xml,.zip" disabled={saving}
               onChange={event => void choose(event.currentTarget.files?.[0])} />
-            <span aria-hidden="true">{filename ? "Byt fil" : "Välj fil"}</span>
-            <span aria-hidden="true">{filename || "Ingen fil vald"}</span>
+            <span aria-hidden="true">{filename ? t("Byt fil") : t("Välj fil")}</span>
+            <span aria-hidden="true">{filename || t("Ingen fil vald")}</span>
           </span>
         </label>
         {read ? (
@@ -106,7 +107,7 @@ export function Jmri({ draft, onClose, onProposal }: Props) {
         ) : null}
       </div>
       {message ? <p role="alert" className="fel">{message}</p> : null}
-      {reading || saving ? <p role="status">{reading ? "Läser panelerna …" : "Lägger ut spåren …"}</p> : null}
+      {reading || saving ? <p role="status">{reading ? t("Läser panelerna …") : t("Lägger ut spåren …")}</p> : null}
       <div aria-live="polite">
         {panel ? <PanelSummary panel={panel} /> : null}
       </div>
@@ -114,17 +115,17 @@ export function Jmri({ draft, onClose, onProposal }: Props) {
         <>
           {levers.length ? (
             <div className="jmri-spakar">
-              <strong>Förslag utifrån växelnamnen</strong>
-              {levers.map(([id, parts]) => <p key={id}>Spak {id} · {parts.join(", ")}</p>)}
+              <strong>{t("Förslag utifrån växelnamnen")}</strong>
+              {levers.map(([id, parts]) => <p key={id}>{t("Spak {id} · {v}", { id, v: parts.join(", ") })}</p>)}
               <label>
                 <input type="checkbox" checked={group} onChange={event => setGroup(event.currentTarget.checked)} disabled={saving} />
-                Lägg ihop växlarna på varje föreslagen spak. Alla följs åt i samma läge.
+                {t("Lägg ihop växlarna på varje föreslagen spak. Alla följs åt i samma läge.")}
               </label>
             </div>
           ) : null}
-          <p>{draft ? "Förslaget ersätter det sparade utkastet." : "Förslaget sparas som ett utkast."} Stationen i Ställverket ändras först när du har granskat och använt ritningen.</p>
+          <p>{t("{v} Stationen i Ställverket ändras först när du har granskat och använt ritningen.", { v: draft ? t("Förslaget ersätter det sparade utkastet.") : t("Förslaget sparas som ett utkast.") })}</p>
           <button type="button" className="primar" disabled={saving} onClick={() => void make()}>
-            {draft ? "Ersätt utkastet med förslaget" : "Gör förslaget i Rita"}
+            {draft ? t("Ersätt utkastet med förslaget") : t("Gör förslaget i Rita")}
           </button>
         </>
       ) : null}

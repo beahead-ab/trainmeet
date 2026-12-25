@@ -12,7 +12,7 @@ assert.match(baseURL ?? "", /^http:\/\/(?:127\.0\.0\.1|localhost):\d+$/);
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
 try {
   const loggedIn = async width => {
-    const context = await browser.newContext({ baseURL, viewport: { width, height: 900 } });
+    const context = await browser.newContext({ locale: "sv-SE", baseURL, viewport: { width, height: 900 } });
     const login = await context.request.post("/api/hub/login", { data: { pin: process.env.PROV_PIN } });
     assert.equal(login.status(), 200);
     return context;
@@ -160,7 +160,7 @@ try {
 
   // A fresh browser with no login may read the same plan, switch day/line
   // and print. Keep the actual print DOM for Chromium's PDF renderer.
-  const reader = await browser.newPage({ baseURL, viewport: { width: 1440, height: 900 } });
+  const reader = await browser.newPage({ locale: "sv-SE", baseURL, viewport: { width: 1440, height: 900 } });
   reader.setDefaultTimeout(20000);
   reader.on("pageerror", e => errors.push(e.message));
   const writes = [];

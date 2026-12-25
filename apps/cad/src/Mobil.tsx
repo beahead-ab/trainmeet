@@ -55,27 +55,28 @@ import { fixedSteps, tracksOf, type GableState } from "./ModuleForm";
 import type { Point } from "./geometry";
 import "./mobil.css";
 import { isMobilePath, MOBILE_ROOT, mobilePath, mobileRouteFor, PATHS, type MobileRoute } from "./routes";
+import { LanguageButton, LOCALE, t } from "./i18n";
 
-const nr = (value: number, digits = 1) => value.toLocaleString("sv-SE", { maximumFractionDigits: digits, useGrouping: false });
+const nr = (value: number, digits = 1) => value.toLocaleString(LOCALE, { maximumFractionDigits: digits, useGrouping: false });
 
-export const NO_CODE = "Öppna Fota med mobilen på datorn och skanna QR-koden med mobilens kamera.";
+export const NO_CODE = t("Öppna Fota med mobilen på datorn och skanna QR-koden med mobilens kamera.");
 
 // --- The frame: the header, the steps and the button at the bottom ---------------------------------
 
 type Back = { label: string; onClick: () => void; cancel?: boolean };
 
 const STEPS: [string, string][] = [
-  ["matt", "Mått"],
-  ["gavlar", "Gavlar"],
-  ["fota", "Foto"],
-  ["kontroll", "Kontroll"],
+  ["matt", t("Mått")],
+  ["gavlar", t("Gavlar")],
+  ["fota", t("Foto")],
+  ["kontroll", t("Kontroll")],
 ];
 
 /** 1 Mått · 2 Gavlar · 3 Foto · 4 Kontroll, with the steps done ticked. */
 export function Stepper({ at }: { at: "matt" | "gavlar" | "fota" | "kontroll" }) {
   const here = STEPS.findIndex(([key]) => key === at);
   return (
-    <ol className="mob-steg" aria-label="Stegen">
+    <ol className="mob-steg" aria-label={t("Stegen")}>
       {STEPS.map(([key, label], i) => (
         <li key={key} className={i < here ? "klar" : i === here ? "har" : undefined} aria-current={i === here ? "step" : undefined}>
           {i < here ? "✓" : i + 1} {label}
@@ -145,16 +146,16 @@ export function EntryPage({ failed, login }: { failed?: string | null; login?: s
     <MobileFrame title="TrainMeet CAD">
       {failed ? (
         <div className="cad-kort mob-kort">
-          <h2>Koden gäller inte</h2>
+          <h2>{t("Koden gäller inte")}</h2>
           <p>{failed}</p>
           {login ? (
             <a className="tm-knapp primar mob-bred" href={login}>
-              Logga in här i stället
+              {t("Logga in här i stället")}
             </a>
           ) : null}
         </div>
       ) : (
-        <p role="status">Öppnar CAD i mobilen …</p>
+        <p role="status">{t("Öppnar CAD i mobilen …")}</p>
       )}
     </MobileFrame>
   );
@@ -163,7 +164,7 @@ export function EntryPage({ failed, login }: { failed?: string | null; login?: s
 function Loading() {
   return (
     <MobileFrame title="TrainMeet CAD">
-      <p role="status">Hämtar …</p>
+      <p role="status">{t("Hämtar …")}</p>
     </MobileFrame>
   );
 }
@@ -172,8 +173,8 @@ export function EndedPage() {
   return (
     <MobileFrame title="TrainMeet CAD">
       <div className="cad-kort mob-kort">
-        <h2>Klart i mobilen</h2>
-        <p>Mobilen är utloggad. Allt du gjorde finns i modulbiblioteket på datorn. Du kan stänga fliken.</p>
+        <h2>{t("Klart i mobilen")}</h2>
+        <p>{t("Mobilen är utloggad. Allt du gjorde finns i modulbiblioteket på datorn. Du kan stänga fliken.")}</p>
       </div>
     </MobileFrame>
   );
@@ -206,35 +207,38 @@ export function StartPage({
     </button>
   );
   return (
-    <MobileFrame title="Ny modul" back={onCancel ? { label: "Avbryt", onClick: onCancel, cancel: true } : undefined}>
-      <h2 className="mob-fraga">Hur vill du börja?</h2>
+    <MobileFrame title={t("Ny modul")} back={onCancel ? { label: t("Avbryt"), onClick: onCancel, cancel: true } : undefined}>
+      <h2 className="mob-fraga">{t("Hur vill du börja?")}</h2>
       <div className="mob-vagar">
         {way(
           "foto",
           "kamera",
-          "Fota modulen",
-          "Mät, fota uppifrån och låt AI:n rita spåren.",
+          t("Fota modulen"),
+          t("Mät, fota uppifrån och låt AI:n rita spåren."),
           <>
-            <span className="cad-tagg">◎ 12 tokens</span> <span className="cad-tagg">ca 10 min</span>
+            <span className="cad-tagg">◎ 12 tokens</span> <span className="cad-tagg">{t("ca 10 min")}</span>
           </>,
           true,
         )}
-        {way("skiss", "skiss", "Fota en skiss", "Handritad spårplan med modulramar. Mått ± 20 mm.", <span className="cad-tagg">◎ 12 tokens per bild</span>)}
-        {way("matt", "matt", "Bara mått nu", "Längd, bredd och gavlar. Fota senare.", <span className="cad-tagg gron">Gratis</span>)}
+        {way("skiss", "skiss", t("Fota en skiss"), t("Handritad spårplan med modulramar. Mått ± 20 mm."), <span className="cad-tagg">{t("◎ 12 tokens per bild")}</span>)}
+        {way("matt", "matt", t("Bara mått nu"), t("Längd, bredd och gavlar. Fota senare."), <span className="cad-tagg gron">{t("Gratis")}</span>)}
       </div>
       <p className="mob-saldo">
         {name ? (
           <>
-            Inloggad som <b>{name}</b>.{" "}
+            {t("Inloggad som")} <b>{name}</b>.{" "}
           </>
         ) : null}
         {tokens != null ? (
           <>
-            ◎ Du har <b>{tokens} tokens</b> kvar.
+            {t("◎ Du har")} <b>{tokens} tokens</b> {t("kvar.")}
           </>
         ) : null}
       </p>
-      <Info>Ta med tumstock och en tejpbit. Tejpen markerar Kant 1, som alla gavelmått räknas från.</Info>
+      <Info>{t("Ta med tumstock och en tejpbit. Tejpen markerar Kant 1, som alla gavelmått räknas från.")}</Info>
+      <p className="mob-sprak">
+        <LanguageButton />
+      </p>
     </MobileFrame>
   );
 }
@@ -282,20 +286,20 @@ function MeasureSketch({ draft }: { draft: Draft }) {
   const length = num(draft.length) > 0 ? num(draft.length) : null;
   const width = num(draft.width) > 0 ? num(draft.width) : null;
   return (
-    <svg className="mob-skiss" viewBox="0 0 340 150" role="img" aria-label="Modulen ovanifrån med Kant 1">
+    <svg className="mob-skiss" viewBox="0 0 340 150" role="img" aria-label={t("Modulen ovanifrån med Kant 1")}>
       <text x={60} y={14} className="mob-skiss-kant">
-        KANT 1
+        {t("KANT 1")}
       </text>
       <rect x={20} y={22} width={240} height={90} className="mob-skiss-skiva" />
       <path d="M20 22H260" className="mob-skiss-kant1" />
       <rect x={34} y={18} width={14} height={8} rx={2} className="mob-skiss-tejp" />
       <path d="M284 22V112M278 22H290M278 112H290" className="mob-skiss-matt" />
       <text x={296} y={72} className="mob-skiss-tal">
-        {width != null ? nr(width, 0) : "bredd"}
+        {width != null ? nr(width, 0) : t("bredd")}
       </text>
       <path d="M20 136H260M20 130V142M260 130V142" className="mob-skiss-matt" />
       <text x={140} y={130} textAnchor="middle" className="mob-skiss-tal">
-        {length != null ? `längd ${nr(length, 0)}` : draft.mode === "foto" ? "längd ur fotot" : "längd"}
+        {length != null ? t("längd {nr}", { nr: nr(length, 0) }) : draft.mode === "foto" ? t("längd ur fotot") : t("längd")}
       </text>
       <text x={20} y={126} className="mob-skiss-gavel">
         A
@@ -310,18 +314,18 @@ function MeasureSketch({ draft }: { draft: Draft }) {
 /** The string from track 1's middle at A to that at B, and the sagitta: the view Mobil-Kurva. */
 function CurveSketch() {
   return (
-    <svg className="mob-skiss" viewBox="0 0 340 120" role="img" aria-label="Snöret och pilhöjden på spår 1">
+    <svg className="mob-skiss" viewBox="0 0 340 120" role="img" aria-label={t("Snöret och pilhöjden på spår 1")}>
       <text x={170} y={14} textAnchor="middle" className="mob-skiss-gavel">
-        spår 1 (närmast Kant 1)
+        {t("spår 1 (närmast Kant 1)")}
       </text>
       <path d="M30 92Q170 10 310 92" className="mob-skiss-spar" />
       <path d="M30 92H310" className="mob-skiss-snore" />
       <path d="M170 92V51" className="mob-skiss-matt" />
       <text x={178} y={74} className="mob-skiss-tal">
-        pilhöjd
+        {t("pilhöjd")}
       </text>
       <text x={170} y={110} textAnchor="middle" className="mob-skiss-tal">
-        snöre
+        {t("snöre")}
       </text>
       <circle cx={30} cy={92} r={6} className="mob-skiss-punkt" />
       <circle cx={310} cy={92} r={6} className="mob-skiss-punkt" />
@@ -350,31 +354,31 @@ export function MeasuresPage({
   const bend = draft.kind === "curve" ? bendOf(draft) : null;
   return (
     <MobileFrame
-      title={draft.kind === "curve" && draft.name.trim() ? draft.name : "Ny modul"}
-      back={{ label: "Avbryt", onClick: onCancel, cancel: true }}
+      title={draft.kind === "curve" && draft.name.trim() ? draft.name : t("Ny modul")}
+      back={{ label: t("Avbryt"), onClick: onCancel, cancel: true }}
       steps={<Stepper at="matt" />}
       footer={
         <button type="button" className="tm-knapp primar mob-bred" disabled={!measuresReady(draft)} onClick={onNext}>
-          Nästa: gavlarna →
+          {t("Nästa: gavlarna →")}
         </button>
       }
     >
       <label className="mob-falt">
-        <span>Namn</span>
+        <span>{t("Namn")}</span>
         <input name="mobil-namn" maxLength={80} value={draft.name} onChange={(event) => set({ name: event.currentTarget.value })} />
       </label>
       <div className="mob-falt">
-        <span>Skala</span>
-        <Segment label="Skala" value={draft.scale} options={SCALES.map((s) => [s, s])} onChange={(scale) => set({ scale })} />
+        <span>{t("Skala")}</span>
+        <Segment label={t("Skala")} value={draft.scale} options={SCALES.map((s) => [s, s])} onChange={(scale) => set({ scale })} />
       </div>
       <div className="mob-falt">
-        <span>Form</span>
+        <span>{t("Form")}</span>
         <Segment
-          label="Form"
+          label={t("Form")}
           value={draft.kind}
           options={[
-            ["straight", "▭ Rak"],
-            ["curve", "◠ Kurva"],
+            ["straight", t("▭ Rak")],
+            ["curve", t("◠ Kurva")],
           ]}
           onChange={(kind) => set({ kind })}
         />
@@ -386,17 +390,16 @@ export function MeasuresPage({
           </div>
           <div className="mob-par">
             <Mm
-              label="Längd"
+              label={t("Längd")}
               name="mobil-langd"
               value={draft.length}
-              placeholder={draft.mode === "foto" ? "ur fotot" : undefined}
+              placeholder={draft.mode === "foto" ? t("ur fotot") : undefined}
               onChange={(length) => set({ length })}
             />
-            <Mm label="Bredd" name="mobil-bredd" value={draft.width} onChange={(width) => set({ width })} />
+            <Mm label={t("Bredd")} name="mobil-bredd" value={draft.width} onChange={(width) => set({ width })} />
           </div>
           <Info>
-            Mät längden mellan gavlarnas ytterkanter. Sätt en tejpbit på Kant 1: båda gavlarna mäts från den.
-            {draft.mode === "foto" ? " Vet du bara bredden? Lämna längden tom, så räknas den fram ur fotot." : ""}
+            {t("Mät längden mellan gavlarnas ytterkanter. Sätt en tejpbit på Kant 1: båda gavlarna mäts från den.{v}", { v: draft.mode === "foto" ? t(" Vet du bara bredden? Lämna längden tom, så räknas den fram ur fotot.") : "" })}
           </Info>
         </>
       ) : (
@@ -404,32 +407,32 @@ export function MeasuresPage({
           <div className="cad-kort mob-kort">
             <CurveSketch />
             <ol className="mob-lista">
-              <li>Spänn ett snöre mellan spår 1:s mitt vid A och vid B.</li>
-              <li>Mät snöret.</li>
-              <li>Mät från snörets mitt rakt in till spår 1:s mitt.</li>
+              <li>{t("Spänn ett snöre mellan spår 1:s mitt vid A och vid B.")}</li>
+              <li>{t("Mät snöret.")}</li>
+              <li>{t("Mät från snörets mitt rakt in till spår 1:s mitt.")}</li>
             </ol>
           </div>
           <div className="mob-par">
-            <Mm label="Snöret A → B" name="mobil-korda" value={draft.chord} onChange={(chord) => set({ chord })} />
-            <Mm label="Pilhöjd" name="mobil-pilhojd" value={draft.sagitta} onChange={(sagitta) => set({ sagitta })} />
+            <Mm label={t("Snöret A → B")} name="mobil-korda" value={draft.chord} onChange={(chord) => set({ chord })} />
+            <Mm label={t("Pilhöjd")} name="mobil-pilhojd" value={draft.sagitta} onChange={(sagitta) => set({ sagitta })} />
           </div>
           {bend ? (
             <div className="mob-resultat" role="status">
-              <span>Radie spår 1 och vinkel</span>
+              <span>{t("Radie spår 1 och vinkel")}</span>
               <b>{bendText(bend.radius, bend.angle)}</b>
-              <span className="cad-dampad">Exakt som snöret och pilhöjden ger, utan avrundning.</span>
+              <span className="cad-dampad">{t("Exakt som snöret och pilhöjden ger, utan avrundning.")}</span>
             </div>
           ) : null}
           <div className="mob-par">
-            <Mm label="Bredd" name="mobil-bredd" value={draft.width} onChange={(width) => set({ width })} />
+            <Mm label={t("Bredd")} name="mobil-bredd" value={draft.width} onChange={(width) => set({ width })} />
             <div className="mob-falt">
-              <span>Kant 1 är</span>
+              <span>{t("Kant 1 är")}</span>
               <Segment
-                label="Kant 1 är"
+                label={t("Kant 1 är")}
                 value={draft.edge}
                 options={[
-                  ["outer", "Ytterkanten"],
-                  ["inner", "Innerkanten"],
+                  ["outer", t("Ytterkanten")],
+                  ["inner", t("Innerkanten")],
                 ]}
                 onChange={(edge) => set({ edge })}
               />
@@ -473,25 +476,25 @@ export function GablesPage({
   };
   const doneA = tracksOf(draft.a) !== null;
   const describe = (g: GableState) =>
-    choices.find((p) => p.id === g.profile)?.name ?? (tracksOf(g) ? `Egen gavel · ${count(g.steps.length, "spår", "spår")}` : "mäts nu");
+    choices.find((p) => p.id === g.profile)?.name ?? (tracksOf(g) ? t("Egen gavel · {count}", { count: count(g.steps.length, t("spår"), t("spår")) }) : t("mäts nu"));
   return (
     <MobileFrame
-      title={draft.name || "Ny modul"}
-      back={{ label: "Mått", onClick: onBack }}
+      title={draft.name || t("Ny modul")}
+      back={{ label: t("Mått"), onClick: onBack }}
       steps={<Stepper at="gavlar" />}
       footer={
         <button type="button" className="tm-knapp primar mob-bred" disabled={busy || !gablesReady(draft)} onClick={onNext}>
-          {busy ? "Sparar …" : draft.mode === "matt" ? "Spara modulen" : "Nästa: fota modulen →"}
+          {busy ? t("Sparar …") : draft.mode === "matt" ? t("Spara modulen") : t("Nästa: fota modulen →")}
         </button>
       }
     >
-      <div className="mob-gavelval" role="tablist" aria-label="Gaveln">
+      <div className="mob-gavelval" role="tablist" aria-label={t("Gaveln")}>
         {(["A", "B"] as const).map((e) => (
           <button key={e} type="button" role="tab" aria-selected={end === e} onClick={() => setEnd(e)}>
             <b>
-              Gavel {e} {(e === "A" ? doneA : tracksOf(gableB(draft)) !== null) ? <span className="cad-ok">✓</span> : null}
+              {t("Gavel {e}", { e })} {(e === "A" ? doneA : tracksOf(gableB(draft)) !== null) ? <span className="cad-ok">✓</span> : null}
             </b>
-            <span>{e === "B" && draft.sameB ? "som gavel A" : describe(e === "A" ? draft.a : gableB(draft))}</span>
+            <span>{e === "B" && draft.sameB ? t("som gavel A") : describe(e === "A" ? draft.a : gableB(draft))}</span>
           </button>
         ))}
       </div>
@@ -503,39 +506,39 @@ export function GablesPage({
             checked={draft.sameB}
             onChange={(event) => onDraft({ ...draft, sameB: event.currentTarget.checked, b: draft.a })}
           />
-          Gavel B är som gavel A
+          {t("Gavel B är som gavel A")}
         </label>
       ) : null}
       <div className="mob-falt">
-        <span>Profil</span>
+        <span>{t("Profil")}</span>
         <div className="mob-profiler">
-          {profiles === null ? <p className="cad-dampad">Hämtar gavelprofilerna …</p> : null}
+          {profiles === null ? <p className="cad-dampad">{t("Hämtar gavelprofilerna …")}</p> : null}
           {choices.map((p) => (
             <button key={p.id} type="button" aria-pressed={gable.profile === p.id} onClick={() => change(withProfile(gable, p, width))}>
               {p.name}
             </button>
           ))}
           <button type="button" className="mob-egen" aria-pressed={gable.profile === ""} onClick={() => change({ ...gable, profile: "", norm: "" })}>
-            Egen gavel – mät spår för spår
+            {t("Egen gavel – mät spår för spår")}
           </button>
         </div>
       </div>
       {tracks ? (
         <div className="cad-kort mob-kort">
           <GableView end={end} width={width} tracks={tracks} />
-          <span className="cad-dampad">sedd utifrån gavel {end}</span>
+          <span className="cad-dampad">{t("sedd utifrån gavel {end}", { end })}</span>
         </div>
       ) : null}
       {gable.steps.map((step, i) => (
         <div key={i} className="mob-gavelrad">
-          <span>{i === 0 ? "Kant 1 → spår 1" : `Spår ${i} → spår ${i + 1}`}</span>
+          <span>{i === 0 ? t("Kant 1 → spår 1") : t("Spår {i} → spår {v}", { i, v: i + 1 })}</span>
           <span className="mob-mm-falt">
             <input
               name={`mobil-gavel-${end}-${i}`}
               inputMode="decimal"
               value={step}
               readOnly={fixed[i] != null}
-              aria-label={i === 0 ? `Gavel ${end}: Kant 1 till spår 1` : `Gavel ${end}: spår ${i} till spår ${i + 1}`}
+              aria-label={i === 0 ? t("Gavel {end}: Kant 1 till spår 1", { end }) : t("Gavel {end}: spår {i} till spår {v}", { end, i, v: i + 1 })}
               onChange={(event) => {
                 const value = event.currentTarget.value;
                 change({ ...gable, steps: gable.steps.map((s, k) => (k === i ? value : s)) });
@@ -550,18 +553,18 @@ export function GablesPage({
       ) : (
         <div className="mob-gavelrad">
           <button type="button" className="cad-lank" onClick={() => change({ ...gable, steps: [...gable.steps, "50"] })}>
-            + Lägg till spår
+            {t("+ Lägg till spår")}
           </button>
           {gable.steps.length > 1 ? (
             <button type="button" className="cad-lank" onClick={() => change({ ...gable, steps: gable.steps.slice(0, -1) })}>
-              Ta bort spår
+              {t("Ta bort spår")}
             </button>
           ) : null}
         </div>
       )}
       {tracks ? (
         <p className="cad-dampad">
-          Spår {tracks.length} är {nr(tracks[tracks.length - 1] ?? 0, 0)} mm från Kant 1
+          {t("Spår {tracks} är {nr} mm från Kant 1", { tracks: tracks.length, nr: nr(tracks[tracks.length - 1] ?? 0, 0) })}
         </p>
       ) : null}
       <Problem error={error} />
@@ -620,7 +623,7 @@ export function CornerHandles({
   const svg = useRef<SVGSVGElement>(null);
   const [dragging, setDragging] = useState<number | null>(null);
   const preview = job.preview;
-  if (!preview) return <p className="cad-dampad">Fotot finns inte längre.</p>;
+  if (!preview) return <p className="cad-dampad">{t("Fotot finns inte längre.")}</p>;
   const unit = Math.max(preview.width, preview.height) / 100;
   const at = (event: ReactPointerEvent): Point | null => {
     const box = svg.current?.getBoundingClientRect();
@@ -643,7 +646,7 @@ export function CornerHandles({
         className="cad-fotobild mob-foto"
         viewBox={`0 0 ${preview.width} ${preview.height}`}
         role="img"
-        aria-label="Fotot med modulens hörn"
+        aria-label={t("Fotot med modulens hörn")}
         onPointerMove={move}
         onPointerUp={() => setDragging(null)}
         onPointerCancel={() => setDragging(null)}
@@ -682,15 +685,15 @@ export function CornerHandles({
         ))}
         <g className="cad-fototexter" fontSize={unit * 3.4}>
           <text x={kant[0]} y={kant[1] - unit * 2.2} textAnchor="middle">
-            KANT 1
+            {t("KANT 1")}
           </text>
           <text x={gable[0]} y={gable[1]} textAnchor="middle">
-            GAVEL A
+            {t("GAVEL A")}
           </text>
         </g>
       </svg>
       {held ? (
-        <svg className={held[0] < preview.width / 2 && held[1] < preview.height / 2 ? "mob-lupp hoger" : "mob-lupp"} viewBox={`${f(held[0] - zoom)} ${f(held[1] - zoom)} ${f(2 * zoom)} ${f(2 * zoom)}`} aria-label="Luppen" role="img">
+        <svg className={held[0] < preview.width / 2 && held[1] < preview.height / 2 ? "mob-lupp hoger" : "mob-lupp"} viewBox={`${f(held[0] - zoom)} ${f(held[1] - zoom)} ${f(2 * zoom)} ${f(2 * zoom)}`} aria-label={t("Luppen")} role="img">
           <image href={preview.url} width={preview.width} height={preview.height} />
           <path
             d={`M${f(held[0] - zoom)} ${f(held[1])}H${f(held[0] + zoom)}M${f(held[0])} ${f(held[1] - zoom)}V${f(held[1] + zoom)}`}
@@ -740,8 +743,8 @@ export function CornersPage({
   const derived = job.corners?.derived;
   return (
     <MobileFrame
-      title={sketch ? "Skissen" : "Hörnen och Kant 1"}
-      back={{ label: "Ta om", onClick: onRetake }}
+      title={sketch ? t("Skissen") : t("Hörnen och Kant 1")}
+      back={{ label: t("Ta om"), onClick: onRetake }}
       steps={<Stepper at="fota" />}
       footer={
         <div className="mob-knappar">
@@ -752,7 +755,7 @@ export function CornersPage({
               disabled={busy || corners.length !== 4 || (needsYes && !agreed)}
               onClick={() => onRead(corners, kant1, true, needsYes && agreed, gableA, frame)}
             >
-              {consent?.price ? `Läs av med AI · ${consent.price} tokens` : "Läs av med AI"}
+              {consent?.price ? t("Läs av med AI · {price} tokens", { price: consent.price }) : t("Läs av med AI")}
             </button>
           ) : null}
           <button
@@ -761,16 +764,16 @@ export function CornersPage({
             disabled={busy || corners.length !== 4}
             onClick={() => onRead(corners, kant1, false, false, gableA, frame)}
           >
-            Läs av utan AI · gratis
+            {t("Läs av utan AI · gratis")}
           </button>
         </div>
       }
     >
       <p className="mob-chip-rad">
-        <span className={`mob-chip${job.corners?.found ? " ok" : ""}`}>{job.corners?.found ? "✓ 4 av 4 hörn hittade" : "Dra hörnen till modulens hörn"}</span>
+        <span className={`mob-chip${job.corners?.found ? " ok" : ""}`}>{job.corners?.found ? t("✓ 4 av 4 hörn hittade") : t("Dra hörnen till modulens hörn")}</span>
       </p>
       {sketch && job.frames?.length ? (
-        <div className="cad-knapprad" role="radiogroup" aria-label="Modulens ram">
+        <div className="cad-knapprad" role="radiogroup" aria-label={t("Modulens ram")}>
           {job.frames.map((found, index) => (
             <button
               key={index}
@@ -785,7 +788,7 @@ export function CornersPage({
                 setGableA((found.kant1 + 3) % 4);
               }}
             >
-              Ram {index + 1}
+              {t("Ram {v}", { v: index + 1 })}
             </button>
           ))}
         </div>
@@ -793,15 +796,15 @@ export function CornersPage({
       {corners.length === 4 ? <CornerHandles job={job} corners={corners} kant1={kant1} gableA={gableA} onCorners={setCorners} onSide={side} /> : null}
       <p className={derived ? "mob-info" : "cad-dampad"} role={derived ? "status" : undefined}>
         {derived
-          ? "Kant 1 och gavel A är lästa ur gavlarnas spår. Tryck på en annan sida om det är fel."
-          : "Dra hörnen rätt där landskapet hänger över kanten. Tryck sedan på den långsida som är Kant 1 och på gavel A."}{" "}
+          ? t("Kant 1 och gavel A är lästa ur gavlarnas spår. Tryck på en annan sida om det är fel.")
+          : t("Dra hörnen rätt där landskapet hänger över kanten. Tryck sedan på den långsida som är Kant 1 och på gavel A.")}{" "}
         {gableA === (kant1 + 3) % 4
-          ? "Från gavel A längs Kant 1 ligger modulen till höger."
-          : "Speglad: från gavel A längs Kant 1 ligger modulen till vänster."}
+          ? t("Från gavel A längs Kant 1 ligger modulen till höger.")
+          : t("Speglad: från gavel A längs Kant 1 ligger modulen till vänster.")}
       </p>
       <div className="cad-knapprad">
         <button type="button" className="tm-knapp liten" onClick={() => side(opposite(kant1))}>
-          Andra långsidan som Kant 1
+          {t("Andra långsidan som Kant 1")}
         </button>
         <button
           type="button"
@@ -811,25 +814,25 @@ export function CornersPage({
             setChosen(true);
           }}
         >
-          Gavel A i andra änden
+          {t("Gavel A i andra änden")}
         </button>
       </div>
       <div className="cad-kort mob-kort">
-        <h2 className="cad-overrubrik">Innan fotot läses av</h2>
+        <h2 className="cad-overrubrik">{t("Innan fotot läses av")}</h2>
         <p className="cad-dampad">
           {module.name} · {module.scale}
         </p>
         <PriceText consent={consent} />
         {needsYes ? (
-          <div className="cad-samtycke" role="group" aria-label="Vad som skickas">
+          <div className="cad-samtycke" role="group" aria-label={t("Vad som skickas")}>
             <p>{consent?.text}</p>
             <label className="cad-kryss">
               <input type="checkbox" name="mobil-samtycke" checked={agreed} onChange={(event) => setAccepted(event.currentTarget.checked ? consent : null)} />
-              Jag godkänner att mätbilden skickas till {consent?.sent_to}.
+              {t("Jag godkänner att mätbilden skickas till")} {consent?.sent_to}.
             </label>
           </div>
         ) : null}
-        <p className="cad-dampad">Utan AI svarar du själv på vilka spår som hänger ihop. Allt är ett förslag tills du godkänner spårplanen.</p>
+        <p className="cad-dampad">{t("Utan AI svarar du själv på vilka spår som hänger ihop. Allt är ett förslag tills du godkänner spårplanen.")}</p>
       </div>
       <Problem error={error ?? job.message} />
     </MobileFrame>
@@ -851,32 +854,32 @@ function MeasureCard({ measure, busy, onUse }: { measure: PhotoMeasure; busy?: b
       <div className="mob-avviker-topp">
         <b>{measure.label}</b>
         <span className="tm-mono">
-          du {owner} · foto ≈ {photo}
+          {t("du {owner} · foto ≈ {photo}", { owner, photo })}
         </span>
       </div>
-      <p>{off != null ? `${nr(off)} mm ifrån, mer än fotots ± ${nr(measure.plus_minus)} mm.` : "Du har inget mått här."}</p>
+      <p>{off != null ? t("{nr} mm ifrån, mer än fotots ± {nr2} mm.", { nr: nr(off), nr2: nr(measure.plus_minus) }) : t("Du har inget mått här.")}</p>
       {again !== null ? (
         <div className="mob-par">
-          <Mm label="Uppmätt" name={`mobil-matt-om-${measure.key}`} value={again} onChange={setAgain} />
+          <Mm label={t("Uppmätt")} name={`mobil-matt-om-${measure.key}`} value={again} onChange={setAgain} />
           <button type="button" className="tm-knapp" disabled={busy || !(num(again) > 0)} onClick={() => onUse(num(again))}>
-            Spara
+            {t("Spara")}
           </button>
         </div>
       ) : (
         <div className="mob-tre">
           {usable ? (
             <button type="button" className="tm-knapp" onClick={() => setAgain("")}>
-              Mät om
+              {t("Mät om")}
             </button>
           ) : null}
           {usable ? (
             <button type="button" className="tm-knapp" disabled={busy} onClick={() => onUse(measure.photo)}>
-              Använd {photo}
+              {t("Använd {photo}", { photo })}
             </button>
           ) : null}
           {measure.owner != null ? (
             <button type="button" className="tm-knapp" onClick={() => setKept(true)}>
-              Behåll {owner}
+              {t("Behåll {owner}", { owner })}
             </button>
           ) : null}
         </div>
@@ -927,16 +930,16 @@ export function CheckPage({
   return (
     <MobileFrame
       title={module.name}
-      back={{ label: "Foto", onClick: onBack }}
+      back={{ label: t("Foto"), onClick: onBack }}
       steps={<Stepper at="kontroll" />}
       footer={
         job.state === "done" ? (
           <div className="mob-knappar">
             <button type="button" className="tm-knapp primar mob-bred" disabled={busy || !ready} onClick={() => onApprove(answers)}>
-              Godkänn spårplanen
+              {t("Godkänn spårplanen")}
             </button>
             <button type="button" className="cad-lank" onClick={onLater}>
-              Spara som förslag och fortsätt senare
+              {t("Spara som förslag och fortsätt senare")}
             </button>
           </div>
         ) : undefined
@@ -944,41 +947,40 @@ export function CheckPage({
     >
       {reading ? (
         <div className="cad-kort mob-kort" role="status" aria-live="polite">
-          <h2>{job.state === "queued" ? "Väntar i kön" : "Läser av fotot"}</h2>
-          <progress max={100} value={job.progress} aria-label="Hur långt det har kommit" />
+          <h2>{job.state === "queued" ? t("Väntar i kön") : t("Läser av fotot")}</h2>
+          <progress max={100} value={job.progress} aria-label={t("Hur långt det har kommit")} />
           <p>
             {job.step} · {job.progress} %
           </p>
-          <p className="cad-dampad">Det tar ungefär en halv minut. Du kan lägga ifrån dig telefonen; datorn följer med.</p>
+          <p className="cad-dampad">{t("Det tar ungefär en halv minut. Du kan lägga ifrån dig telefonen; datorn följer med.")}</p>
         </div>
       ) : null}
       {job.state === "failed" ? (
         <div className="cad-kort mob-kort">
-          <h2>Fotot gick inte att läsa</h2>
-          <p>{job.message ?? "Ta ett nytt foto."}</p>
+          <h2>{t("Fotot gick inte att läsa")}</h2>
+          <p>{job.message ?? t("Ta ett nytt foto.")}</p>
         </div>
       ) : null}
       {job.state === "done" ? (
         <>
           <div className="cad-kort mob-kort">
             <div className="mob-kortrubrik">
-              <h2>{sketch ? "Spåren ur skissen" : job.ai ? "Spåren AI:n ritade" : "Spåren ur fotot"}</h2>
-              <span className="cad-tagg forslag">förslag</span>
+              <h2>{sketch ? t("Spåren ur skissen") : job.ai ? t("Spåren AI:n ritade") : t("Spåren ur fotot")}</h2>
+              <span className="cad-tagg forslag">{t("förslag")}</span>
             </div>
             <ModuleDrawing
               shape={module.shape}
               tracks={[module.gables[0]?.tracks ?? [], module.gables[1]?.tracks ?? []]}
               graph={module.graph}
               small
-              title="Spårplanen ovanifrån"
+              title={t("Spårplanen ovanifrån")}
             />
           </div>
           {measures.length ? (
             <h2 className="mob-summa">
               <span className={off.length ? "cad-varning" : "cad-ok"} aria-hidden="true">
                 {off.length ? "!" : "✓"}
-              </span>{" "}
-              {agree.length} av {measures.length} mått stämmer
+              </span>{" "}{t("{agree} av {measures} mått stämmer", { agree: agree.length, measures: measures.length })}
             </h2>
           ) : null}
           {off.map((m) => (
@@ -992,7 +994,7 @@ export function CheckPage({
           {agree.length ? (
             <details className="cad-kort mob-kort">
               <summary>
-                <span className="cad-ok">✓</span> {count(agree.length, "mått stämmer", "mått stämmer")}
+                <span className="cad-ok">✓</span> {count(agree.length, t("mått stämmer"), t("mått stämmer"))}
               </summary>
               <ul className="mob-lista">
                 {agree.map((m) => (
@@ -1005,34 +1007,34 @@ export function CheckPage({
           ) : null}
           {lengthCard && job.length != null ? (
             <div className="cad-kort mob-kort">
-              <h2>Längden ur fotot</h2>
+              <h2>{t("Längden ur fotot")}</h2>
               <p className="cad-stortal">
                 <b>{nr(job.length, 0)}</b> mm <span className="cad-dampad">± {nr(job.length_plus_minus ?? 0)} mm</span>
               </p>
               <p className="cad-dampad">
                 {job.sleepers?.agree
-                  ? `Kontrollerad med sliperdelningen, ${nr(job.sleepers.straight ?? 0, 2)} mm på raka och sneda spår.`
+                  ? t("Kontrollerad med sliperdelningen, {nr} mm på raka och sneda spår.", { nr: nr(job.sleepers.straight ?? 0, 2) })
                   : job.sleepers?.straight != null
-                    ? `Sliperdelningen ${nr(job.sleepers.straight, 2)} mm; inget snett spår att jämföra med.`
-                    : "Längden vilar på hörnen och bredden."}
+                    ? t("Sliperdelningen {nr} mm; inget snett spår att jämföra med.", { nr: nr(job.sleepers.straight, 2) })
+                    : t("Längden vilar på hörnen och bredden.")}
               </p>
               {module.shape.kind === "straight" && Math.abs(module.shape.length - job.length) > 0.5 ? (
                 <button type="button" className="tm-knapp" disabled={busy} onClick={() => onUseMeasure({ length: job.length ?? undefined })}>
-                  Använd {nr(job.length, 0)} mm
+                  {t("Använd {nr} mm", { nr: nr(job.length, 0) })}
                 </button>
               ) : (
-                <p className="cad-ok">✓ Modulen har längden ur fotot.</p>
+                <p className="cad-ok">{t("✓ Modulen har längden ur fotot.")}</p>
               )}
             </div>
           ) : null}
           {topology.length ? (
             <div className="cad-kort mob-kort mob-fragekort">
               <h2>
-                <span aria-hidden="true">⚠</span> AI:n frågar om {count(topology.length, "parti", "partier")}
+                <span aria-hidden="true">⚠</span> {t("AI:n frågar om {count}", { count: count(topology.length, t("parti"), t("partier")) })}
               </h2>
-              <p>Svara innan spårplanen kan godkännas.</p>
+              <p>{t("Svara innan spårplanen kan godkännas.")}</p>
               <button type="button" className="tm-knapp primar" onClick={() => onQuestion(topology[0]?.key ?? "")}>
-                Svara
+                {t("Svara")}
               </button>
             </div>
           ) : null}
@@ -1069,7 +1071,7 @@ export function CheckPage({
                   ))}
                 </div>
               ) : (
-                <p className="cad-dampad">Det här rättas i Ritningen på datorn.</p>
+                <p className="cad-dampad">{t("Det här rättas i Ritningen på datorn.")}</p>
               )}
             </div>
           ))}
@@ -1077,16 +1079,14 @@ export function CheckPage({
             <div className="cad-kort mob-kort mob-sparplan">
               <span aria-hidden="true">⎍</span>
               <span>
-                <b>Spårplanen</b>
+                <b>{t("Spårplanen")}</b>
                 <span>
-                  {count(summary.switches, "växel", "växlar")}
-                  {summary.crossings ? ` · ${count(summary.crossings, "korsning", "korsningar")}` : ""}
-                  {summary.ends ? ` · ${count(summary.ends, "stickspår", "stickspår")}` : ""} · ≈ {nr(summary.track_length / 1000)} m spår
+                  {t("{count}{v}{v2} · ≈ {nr} m spår", { count: count(summary.switches, t("växel"), t("växlar")), v: summary.crossings ? ` · ${count(summary.crossings, t("korsning"), t("korsningar"))}` : "", v2: summary.ends ? ` · ${count(summary.ends, t("stickspår"), t("stickspår"))}` : "", nr: nr(summary.track_length / 1000) })}
                 </span>
               </span>
             </div>
           ) : null}
-          {module.version !== module.latest ? <p className="cad-dampad">Modulen har en nyare version. Öppna den på datorn.</p> : null}
+          {module.version !== module.latest ? <p className="cad-dampad">{t("Modulen har en nyare version. Öppna den på datorn.")}</p> : null}
         </>
       ) : null}
       <Problem error={error} />
@@ -1097,12 +1097,12 @@ export function CheckPage({
 // --- 4b AI:n frågar ---------------------------------------------------------------------------------
 
 const HINT: Record<string, string> = {
-  two_switches: "Ett tåg kan byta spår här.",
-  crossing: "Spåren korsar utan förbindelse.",
-  single_slip: "Ett tåg kan byta spår åt ena hållet.",
-  double_slip: "Ett tåg kan byta spår åt båda hållen.",
-  joined: "Spåren hänger ihop.",
-  apart: "Spåren hänger inte ihop här.",
+  two_switches: t("Ett tåg kan byta spår här."),
+  crossing: t("Spåren korsar utan förbindelse."),
+  single_slip: t("Ett tåg kan byta spår åt ena hållet."),
+  double_slip: t("Ett tåg kan byta spår åt båda hållen."),
+  joined: t("Spåren hänger ihop."),
+  apart: t("Spåren hänger inte ihop här."),
 };
 
 export function QuestionPage({
@@ -1132,8 +1132,8 @@ export function QuestionPage({
   const [chosen, setChosen] = useState<string | null>(asked?.answer ?? asked?.ai ?? asked?.code ?? null);
   if (!asked) {
     return (
-      <MobileFrame title="AI:n frågar" back={{ label: "Kontroll", onClick: onBack }}>
-        <p>Inget parti att svara på.</p>
+      <MobileFrame title={t("AI:n frågar")} back={{ label: t("Kontroll"), onClick: onBack }}>
+        <p>{t("Inget parti att svara på.")}</p>
       </MobileFrame>
     );
   }
@@ -1142,26 +1142,26 @@ export function QuestionPage({
   const closeupFree = Boolean(consent?.own_ai);
   return (
     <MobileFrame
-      title="AI:n frågar"
-      back={{ label: "Kontroll", onClick: onBack }}
+      title={t("AI:n frågar")}
+      back={{ label: t("Kontroll"), onClick: onBack }}
       footer={
         <button type="button" className="tm-knapp primar mob-bred" disabled={busy || !chosen} onClick={() => chosen && onAnswer(asked.key, chosen)}>
-          Spara svaret →
+          {t("Spara svaret →")}
         </button>
       }
     >
       <p className="mob-chip-rad">
         <span className="cad-tagg gul">
-          ⚠ Fråga {all.indexOf(asked) + 1} av {all.length}
+          {t("⚠ Fråga {v} av {all}", { v: all.indexOf(asked) + 1, all: all.length })}
         </span>{" "}
-        <span className="cad-dampad">nära gavel {nearGable(module, asked.at as [number, number])}</span>
+        <span className="cad-dampad">{t("nära gavel {nearGable}", { nearGable: nearGable(module, asked.at as [number, number]) })}</span>
       </p>
       {layer ? (
         <svg
           className="cad-fotobild mob-narbild"
           viewBox={`${f(asked.at[0] - span)} ${f(asked.at[1] - span * 0.5)} ${f(span * 2)} ${f(span)}`}
           role="img"
-          aria-label="Partiet förstorat ur fotot"
+          aria-label={t("Partiet förstorat ur fotot")}
         >
           <PhotoImage layer={layer} />
           <ellipse className="cad-osakert-ring" cx={asked.at[0]} cy={asked.at[1]} rx={span * 0.32} ry={span * 0.22} strokeWidth={2.5} strokeDasharray="10 7" />
@@ -1169,14 +1169,14 @@ export function QuestionPage({
       ) : null}
       <h2 className="mob-fraga">{asked.title}</h2>
       <p className="cad-dampad">{asked.text}</p>
-      {asked.closeup_ai ? <p className="mob-info">Med närbilden: {asked.choices.find((c) => c.id === asked.closeup_ai)?.text ?? asked.closeup_ai}</p> : null}
+      {asked.closeup_ai ? <p className="mob-info">{t("Med närbilden: {v}", { v: asked.choices.find((c) => c.id === asked.closeup_ai)?.text ?? asked.closeup_ai })}</p> : null}
       <div className="mob-val" role="radiogroup" aria-label={asked.title}>
         {asked.choices.map((c) => (
           <label key={c.id} className={`cad-kort mob-valkort${chosen === c.id ? " valt" : ""}`}>
             <input type="radio" name="mobil-parti" value={c.id} checked={chosen === c.id} onChange={() => setChosen(c.id)} />
             <span>
               <b>{c.text}</b>
-              {c.id === asked.ai ? <span className="cad-tagg forslag">AI:n</span> : null}
+              {c.id === asked.ai ? <span className="cad-tagg forslag">{t("AI:n")}</span> : null}
               <span className="cad-dampad">{c.hint ?? (c.sketch ? HINT[c.sketch] : "")}</span>
             </span>
             {c.sketch ? <Sketch kind={c.sketch} /> : null}
@@ -1184,7 +1184,7 @@ export function QuestionPage({
         ))}
       </div>
       <label className="mob-narbildlank">
-        <span aria-hidden="true">◉</span> Ta en närbild i stället · {closeupFree ? "gratis" : `${consent?.price ?? 12} tokens`}
+        <span aria-hidden="true">◉</span> {t("Ta en närbild i stället · {v}", { v: closeupFree ? t("gratis") : `${consent?.price ?? 12} tokens` })}
         <input
           className="cad-dold"
           type="file"
@@ -1203,7 +1203,7 @@ export function QuestionPage({
         <CloseupApproval file={closeup.file} consent={consent} busy={busy} onCancel={() => setCloseup(null)}
           onSend={() => { onCloseup?.(asked.key, closeup.file); setCloseup(null); }} />
       ) : null}
-      {consent && consent.available && !consent.given ? <p className="cad-dampad">Närbilden skickas till {consent.sent_to}.</p> : null}
+      {consent && consent.available && !consent.given ? <p className="cad-dampad">{t("Närbilden skickas till {sent_to}.", { sent_to: consent.sent_to })}</p> : null}
       <Problem error={error} />
     </MobileFrame>
   );
@@ -1237,16 +1237,16 @@ export function DonePage({
   const photo = module.photo;
   return (
     <MobileFrame
-      title="Klart"
+      title={t("Klart")}
       footer={
         <div className="mob-knappar">
           {onNext ? (
             <button type="button" className="tm-knapp primar mob-bred" onClick={onNext}>
-              + Nästa modul
+              {t("+ Nästa modul")}
             </button>
           ) : null}
           <button type="button" className={onNext ? "cad-lank" : "tm-knapp primar mob-bred"} onClick={onEnd}>
-            Klar i mobilen
+            {t("Klar i mobilen")}
           </button>
         </div>
       }
@@ -1256,7 +1256,7 @@ export function DonePage({
           ✓
         </span>
         <div>
-          <h2>{outcome === "approved" ? "Modulen är godkänd" : outcome === "draft" ? "Sparad som förslag" : "Måtten är sparade"}</h2>
+          <h2>{outcome === "approved" ? t("Modulen är godkänd") : outcome === "draft" ? t("Sparad som förslag") : t("Måtten är sparade")}</h2>
           <p className="cad-dampad">
             {module.name} · {module.number}
           </p>
@@ -1271,7 +1271,7 @@ export function DonePage({
             tracks={[module.gables[0]?.tracks ?? [], module.gables[1]?.tracks ?? []]}
             graph={module.graph}
             small
-            title="Modulen ovanifrån"
+            title={t("Modulen ovanifrån")}
           />
         )}
       </div>
@@ -1282,27 +1282,27 @@ export function DonePage({
               ? bendText(shape.radius, shape.angle)
               : `${nr(shape.length, 0)} × ${nr(shape.kind === "straight" ? shape.width : shape.width_a, 0)}`}
           </b>
-          <span>{shape.kind === "curve" ? `bredd ${nr(shape.width, 0)} mm` : agrees ? "mm, stämmer med fotot" : "mm"}</span>
+          <span>{shape.kind === "curve" ? t("bredd {nr} mm", { nr: nr(shape.width, 0) }) : agrees ? t("mm, stämmer med fotot") : "mm"}</span>
         </div>
         <div className="cad-kort">
           <b>{summary ? summary.switches : (module.graph.switches ?? []).length}</b>
-          <span>växlar{summary?.ends ? ` · ${count(summary.ends, "stickspår", "stickspår")}` : ""}</span>
+          <span>{t("växlar{v}", { v: summary?.ends ? ` · ${count(summary.ends, t("stickspår"), t("stickspår"))}` : "" })}</span>
         </div>
         <div className="cad-kort">
           <b>
             {summary ? summary.tracks_a : (module.gables[0]?.tracks.length ?? 0)} + {summary ? summary.tracks_b : (module.gables[1]?.tracks.length ?? 0)}
           </b>
-          <span>spår vid gavlarna</span>
+          <span>{t("spår vid gavlarna")}</span>
         </div>
         <div className="cad-kort">
           <b>{job?.cost ?? 0}</b>
-          <span>tokens använda</span>
+          <span>{t("tokens använda")}</span>
         </div>
       </div>
       <Info>
         {outcome === "measures"
-          ? "Modulen finns nu i ditt bibliotek. Fota den när du vill, från modulens sida på datorn."
-          : "Ritningen, landskapet och filerna finns nu i ditt bibliotek. Öppna på datorn för att exportera eller skicka spårgrafen till TKL Studio."}
+          ? t("Modulen finns nu i ditt bibliotek. Fota den när du vill, från modulens sida på datorn.")
+          : t("Ritningen, landskapet och filerna finns nu i ditt bibliotek. Öppna på datorn för att exportera eller skicka spårgrafen till TKL Studio.")}
       </Info>
     </MobileFrame>
   );
@@ -1331,7 +1331,7 @@ function keepDraft(draft: Draft | null): void {
 }
 
 function message(failure: unknown): string {
-  return failure instanceof Error ? failure.message : "Något gick fel. Försök igen.";
+  return failure instanceof Error ? failure.message : t("Något gick fel. Försök igen.");
 }
 
 export function MobileApp() {
@@ -1491,7 +1491,7 @@ function MobilePages({ state: [session, setSession] }: { state: [Session | null,
       refreshOffer((n) => n + 1);
       return;
     }
-    setError(failure instanceof ApiError && failure.status === 409 ? "Modulen har ändrats under tiden. Öppna den igen." : message(failure));
+    setError(failure instanceof ApiError && failure.status === 409 ? t("Modulen har ändrats under tiden. Öppna den igen.") : message(failure));
   };
 
   const end = () => {
@@ -1536,8 +1536,8 @@ function MobilePages({ state: [session, setSession] }: { state: [Session | null,
   if (!session.account) return <EntryPage failed={NO_CODE} login={login} />;
   if (page === "missing") {
     return (
-      <MobileFrame title="TrainMeet CAD" back={{ label: "Ny modul", onClick: () => navigate(mobilePath("start")) }}>
-        <p>Sidan finns inte.</p>
+      <MobileFrame title="TrainMeet CAD" back={{ label: t("Ny modul"), onClick: () => navigate(mobilePath("start")) }}>
+        <p>{t("Sidan finns inte.")}</p>
       </MobileFrame>
     );
   }
@@ -1593,7 +1593,7 @@ function MobilePages({ state: [session, setSession] }: { state: [Session | null,
   }
   if (page === "skiss") {
     return (
-      <MobileFrame title="Fota en skiss" back={{ label: "Avbryt", onClick: toStart, cancel: true }}>
+      <MobileFrame title={t("Fota en skiss")} back={{ label: t("Avbryt"), onClick: toStart, cancel: true }}>
         <SketchUpload
           scale={draft.scale}
           consent={consent}
@@ -1610,20 +1610,20 @@ function MobilePages({ state: [session, setSession] }: { state: [Session | null,
       if (module?.id !== routeId) return <Loading />;
       return (
         <PhotoStepPage
-          title="Fota uppifrån"
+          title={t("Fota uppifrån")}
           busy={busy}
           error={error}
-          back={bound ? undefined : { label: "Ny modul", onClick: toStart }}
+          back={bound ? undefined : { label: t("Ny modul"), onClick: toStart }}
           onPhotos={(files) => upload(photoStartFor(module), files)}
         />
       );
     }
     return (
       <PhotoStepPage
-        title="Fota uppifrån"
+        title={t("Fota uppifrån")}
         busy={busy}
         error={error}
-        back={{ label: "Gavlar", onClick: () => navigate(mobilePath("gavlar")) }}
+        back={{ label: t("Gavlar"), onClick: () => navigate(mobilePath("gavlar")) }}
         onPhotos={(files) =>
           upload(photoStartOf(draft), files, async (made) => {
             // The photo made the module with the length from the photo; 2 Gavlar go onto it.

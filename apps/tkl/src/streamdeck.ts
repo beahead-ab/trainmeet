@@ -5,6 +5,7 @@
 // fewest that give the same profile, says Att kolla for what cannot be laid on, and refuses with
 // the reason what may not be changed: colours, symbols and what a gesture means (SD3, SD43).
 import type { DeckAction, DeckButton, DeckChange, DeckChecks, DeckDeviation, DeckKey, DeckMode, DeckModelId, DeckPage, DeckPageRef, DeckProfile, DeckSettings, DeckStatus, DeckSuggestion, DeckToCheck } from "./api";
+import { t } from "./i18n";
 
 export type KeyType = DeckKey["type"];
 export type Tab = "sidor" | "deck" | "prova";
@@ -13,56 +14,56 @@ export type Look = Pick<DeckKey, "text" | "under" | "press" | "hold" | "number" 
 export type Dragged = { from: "list"; index: number } | { from: "cell"; cell: number };
 
 export const SIZES: DeckModelId[] = ["mini", "neo", "15", "xl", "plus", "plus-xl", "studio", "pedal"];
-export const MODE_NAMES: Record<DeckMode, string> = { tagen: "Tågen", platser: "Platser", sparplan: "Spårplan", bangard: "Bangård", fjarr: "Fjärr" };
+export const MODE_NAMES: Record<DeckMode, string> = { tagen: t("Tågen"), platser: t("Platser"), sparplan: t("Spårplan"), bangard: t("Bangård"), fjarr: t("Fjärr") };
 /** A part's deck, the shunter's (#87 del d): the pedal has none (TKL122). */
 export const YARD_SIZES: DeckModelId[] = SIZES.filter((s) => s !== "pedal");
 export const ACTION_NAMES: Record<DeckAction, string> = {
-  los: "Lös ut",
-  ankommit: "Ankommit",
-  kor: "Kör",
-  avbryt: "Avbryt",
-  tillbaka: "Tillbaka",
-  las: "Lås",
-  lagg: "Lägg vägen",
-  "los-vagen": "Lös ut vägen",
-  "los-alla": "Lös ut alla",
-  noll: "Noll",
-  nodutlosning: "Nödutlösning",
-  ingenting: "Ingenting",
-  lamna: "Lämna",
-  klart: "Klart",
+  los: t("Lös ut"),
+  ankommit: t("Ankommit"),
+  kor: t("Kör"),
+  avbryt: t("Avbryt"),
+  tillbaka: t("Tillbaka"),
+  las: t("Lås"),
+  lagg: t("Lägg vägen"),
+  "los-vagen": t("Lös ut vägen"),
+  "los-alla": t("Lös ut alla"),
+  noll: t("Noll"),
+  nodutlosning: t("Nödutlösning"),
+  ingenting: t("Ingenting"),
+  lamna: t("Lämna"),
+  klart: t("Klart"),
   ring: "Ring",
-  grindar: "Grindar",
-  tuta: "Tuta",
-  fika: "Fika",
-  klocka: "Klocka",
-  begaran: "Begär",
+  grindar: t("Grindar"),
+  tuta: t("Tuta"),
+  fika: t("Fika"),
+  klocka: t("Klocka"),
+  begaran: t("Begär"),
 };
 export const TYPE_NAMES: Record<KeyType, string> = {
-  train: "Tågknapp",
-  line: "Linjeknapp",
-  alarm: "Larm och klocka",
-  track: "Spårknapp",
-  place: "Plats",
-  part: "Del",
+  train: t("Tågknapp"),
+  line: t("Linjeknapp"),
+  alarm: t("Larm och klocka"),
+  track: t("Spårknapp"),
+  place: t("Plats"),
+  part: t("Del"),
   signal: "Signal",
-  daily: "Dagens väg",
-  favourite: "Favorit",
-  tile: "Spårplanens bit",
-  cell: "Utsnittets ruta",
-  pan: "Panorering",
-  mode: "Läge",
-  next: "Nästa sida",
-  page: "Nästa sida",
-  action: "Funktion",
-  panel: "Panelfunktion",
-  route: "Snabbväg",
-  ande: "Ände",
-  gata: "Spår",
-  begar: "Väg ut",
-  "klart-tag": "Tågknapp, klart att skicka",
-  fjarrvag: "Fjärrväg",
-  erbjudande: "Erbjudande",
+  daily: t("Dagens väg"),
+  favourite: t("Favorit"),
+  tile: t("Spårplanens bit"),
+  cell: t("Utsnittets ruta"),
+  pan: t("Panorering"),
+  mode: t("Läge"),
+  next: t("Nästa sida"),
+  page: t("Nästa sida"),
+  action: t("Funktion"),
+  panel: t("Panelfunktion"),
+  route: t("Snabbväg"),
+  ande: t("Ände"),
+  gata: t("Spår"),
+  begar: t("Väg ut"),
+  "klart-tag": t("Tågknapp, klart att skicka"),
+  fjarrvag: t("Fjärrväg"),
+  erbjudande: t("Erbjudande"),
 };
 /** What a press and a hold may do, per type: the fixed list (SD43), as TKL's server has it.
  * Lös ut alla, Noll and Nödutlösning are holds, never a press (SD29). */
@@ -78,40 +79,40 @@ export const HOLD: Partial<Record<KeyType, DeckAction[]>> = {
 };
 /** What a press and a hold do when the owner has chosen nothing: the catalogue's. */
 export const DEFAULT_GESTURE: Partial<Record<KeyType, [string, string]>> = {
-  route: ["Lägg vägen", "Lös ut vägen"],
-  action: ["Funktionen", "Lös ut: alla"],
-  panel: ["Slå på eller av", "Ingenting"],
+  route: [t("Lägg vägen"), t("Lös ut vägen")],
+  action: [t("Funktionen"), t("Lös ut: alla")],
+  panel: [t("Slå på eller av"), t("Ingenting")],
 };
 /** Never on a pedal (SD55). */
 export const NOT_ON_A_PEDAL: DeckAction[] = ["los-alla", "noll", "nodutlosning"];
 export const PEDAL_ACTIONS: DeckAction[] = ["los", "ankommit", "kor", "avbryt"];
 export const SUGGESTIONS: [DeckSuggestion, string][] = [
-  ["geografiskt", "Geografiskt"],
-  ["dagens", "Dagens vägar"],
-  ["mest-anvanda", "Mest använda"],
+  ["geografiskt", t("Geografiskt")],
+  ["dagens", t("Dagens vägar")],
+  ["mest-anvanda", t("Mest använda")],
 ];
 export const HOLDS: [NonNullable<DeckSettings["hold"]>, string][] = [
-  ["kort", "Kort · 0,4 sekunder"],
-  ["normal", "Normal · 0,6 sekunder"],
-  ["lang", "Lång · 1 sekund"],
+  ["kort", t("Kort · 0,4 sekunder")],
+  ["normal", t("Normal · 0,6 sekunder")],
+  ["lang", t("Lång · 1 sekund")],
 ];
 export const SLEEPS: [number, string][] = [
-  [0, "Aldrig"],
-  [5, "Efter 5 minuter utan tryck"],
-  [10, "Efter 10 minuter utan tryck"],
-  [30, "Efter 30 minuter utan tryck"],
-  [60, "Efter en timme utan tryck"],
+  [0, t("Aldrig")],
+  [5, t("Efter 5 minuter utan tryck")],
+  [10, t("Efter 10 minuter utan tryck")],
+  [30, t("Efter 30 minuter utan tryck")],
+  [60, t("Efter en timme utan tryck")],
 ];
 export const GROUPS: [DeckButton["group"], string][] = [
-  ["trafiken", "Trafiken"],
-  ["tagvagar", "Tågvägar"],
-  ["vaxlingsvagar", "Växlingsvägar"],
-  ["platser", "Platser"],
-  ["signaler", "Signaler"],
-  ["bangard-spar", "Delens spår"],
-  ["bangard-vagar-ut", "Vägar ut"],
-  ["fjarrvagar", "Fjärrvägar"],
-  ["funktioner", "Funktioner"],
+  ["trafiken", t("Trafiken")],
+  ["tagvagar", t("Tågvägar")],
+  ["vaxlingsvagar", t("Växlingsvägar")],
+  ["platser", t("Platser")],
+  ["signaler", t("Signaler")],
+  ["bangard-spar", t("Delens spår")],
+  ["bangard-vagar-ut", t("Vägar ut")],
+  ["fjarrvagar", t("Fjärrvägar")],
+  ["funktioner", t("Funktioner")],
 ];
 const IDENTITY = ["type", "slot", "point", "place", "part", "dx", "dy", "rect", "pan", "action", "function", "route", "track", "side", "remote"] as const;
 const LOOK = ["text", "under", "press", "hold", "number", "dim", "confirm"] as const;
@@ -263,32 +264,32 @@ export function whereToCheck(profile: DeckProfile, check: DeckToCheck): { page: 
 /** The checks in words (SD44): every route reached, how many by a snabbväg, and the problems. */
 export function checkText(checks: DeckChecks): { ok: boolean; text: string } {
   const unreached = checks.routes - checks.reached;
-  if (unreached > 0) return { ok: false, text: `${unreached} av ${checks.routes} vägar nås inte från decket` };
-  return { ok: true, text: `Alla ${checks.routes} vägar nås · ${checks.quick ?? 0} som snabbväg` };
+  if (unreached > 0) return { ok: false, text: t("{unreached} av {routes} vägar nås inte från decket", { unreached, routes: checks.routes }) };
+  return { ok: true, text: t("Alla {routes} vägar nås · {v} som snabbväg", { routes: checks.routes, v: checks.quick ?? 0 }) };
 }
 
 export function changesText(count: number): string {
-  if (!count) return "Förval ur stationen";
-  return `Förval ur stationen · ${count} ${count === 1 ? "egen ändring" : "egna ändringar"}`;
+  if (!count) return t("Förval ur stationen");
+  return t("Förval ur stationen · {count} {v}", { count, v: count === 1 ? t("egen ändring") : t("egna ändringar") });
 }
 
 /** The key in words, as the properties show it. */
 export function keyWords(key: DeckKey): string {
   switch (key.type) {
     case "route":
-      return key.route ? `${key.route.start} ${ARROW} ${key.route.end} · ${key.route.kind === "train" ? "tågväg" : "växlingsväg"}` : "";
+      return key.route ? `${key.route.start} ${ARROW} ${key.route.end} · ${key.route.kind === "train" ? t("tågväg") : t("växlingsväg")}` : "";
     case "signal":
       return `Signal ${key.point ?? ""}`;
     case "place":
     case "track":
-      return `Plats ${key.place ?? ""}`;
+      return t("Plats {v}", { v: key.place ?? "" });
     case "action":
       return key.action ? ACTION_NAMES[key.action] : "";
     case "panel":
       return key.function ?? "";
     case "gata":
     case "begar":
-      return `${key.type === "gata" ? "Spår" : "Väg ut till"} ${key.track ?? ""}${key.side ? ` från ${key.side === "left" ? "vänster" : "höger"}` : ""}`;
+      return `${key.type === "gata" ? t("Spår") : t("Väg ut till")} ${key.track ?? ""}${key.side ? t(" från {v}", { v: key.side === "left" ? t("vänster") : t("höger") }) : ""}`;
     default:
       return key.slot ? `${TYPE_NAMES[key.type]} ${key.slot}` : TYPE_NAMES[key.type];
   }
@@ -311,11 +312,11 @@ export function pedalKey(value: string): DeckKey | null {
   return null;
 }
 
-export const CONNECTION: Record<string, string> = { usb: "Inkopplat över USB", webhid: "Inkopplat med WebHID", skarm: "Visas i ställverket" };
+export const CONNECTION: Record<string, string> = { usb: t("Inkopplat över USB"), webhid: t("Inkopplat med WebHID"), skarm: t("Visas i ställverket") };
 
 /** A deck's connection in words, and whether it is there now. */
 export function connectionText(deck: Pick<DeckStatus, "connection">): { on: boolean; text: string } {
-  return deck.connection ? { on: true, text: CONNECTION[deck.connection] ?? deck.connection } : { on: false, text: "Inte inkopplat" };
+  return deck.connection ? { on: true, text: CONNECTION[deck.connection] ?? deck.connection } : { on: false, text: t("Inte inkopplat") };
 }
 
 /** The size whose profile a deck gets (SD54). */

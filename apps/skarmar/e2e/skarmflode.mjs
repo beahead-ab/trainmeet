@@ -31,7 +31,7 @@ await server.listen();
 let browser;
 try {
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
-  const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+  const page = await browser.newPage({ locale: "sv-SE", viewport: { width: 1920, height: 1080 } });
   page.setDefaultTimeout(5000);
   page.on("pageerror", e => errors.push(e.message));
   await page.addInitScript(value => sessionStorage.setItem("trainmeet-skarm", value), key);

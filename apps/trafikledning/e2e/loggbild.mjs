@@ -10,7 +10,7 @@ let browser;
 try {
   browser = await chromium.launch({executablePath:process.env.CHROME_PATH});
   for (const width of [1920,1366,390,320]) {
-    const page = await browser.newPage({viewport:{width,height:width===1920?1363:844}, timezoneId:"Europe/Stockholm"});
+    const page = await browser.newPage({ locale: "sv-SE", viewport:{width,height:width===1920?1363:844}, timezoneId:"Europe/Stockholm"});
     page.setDefaultTimeout(5000);
     const errors = [];
     page.on("pageerror", e => errors.push(e.message));

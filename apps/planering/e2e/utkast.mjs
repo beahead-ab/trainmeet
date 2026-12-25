@@ -11,7 +11,7 @@ assert.match(baseURL ?? "", /^http:\/\/(?:127\.0\.0\.1|localhost):\d+$/);
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
 try {
   const page = async width => {
-    const context = await browser.newContext({ baseURL, viewport: { width, height: 900 } });
+    const context = await browser.newContext({ locale: "sv-SE", baseURL, viewport: { width, height: 900 } });
     const result = await context.request.post("/api/hub/login", { data: { pin: process.env.PROV_PIN } });
     assert.equal(result.status(), 200);
     const tab = await context.newPage();
@@ -297,7 +297,7 @@ try {
   assert.equal(download.status(), 200);
   assert.equal(download.headers()["cache-control"], "no-store");
   assert.deepEqual(await download.body(), Buffer.from(file.buffer.toString().replace("Spår 2", "Reservspåret")));
-  const reader = await browser.newPage({ baseURL, viewport: { width: 320, height: 844 } });
+  const reader = await browser.newPage({ locale: "sv-SE", baseURL, viewport: { width: 320, height: 844 } });
   await reader.goto(sourcePage);
   await reader.locator("#filter-source").selectOption(latest.id);
   const readonly = reader.locator('[aria-labelledby="block-sources"] tbody');

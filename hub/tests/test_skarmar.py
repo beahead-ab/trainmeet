@@ -305,6 +305,8 @@ def test_the_kiosk_waits_for_the_hub_opens_both_outputs_and_restarts(tmp_path: P
     lines = log.read_text(encoding="utf-8").splitlines()
     assert lines[:3] == ["curl", "curl", "curl"], "the browser waits until the hub answers"
     opened = [line for line in lines if "--kiosk" in line]
+    # A Pi without a language of its own would show the screens in English (ST10).
+    assert all("--accept-lang=sv-SE,sv" in line for line in opened)
     assert len(opened) == 2, "a closed browser is started again"
     assert "--app=http://127.0.0.1/skarm?utgang=1" in opened[0]
     assert "--class=trainmeet-skarm-1" in opened[0]

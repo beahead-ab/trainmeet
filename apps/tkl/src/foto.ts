@@ -26,6 +26,7 @@ import type { ImageUnder, Panel } from "./api";
 import { FotoSigns, trackWidth } from "./fotoSkyltar";
 import { round } from "./sparplan";
 import { lengthOf, slice, type Cell, type Drawing, type DrawnSignal, type DrawnSwitch, type DrawnTable, type Filled, type TrackState } from "./stallverk";
+import { t } from "./i18n";
 
 export type Pt = [number, number];
 
@@ -57,7 +58,7 @@ export const PX_PER_UNIT = 0.8;
 /** The animation of a train rolling, in milliseconds. */
 export const ROLL_MS = 1000;
 
-export const NO_REAL_FORM = "Foto kräver stationens verkliga form (från CAD)";
+export const NO_REAL_FORM = t("Foto kräver stationens verkliga form (från CAD)");
 
 const dist = (a: Pt, b: Pt) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const unit = (v: Pt): Pt => {
