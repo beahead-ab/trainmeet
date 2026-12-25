@@ -1,38 +1,42 @@
 // Texts the views share: a module's form and measures, its status, dates and visibility.
 import type { ModuleBrief, Shape, Visibility } from "./api";
+import { LANGUAGE, LOCALE, t } from "./i18n";
 
 /** A curve's radius and angle as computed from the string and sagitta, never rounded to round
  * values (CAD16, CAD-35): the radius to the tenth of a mm, the angle to the hundredth of a degree. */
 export function bendText(radius: number, angle: number): string {
-  const r = radius.toLocaleString("sv-SE", { maximumFractionDigits: 1, useGrouping: false });
-  return `R ${r} · ${angle.toLocaleString("sv-SE", { maximumFractionDigits: 2 })}°`;
+  const r = radius.toLocaleString(LOCALE, { maximumFractionDigits: 1, useGrouping: false });
+  return `R ${r} · ${angle.toLocaleString(LOCALE, { maximumFractionDigits: 2 })}°`;
 }
 
 export function shapeText(shape: Shape): string {
-  if (shape.kind === "straight") return `Rak · ${Math.round(shape.length)} × ${Math.round(shape.width)}`;
+  if (shape.kind === "straight") return t("Rak · {v} × {v2}", { v: Math.round(shape.length), v2: Math.round(shape.width) });
   if (shape.kind === "trapezoid") {
     return `Trapets · ${Math.round(shape.length)} × ${Math.round(shape.width_a)}/${Math.round(shape.width_b)}`;
   }
-  return `Kurva · ${bendText(shape.radius, shape.angle)} · bredd ${Math.round(shape.width)}`;
+  return t("Kurva · {bendText} · bredd {v}", { bendText: bendText(shape.radius, shape.angle), v: Math.round(shape.width) });
 }
 
 export type StatusKind = "godkand" | "matt" | "utkast";
 
 /** Godkänd; Mått klara · inget foto when the gables agree; Utkast while tracks are unknown. */
 export function status(module: Pick<ModuleBrief, "status" | "graph" | "photographed">): { text: string; kind: StatusKind } {
-  if (module.status === "approved") return { text: "Godkänd", kind: "godkand" };
+  if (module.status === "approved") return { text: t("Godkänd"), kind: "godkand" };
   // A photographed draft (a new version after the photo, the drawing or the landscape) is an Utkast.
-  if (module.graph.complete && !module.photographed) return { text: "Mått klara · inget foto", kind: "matt" };
-  return { text: "Utkast", kind: "utkast" };
+  if (module.graph.complete && !module.photographed) return { text: t("Mått klara · inget foto"), kind: "matt" };
+  return { text: t("Utkast"), kind: "utkast" };
 }
 
-const MONTHS = ["jan", "feb", "mar", "apr", "maj", "jun", "jul", "aug", "sep", "okt", "nov", "dec"];
+const MONTHS =
+  LANGUAGE === "sv"
+    ? ["jan", "feb", "mar", "apr", "maj", "jun", "jul", "aug", "sep", "okt", "nov", "dec"]
+    : ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /** "i dag 13:04", or "30 okt", or "30 okt 2025" another year. */
 export function dateText(iso: string, now: Date = new Date()): string {
   const when = new Date(iso);
   const time = `${String(when.getHours()).padStart(2, "0")}:${String(when.getMinutes()).padStart(2, "0")}`;
-  if (when.toDateString() === now.toDateString()) return `i dag ${time}`;
+  if (when.toDateString() === now.toDateString()) return t("i dag {time}", { time });
   const day = `${when.getDate()} ${MONTHS[when.getMonth()]}`;
   return when.getFullYear() === now.getFullYear() ? day : `${day} ${when.getFullYear()}`;
 }
@@ -56,14 +60,14 @@ export const NORM_NAMES: Record<string, string> = {
   fremo_n: "FREMO N",
   mmm: "MMM",
   usms: "USMS",
-  club: "Klubbens egen",
+  club: t("Klubbens egen"),
   fremo_spur_0: "FREMO Spur 0",
 };
 
 export const VISIBILITY: Record<Visibility, string> = {
-  me: "Bara jag",
-  club: "Min klubb",
-  all: "Alla i TrainMeet",
+  me: t("Bara jag"),
+  club: t("Min klubb"),
+  all: t("Alla i TrainMeet"),
 };
 
 export function count(n: number, one: string, many: string): string {

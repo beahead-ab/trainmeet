@@ -7,6 +7,7 @@ import { Fragment, useEffect, useState } from "react";
 import { modulePath, PATHS, exportPath } from "./routes";
 import { landscapeApi, type ExportFile, type LandscapeApi, type MmmGable, type ModuleExport } from "./landskapapi";
 import "./landskap.css";
+import { decimal, t } from "./i18n";
 
 function fileOf(found: ModuleExport, name: string): ExportFile | undefined {
   return found.files.find((f) => f.url.endsWith(`/${name}`));
@@ -21,7 +22,7 @@ export function dxfHref(found: ModuleExport, rails: boolean, landscape: boolean)
 
 export function mmText(value: number | null | undefined): string {
   if (value == null) return "–";
-  return (Math.round(value * 10) / 10).toString().replace(".", ",").replace("-", "−");
+  return decimal((Math.round(value * 10) / 10).toString()).replace("-", "−");
 }
 
 function Download({ file, label }: { file: ExportFile | undefined; label: string }) {
@@ -37,15 +38,15 @@ function MmmTable({ gable }: { gable: MmmGable }) {
   return (
     <table className="cad-tabell cad-mmm">
       <caption>
-        Gavel {gable.end} · {gable.label} · bredd {mmText(gable.width)} mm
+        {t("Gavel {end} · {label} · bredd {mmText} mm", { end: gable.end, label: gable.label, mmText: mmText(gable.width) })}
       </caption>
       <thead>
         <tr>
-          <th scope="col">Spår</th>
-          <th scope="col">Från Kant 1</th>
-          <th scope="col">Avstånd</th>
+          <th scope="col">{t("Spår")}</th>
+          <th scope="col">{t("Från Kant 1")}</th>
+          <th scope="col">{t("Avstånd")}</th>
           <th scope="col">MMM</th>
-          <th scope="col">Avvikelse</th>
+          <th scope="col">{t("Avvikelse")}</th>
         </tr>
       </thead>
       <tbody>
@@ -83,27 +84,27 @@ export function ExportView({ found, rails, landscape, navigate, onRails, onLands
   const record = found.record;
   return (
     <section className="cad-sida cad-export" aria-labelledby="rubrik">
-      <nav className="cad-brodsmulor" aria-label="Var du är">
+      <nav className="cad-brodsmulor" aria-label={t("Var du är")}>
         <a href={PATHS.library} onClick={linkClick(navigate, PATHS.library)}>
-          Moduler
+          {t("Moduler")}
         </a>{" "}
         ›{" "}
         <a href={back} onClick={linkClick(navigate, back)}>
           {found.name}
         </a>{" "}
-        › <span aria-current="page">Exportera</span>
+        › <span aria-current="page">{t("Exportera")}</span>
       </nav>
       <div className="cad-rubrikrad">
-        <h1 id="rubrik">Exportera</h1>
+        <h1 id="rubrik">{t("Exportera")}</h1>
         <span className="cad-pill tm-mono">{found.number}</span>
         <span className="cad-pill">Version {found.version}</span>
-        {draft ? <span className="cad-tagg forslag">Utkast</span> : <span className="cad-status godkand">✓ Godkänd</span>}
+        {draft ? <span className="cad-tagg forslag">{t("Utkast")}</span> : <span className="cad-status godkand">{t("✓ Godkänd")}</span>}
         <span className="cad-fyll" />
-        <span className="cad-dampad">Exporten är gratis.</span>
+        <span className="cad-dampad">{t("Exporten är gratis.")}</span>
       </div>
       {found.versions.length > 1 ? (
         <fieldset className="cad-kort cad-versionsval">
-          <legend className="cad-overrubrik">Version att exportera</legend>
+          <legend className="cad-overrubrik">{t("Version att exportera")}</legend>
           {found.versions.map((v) => {
             const href = exportPath(found.module, v.version);
             return (
@@ -116,46 +117,46 @@ export function ExportView({ found, rails, landscape, navigate, onRails, onLands
       ) : null}
       {draft ? (
         <p className="cad-ruta cad-utkastruta" role="status">
-          Version {found.version} är inte godkänd. Allt som exporteras märks Utkast.
+          {t("Version {version} är inte godkänd. Allt som exporteras märks Utkast.", { version: found.version })}
         </p>
       ) : null}
       <div className="cad-exportval">
         <article className="cad-kort">
-          <h2>FREMO-ritning</h2>
-          <p className="cad-dampad">Modulbladet: planen med mått, gavlarna med spårens lägen från Kant 1 och titelrutan. A4 liggande.</p>
-          {fremo ? <img className="cad-exportbild" src={fremo.url} alt={`FREMO-ritningen för ${found.name}`} /> : null}
+          <h2>{t("FREMO-ritning")}</h2>
+          <p className="cad-dampad">{t("Modulbladet: planen med mått, gavlarna med spårens lägen från Kant 1 och titelrutan. A4 liggande.")}</p>
+          {fremo ? <img className="cad-exportbild" src={fremo.url} alt={t("FREMO-ritningen för {name}", { name: found.name })} /> : null}
           <div className="cad-knapprad">
-            <Download file={fremo} label="Ladda ner SVG" />
+            <Download file={fremo} label={t("Ladda ner SVG")} />
             <button type="button" className="tm-knapp" onClick={() => onPrint?.()}>
-              Skriv ut
+              {t("Skriv ut")}
             </button>
           </div>
         </article>
         <article className="cad-kort">
-          <h2>Moduldatabasen</h2>
+          <h2>{t("Moduldatabasen")}</h2>
           <p className="cad-dampad">
-            Modulen som en rad i en modullista, i formatet <span className="tm-mono">{record.format}</span>: samma fält i JSON och CSV.
+            {t("Modulen som en rad i en modullista, i formatet")} <span className="tm-mono">{record.format}</span>{t(": samma fält i JSON och CSV.")}
           </p>
           <dl className="cad-postlista">
-            <dt>Modul</dt>
+            <dt>{t("Modul")}</dt>
             <dd>
               {record.number} {record.name}
             </dd>
-            <dt>Skala och form</dt>
+            <dt>{t("Skala och form")}</dt>
             <dd>
-              {record.scale} · {record.shape === "straight" ? "rak" : record.shape === "curve" ? "kurva" : "trapets"} · {mmText(record.length)} mm
+              {record.scale} · {record.shape === "straight" ? t("rak") : record.shape === "curve" ? t("kurva") : t("trapets")} · {mmText(record.length)} mm
             </dd>
             {record.gables.map((g) => (
               <Fragment key={g.end}>
-                <dt>Gavel {g.end}</dt>
+                <dt>{t("Gavel {end}", { end: g.end })}</dt>
                 <dd>
-                  {g.label} · {(g.tracks ?? []).map(mmText).join(" / ") || "inga spår"}
+                  {g.label} · {(g.tracks ?? []).map(mmText).join(" / ") || t("inga spår")}
                 </dd>
               </Fragment>
             ))}
-            <dt>Spår</dt>
+            <dt>{t("Spår")}</dt>
             <dd>
-              {mmText(record.track_length / 1000)} m · {record.switches} växlar
+              {t("{mmText} m · {switches} växlar", { mmText: mmText(record.track_length / 1000), switches: record.switches })}
             </dd>
           </dl>
           <div className="cad-knapprad">
@@ -165,20 +166,20 @@ export function ExportView({ found, rails, landscape, navigate, onRails, onLands
         </article>
         <article className="cad-kort">
           <h2>MMM</h2>
-          <p className="cad-dampad">Gavelmåtten och spåravstånden som MMM anger dem, mot MMM:s lägen där gaveln följer MMM. MMM:s blanketter kommer senare.</p>
+          <p className="cad-dampad">{t("Gavelmåtten och spåravstånden som MMM anger dem, mot MMM:s lägen där gaveln följer MMM. MMM:s blanketter kommer senare.")}</p>
           {found.mmm.map((g) => (
             <MmmTable key={g.end} gable={g} />
           ))}
           <div className="cad-knapprad">
-            <Download file={fileOf(found, "mmm.csv")} label="Ladda ner CSV" />
+            <Download file={fileOf(found, "mmm.csv")} label={t("Ladda ner CSV")} />
           </div>
         </article>
         <article className="cad-kort">
           <h2>DXF</h2>
-          <p className="cad-dampad">DXF R12 i mm: spårmitt som riktiga LINE och ARC, modulens kontur, Kant 1, gavelmärken och mått, på egna lager.</p>
+          <p className="cad-dampad">{t("DXF R12 i mm: spårmitt som riktiga LINE och ARC, modulens kontur, Kant 1, gavelmärken och mått, på egna lager.")}</p>
           <label className="cad-kryss">
             <input type="checkbox" name="dxf-rals" checked={rails} onChange={(event) => onRails?.(event.currentTarget.checked)} />
-            Rälsen
+            {t("Rälsen")}
           </label>
           <label className="cad-kryss">
             <input
@@ -188,33 +189,33 @@ export function ExportView({ found, rails, landscape, navigate, onRails, onLands
               disabled={!found.landscape}
               onChange={(event) => onLandscape?.(event.currentTarget.checked)}
             />
-            Landskapet{found.landscape ? "" : " (modulen har inget landskap)"}
+            {t("Landskapet{v}", { v: found.landscape ? "" : t(" (modulen har inget landskap)") })}
           </label>
           <div className="cad-knapprad">
             <a className="tm-knapp primar" href={dxfHref(found, rails, landscape)} download={fileOf(found, "modul.dxf")?.file}>
-              Ladda ner DXF
+              {t("Ladda ner DXF")}
             </a>
           </div>
         </article>
         {portable && (
           <article className="cad-kort">
-            <h2>TrainMeet-modul</h2>
-            <p className="cad-dampad">Spara version {found.version} med mått, gavlar och spårgraf. Foton och landskap följer inte med.</p>
-            <p>Öppna filen i Ny modul för att skapa ett eget privat utkast.</p>
+            <h2>{t("TrainMeet-modul")}</h2>
+            <p className="cad-dampad">{t("Spara version {version} med mått, gavlar och spårgraf. Foton och landskap följer inte med.", { version: found.version })}</p>
+            <p>{t("Öppna filen i Ny modul för att skapa ett eget privat utkast.")}</p>
             <div className="cad-knapprad">
-              <Download file={portable} label="Ladda ner TrainMeet-modul" />
+              <Download file={portable} label={t("Ladda ner TrainMeet-modul")} />
             </div>
           </article>
         )}
         <article className="cad-kort">
-          <h2>Utskrift</h2>
-          <p className="cad-dampad">Modulen med landskapet, ytorna och måtten, och FREMO-ritningen. Skriv ut, eller spara som PDF i utskriften.</p>
-          {print ? <img className="cad-exportbild" src={print.url} alt={`Utskriften för ${found.name}`} /> : null}
+          <h2>{t("Utskrift")}</h2>
+          <p className="cad-dampad">{t("Modulen med landskapet, ytorna och måtten, och FREMO-ritningen. Skriv ut, eller spara som PDF i utskriften.")}</p>
+          {print ? <img className="cad-exportbild" src={print.url} alt={t("Utskriften för {name}", { name: found.name })} /> : null}
           <div className="cad-knapprad">
             <button type="button" className="tm-knapp primar" onClick={() => onPrint?.()}>
-              Skriv ut
+              {t("Skriv ut")}
             </button>
-            <Download file={print} label="Ladda ner SVG" />
+            <Download file={print} label={t("Ladda ner SVG")} />
           </div>
         </article>
       </div>
@@ -234,19 +235,19 @@ export function ExportPage({ id, version, navigate, client = landscapeApi }: { i
   const [landscape, setLandscape] = useState(true);
   useEffect(() => {
     setFound(null);
-    client.exportOf(id, version).then(setFound, (failure: unknown) => setError(failure instanceof Error ? failure.message : "Något gick fel."));
+    client.exportOf(id, version).then(setFound, (failure: unknown) => setError(failure instanceof Error ? failure.message : t("Något gick fel.")));
   }, [client, id, version]);
   if (error) {
     return (
       <section className="cad-sida">
-        <h1>Exportera</h1>
+        <h1>{t("Exportera")}</h1>
         <p className="cad-fel" role="alert">
           {error}
         </p>
       </section>
     );
   }
-  if (!found) return <p className="cad-sida">Hämtar exporten …</p>;
+  if (!found) return <p className="cad-sida">{t("Hämtar exporten …")}</p>;
   return (
     <ExportView
       found={found}

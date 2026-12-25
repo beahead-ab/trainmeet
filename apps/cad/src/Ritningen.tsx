@@ -11,6 +11,7 @@ import { mmText, type Point } from "./geometry";
 import { hasLandscape } from "./Landskap";
 import type { Landscape } from "./landskapapi";
 import { exportPath, lockPath, modulePath, PATHS, photoPath } from "./routes";
+import { LOCALE, t } from "./i18n";
 
 type Props = {
   module: Module;
@@ -59,11 +60,11 @@ function Inspector({ info, view, onOps }: { info: SwitchInfo; view: DrawingView;
   useEffect(() => setRadius(info.radius != null ? String(Math.round(info.radius)) : ""), [info.radius]);
   const badge =
     info.origin?.source === "photo" && info.origin.certainty !== "confirmed"
-      ? "AI-förslag"
+      ? t("AI-förslag")
       : info.origin?.source === "sketch" && info.origin.certainty !== "confirmed"
-        ? "Förslag ur skissen"
+        ? t("Förslag ur skissen")
         : info.assumed
-          ? "Antagen"
+          ? t("Antagen")
           : null;
   const commit = () => {
     const value = Number(radius.replace(",", "."));
@@ -73,18 +74,18 @@ function Inspector({ info, view, onOps }: { info: SwitchInfo; view: DrawingView;
     <section className="cad-kort cad-inspektor" aria-labelledby="vaxel-rubrik">
       <div className="cad-inspektor-rubrik">
         <span className="cad-vaxelnummer">{info.number}</span>
-        <h2 id="vaxel-rubrik">Växel {info.number}</h2>
+        <h2 id="vaxel-rubrik">{t("Växel {number}", { number: info.number })}</h2>
         {badge ? <span className={`cad-tagg ${badge === "Antagen" ? "gul" : "orange"}`}>{badge}</span> : null}
       </div>
       <dl className="cad-inspektor-fakta">
-        <dt>Lämnar</dt>
+        <dt>{t("Lämnar")}</dt>
         <dd>{info.leaves}</dd>
-        <dt>Tungspetsar</dt>
+        <dt>{t("Tungspetsar")}</dt>
         <dd>
-          <span className="tm-mono">{mmText(info.from_a)} mm</span> från gavel A
+          <span className="tm-mono">{mmText(info.from_a)} mm</span> {t("från gavel A")}
         </dd>
         <dt>
-          <label htmlFor="vaxel-radie">Avvikande radie</label>
+          <label htmlFor="vaxel-radie">{t("Avvikande radie")}</label>
         </dt>
         <dd>
           <span className="cad-mm">
@@ -103,7 +104,7 @@ function Inspector({ info, view, onOps }: { info: SwitchInfo; view: DrawingView;
           </span>
         </dd>
         <dt>
-          <label htmlFor="vaxel-typ">Växeltyp</label>
+          <label htmlFor="vaxel-typ">{t("Växeltyp")}</label>
         </dt>
         <dd>
           <select id="vaxel-typ" name="vaxel-typ" value={info.design} onChange={(event) => onOps?.([op.setSwitch(info.id, { design: event.currentTarget.value })])}>
@@ -116,15 +117,15 @@ function Inspector({ info, view, onOps }: { info: SwitchInfo; view: DrawingView;
         </dd>
       </dl>
       {info.design === "okand" && info.matched ? (
-        <p className="cad-dampad">Radien stämmer med {(view.designs ?? []).find((d) => d.id === info.matched)?.name}.</p>
+        <p className="cad-dampad">{t("Radien stämmer med")} {(view.designs ?? []).find((d) => d.id === info.matched)?.name}.</p>
       ) : null}
       {info.design !== "okand" ? <p className="cad-dampad">{(view.designs ?? []).find((d) => d.id === info.design)?.source}</p> : null}
       <label className="cad-kryss">
         <input type="checkbox" name="las-vaxel" checked={info.locked} onChange={(event) => onOps?.([op.setSwitch(info.id, { locked: event.currentTarget.checked })])} />
-        Lås växelns läge när kurvorna räknas om
+        {t("Lås växelns läge när kurvorna räknas om")}
       </label>
       <button type="button" className="cad-lank fara" onClick={() => onOps?.([op.remove(info.id)])}>
-        Ta bort växeln
+        {t("Ta bort växeln")}
       </button>
     </section>
   );
@@ -136,9 +137,9 @@ function Checks({ items, onAnswer }: { items: CheckItem[]; onAnswer: (item: Chec
   return (
     <section className="cad-kort cad-attkolla" aria-labelledby="attkolla-rubrik">
       <h2 id="attkolla-rubrik" className="cad-overrubrik">
-        Att kolla <span className="cad-antal">{open.length}</span>
+        {t("Att kolla")} <span className="cad-antal">{open.length}</span>
       </h2>
-      {open.length === 0 ? <p className="cad-dampad">Inget att kolla. Spårplanen kan godkännas.</p> : null}
+      {open.length === 0 ? <p className="cad-dampad">{t("Inget att kolla. Spårplanen kan godkännas.")}</p> : null}
       <ol className="cad-kollista">
         {open.map((item, i) => (
           <li key={item.key} className={item.assumed ? "antagen" : "forslag"} data-key={item.key}>
@@ -156,7 +157,7 @@ function Checks({ items, onAnswer }: { items: CheckItem[]; onAnswer: (item: Chec
       </ol>
       {answered.length ? (
         <details className="cad-besvarade">
-          <summary>{answered.length === 1 ? "1 besvarad" : `${answered.length} besvarade`}</summary>
+          <summary>{answered.length === 1 ? t("1 besvarad") : t("{answered} besvarade", { answered: answered.length })}</summary>
           <ul>
             {answered.map((item) => (
               <li key={item.key}>
@@ -176,9 +177,9 @@ function Utjamning({ view, onOps }: { view: DrawingView; onOps?: (ops: EditOp[])
   return (
     <section className="cad-kort" aria-labelledby="utjamning-rubrik">
       <h2 id="utjamning-rubrik" className="cad-overrubrik">
-        Utjämning
+        {t("Utjämning")}
       </h2>
-      <div className="cad-segment" role="radiogroup" aria-label="Utjämning">
+      <div className="cad-segment" role="radiogroup" aria-label={t("Utjämning")}>
         {(view.smoothing_levels ?? []).map((x) => (
           <button key={x.level} type="button" role="radio" aria-checked={x.level === level} onClick={() => x.level !== level && onOps?.([op.smoothing(x.level as Smoothing)])}>
             {x.name}
@@ -188,8 +189,7 @@ function Utjamning({ view, onOps }: { view: DrawingView; onOps?: (ops: EditOp[])
       <p className="cad-dampad cad-forklaring">{current?.text}</p>
       {view.stats.deviation ? (
         <p className="cad-dampad">
-          Avviker från de ritade linjerna: median {view.stats.deviation.median.toLocaleString("sv-SE")} mm, högst{" "}
-          {view.stats.deviation.max.toLocaleString("sv-SE")} mm.
+          {t("Avviker från de ritade linjerna: median {v} mm, högst {v2} mm.", { v: view.stats.deviation.median.toLocaleString(LOCALE), v2: view.stats.deviation.max.toLocaleString(LOCALE) })}
         </p>
       ) : null}
     </section>
@@ -198,16 +198,16 @@ function Utjamning({ view, onOps }: { view: DrawingView; onOps?: (ops: EditOp[])
 
 function Lager({ layers, photo, landscape, onChange }: { layers: Layers; photo: boolean; landscape: boolean; onChange: (layers: Layers) => void }) {
   const rows: [keyof Layers, string][] = [
-    ["tracks", "Spår och växlar"],
-    ["numbers", "Växelnummer"],
-    ["gables", "Gavelmått"],
-    ["photo", "Fotot under"],
-    ["landscape", "Landskap"],
+    ["tracks", t("Spår och växlar")],
+    ["numbers", t("Växelnummer")],
+    ["gables", t("Gavelmått")],
+    ["photo", t("Fotot under")],
+    ["landscape", t("Landskap")],
   ];
   return (
     <section className="cad-kort cad-lager" aria-labelledby="lager-rubrik">
       <h2 id="lager-rubrik" className="cad-overrubrik">
-        Lager
+        {t("Lager")}
       </h2>
       {rows.map(([key, label]) => {
         const missing = (key === "photo" && !photo) || (key === "landscape" && !landscape);
@@ -216,7 +216,7 @@ function Lager({ layers, photo, landscape, onChange }: { layers: Layers; photo: 
           <label key={key} className={`cad-lagerrad${missing ? " kommer" : ""}`}>
             <span>
               {label}
-              {missing ? <span className="cad-kommer-text"> {key === "photo" ? "inget foto" : "inget landskap"}</span> : null}
+              {missing ? <span className="cad-kommer-text"> {key === "photo" ? t("inget foto") : t("inget landskap")}</span> : null}
             </span>
             <input
               type="checkbox"
@@ -245,15 +245,15 @@ function TextForm({ target, at, onDone }: { target: string | null; at: Point; on
     >
       <h2 className="cad-overrubrik">Text</h2>
       <label className="cad-falt">
-        <span>{target ? "Texten på det du klickade" : `Text vid x ${mmText(at[0])} · y ${mmText(at[1])} mm`}</span>
+        <span>{target ? t("Texten på det du klickade") : t("Text vid x {mmText} · y {mmText2} mm", { mmText: mmText(at[0]), mmText2: mmText(at[1]) })}</span>
         <input name="text" value={text} maxLength={40} autoFocus onChange={(event) => setText(event.currentTarget.value)} />
       </label>
       <div className="cad-knapprad">
         <button type="submit" className="tm-knapp primar">
-          Skriv
+          {t("Skriv")}
         </button>
         <button type="button" className="tm-knapp" onClick={() => onDone(null)}>
-          Avbryt
+          {t("Avbryt")}
         </button>
       </div>
     </form>
@@ -339,48 +339,48 @@ export function Ritningen({
   const hint = TOOLS.find((t) => t.tool === tool)?.hint;
   return (
     <section className="cad-sida cad-ritningen" aria-labelledby="rubrik">
-      <nav className="cad-brodsmulor" aria-label="Var du är">
+      <nav className="cad-brodsmulor" aria-label={t("Var du är")}>
         <a href={PATHS.library} onClick={linkClick(navigate, PATHS.library)}>
-          Moduler
+          {t("Moduler")}
         </a>{" "}
         ›{" "}
         <a href={modulePath(module.id)} onClick={linkClick(navigate, modulePath(module.id))}>
           {module.name}
         </a>{" "}
-        › <span aria-current="page">Ritningen</span>
+        › <span aria-current="page">{t("Ritningen")}</span>
       </nav>
       <div className="cad-rubrikrad">
-        <h1 id="rubrik">Ritningen</h1>
+        <h1 id="rubrik">{t("Ritningen")}</h1>
         <span className={`cad-tagg ${badge.kind}`}>{badge.text}</span>
         {open.length ? (
           <span className="cad-tagg gul" role="status">
-            ⚠ {open.length === 1 ? "1 sak att kolla" : `${open.length} saker att kolla`}
+            ⚠ {open.length === 1 ? t("1 sak att kolla") : t("{open} saker att kolla", { open: open.length })}
           </span>
         ) : null}
         <span className="cad-pill">Version {module.version}</span>
-        {module.status === "approved" && !changes ? <span className="cad-status godkand">✓ Godkänd</span> : null}
+        {module.status === "approved" && !changes ? <span className="cad-status godkand">{t("✓ Godkänd")}</span> : null}
         <span className="cad-fyll" />
-        <a className="tm-knapp" href={exportPath(module.id)} title="Exporterar den sparade versionen" onClick={linkClick(navigate, exportPath(module.id))}>
-          Exportera
+        <a className="tm-knapp" href={exportPath(module.id)} title={t("Exporterar den sparade versionen")} onClick={linkClick(navigate, exportPath(module.id))}>
+          {t("Exportera")}
         </a>
         <button type="button" className="tm-knapp" disabled={!changes || busy} onClick={() => onSave?.()}>
-          Spara
+          {t("Spara")}
         </button>
         <button
           type="button"
           className="tm-knapp primar"
           disabled={busy || !view || open.length > 0}
-          title={open.length ? "Svara på det som står under Att kolla först." : undefined}
+          title={open.length ? t("Svara på det som står under Att kolla först.") : undefined}
           onClick={() => onApprove?.()}
         >
-          ✓ Godkänn spårplanen
+          {t("✓ Godkänn spårplanen")}
         </button>
       </div>
       {stale ? (
         <p className="cad-fel" role="alert">
-          Modulen har en nyare version. Dina ändringar går inte att spara ovanpå den.{" "}
+          {t("Modulen har en nyare version. Dina ändringar går inte att spara ovanpå den.")}{" "}
           <button type="button" className="cad-lank" onClick={() => onReload?.()}>
-            Öppna den senaste
+            {t("Öppna den senaste")}
           </button>
         </p>
       ) : error ? (
@@ -389,7 +389,7 @@ export function Ritningen({
         </p>
       ) : null}
       <div className="cad-ritlayout">
-        <div className="cad-verktyg" role="toolbar" aria-label="Verktyg">
+        <div className="cad-verktyg" role="toolbar" aria-label={t("Verktyg")}>
           {TOOLS.map((t) => (
             <button
               key={t.tool}
@@ -407,10 +407,10 @@ export function Ritningen({
           ))}
           <hr />
           <button type="button" onClick={() => onUndo?.()} disabled={!canUndo} title="Ctrl+Z">
-            <span>Ångra</span>
+            <span>{t("Ångra")}</span>
           </button>
-          <button type="button" onClick={() => onRedo?.()} disabled={!canRedo} title="Ctrl+Skift+Z">
-            <span>Gör om</span>
+          <button type="button" onClick={() => onRedo?.()} disabled={!canRedo} title={t("Ctrl+Skift+Z")}>
+            <span>{t("Gör om")}</span>
           </button>
         </div>
         <div className="cad-kort cad-dukkort">
@@ -431,7 +431,7 @@ export function Ritningen({
               landscape={landscape}
             />
           ) : (
-            <p className="cad-dampad">Hämtar ritningen …</p>
+            <p className="cad-dampad">{t("Hämtar ritningen …")}</p>
           )}
           <p className="cad-dampad cad-tips">{hint}</p>
         </div>
@@ -451,9 +451,9 @@ export function Ritningen({
             <Inspector key={info.id} info={info} view={view} onOps={onOps} />
           ) : (
             <section className="cad-kort cad-inspektor tom">
-              <h2 className="cad-overrubrik">Växel</h2>
+              <h2 className="cad-overrubrik">{t("Växel")}</h2>
               <p className="cad-dampad">
-                {(view?.switches ?? []).length ? "Välj en växel i ritningen så visas den här." : "Ingen växel än. Dra ett spår från mitten av ett annat så blir det en växel."}
+                {(view?.switches ?? []).length ? t("Välj en växel i ritningen så visas den här.") : t("Ingen växel än. Dra ett spår från mitten av ett annat så blir det en växel.")}
               </p>
             </section>
           )}

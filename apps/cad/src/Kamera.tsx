@@ -27,6 +27,7 @@ import {
   type SharpTrack,
   type Verdict,
 } from "./fotohjalp";
+import { t } from "./i18n";
 
 export const MAX_PARTS = 4;
 const TICK_MS = 150;
@@ -92,11 +93,11 @@ function asFile(blob: Blob, n: number): File {
 }
 
 const LIGHTS: [keyof Lights, string][] = [
-  ["ram", "Ram"],
-  ["vinkel", "Vinkel"],
-  ["skarpa", "Skärpa"],
-  ["ljus", "Ljus"],
-  ["stilla", "Stilla"],
+  ["ram", t("Ram")],
+  ["vinkel", t("Vinkel")],
+  ["skarpa", t("Skärpa")],
+  ["ljus", t("Ljus")],
+  ["stilla", t("Stilla")],
 ];
 
 const MARK = { ok: "✓", warn: "!", unknown: "–" } as const;
@@ -107,11 +108,11 @@ export type CameraView = { quad: Quad | null; verdict: Verdict; width: number; h
 /** The lights under the view: each check's state, for the eye and for a screen reader. */
 export function LightRow({ lights }: { lights: Lights }) {
   return (
-    <ul className="mob-lampor" aria-label="Fotohjälpen">
+    <ul className="mob-lampor" aria-label={t("Fotohjälpen")}>
       {LIGHTS.map(([key, label]) => (
         <li key={key} className={lights[key]} data-lampa={key}>
           <span aria-hidden="true">{MARK[lights[key]]}</span> {label}
-          <span className="cad-dold">{lights[key] === "ok" ? ": grönt" : lights[key] === "warn" ? ": inte än" : ": okänt"}</span>
+          <span className="cad-dold">{lights[key] === "ok" ? t(": grönt") : lights[key] === "warn" ? t(": inte än") : t(": okänt")}</span>
         </li>
       ))}
     </ul>
@@ -140,13 +141,13 @@ export function Overlay({ seen }: { seen: CameraView }) {
 export function Level({ tilt }: { tilt: number | null }) {
   const off = tilt == null ? 0 : Math.min(1, tilt / 40);
   return (
-    <div className={`mob-vattenpass${tilt != null && tilt <= 20 ? " ok" : ""}`} role="status" aria-label="Vattenpasset">
+    <div className={`mob-vattenpass${tilt != null && tilt <= 20 ? " ok" : ""}`} role="status" aria-label={t("Vattenpasset")}>
       <svg viewBox="-20 -20 40 40" aria-hidden="true">
         <circle r={17} className="mob-vattenpass-ring" />
         <circle r={6} cy={-off * 11} className="mob-vattenpass-bubbla" />
       </svg>
       <b>{tilt == null ? "–" : `${Math.round(tilt)}°`}</b>
-      <span>lutning</span>
+      <span>{t("lutning")}</span>
     </div>
   );
 }
@@ -307,27 +308,27 @@ export function Kamera({ busy = false, onPhotos, initial }: Props) {
     <div className="mob-kamera">
       {camera === "none" ? (
         <div className="mob-ingen-kamera" role="status">
-          <h2>Kameran går inte att använda här</h2>
-          <p>Ta bilden med telefonens kamera, eller välj en bild du redan har: rakt ovanifrån, med hela modulen och lite golv runt om.</p>
+          <h2>{t("Kameran går inte att använda här")}</h2>
+          <p>{t("Ta bilden med telefonens kamera, eller välj en bild du redan har: rakt ovanifrån, med hela modulen och lite golv runt om.")}</p>
         </div>
       ) : (
         <div className="mob-sokare">
-          <video ref={video} playsInline muted autoPlay aria-label="Kameran" />
+          <video ref={video} playsInline muted autoPlay aria-label={t("Kameran")} />
           {seen ? <Overlay seen={seen} /> : null}
           <span className={`mob-chip mob-chip-topp${found ? " ok" : ""}`} role="status">
-            {camera === "starting" ? "Startar kameran …" : found ? "✓ 4 av 4 hörn i bild" : "Söker modulens hörn"}
+            {camera === "starting" ? t("Startar kameran …") : found ? t("✓ 4 av 4 hörn i bild") : t("Söker modulens hörn")}
           </span>
           <Level tilt={seen?.tilt ?? null} />
           {aim ? (
-            <div className="mob-sikta" role="dialog" aria-label="Sikta så här">
+            <div className="mob-sikta" role="dialog" aria-label={t("Sikta så här")}>
               <p>
-                <b>Sikta så här</b> och ta bilden med telefonens egen kamera: den ger full upplösning. Håll telefonen som nu, rakt ovanför mitten.
+                <b>{t("Sikta så här")}</b> {t("och ta bilden med telefonens egen kamera: den ger full upplösning. Håll telefonen som nu, rakt ovanför mitten.")}
               </p>
               <button type="button" className="tm-knapp primar" onClick={() => picker.current?.click()}>
-                Ta bilden med kameran
+                {t("Ta bilden med kameran")}
               </button>
               <button type="button" className="tm-knapp" onClick={() => setAim(false)}>
-                Tillbaka
+                {t("Tillbaka")}
               </button>
             </div>
           ) : null}
@@ -335,23 +336,23 @@ export function Kamera({ busy = false, onPhotos, initial }: Props) {
       )}
       {level.ask ? (
         <button type="button" className="tm-knapp mob-bred" onClick={level.turnOn}>
-          Slå på vattenpasset
+          {t("Slå på vattenpasset")}
         </button>
       ) : null}
-      {level.denied ? <p className="cad-dampad">Vattenpasset är av. Håll telefonen plant ändå; vinkeln mäts också i fotot.</p> : null}
+      {level.denied ? <p className="cad-dampad">{t("Vattenpasset är av. Håll telefonen plant ändå; vinkeln mäts också i fotot.")}</p> : null}
       {camera !== "none" && seen ? <LightRow lights={seen.verdict.lights} /> : null}
       <p className="mob-rad" role="status" aria-live="polite">
         {busy
-          ? "Laddar upp fotot …"
+          ? t("Laddar upp fotot …")
           : camera === "none"
-            ? "Lägg modulen på golvet och stå över mitten."
+            ? t("Lägg modulen på golvet och stå över mitten.")
             : parts
-              ? `Fota i delar: bild ${parts.length + 1} av högst ${MAX_PARTS}. Låt bilderna överlappa på mitten.`
-              : (seen?.verdict.advice ?? "Stå på en pall så att hela modulen syns. Håll telefonen rakt ovanför och undvik hårda skuggor över spåren.")}
+              ? t("Fota i delar: bild {v} av högst {maxParts}. Låt bilderna överlappa på mitten.", { v: parts.length + 1, maxParts: MAX_PARTS })
+              : (seen?.verdict.advice ?? t("Stå på en pall så att hela modulen syns. Håll telefonen rakt ovanför och undvik hårda skuggor över spåren."))}
       </p>
       <div className="mob-utlosare">
         <label className="mob-galleri">
-          <span className="cad-dold">Välj en bild</span>
+          <span className="cad-dold">{t("Välj en bild")}</span>
           <span aria-hidden="true">▣</span>
           <input
             type="file"
@@ -363,11 +364,11 @@ export function Kamera({ busy = false, onPhotos, initial }: Props) {
           />
         </label>
         {camera === "none" ? (
-          <button type="button" className="mob-avtryckare" aria-label="Ta bilden med telefonens kamera" disabled={busy} onClick={() => picker.current?.click()}>
+          <button type="button" className="mob-avtryckare" aria-label={t("Ta bilden med telefonens kamera")} disabled={busy} onClick={() => picker.current?.click()}>
             <span />
           </button>
         ) : (
-          <button type="button" className="mob-avtryckare" aria-label="Ta bilden" disabled={busy || taking || camera !== "on"} onClick={() => void shoot()}>
+          <button type="button" className="mob-avtryckare" aria-label={t("Ta bilden")} disabled={busy || taking || camera !== "on"} onClick={() => void shoot()}>
             <svg viewBox="0 0 100 100" aria-hidden="true">
               <circle cx={50} cy={50} r={46} className="mob-ring" />
               <circle
@@ -384,18 +385,18 @@ export function Kamera({ busy = false, onPhotos, initial }: Props) {
         )}
         {parts ? (
           <button type="button" className="tm-knapp liten" disabled={busy || parts.length < 2} onClick={() => onPhotos(parts)}>
-            Klar, {parts.length} bilder
+            {t("Klar, {parts} bilder", { parts: parts.length })}
           </button>
         ) : (
           <button type="button" className="tm-knapp liten" disabled={busy} onClick={() => setParts([])}>
-            Fota i delar
+            {t("Fota i delar")}
           </button>
         )}
       </div>
       <input
         ref={picker}
         className="cad-dold"
-        aria-label="Bilden från telefonens kamera"
+        aria-label={t("Bilden från telefonens kamera")}
         tabIndex={-1}
         type="file"
         name="mobil-kamera"
@@ -409,7 +410,7 @@ export function Kamera({ busy = false, onPhotos, initial }: Props) {
           else chosen(event.currentTarget.files);
         }}
       />
-      <p className="mob-fot">Lång modul? Fota i delar: 2–{MAX_PARTS} bilder som överlappar på mitten, de sys ihop till en.</p>
+      <p className="mob-fot">{t("Lång modul? Fota i delar: 2–{maxParts} bilder som överlappar på mitten, de sys ihop till en.", { maxParts: MAX_PARTS })}</p>
     </div>
   );
 }
