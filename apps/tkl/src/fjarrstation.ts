@@ -76,6 +76,29 @@ export function quick(candidates: RemoteCandidate[], rule: Quick): string[] {
   }
 }
 
+/** The chosen routes the station still has: a new drawing may have other signals. */
+export function stillThere(candidates: RemoteCandidate[], routes: string[]): string[] {
+  const ids = new Set(candidates.map((c) => c.id));
+  return routes.filter((r) => ids.has(r));
+}
+
+/** The quick choice the chosen routes are, or null when the owner has ticked their own. */
+export function quickOf(candidates: RemoteCandidate[], routes: string[]): Quick | null {
+  const chosen = new Set(routes);
+  const same = (rule: Quick) => {
+    const ids = quick(candidates, rule);
+    return ids.length === chosen.size && ids.every((id) => chosen.has(id));
+  };
+  const rules: Quick[] = [{ kind: "all" }, { kind: "none" }, ...tracksOf(candidates).map((t): Quick => ({ kind: "except", track: t.id }))];
+  return rules.find(same) ?? null;
+}
+
+/** A route as it is read: from the signal to the track, or from the track to where it leaves. */
+export function routeName(c: RemoteCandidate): string {
+  const track = c.track_label.charAt(0).toLowerCase() + c.track_label.slice(1);
+  return c.direction === "in" ? `${c.start} › ${track}` : `${track} › ${c.end}`;
+}
+
 /** The station tracks the candidates reach, in their order, with their labels. */
 export function tracksOf(candidates: RemoteCandidate[]): { id: string; label: string }[] {
   const seen = new Map<string, string>();

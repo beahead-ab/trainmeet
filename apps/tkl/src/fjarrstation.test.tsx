@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { AutomatSpec, FjarrState, FjarrStudio as Studio, FunctionShown, Outside, RemoteCandidate, Snapshot } from "./api";
 import { DriftformView, StationsradView } from "./Fjarrstyrning";
 import { FjarrStudio } from "./FjarrStudio";
-import { arrowsOf, codeFor, grouped, modeSaid, quick, ROW_COLOURS, specsOf, stationRow, tracksOf } from "./fjarrstation";
+import { arrowsOf, codeFor, grouped, modeSaid, quick, quickOf, ROW_COLOURS, specsOf, stationRow, stillThere, tracksOf } from "./fjarrstation";
 
 function elements(node: ReactNode): ReactElement<Record<string, unknown>>[] {
   if (Array.isArray(node)) return node.flatMap(elements);
@@ -24,6 +24,9 @@ const textOf = (node: ReactNode): string => {
   if (isValidElement(node)) return textOf((node.props as { children?: ReactNode }).children);
   return "";
 };
+
+/** The text of a page's markup, each element's apart from the next. */
+const textIn = (html: string): string => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
 
 const button = (found: ReactElement<Record<string, unknown>>[], label: string) => {
   const hit = found.find((e) => e.type === "button" && (textOf(e.props.children as ReactNode).trim() === label || e.props["aria-label"] === label));
@@ -223,6 +226,13 @@ describe("Studio's catalogue", () => {
     expect(codeFor("an", ["121"], [{ code: "AN", kind: "an", signals: ["21"], default: false }])).toBe("AN121");
   });
 
+  it("shows which quick choice the ticks are, and none when the owner has ticked their own", () => {
+    expect(quickOf(CANDIDATES, ["22-Ut2", "In-12", "In-22", "12-Ut2"])).toEqual({ kind: "all" });
+    expect(quickOf(CANDIDATES, [])).toEqual({ kind: "none" });
+    expect(quickOf(CANDIDATES, ["12-Ut2", "In-12"])).toEqual({ kind: "except", track: "2" });
+    expect(quickOf(CANDIDATES, ["In-12"])).toBeNull();
+  });
+
   it("lists the routes with checkboxes, the chosen ones ticked", () => {
     const studio = {
       settings: { routes: ["In-12"], automats: SPECS, receivers: [] },
@@ -238,12 +248,29 @@ describe("Studio's catalogue", () => {
     } as unknown as Studio;
     const html = renderToStaticMarkup(<FjarrStudio initial={studio} />);
     expect(html).toContain("Fjärrkatalogen");
-    expect(html).toContain("1 av 4 tågvägar i katalogen.");
+    expect(textIn(html)).toContain("1 av 4 tågvägar går att fjärrstyra");
     expect(html.match(/type="checkbox"/g)?.length).toBe(4 + 2);
     expect(html.match(/checked=""/g)?.length).toBe(1 + 2 + 1);
-    expect(html).toContain("Tågväg in");
-    expect(html).toContain("Tågväg ut");
+    // In from each exit and out to it stand beside each other, each with how many are chosen, and
+    // a route is read as the signal and the track, with the signals it is laid between.
+    expect(html).toContain("In från Väster");
+    expect(html).toContain("Ut mot Öster");
+    expect(html).not.toContain("Ut mot Väster");
+    expect(textIn(html)).toContain("In från Väster 1 av 2");
+    expect(textIn(html)).toContain("Ut mot Öster 0 av 2");
+    expect(textIn(html)).toContain("In › spår 1 In → 12");
+    expect(textIn(html)).toContain("spår 2 › Ut2 22 → Ut2");
+    // What the catalogue does and does not do, beside it.
+    expect(textIn(html)).toContain("Det katalogen inte gör");
     expect(specsOf(studio).map((a) => a.code)).toEqual(["A1", "A3", "AN21", "L01"]);
+  });
+
+  it("drops the routes a new drawing no longer has, and says so, so that the choice can be saved", () => {
+    const studio = { settings: { routes: ["In-12", "Bort-7", "Bort-8"], automats: [], receivers: [] }, kept: true, level: 2, candidates: CANDIDATES, entry_signals: [], functions: [], suggested: [], problems: [], outside: null, note: null } as unknown as Studio;
+    const html = textIn(renderToStaticMarkup(<FjarrStudio initial={studio} />));
+    expect(html).toContain("1 av 4 tågvägar går att fjärrstyra");
+    expect(html).toContain("2 tågvägar i katalogen finns inte i spårplanen längre. De tas bort när du sparar.");
+    expect(stillThere(CANDIDATES, ["In-12", "Bort-7", "Bort-8"])).toEqual(["In-12"]);
   });
 
   it("at level 0 says there is no catalogue (FR16)", () => {
