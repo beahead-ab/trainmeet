@@ -1,6 +1,6 @@
 // What the pages share: the texts for a vehicle, the dialog and the error line.
 import { linkClick, type Navigate } from "@trainmeet/design";
-import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useSyncExternalStore, type ReactNode, type SyntheticEvent } from "react";
 import { ApiError, type FleetChoice, type FleetRight, type Vehicle, type VehicleKind, type VehicleList, type VehicleState } from "./api";
 import type { Language, TextKey } from "./i18n";
 import { vehicleName } from "./names";
@@ -204,14 +204,30 @@ export function Crumbs({ ctx, items }: { ctx: Ctx; items: { href?: string; label
 /** A modal dialog with the browser's own focus handling. Escape closes it. */
 export function Dialog({ open, title: heading, onClose, children }: { open: boolean; title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
+  // The browser says close a moment after the dialog has closed. A question asked again in between
+  // would be closed by it, so the page closes the dialog itself, also at Escape, and does not
+  // listen to its own close.
+  const closedByPage = useRef(0);
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
     if (open && !dialog.open) dialog.showModal();
-    if (!open && dialog.open) dialog.close();
+    if (!open && dialog.open) {
+      closedByPage.current += 1;
+      dialog.close();
+    }
   }, [open]);
+  const escaped = (event: SyntheticEvent) => {
+    if (event.target !== event.currentTarget) return; // A file input in the dialog says cancel too.
+    event.preventDefault();
+    onClose();
+  };
+  const closed = () => {
+    if (closedByPage.current > 0) closedByPage.current -= 1;
+    else onClose();
+  };
   return (
-    <dialog ref={ref} className="cat-dialog" aria-label={heading} onClose={onClose}>
+    <dialog ref={ref} className="cat-dialog" aria-label={heading} onCancel={escaped} onClose={closed}>
       <h2>{heading}</h2>
       {children}
     </dialog>
