@@ -131,7 +131,7 @@ export function connectAsk(type: LoconetType, port: string, channel: number): { 
   const given = port.trim();
   if (!given) return { error: type === "locobuffer" ? t("Välj LocoBufferns port.") : t("Ange BTLocoBridgens adress eller dess parade port.") };
   if (type === "btlocobridge" && !given.startsWith("/dev/") && !BLUETOOTH.test(given)) return { error: t("Ange adressen som AA:BB:CC:DD:EE:FF, eller en port under /dev.") };
-  if (type === "locobuffer" && !given.startsWith("/dev/")) return { error: "LocoBufferns port ligger under /dev." };
+  if (type === "locobuffer" && !given.startsWith("/dev/")) return { error: t("LocoBufferns port ligger under /dev.") };
   if (channel < 1 || channel > 30) return { error: t("Kanalen är 1–30.") };
   return { port: given, channel };
 }

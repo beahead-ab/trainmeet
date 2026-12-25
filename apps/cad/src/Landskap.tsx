@@ -311,7 +311,7 @@ export function LandskapView(props: ViewProps) {
       {landscape.status === "approved" ? <span className="cad-status godkand">{t("✓ Godkänt")}</span> : null}
       {made ? (
         <span className="cad-dampad">
-          {landscape.method === "colour" ? t("Färgklustring av mätbilden") : landscape.method === "model" ? `${landscape.made_by ?? "TrainMeets modell"}` : t("Målat för hand")}
+          {landscape.method === "colour" ? t("Färgklustring av mätbilden") : landscape.method === "model" ? (landscape.made_by ?? t("TrainMeets modell")) : t("Målat för hand")}
           {landscape.saved_in && landscape.saved_in !== landscape.version ? t(" · sparat i version {saved_in}", { saved_in: landscape.saved_in }) : ""}
         </span>
       ) : null}

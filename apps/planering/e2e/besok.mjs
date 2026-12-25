@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 export async function visits(browser, base) {
   for (const width of [320, 1440]) {
-    const page = await browser.newPage({ viewport: { width, height: width === 320 ? 844 : 980 } });
+    const page = await browser.newPage({ locale: "sv-SE", viewport: { width, height: width === 320 ? 844 : 980 } });
     page.setDefaultTimeout(6000);
     // The first visit also starts Vite. Keep the shorter limit for interactions.
     page.setDefaultNavigationTimeout(30000);

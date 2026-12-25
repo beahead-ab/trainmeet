@@ -46,7 +46,7 @@ export function DrawingPanel({ drawing, route, zoom }: { drawing: FullDrawing; r
     api.previewDrawing(toDrawing(drawing)).then(
       plan => { if (current) setPreview({ drawing, plan }); },
       (error: unknown) => {
-        if (current) setPreview({ drawing, error: error instanceof Error ? error.message : "TKL svarar inte." });
+        if (current) setPreview({ drawing, error: error instanceof Error ? error.message : t("TKL svarar inte.") });
       },
     );
     return () => { current = false; };

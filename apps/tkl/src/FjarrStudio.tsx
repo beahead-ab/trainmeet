@@ -36,7 +36,7 @@ export function FjarrStudio({ initial }: { initial?: Studio }) {
         setStudio(found);
         setDraft(draftOf(found));
       })
-      .catch((error: unknown) => setMessage(error instanceof Error ? error.message : "TKL svarar inte."));
+      .catch((error: unknown) => setMessage(error instanceof Error ? error.message : t("TKL svarar inte.")));
   }, [initial]);
 
   if (!studio || !draft) return <p className="tom">{message || t("Läser fjärrstyrningen …")}</p>;

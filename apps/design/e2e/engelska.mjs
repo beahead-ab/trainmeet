@@ -13,11 +13,14 @@ export async function svenskaKvar(page, en) {
   const english = new Set(Object.values(en));
   const swedish = Object.keys(en).filter((text) => en[text] !== text && !english.has(text.trim()));
   const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const patterns = swedish.map((text) => `^${text.trim().split(/\{\w+\}/).map(escape).join("(.+)")}$`)
+  const patterns = (texts) => texts.map((text) => `^${text.trim().split(/\{\w+\}/).map(escape).join("(.+)")}$`)
     // Bara värden och tecken, som "{v} · {v2}", säger inget om språket.
     .filter((pattern) => /[A-Za-zÅÄÖåäö]{3}/.test(pattern.replaceAll("(.+)", "")));
-  return page.evaluate((patterns) => {
-    const own = new RegExp(patterns.join("|"));
+  // "The interlocking’s panel" är engelska, fast den slutar som "{name}s panel".
+  return page.evaluate(([patterns, translated]) => {
+    const swedish = new RegExp(patterns.join("|"));
+    const theirs = new RegExp(translated.join("|"));
+    const own = { test: (text) => swedish.test(text) && !theirs.test(text) };
     const seen = new Set();
     const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
     for (let node = walk.nextNode(); node; node = walk.nextNode()) {
@@ -27,7 +30,7 @@ export async function svenskaKvar(page, en) {
       for (const text of texts) if (text?.trim() && own.test(text.trim())) seen.add(text.trim());
     }
     return [...seen];
-  }, patterns);
+  }, [patterns(swedish), patterns(Object.values(en))]);
 }
 
 /** Sidan är på engelska, inget svenskt av appens egna texter är kvar, och den ryms på bredden. */

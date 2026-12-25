@@ -12,7 +12,7 @@ export function bendText(radius: number, angle: number): string {
 export function shapeText(shape: Shape): string {
   if (shape.kind === "straight") return t("Rak · {v} × {v2}", { v: Math.round(shape.length), v2: Math.round(shape.width) });
   if (shape.kind === "trapezoid") {
-    return `Trapets · ${Math.round(shape.length)} × ${Math.round(shape.width_a)}/${Math.round(shape.width_b)}`;
+    return t("Trapets · {v} × {a}/{b}", { v: Math.round(shape.length), a: Math.round(shape.width_a), b: Math.round(shape.width_b) });
   }
   return t("Kurva · {bendText} · bredd {v}", { bendText: bendText(shape.radius, shape.angle), v: Math.round(shape.width) });
 }

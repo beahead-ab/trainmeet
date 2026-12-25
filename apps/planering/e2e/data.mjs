@@ -13,7 +13,7 @@ try {
   await visits(browser, server.resolvedUrls.local[0]);
   await filterColumns(browser, server.resolvedUrls.local[0]);
   for (const width of [320, 390, 1440]) {
-    const page = await browser.newPage({ viewport: { width, height:844 } });
+    const page = await browser.newPage({ locale: "sv-SE", viewport: { width, height:844 } });
     page.setDefaultTimeout(5000);
     await page.goto(server.resolvedUrls.local[0] + "apps/planering/e2e/data.html");
     await page.locator("#blocks button").filter({hasText:"Köruppdrag"}).click();
@@ -49,7 +49,7 @@ try {
   }
   // #743. A source row is a file. The other rows can refer to more than one file.
   for (const width of [320, 1366]) {
-    const page = await browser.newPage({ viewport: { width, height:844 } });
+    const page = await browser.newPage({ locale: "sv-SE", viewport: { width, height:844 } });
     page.setDefaultTimeout(5000);
     await page.goto(server.resolvedUrls.local[0] + "apps/planering/e2e/data.html?filer");
     await page.locator("#blocks").getByRole("button", { name: "6 Underlag" }).click();
@@ -108,7 +108,7 @@ try {
     await page.close();
   }
   for (const [width, height] of [[1920,1575], [1366,768], [390,844], [320,844]]) {
-    const page = await browser.newPage({ viewport: { width, height } });
+    const page = await browser.newPage({ locale: "sv-SE", viewport: { width, height } });
     page.setDefaultTimeout(4500);
     page.on("pageerror", console.error);
     await page.goto(server.resolvedUrls.local[0] + "apps/planering/e2e/data.html");
@@ -478,7 +478,7 @@ try {
     await page.close();
   }
   {
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    const page = await browser.newPage({ locale: "sv-SE", viewport: { width: 390, height: 844 } });
     page.setDefaultTimeout(5000);
     await page.goto(server.resolvedUrls.local[0] + "apps/planering/e2e/data.html");
     const row = page.locator("tr").filter({hasText:"Mly"}).first();
@@ -494,7 +494,7 @@ try {
     await page.close();
   }
   for (const width of [1920, 390, 320]) {
-    const page = await browser.newPage({ viewport: { width, height: width === 1920 ? 1417 : 844 } });
+    const page = await browser.newPage({ locale: "sv-SE", viewport: { width, height: width === 1920 ? 1417 : 844 } });
     page.setDefaultTimeout(5000);
     await page.goto(server.resolvedUrls.local[0] + "apps/planering/e2e/versioner.html");
     await page.locator("#followers li").first().waitFor();
@@ -743,7 +743,7 @@ try {
     await page.close();
   }
   for (const width of [1920, 390, 320]) {
-    const page = await browser.newPage({ viewport: { width, height: width === 1920 ? 1245 : 844 } });
+    const page = await browser.newPage({ locale: "sv-SE", viewport: { width, height: width === 1920 ? 1245 : 844 } });
     page.setDefaultTimeout(5000);
     await page.addInitScript(same => { window.same = same; window.failFirst = same; }, width === 320);
     await page.goto(server.resolvedUrls.local[0] + "apps/planering/e2e/forarna.html");
@@ -899,7 +899,7 @@ try {
   }
   // S6. No plan is not the same as a filter with no matches.
   {
-    const page = await browser.newPage({ viewport: { width: 320, height: 844 } });
+    const page = await browser.newPage({ locale: "sv-SE", viewport: { width: 320, height: 844 } });
     page.setDefaultTimeout(7500);
     const external = [];
     page.on("request", r => { if (r.url().startsWith("https://")) external.push(r.url()); });
@@ -918,7 +918,7 @@ try {
   // ID10. Two clubs use the same name. The confirmed ID, not the name,
   // determines which row has a plan after another planner got there first.
   for (const width of [320, 1366]) {
-    const page = await browser.newPage({ viewport: { width, height: 844 } });
+    const page = await browser.newPage({ locale: "sv-SE", viewport: { width, height: 844 } });
     page.setDefaultTimeout(7500);
     const posted = [];
     await page.route("**/api/planering/1/meets", async route => {
@@ -942,7 +942,7 @@ try {
   }
   // S2, H40. A restart is a confirmation of the displayed meet, version and day.
   for (const width of [1920, 390, 320]) {
-    const page = await browser.newPage({ viewport: { width, height: width === 1920 ? 779 : 844 } });
+    const page = await browser.newPage({ locale: "sv-SE", viewport: { width, height: width === 1920 ? 779 : 844 } });
     page.setDefaultTimeout(7500);
     await page.goto(server.resolvedUrls.local[0] + "apps/planering/e2e/data.html?list");
     await page.locator("#id-meets .vem").first().waitFor();
@@ -1016,7 +1016,7 @@ try {
     await page.close();
   }
   for (const width of [320, 390, 760, 768, 820, 1024, 1920]) {
-    const page = await browser.newPage({ viewport: { width, height: width === 1920 ? 1244 : 844 } });
+    const page = await browser.newPage({ locale: "sv-SE", viewport: { width, height: width === 1920 ? 1244 : 844 } });
     page.setDefaultTimeout(5000);
     await page.goto(server.resolvedUrls.local[0] + "apps/planering/e2e/data.html");
     await page.locator("tr").first().waitFor();

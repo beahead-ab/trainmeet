@@ -518,7 +518,6 @@ export const en = {
   gavelspår: "tracks at the ends",
   "Övriga {count} och {count2} är klara": "The other {count} and {count2} are done",
   "Partiet förstorat ur fotot": "The part magnified from the photo",
-  ", så här finns bara några få pixlar per räl.": ", with only a few pixels per rail here.",
   "Förstorat ur fotot, {mmText} mm från gavel {v}.{v2}": "Magnified from the photo, {mmText} mm from end {v}.{v2}",
   "Vad AI:n ser": "What the AI sees",
   "Vad koden ser": "What the code sees",
@@ -1098,4 +1097,8 @@ export const en = {
   "Logga in": "Log in",
   "Ta bort {name}? Historiken sparas.": "Delete {name}? The history is kept.",
   "Kontrollera måttet, spårens ordning och att du är på den senaste versionen.": "Check the measure, the order of the tracks and that you are on the latest version.",
+  "Trapets · {v} × {a}/{b}": "Trapezoid · {v} × {a}/{b}",
+  " Fotot gav {n} px per mm, så här finns bara några få pixlar per räl.": " The photo gave {n} px per mm, so there are only a few pixels per rail here.",
+  " Fotot gav {n} px per mm.": " The photo gave {n} px per mm.",
+  "TrainMeets modell": "TrainMeet’s model",
 } as const satisfies Record<string, string>;

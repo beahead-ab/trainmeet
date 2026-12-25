@@ -40,7 +40,7 @@ export function Sparplan({ onChanged }: { onChanged: () => void }) {
       if (!fresh?.revision || fresh.plan === undefined) throw new Error(t("TKL saknar underlag för Spårplan."));
       if (current === sequence.current) setStation(fresh);
     } catch (error) {
-      const why = error instanceof Error ? error.message : "TKL svarar inte.";
+      const why = error instanceof Error ? error.message : t("TKL svarar inte.");
       if (current === sequence.current) setMessage([reason, t("Kunde inte läsa stationen."), why].filter(Boolean).join(" "));
     } finally {
       if (current === sequence.current) setBusy(false);

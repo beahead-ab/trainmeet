@@ -20,7 +20,7 @@ const picture = async (tab, name) => {
 };
 try {
   const page = async width => {
-    const tab = await browser.newPage({ baseURL, viewport: { width, height: 900 }, timezoneId: "Europe/Stockholm" });
+    const tab = await browser.newPage({ locale: "sv-SE", baseURL, viewport: { width, height: 900 }, timezoneId: "Europe/Stockholm" });
     tab.setDefaultTimeout(15000);
     tab.on("pageerror", error => errors.push(error.message));
     tab.on("download", file => downloads.push(file));

@@ -10,7 +10,7 @@ try {
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
   const errors = [];
   const output = async (number) => {
-    const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+    const page = await browser.newPage({ locale: "sv-SE", viewport: { width: 1920, height: 1080 } });
     page.setDefaultTimeout(5000);
     page.on("pageerror", (e) => errors.push(e.message));
     const time = new Date("2026-12-13T14:32:00Z");
@@ -173,7 +173,7 @@ try {
   // A fixed HDMI output reuses its row on the Hub. Its first reply never
   // comes. A separate screen using a code must wait for an explicit retry.
   for (const automatic of [true, false]) {
-    const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+    const page = await browser.newPage({ locale: "sv-SE", viewport: { width: 1366, height: 768 } });
     page.setDefaultTimeout(7500);
     page.on("pageerror", e => errors.push(e.message));
     const time = new Date("2026-12-19T14:32:00Z");

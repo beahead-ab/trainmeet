@@ -975,7 +975,7 @@ export function StreamDeckStudio({ calls = api }: { calls?: Calls }) {
         shown(found, false);
         setChosen(null);
       })
-      .catch((error: unknown) => failed(error, "TKL svarar inte."));
+      .catch((error: unknown) => failed(error, t("TKL svarar inte.")));
     return () => {
       gone = true;
     };

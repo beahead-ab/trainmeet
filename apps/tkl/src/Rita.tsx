@@ -237,7 +237,7 @@ export function Rita({ onChanged, start = "rita", onLeaveSource }: {
     api.rita().then(found => {
       if (active) load(found);
     }).catch((error: unknown) => {
-      if (active) setMessage(error instanceof Error ? error.message : "TKL svarar inte.");
+      if (active) setMessage(error instanceof Error ? error.message : t("TKL svarar inte."));
     });
     return () => { active = false; };
   }, [load]);
@@ -275,7 +275,7 @@ export function Rita({ onChanged, start = "rita", onLeaveSource }: {
           }
           if (pending.current) continue;
           pending.current = drawing;
-          setSaveError(error instanceof Error ? error.message : "TKL svarar inte.");
+          setSaveError(error instanceof Error ? error.message : t("TKL svarar inte."));
           break;
         }
       }
@@ -1612,7 +1612,7 @@ function LeversView({ drawing, selected, act, pick }: { drawing: FullDrawing; se
   const [when, setWhen] = useState<Position>("-");
   const [position, setPosition] = useState<Position>("-");
   const all = model.switches.filter((s) => s.control === "tkl").flatMap(partsOf);
-  const sign = (p: Position) => (p === "+" ? "+ (rakt)" : "− (avvikande)");
+  const sign = (p: Position) => (p === "+" ? t("+ (rakt)") : t("− (avvikande)"));
   return (
     <section className="ruta rita-spakar" aria-label={t("Spakar")}>
       <h2>{t("Spakar")}</h2>

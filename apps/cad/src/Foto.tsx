@@ -1668,7 +1668,7 @@ function Osakert(props: PhotoPageProps) {
             ) : null}
           </div>
           <p className="cad-dampad">
-            {t("Förstorat ur fotot, {mmText} mm från gavel {v}.{v2}", { mmText: mmText(Math.min(asked.at[0], fromB)), v: asked.at[0] <= fromB ? "A" : "B", v2: job.quality ? ` Fotot gav ${nr(job.quality.px_per_mm)} px per mm${job.quality.px_per_mm < 2 ? t(", så här finns bara några få pixlar per räl.") : "."}` : "" })}
+            {t("Förstorat ur fotot, {mmText} mm från gavel {v}.{v2}", { mmText: mmText(Math.min(asked.at[0], fromB)), v: asked.at[0] <= fromB ? "A" : "B", v2: job.quality ? (job.quality.px_per_mm < 2 ? t(" Fotot gav {n} px per mm, så här finns bara några få pixlar per räl.", { n: nr(job.quality.px_per_mm) }) : t(" Fotot gav {n} px per mm.", { n: nr(job.quality.px_per_mm) })) : "" })}
           </p>
         </div>
         <div className="cad-hoger">

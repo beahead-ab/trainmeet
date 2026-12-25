@@ -7,7 +7,7 @@ const origin = new URL(process.env.PROV_ADRESS);
 assert.ok(["localhost", "127.0.0.1"].includes(origin.hostname));
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
 try {
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const page = await browser.newPage({ locale: "sv-SE", viewport: { width: 390, height: 844 } });
   page.setDefaultTimeout(7500);
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
@@ -81,7 +81,7 @@ try {
   assert.equal(await page.locator("#join-code").innerText(), code);
 
   // H51. Two private browsers, no dependence on the meet in Drift.
-  const peer = await browser.newPage();
+  const peer = await browser.newPage({ locale: "sv-SE" });
   peer.setDefaultTimeout(7500);
   await peer.goto(new URL("/provbanan", origin).href);
   await peer.locator("#start").click();

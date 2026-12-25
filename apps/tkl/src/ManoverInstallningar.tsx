@@ -52,7 +52,7 @@ export function ManoverInstallningar({ panel, initial }: { panel: Panel; initial
         setSaved(found);
         setDraft(found);
       })
-      .catch((error: unknown) => setMessage(error instanceof Error ? error.message : "TKL svarar inte."));
+      .catch((error: unknown) => setMessage(error instanceof Error ? error.message : t("TKL svarar inte.")));
   }, [initial]);
 
   const { shown, labels } = ownerChoices(draft);

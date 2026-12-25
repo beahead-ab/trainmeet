@@ -82,7 +82,7 @@ export function App() {
     api
       .state()
       .then(setState)
-      .catch((error: unknown) => setMessage(error instanceof Error ? error.message : "TKL svarar inte."));
+      .catch((error: unknown) => setMessage(error instanceof Error ? error.message : t("TKL svarar inte.")));
     const back = () => {
       // Unlike a tab, Back and Forward move through history before the event.
       // Return to the draft on cancel without losing entries in either direction.

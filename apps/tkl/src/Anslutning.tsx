@@ -53,7 +53,7 @@ function Search({ cloud, onConnect }: { cloud: boolean; onConnect: ConnectionPro
       result => { if (active) setHubs(result); },
       (reason: unknown) => {
         if (!active) return;
-        setError(reason instanceof Error ? reason.message : "TKL kunde inte leta efter hubbar.");
+        setError(reason instanceof Error ? reason.message : t("TKL kunde inte leta efter hubbar."));
         setHubs([]);
       },
     );

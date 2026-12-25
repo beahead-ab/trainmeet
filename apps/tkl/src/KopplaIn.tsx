@@ -647,7 +647,7 @@ function CardRow({ card, busy, on }: { card: Card; busy: boolean; on: Handlers }
       <td data-etikett={t("Serienummer")} className="tm-mono">{card.serial}</td>
       <td>
         <span className="rad">
-          <input className="kort-falt" value={module} placeholder={t("Modul")} aria-label={`Modulen kort ${card.address} sitter i`} onChange={(e) => setModule(e.target.value)} />
+          <input className="kort-falt" value={module} placeholder={t("Modul")} aria-label={t("Modulen kort {address} sitter i", { address: card.address })} onChange={(e) => setModule(e.target.value)} />
           <button type="button" disabled={busy || module === (card.module ?? "")} onClick={() => on.onModule(card.address, module.trim() || null)}>
             {t("Spara")}
           </button>

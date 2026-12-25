@@ -75,7 +75,7 @@ function Inspector({ info, view, onOps }: { info: SwitchInfo; view: DrawingView;
       <div className="cad-inspektor-rubrik">
         <span className="cad-vaxelnummer">{info.number}</span>
         <h2 id="vaxel-rubrik">{t("Växel {number}", { number: info.number })}</h2>
-        {badge ? <span className={`cad-tagg ${badge === "Antagen" ? "gul" : "orange"}`}>{badge}</span> : null}
+        {badge ? <span className={`cad-tagg ${badge === t("Antagen") ? "gul" : "orange"}`}>{badge}</span> : null}
       </div>
       <dl className="cad-inspektor-fakta">
         <dt>{t("Lämnar")}</dt>

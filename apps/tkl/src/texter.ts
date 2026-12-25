@@ -33,7 +33,7 @@ const T = {
     en: "The interlocking at level 1–2: click the start signal and the goal. The train number follows the buttons.",
   },
   loading: { sv: "Hämtar ställverket …", en: "Fetching the interlocking …" },
-  panel: { sv: "Ställverkets panel", en: "The interlocking's panel" },
+  panel: { sv: "Ställverkets panel", en: "The interlocking’s panel" },
   screen: { sv: "Skärm {n}", en: "Screen {n}" },
   shows: { sv: "Visar", en: "Shows" },
   viewAll: { sv: "Ställverket", en: "Interlocking" },
@@ -63,11 +63,11 @@ const T = {
   },
   chooseStart59: {
     sv: "Fäll startsignalens ställare och sedan målets. Fäll tillbaka startens ställare för att lösa ut vägen. Klicka på en växel för att lägga spaken.",
-    en: "Flip the start signal's toggle, then the goal's. Flip the start's toggle back to release the route. Click a switch to lay its lever.",
+    en: "Flip the start signal’s toggle, then the goal’s. Flip the start’s toggle back to release the route. Click a switch to lay its lever.",
   },
   chooseTrain59: {
     sv: "Tågväg från {start}: fäll målets ställare. Fäll {start} igen för växlingsväg. Esc avbryter.",
-    en: "Train route from {start}: flip the goal's toggle. Flip {start} again for a shunting route. Esc cancels.",
+    en: "Train route from {start}: flip the goal’s toggle. Flip {start} again for a shunting route. Esc cancels.",
   },
   chooseShunting: {
     sv: "Växlingsväg från {start}: klicka på målet. Klicka på {start} igen för att avbryta.",
@@ -156,27 +156,27 @@ const T = {
   },
   legendNumbers: {
     sv: "Tågnummer: rött där tåget är, grönt i vägens sista sektion, ram = uppskattad position",
-    en: "Train number: red where the train is, green in the route's last section, frame = estimated position",
+    en: "Train number: red where the train is, green in the route’s last section, frame = estimated position",
   },
-  skinName85: { sv: "85 · efter Trafikverkets TDOK 2014:0693", en: "85 · after Trafikverket's TDOK 2014:0693" },
+  skinName85: { sv: "85 · efter Trafikverkets TDOK 2014:0693", en: "85 · after Trafikverket’s TDOK 2014:0693" },
   legendLocal: { sv: "Frigivet för växling", en: "Released for shunting" },
   legendBlocked: { sv: "fylld röd = spärrad i stopp", en: "filled red = blocked at stop" },
   legendSignals95: {
     sv: "Huvudsignal triangel, dvärgsignal vinkel, rött = slutpunkt",
     en: "Main signal triangle, dwarf signal angle, red = end point",
   },
-  skinName95: { sv: "95 · efter Trafikverkets TDOK 2021:0552", en: "95 · after Trafikverket's TDOK 2021:0552" },
+  skinName95: { sv: "95 · efter Trafikverkets TDOK 2021:0552", en: "95 · after Trafikverket’s TDOK 2021:0552" },
   legendLamps59: { sv: "Vit lampa = spårledningen fri, släckt = belagd", en: "White lamp = track circuit free, dark = occupied" },
   legendArrows59: { sv: "Gröna pilar = lagd tågväg, gula = växlingsväg", en: "Green arrows = set train route, yellow = shunting route" },
   legendPosition59: { sv: "Blå lampa = benet växeln ligger åt", en: "Blue lamp = the leg the switch lies in" },
   legendSignals59: { sv: "Signal: rött i stopp, grönt i kör", en: "Signal: red at stop, green at proceed" },
   legendToggles59: {
     sv: "Vippställare: fäll startens och sedan målets, tillbaka för att lösa ut",
-    en: "Toggles: flip the start's and then the goal's, back to release",
+    en: "Toggles: flip the start’s and then the goal’s, back to release",
   },
-  skinName59: { sv: "59 · efter SJ:s signalställverk modell 59", en: "59 · after SJ's signal interlocking model 59" },
+  skinName59: { sv: "59 · efter SJ:s signalställverk modell 59", en: "59 · after SJ’s signal interlocking model 59" },
   // The panel functions (STV-04, STV-53)
-  functions: { sv: "Panelens knappar", en: "The panel's buttons" },
+  functions: { sv: "Panelens knappar", en: "The panel’s buttons" },
   functionOn: { sv: "på", en: "on" },
   functionOff: { sv: "av", en: "off" },
   localSwitch: { sv: "lokalt frigiven", en: "released locally" },
@@ -193,11 +193,11 @@ const T = {
   // Manöver, the owner's free panel (STV-46)
   skinTitleManover: {
     sv: "Manöver · ägarens fria panel, symboler ur {skin}. Ändras i Studio › Spårplan.",
-    en: "Manöver · the owner's free panel, symbols from {skin}. Changed in Studio › Track plan.",
+    en: "Manöver · the owner’s free panel, symbols from {skin}. Changed in Studio › Track plan.",
   },
   legendManover: {
     sv: "Manöver · stationens egen panel med symboler och färger ur {skin}, ägarens etiketter och urval (Studio › Spårplan)",
-    en: "Manöver · the station's own panel with the symbols and colours of {skin}, the owner's labels and choice (Studio › Track plan)",
+    en: "Manöver · the station’s own panel with the symbols and colours of {skin}, the owner’s labels and choice (Studio › Track plan)",
   },
   // Foto, the fun skin (STV-06)
   fotoZoom: { sv: "Förstoring", en: "Zoom" },
@@ -216,10 +216,10 @@ const T = {
   gridOnly: { sv: "Utan egen längd i ritningen · visas schematiskt", en: "No separate length in the drawing · shown schematically" },
   fotoNear: { sv: "Närbild", en: "Close-up" },
   fotoWhole: { sv: "Hela stationen", en: "Whole station" },
-  fotoGreyed: { sv: "Foto kräver stationens verkliga form (från CAD)", en: "Foto needs the station's real shape (from CAD)" },
+  fotoGreyed: { sv: "Foto kräver stationens verkliga form (från CAD)", en: "Foto needs the station’s real shape (from CAD)" },
   fotoGreyedNote: {
     sv: "Stationsmodellen har inte spårbitarnas verkliga form. Den kommer med en ritning från CAD. Välj ett annat skal; ett skalbyte skickar inga order.",
-    en: "The station model does not have the track pieces' real shape. It comes with a drawing from CAD. Choose another skin; a change of skin sends no orders.",
+    en: "The station model does not have the track pieces’ real shape. It comes with a drawing from CAD. Choose another skin; a change of skin sends no orders.",
   },
   legendFotoTrains: {
     sv: "Persontåg kort och rundat, godståg (4000–9999) längre och kantigt; Kör rullar tåget",
@@ -230,11 +230,11 @@ const T = {
   imageUnder: { sv: "Mätbilden under", en: "Measuring image under" },
   imageUnderTitle: {
     sv: "Modulernas mätbilder ur TrainMeet CAD under spåren. Gäller stationen på alla skärmar och skickar inga order.",
-    en: "The modules' measuring images from TrainMeet CAD under the tracks. For the station on every screen; it sends no orders.",
+    en: "The modules’ measuring images from TrainMeet CAD under the tracks. For the station on every screen; it sends no orders.",
   },
   imageUnderVectors: { sv: "Ritas som vektorer: {modules}", en: "Drawn as vectors: {modules}" },
   // Delställverk (#87): the box at the top of Ställverket, the part's requests and Klara att skicka
-  partBox: { sv: "Delställverken", en: "The station's parts" },
+  partBox: { sv: "Delställverken", en: "The station’s parts" },
   partAsks: { sv: "{part} begär", en: "{part} requests" },
   approve: { sv: "Godkänn", en: "Approve" },
   deny: { sv: "Neka", en: "Refuse" },

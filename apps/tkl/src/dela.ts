@@ -252,7 +252,7 @@ export class DraftSaver {
         }
         if (this.pending) continue;
         this.pending = parts;
-        this.failed(error instanceof Error ? error.message : "TKL svarar inte.");
+        this.failed(error instanceof Error ? error.message : t("TKL svarar inte."));
         return false;
       }
     }

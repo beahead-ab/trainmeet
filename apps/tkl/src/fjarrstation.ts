@@ -111,7 +111,7 @@ const KIND_CODE: Record<AutomatKind, string> = { a1: "A1", a2: "A2", a3: "A3", a
 export const KIND_NAMES: Record<AutomatKind, string> = {
   a1: t("A1 enstaka möte"),
   a2: t("A2 enstaka förbigång"),
-  a3: "A3 automatdrift",
+  a3: t("A3 automatdrift"),
   an: t("AN automatdrift på nedspåret"),
   au: t("AU automatdrift på uppspåret"),
   local_release: t("Lokalfrigivningsautomat"),

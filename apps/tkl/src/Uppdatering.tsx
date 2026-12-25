@@ -110,7 +110,7 @@ export function Uppdatering({ info, connected }: { info: ProgramInfo; connected:
   const change = newer(status);
   const current = !!status?.latest && status.build === status.latest;
   const failed = status?.state === "failed";
-  const heading = busy ? "TKL uppdateras" : failed ? t("Uppdateringen avbröts") : change ? t("Ny version finns") :
+  const heading = busy ? t("TKL uppdateras") : failed ? t("Uppdateringen avbröts") : change ? t("Ny version finns") :
     manual ? t("Lokal installation") : current ? t("Du har den senaste versionen") : t("Programversion");
   const reload = info.locked || (status?.state === "done" && info.changed);
   const note = status?.message;

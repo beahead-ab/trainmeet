@@ -92,7 +92,7 @@ export function DelaStationen({ onChanged }: { onChanged?: () => void }) {
     } catch (error) {
       if (token !== reading.current) return;
       setRetryRead({ review, used });
-      const reason = error instanceof Error ? error.message : "TKL svarar inte.";
+      const reason = error instanceof Error ? error.message : t("TKL svarar inte.");
       setMessage((review ? t("Ditt äldre underlag stoppades. ") : used ? t("Delarna togs i bruk. ") : "") + reason);
     } finally {
       if (token === reading.current) setBusy(false);

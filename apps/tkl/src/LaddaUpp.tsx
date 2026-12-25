@@ -188,7 +188,7 @@ export function LaddaUpp({ onProposal, onClose }: {
   useEffect(() => {
     if (!job || !working(job)) return;
     timer.current = setTimeout(() => {
-      api.uploadJob(job.id).then(setUpload, (error: unknown) => setMessage(error instanceof Error ? error.message : "TKL svarar inte."));
+      api.uploadJob(job.id).then(setUpload, (error: unknown) => setMessage(error instanceof Error ? error.message : t("TKL svarar inte.")));
     }, POLL_MS);
     return () => {
       if (timer.current) clearTimeout(timer.current);

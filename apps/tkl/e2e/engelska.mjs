@@ -6,7 +6,11 @@ import { en } from "../src/engelska.ts";
 
 /** Det som TKL:s och Hubbens svar säger på svenska med samma ord som appen (#1098). Hubben är hubbens
  * eget namn när ingen har gett den ett annat. */
-const SERVERNS = /^Hubben$|^[Ss]pår \S+( › \S+)?$|^Växel \S+ är ändrad\.$|^Stationen är inte provad i Studio › Prova\.$|^\S+ lämnade tillbaka |^\S+: Växelgatan \S+ lagd mot /;
+const SERVERNS = /^Hubben$|^[Ss]pår \S+( › \S+)?$|^Växel \S+ är ändrad\.$|^Stationen är inte provad i Studio › Prova\.$|^\S+ lämnade tillbaka |^[^:]+: Växelgatan .+ lagd mot /;
+/** Knapparnas namn i Studio › Stream Deck skrivs av TKL:s server. Växel 42 är spåret efter växeln vid
+ * vändskivan, som stationen heter det. */
+const KNAPPARNA = /^(Tågknapp|Linjeknapp|Larm och klocka|Dagens väg|Dagens vägar|Favorit|Väster|Öster|Lös ut|Lös ut \(fast\)|Lös ut alla|Ankommit|Kör|Avbryt|Tillbaka|Lås|Noll|Nödutlösning|Läge|Nästa sida|Från skivan \d+|Alla|Platser|Plats \S+|Vägen \S+ → \S+ finns inte i stationsmodellen\.)$/;
+const NAMN = /^Växel 42$/;
 
 export async function engelska(context, { base, screenshot, paths, name }) {
   const page = await context.newPage();
@@ -24,9 +28,10 @@ export async function engelska(context, { base, screenshot, paths, name }) {
       for (const path of only.length ? only : paths) {
         await page.goto(base + path);
         await page.locator("main").first().waitFor();
-        // Sidorna frågar servern om och om igen, så nätet blir aldrig tyst.
-        await page.waitForTimeout(900);
-        await engelskSida(page, en, `${path} vid ${width} px`, SERVERNS).catch((error) => errors.push(error.message));
+        // Sidorna frågar servern om och om igen, så nätet blir aldrig tyst. Panelen och knapparna
+        // ritas när modellen och bilden av däcket är hämtade.
+        await page.waitForTimeout(2000);
+        await engelskSida(page, en, `${path} vid ${width} px`, { test: (text) => SERVERNS.test(text) || NAMN.test(text) || (path.endsWith("/stream-deck") && KNAPPARNA.test(text)) }).catch((error) => errors.push(error.message));
         number += 1;
         await screenshot(page, `engelska-${name}-${width}-${String(number).padStart(2, "0")}`);
       }
