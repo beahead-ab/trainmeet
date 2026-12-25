@@ -123,6 +123,23 @@ describe("Bana (S6, H47)", () => {
     expect(draw({ ...test, display: { ...test.display, reference_layout } } as Package)).not.toContain('class="mellanrum"');
   });
 
+  it("draws a clearance section without an explicit list of physical parts", () => {
+    const s = { ...pkg.sections![0]!, parts: [] };
+    const img = links({ ...pkg, sections: [s] });
+    expect(img.some(link => link.section === s && link.a === s.place_a && link.b === s.place_b)).toBe(true);
+  });
+
+  it("lays out a chain of 28 loops without enumerating every way through them", () => {
+    const paths = [["start", "j0"], ["j28", "end"]];
+    for (let i = 0; i < 28; i++) {
+      for (const which of ["a", "b"]) paths.push(["j" + i, which + i, "j" + (i + 1)]);
+    }
+    const test = schematic(paths);
+    const plan = layout(test);
+    expect(new Set([...plan.at.values()].map(xy => xy.join(","))).size).toBe(test.places.length);
+    expect(links(test)).toHaveLength(28 * 4 + 2);
+  });
+
   it("gives every branch its own space even beyond the first six rows", () => {
     const test = schematic(Array.from({ length: 32 }, (_, i) => ["hub", "s" + i]));
     const plan = layout(test);

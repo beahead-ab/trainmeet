@@ -41,6 +41,7 @@ from contracts.meet import (
 )
 from contracts.planning import (
     PLANNER,
+    AddSections,
     Alternative,
     Answer,
     AssemblyLayout,
@@ -93,8 +94,10 @@ from core.clock_pack import MEDIA as CLOCK_MEDIA
 from core.sqlite import connect, prepare, reading
 from core.station_tracks import station_track
 from planering import assembly, compare, sides
+from planering import sections as routes
 from planering.check import review
 from planering.sanity import deviations
+from planering.sections import PART_SOURCE
 
 RESERVED: Final = {"provbanan"}
 PDF: Final = "application/pdf"
@@ -683,6 +686,25 @@ class Planning:
             "INSERT OR REPLACE INTO source_file VALUES (?, ?, ?)", (meet_id, source.id, body)
         )
         return self._save(db, _laid_in(draft, source, result))
+
+    def add_sections(
+        self,
+        meet_id: str,
+        given: AddSections,
+        *,
+        guard: Callable[[], None] | None = None,
+    ) -> Draft:
+        """Validate the whole path before writing any of it, under the revision lock."""
+        with self._decision(meet_id, given.revision, guard) as (db, draft):
+            if draft.package is None:
+                raise PlanningError("Lägg till underlag först.")
+            try:
+                added = routes.from_path(draft.package, given)
+            except routes.InvalidPath as error:
+                raise PlanningError(str(error)) from error
+            updated = draft.model_copy(update={"added_sections": [*draft.added_sections, *added]})
+            answers = {q.id: q.answer for q in draft.questions if q.answer is not None}
+            return self._save(db, _replay(updated, answers))
 
     def change(
         self,
@@ -1713,12 +1735,13 @@ def _laid_in(draft: Draft, source: Source, result: ImportResult) -> Draft:
         report=report,
         changes=[c for c in kept if not isinstance(c, DutyVehicleChange) or _target(c)[1] in parts],
         taken=draft.taken,
+        added_sections=draft.added_sections,
         double_track_declined=draft.double_track_declined,
         let_stand=draft.let_stand,
         stations=draft.stations,
         assembly=draft.assembly,
     )
-    changed = _lay_taken(_replay(fresh, answers))
+    changed = _lay_taken(_replay(fresh, answers, previous=draft, replacing=draft.package))
     # Keep originals only across an identical duty and its exact referenced trains.
     # Never trust a checksum from a new source or infer a match by the printed number.
     if changed.package is None:
@@ -1753,7 +1776,7 @@ def _with_assembly(draft: Draft, source: Source, layout: AssemblyLayout) -> Draf
     updated = draft.model_copy(
         update={"sources": sources, "assembly": layout.model_copy(update={"source": source.id})}
     )
-    return _replay(updated, answers)
+    return _replay(updated, answers, previous=draft)
 
 
 def _lay_taken(draft: Draft) -> Draft:
@@ -1774,7 +1797,13 @@ def _lay_taken(draft: Draft) -> Draft:
     return draft.model_copy(update={"package": package, "taken": reviewed})
 
 
-def _replay(draft: Draft, answers: Mapping[str, str]) -> Draft:
+def _replay(
+    draft: Draft,
+    answers: Mapping[str, str],
+    *,
+    previous: Draft | None = None,
+    replacing: MeetPackage | None = None,
+) -> Draft:
     """The planner's changes and answers on top of what the sources gave. The stations are
     coupled anew each time, their parts first (PLAN-34), so that a change to a part's place
     counts as one to any other place."""
@@ -1807,9 +1836,51 @@ def _replay(draft: Draft, answers: Mapping[str, str]) -> Draft:
     pool = {s.outside.station_id: s for s in draft.stations}
     places, part_questions, part_facts = _parts(places, coupled, pool, answers)
     facts.update({fact.ref: fact for fact in part_facts})
+    if draft.added_sections:
+        # Recreate a planner's path after the coupled station parts exist and before CAD
+        # measures it. Never remove a real source entry just because it reused our ID.
+        if replacing is None:
+            for item in draft.added_sections:
+                sections.pop(item.id, None)
+        kept_routes, lost_routes = routes.carry(
+            draft.added_sections, replacing or package, places, sections.values()
+        )
+        if lost_routes:
+            if replacing is None:
+                raise PlanningError("Kopplingen skulle ändra en egen sträcka. " + lost_routes[0])
+            kept_ids = {item.id for item in kept_routes}
+            removed = {item.id for item in draft.added_sections if item.id not in kept_ids}
+            assert draft.report is not None
+            report = draft.report.model_copy(
+                update={"left_out": [*draft.report.left_out, *lost_routes]}
+            )
+            draft = draft.model_copy(
+                update={
+                    "report": report,
+                    "added_sections": kept_routes,
+                    "changes": [
+                        c
+                        for c in draft.changes
+                        if not isinstance(c, SectionChange | SectionTracksChange)
+                        or c.section not in removed
+                    ],
+                    "double_track_declined": {
+                        k: v for k, v in draft.double_track_declined.items() if k not in removed
+                    },
+                }
+            )
+        for item in kept_routes:
+            sections[item.id] = item
+            for ref in [f"section:{item.id}", *(f"part:{p.id}" for p in item.parts)]:
+                facts[ref] = Fact(ref=ref, certainty=Certainty.CONFIRMED, origins=planner)
     # CAD:s anläggning (CAD-11): laid on anew each time, before the planner's changes, so that
     # the planner's own choice of single or double track counts over the answer, and a length
     # can be confirmed.
+    # CAD may have replaced the package's reference coordinates. Start from
+    # the imported ones on every replay. Older drafts did not retain them.
+    source_layout = draft.source_layout
+    if source_layout is None:
+        source_layout = {} if assembly.MAP in facts else package.display.reference_layout
     facts = {ref: fact for ref, fact in facts.items() if not assembly.is_cad_fact(ref)}
     laid: assembly.Laid | None = None
     if draft.assembly is not None:
@@ -1817,6 +1888,20 @@ def _replay(draft: Draft, answers: Mapping[str, str]) -> Draft:
         laid = assembly.lay(places, sections, draft.assembly, answers, source)
         sections = laid.sections
         facts.update({fact.ref: fact for fact in laid.facts})
+        # ConfirmChange names the fact, not its value. Retire obsolete confirmations
+        # now, so that a later import cannot resurrect them by reusing a section id.
+        still_same = assembly.same_lengths(previous or draft, draft.assembly, laid)
+        changes = [
+            c
+            for c in draft.changes
+            if not (
+                isinstance(c, ConfirmChange)
+                and c.confirm.startswith("section:")
+                and c.confirm.endswith(".length")
+                and c.confirm not in still_same
+            )
+        ]
+        draft = draft.model_copy(update={"changes": changes})
     about = dict(package.about)
     attachments = list(package.attachments)
     meet = draft.meet
@@ -1970,7 +2055,7 @@ def _replay(draft: Draft, answers: Mapping[str, str]) -> Draft:
                 ref=f"train_type:{rule.code}", certainty=Certainty.CONFIRMED, origins=origins
             )
         rules.append(rule)
-    display = package.display
+    display = package.display.model_copy(update={"reference_layout": source_layout})
     attachments = [a for a in attachments if a.id != assembly.ATTACHMENT]
     if laid is not None:
         if laid.layout is not None:
@@ -2000,6 +2085,10 @@ def _replay(draft: Draft, answers: Mapping[str, str]) -> Draft:
             "questions": questions,
             "rulebook": draft.rulebook.model_copy(update={"train_types": rules}),
             "lengths": laid.lengths if laid is not None else [],
+            "source_layout": source_layout
+            if laid is not None and laid.layout is not None
+            else None,
+            "cad_places": laid.matched if laid is not None else {},
         }
     )
 
@@ -2008,7 +2097,6 @@ STATION_TRACK: Final = "station_track"
 STATION_PART: Final = "station_part"
 NEW_PART: Final = "new"
 """The answer that a place of the plan is not the part: the part gets a place of its own."""
-PART_SOURCE: Final = "station_part"
 """source_ids key of a place made from a station's part: the part's id."""
 
 

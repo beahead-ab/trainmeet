@@ -151,10 +151,14 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
   // publishes only with Får publicera at the meet, and only Administratör withdraws.
   const mine = !loggedIn || meet === null ? undefined : meets?.find((summary) => summary.meet.id === meet);
   const planner = owner || (mine?.may_plan ?? false);
-  const admin = planner && home?.here === true && !changed;
   const mayPublish = owner || (mine?.may_publish ?? false);
   const mayWithdraw = owner || (mine?.may_withdraw ?? false);
   const [draft, setDraft] = useState<Draft | null>(null);
+  // A failed reread in Bana applies to the shared draft. Changing tabs must
+  // not make the same old copy writable. A successful GET replaces it.
+  const [unverified, setUnverified] = useState<Draft | null>(null);
+  const stale = draft !== null && unverified === draft;
+  const admin = planner && home?.here === true && !changed && !stale;
   const [check, setCheck] = useState<Check | null>(null);
   const [checkFailed, setCheckFailed] = useState(false);
   const [reviewedRevision, setReviewedRevision] = useState<number | null>(null);
@@ -325,7 +329,8 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
   };
 
   const onPublish = async (note: string) => {
-    if (!meet || !draft || busy || !check || outdated || check.revision !== draft.revision) return;
+    if (!admin || !mayPublish || !meet || !draft || busy || !check || outdated || check.revision !== draft.revision) return;
+    setOk(false);
     setDecisionNotice(null);
     setBusy(true);
     let published: Version | null = null;
@@ -333,7 +338,13 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
       try {
         published = await planning.publish(meet, check.revision, note);
       } catch (error) {
-        throw await reviewConflict(error, meet, setDraft);
+        // The new version may already exist when its reply is lost. Refresh
+        // history below, but never infer authorship from the next number.
+        const reason = error instanceof Problem && (error.status === 0 || error.status >= 500)
+          ? new Problem("Publiceringen kunde inte bekräftas. Kontrollera vad som har publicerats innan du försöker igen.", error.status)
+          : await reviewConflict(error, meet, setDraft);
+        if (reason instanceof Problem) setDecisionNotice({ area: "publish", message: reason.message });
+        throw reason;
       }
     });
     if (published) tell(`Version ${(published as Version).number} är publicerad.`, true);
@@ -434,10 +445,18 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
     setBusy(false);
   };
 
+  const message = (
+    <p id="message" className={"meddelande" + (ok ? " ok" : "")} role="alert">
+      {hubState.message}
+    </p>
+  );
   return (
     <>
       <Sidhuvud {...hubState.header({ current: route.page === "traffar" ? "/planering" : `/planering/${encodeURIComponent(route.meet)}/${route.page}`, viewed: meet, navigate })} />
       <main id="innehall" className="planering">
+        {stale && route.page !== "bana" && (
+          <p className="kort varning" role="status">Det gick inte att hämta utkastet efter ditt försök i Bana. Ladda om sidan för att se det aktuella underlaget.</p>
+        )}
         {changed && <p className="kort varning" role="status">Träffens hem har ändrats. Dina osparade ändringar visas bara här. Anteckna dem innan du laddar om sidan.</p>}
         {meet && !home && <p role="status">Kontrollerar träffens hem. Du kan läsa under tiden.</p>}
         {meet && home && !home.here && <p className="kort varning" role="status">Träffens hem är {home.hub_name}. Här kan du läsa. Gör ändringar och publicera där.</p>}
@@ -479,8 +498,12 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
             onFail={fail}
           />
         )}
+        {route.page === "bana" && message}
         {route.page === "bana" && (
           <BanaPage
+            stale={stale}
+            onUnavailable={() => setUnverified(draft)}
+            refreshHome={refresh}
             admin={admin}
             meet={route.meet}
             draft={draft}
@@ -558,9 +581,7 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
             onTakeBack={(deviation) => void onLetStand(deviation, false)}
           />
         )}
-        <p id="message" className={"meddelande" + (ok ? " ok" : "")} role="alert">
-          {hubState.message}
-        </p>
+        {route.page !== "bana" && message}
       </main>
     </>
   );
