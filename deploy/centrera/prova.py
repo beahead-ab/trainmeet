@@ -48,6 +48,7 @@ ADDRESSES = {
     "CATALOG_ID_ISSUER": "/.well-known/openid-configuration",
     "CAD_ID_ISSUER": "/.well-known/openid-configuration",
     "ID_API_CATALOG": "/healthz",
+    "ID_API_CAD": "/healthz",
     "CATALOG_ID_API": "/healthz",
     "CAD_ID_API": "/healthz",
     "TRAINMEET_ID_ISSUER": "/.well-known/openid-configuration",

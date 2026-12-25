@@ -2,12 +2,14 @@
 
 ID's API does it in repeatable steps: Catalog removes the person's fleet
 and the fleets of the clubs that go with the account; Keycloak removes the account; and ID's own
-database removes the person, those clubs, their meets and every role on them. Each connected
-Hub gets its own durable deletion notice in that same transaction. If Catalog or
-Keycloak does not answer, nothing more is done, and the person can try again.
+database removes the person, those clubs, their meets and every role on them. CAD and each
+connected Hub get their own durable deletion notice in that same transaction, and are told until
+they have acknowledged it: CAD takes away the modules, the Hub the stations and the driver
+profiles. If Catalog or Keycloak does not answer, nothing more is done, and the person can try
+again.
 
-ID's API talks to Keycloak and Catalog with a token of its own, from client credentials for the
-client "id". Its service account has one role in Keycloak: manage-users (realm update 5).
+ID's API talks to Keycloak, Catalog and CAD with a token of its own, from client credentials for
+the client "id". Its service account has one role in Keycloak: manage-users (realm update 5).
 """
 
 from __future__ import annotations
@@ -23,6 +25,7 @@ from uuid import UUID
 import httpx
 import jwt
 
+from contracts.cad import CadExport
 from contracts.catalog import CatalogExport
 from contracts.id import Account, AccountExport, HubExport, ProblemCode, RemovalPlan
 from id import driver_cards
@@ -30,6 +33,9 @@ from id.roles import Asker, Refused, Roles
 from id.settings import Settings
 
 LOGGER = logging.getLogger("id.accounts")
+
+CAD = "cad"
+"""CAD's row in the queue hub_removal, one per owner; a Hub's is its address, hashed."""
 
 
 def unavailable(what: str) -> Refused:
@@ -90,10 +96,11 @@ class Accounts:
     def _deliver(self, person: UUID, target: str) -> bool:
         # No network call under a database lock. Redelivery after a lost
         # acknowledgement or restart must be harmless.
-        url = self._hubs.get(target)
         done = False
-        if url:
-            with suppress(httpx.HTTPError):
+        with suppress(httpx.HTTPError, Refused):
+            if target == CAD:
+                done = self._tell_cad(person)
+            elif url := self._hubs.get(target):
                 done = self._hub(url, "removed", person).status_code == 204
         with self.roles.db.transaction() as conn:
             if done:
@@ -109,11 +116,22 @@ class Accounts:
                 ).fetchone()
                 if row:
                     LOGGER.warning(
-                        "Hubb %s har inte bekräftat efter %s försök. ID provar igen.",
-                        target[:12],
+                        "%s har inte bekräftat efter %s försök. ID provar igen.",
+                        "CAD" if target == CAD else f"Hubb {target[:12]}",
                         row["attempts"],
                     )
         return done
+
+    def _tell_cad(self, owner: UUID) -> bool:
+        if self.settings.cad is None:
+            return False
+        answer = self.http.post(
+            f"{self.settings.cad}/api/cad/1/id/removed",
+            json={"owners": [str(owner)]},
+            headers=self._bearer(),
+            follow_redirects=False,
+        )
+        return answer.status_code == 200
 
     def retry(self, stop: threading.Event) -> None:
         while not stop.wait(30):
@@ -151,6 +169,19 @@ class Accounts:
             except (httpx.HTTPError, ValueError) as error:
                 LOGGER.warning("Catalogs del av filen: %s", type(error).__name__)
                 raise unavailable("Catalog") from error
+        cad: CadExport | None = None
+        if self.settings.cad:
+            try:
+                answer = self.http.get(
+                    f"{self.settings.cad}/api/cad/1/id/export",
+                    params={"person": str(asker.id)},
+                    headers=self._bearer(),
+                )
+                answer.raise_for_status()
+                cad = CadExport.model_validate(answer.json())
+            except (httpx.HTTPError, ValueError) as error:
+                LOGGER.warning("CAD:s del av filen: %s", type(error).__name__)
+                raise unavailable("CAD") from error
         hubs = []
         for url in self.settings.hubs:
             try:
@@ -167,12 +198,13 @@ class Accounts:
             invitations=invitations,
             meets=meets,
             catalog=catalog,
+            cad=cad,
             hubs=hubs,
             driver_profile=driver_cards.read(self.roles.db, asker.id).profile,
         )
 
     def remove(self, asker: Asker) -> bool:
-        """True when at least one Hub has not yet acknowledged."""
+        """True when CAD or at least one Hub has not yet acknowledged."""
         plan = self.roles.removal_plan(asker.id)
         if plan.clubs_blocking:
             names = ", ".join(club.name for club in plan.clubs_blocking)
@@ -201,10 +233,13 @@ class Accounts:
         except httpx.HTTPError as error:
             LOGGER.warning("Keycloak tog inte bort kontot: %s", type(error).__name__)
             raise unavailable("TrainMeet ID") from error
-        self.roles.remove_person(asker.id, asker.email, clubs, tuple(self._hubs))
+        targets = [(asker.id, target) for target in self._hubs]
+        if self.settings.cad:
+            targets += [(owner, CAD) for owner in owners]
+        self.roles.remove_person(asker.id, asker.email, clubs, targets)
         pending = False
-        for target in self._hubs:
-            if not self._deliver(asker.id, target):
+        for owner, target in targets:
+            if not self._deliver(owner, target):
                 pending = True
         LOGGER.info("Ett konto är borttaget, med %d klubbar.", len(clubs))
         return pending

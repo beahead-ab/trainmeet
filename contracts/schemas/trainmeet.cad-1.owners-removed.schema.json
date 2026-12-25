@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.cad-1.owners-removed.schema.json",
+  "title": "trainmeet.cad-1.owners-removed",
+  "additionalProperties": true,
+  "description": "These owners are gone: a removed account, and the clubs that went with it (ID13).",
+  "properties": {
+    "owners": {
+      "items": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "maxItems": 50,
+      "minItems": 1,
+      "title": "Owners",
+      "type": "array"
+    }
+  },
+  "required": [
+    "owners"
+  ],
+  "type": "object"
+}

@@ -692,6 +692,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cad/1/id/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["cadExportForId"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cad/1/id/removed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["cadRemovedById"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cad/1/assemblies/{assembly}/dxf": {
         parameters: {
             query?: never;
@@ -4798,6 +4830,787 @@ export interface components {
              * Format: uuid
              */
             id: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * CadExport
+         * @description What CAD holds for the person, for the file they fetch in TrainMeet ID before removing
+         *     the account. The photos, the DXF and the drawings are fetched in CAD.
+         */
+        "trainmeet.cad-1.export": {
+            /**
+             * Owner
+             * Format: uuid
+             */
+            owner: string;
+            /** Modules */
+            modules?: components["schemas"]["trainmeet.cad-1.export.ExportedModule"][];
+            /** Assemblies */
+            assemblies?: components["schemas"]["trainmeet.cad-1.export.ExportedAssembly"][];
+            /**
+             * Anyrail Files
+             * @description The names of the AnyRail files the person has read in.
+             */
+            anyrail_files?: string[];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * ArcSegment
+         * @description ARC: a circular piece of track centre, in mm, as DXF's ARC. clockwise is as the drawing
+         *     shows it, with y down.
+         */
+        "trainmeet.cad-1.export.ArcSegment": {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "arc";
+            /** Start */
+            start: [
+                number,
+                number
+            ];
+            /** End */
+            end: [
+                number,
+                number
+            ];
+            /** Center */
+            center: [
+                number,
+                number
+            ];
+            /** Radius */
+            radius: number;
+            /** Clockwise */
+            clockwise: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * Certainty
+         * @description How sure a fact is, as in the import and the photo chain (bildkedjan, principle 4).
+         * @enum {string}
+         */
+        "trainmeet.cad-1.export.Certainty": "certain" | "probable" | "uncertain" | "confirmed";
+        /**
+         * Curve
+         * @description Kurvmodul: track 1's radius and the angle, from the string and sagitta or given directly.
+         *     With Kant 1 as the outer edge the curve turns right seen from gable A, as in the drawing.
+         */
+        "trainmeet.cad-1.export.Curve": {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "curve";
+            /**
+             * Radius
+             * @description Track 1's centre line, in mm.
+             */
+            radius: number;
+            /**
+             * Angle
+             * @description The angle, in degrees.
+             */
+            angle: number;
+            /**
+             * Width
+             * @description The module body's width, Kant 1 to the other edge.
+             */
+            width: number;
+            /** @default outer */
+            edge: components["schemas"]["trainmeet.cad-1.export.EdgeSide"];
+            /** @default bent */
+            sides: components["schemas"]["trainmeet.cad-1.export.CurveSides"];
+            /**
+             * @description The string and sagitta the radius and angle came from.
+             * @default null
+             */
+            measured: components["schemas"]["trainmeet.cad-1.export.CurveMeasure"] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * CurveMeasure
+         * @description The owner's measurement of a curve: a string between track 1's centre at A and B, and the
+         *     sagitta (pilhöjd) from the string's middle to the track (CADMOB-03).
+         */
+        "trainmeet.cad-1.export.CurveMeasure": {
+            /** Chord */
+            chord: number;
+            /** Sagitta */
+            sagitta: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * CurveSides
+         * @description The box's long sides.
+         * @enum {string}
+         */
+        "trainmeet.cad-1.export.CurveSides": "bent" | "straight";
+        /**
+         * EdgeSide
+         * @description Which edge of a curve module is Kant 1.
+         * @enum {string}
+         */
+        "trainmeet.cad-1.export.EdgeSide": "outer" | "inner";
+        /** ExportedAssembly */
+        "trainmeet.cad-1.export.ExportedAssembly": {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            scale: components["schemas"]["trainmeet.cad-1.export.Scale"];
+            /** Modules */
+            modules: components["schemas"]["trainmeet.cad-1.export.PlacedModule"][];
+            /** Joints */
+            joints: components["schemas"]["trainmeet.cad-1.export.Joint"][];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Changed At
+             * Format: date-time
+             */
+            changed_at: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * ExportedModule
+         * @description A module in the person's file: the newest version, as geometry (CAD-08).
+         */
+        "trainmeet.cad-1.export.ExportedModule": {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Number
+             * @description M-001, per owner.
+             */
+            number: string;
+            /** Name */
+            name: string;
+            owner: components["schemas"]["trainmeet.cad-1.export.Owner"];
+            visibility: components["schemas"]["trainmeet.cad-1.export.Visibility"];
+            scale: components["schemas"]["trainmeet.cad-1.export.Scale"];
+            /** Shape */
+            shape: components["schemas"]["trainmeet.cad-1.export.Straight"] | components["schemas"]["trainmeet.cad-1.export.Curve"] | components["schemas"]["trainmeet.cad-1.export.Trapezoid"];
+            /** Gables */
+            gables: components["schemas"]["trainmeet.cad-1.export.GableLabel"][];
+            graph: components["schemas"]["trainmeet.cad-1.export.TrackGraph"];
+            status: components["schemas"]["trainmeet.cad-1.export.ModuleStatus"];
+            /** Version */
+            version: number;
+            /**
+             * Photographed
+             * @description Verifierad mot foto (part c). Dashed track until then.
+             * @default false
+             */
+            photographed: boolean;
+            /**
+             * Track Length
+             * @description The track pieces' length, in mm.
+             */
+            track_length: number;
+            /**
+             * Changed At
+             * Format: date-time
+             */
+            changed_at: string;
+            /**
+             * Positions
+             * @description The gables with their tracks' places, in mm.
+             */
+            positions: components["schemas"]["trainmeet.cad-1.export.Gable"][];
+            /** Versions */
+            versions: number;
+            /**
+             * Approved Version
+             * @default null
+             */
+            approved_version: number | null;
+            /**
+             * Photos
+             * @description Measuring images CAD has. They are not in the file.
+             */
+            photos: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * Gable
+         * @description Gavel: a module's end, with its norm, its profile and where the tracks go through it, in
+         *     mm from Kant 1, track 1 nearest Kant 1. Without a profile it is an own gable, measured here.
+         */
+        "trainmeet.cad-1.export.Gable": {
+            end: components["schemas"]["trainmeet.cad-1.export.GableEnd"];
+            /** @default null */
+            norm: components["schemas"]["trainmeet.cad-1.export.Norm"] | null;
+            /**
+             * Profile
+             * @description Null: egen gavel.
+             * @default null
+             */
+            profile: string | null;
+            /** Tracks */
+            tracks?: number[];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * GableEnd
+         * @enum {string}
+         */
+        "trainmeet.cad-1.export.GableEnd": "A" | "B";
+        /**
+         * GableLabel
+         * @description A gable as the library shows it: "FREMO dubbelspår", "Egen gavel · 3 spår".
+         */
+        "trainmeet.cad-1.export.GableLabel": {
+            end: components["schemas"]["trainmeet.cad-1.export.GableEnd"];
+            /** Label */
+            label: string;
+            /** @default null */
+            norm: components["schemas"]["trainmeet.cad-1.export.Norm"] | null;
+            /**
+             * Profile
+             * @default null
+             */
+            profile: string | null;
+            /** Tracks */
+            tracks: number[];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * GraphLabel
+         * @description Etikett: a text in the drawing at a point in mm, on a piece or a switch or free
+         *     (bildkedjan, R4 and point 21). The Text tool writes them. In a drawing read for Studio the
+         *     point is in the drawing's own coordinates, ref is the object code tied it to (the nearest
+         *     one), and read_by says how the text was read.
+         */
+        "trainmeet.cad-1.export.GraphLabel": {
+            /** Id */
+            id: string;
+            /** Text */
+            text: string;
+            /** At */
+            at: [
+                number,
+                number
+            ];
+            /**
+             * Ref
+             * @description The piece, switch, node or symbol it names.
+             * @default null
+             */
+            ref: string | null;
+            /** @default null */
+            origin: components["schemas"]["trainmeet.cad-1.export.GraphOrigin"] | null;
+            /**
+             * @description Textlager, OCR eller AI; null: written in CAD.
+             * @default null
+             */
+            read_by: components["schemas"]["trainmeet.cad-1.export.ReadBy"] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * GraphNode
+         * @description Nod: where pieces meet or end. A track at a gable is a module joint with its gable and
+         *     its track number there. A turntable is a node at its pit's centre with the pit's diameter:
+         *     its radial tracks end there, over the bridge.
+         */
+        "trainmeet.cad-1.export.GraphNode": {
+            /** Id */
+            id: string;
+            type: components["schemas"]["trainmeet.cad-1.export.NodeType"];
+            /** At */
+            at: [
+                number,
+                number
+            ];
+            /** @default null */
+            gable: components["schemas"]["trainmeet.cad-1.export.GableEnd"] | null;
+            /**
+             * Track
+             * @description Spår n i gaveln.
+             * @default null
+             */
+            track: number | null;
+            /**
+             * Diameter
+             * @description Vändskivans diameter, mm.
+             * @default null
+             */
+            diameter: number | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** GraphOrigin */
+        "trainmeet.cad-1.export.GraphOrigin": {
+            source: components["schemas"]["trainmeet.cad-1.export.GraphSource"];
+            certainty: components["schemas"]["trainmeet.cad-1.export.Certainty"];
+            /**
+             * Ref
+             * @description The part's own id in the source, kept as its origin: AnyRail's part ids (ANYRAIL-07), joined by + when one piece holds several.
+             * @default null
+             */
+            ref: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * GraphPiece
+         * @description Spårbit: track centre from one node to another, as LINE and ARC segments in order.
+         */
+        "trainmeet.cad-1.export.GraphPiece": {
+            /** Id */
+            id: string;
+            /** Start */
+            start: string;
+            /** End */
+            end: string;
+            /** Segments */
+            segments: (components["schemas"]["trainmeet.cad-1.export.LineSegment"] | components["schemas"]["trainmeet.cad-1.export.ArcSegment"])[];
+            /**
+             * Track
+             * @description Spårnummer, när ägaren har gett det.
+             * @default null
+             */
+            track: string | null;
+            /** @default null */
+            origin: components["schemas"]["trainmeet.cad-1.export.GraphOrigin"] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * GraphSource
+         * @description Where a piece of the graph comes from.
+         * @enum {string}
+         */
+        "trainmeet.cad-1.export.GraphSource": "measures" | "photo" | "sketch" | "anyrail" | "drawn" | "drawing";
+        /**
+         * GraphSwitch
+         * @description Växel, korsningsväxel eller korsning, at a node: the station model's Switch with CAD's
+         *     ids. The diverging leg's radius and angle, when known. The node is the points (tungspetsen);
+         *     the diverging leg leaves the through track tangentially toward gable A or B (lärdomarna,
+         *     Växlar). design is the switch type from the switch library (Växeltyp), null while Okänd.
+         */
+        "trainmeet.cad-1.export.GraphSwitch": {
+            /** Id */
+            id: string;
+            /** Node */
+            node: string;
+            type: components["schemas"]["trainmeet.cad-1.export.SwitchType"];
+            /**
+             * Trunk
+             * @default null
+             */
+            trunk: string | null;
+            /**
+             * Straight
+             * @default null
+             */
+            straight: string | null;
+            /**
+             * Diverging
+             * @default null
+             */
+            diverging: string | null;
+            /**
+             * Radius
+             * @default null
+             */
+            radius: number | null;
+            /**
+             * Angle
+             * @default null
+             */
+            angle: number | null;
+            /** @default null */
+            origin: components["schemas"]["trainmeet.cad-1.export.GraphOrigin"] | null;
+            /**
+             * Number
+             * @description Växelnummer.
+             * @default null
+             */
+            number: string | null;
+            /**
+             * Design
+             * @description Växeltyp; null: Okänd.
+             * @default null
+             */
+            design: string | null;
+            /**
+             * @description The gable the diverging leg heads for.
+             * @default null
+             */
+            toward: components["schemas"]["trainmeet.cad-1.export.GableEnd"] | null;
+            /**
+             * Locked
+             * @description Lås växelns läge när kurvorna räknas om: Lås mått keeps the points where they are.
+             * @default false
+             */
+            locked: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * GraphSymbol
+         * @description Symbol: a figure in a drawing (a signal figure, a triangle, a circle), with its class from
+         *     the catalogue, the way it faces, the track it stands by and how sure the class is (R3, R4).
+         *     A signal's name and address are those read from its label, when there is one.
+         */
+        "trainmeet.cad-1.export.GraphSymbol": {
+            /** Id */
+            id: string;
+            kind: components["schemas"]["trainmeet.cad-1.export.SymbolKind"];
+            /**
+             * @description The catalogue's class.
+             * @default null
+             */
+            signal: components["schemas"]["trainmeet.cad-1.export.SignalType"] | null;
+            /**
+             * Lamps
+             * @description Hsi 2, Hsi 4 …
+             * @default null
+             */
+            lamps: number | null;
+            /**
+             * Facing
+             * @description The way it applies: trains going east or west.
+             * @default null
+             */
+            facing: ("east" | "west") | null;
+            /** At */
+            at: [
+                number,
+                number
+            ];
+            /**
+             * Piece
+             * @description The track it stands by.
+             * @default null
+             */
+            piece: string | null;
+            /**
+             * Name
+             * @default null
+             */
+            name: string | null;
+            /**
+             * Address
+             * @default null
+             */
+            address: number | null;
+            /**
+             * Label
+             * @description The label it was named by.
+             * @default null
+             */
+            label: string | null;
+            /**
+             * Shape
+             * @description What it looks like: signalfigur, ▲, ● …
+             * @default null
+             */
+            shape: string | null;
+            /** @default null */
+            origin: components["schemas"]["trainmeet.cad-1.export.GraphOrigin"] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * Joint
+         * @description Skarv: two modules' gables together, at an angle (CAD-06). The angle turns b's module
+         *     counterclockwise about the middle of the tracks in the joint; 0 is flush.
+         */
+        "trainmeet.cad-1.export.Joint": {
+            a: components["schemas"]["trainmeet.cad-1.export.JointEnd"];
+            b: components["schemas"]["trainmeet.cad-1.export.JointEnd"];
+            /**
+             * Angle
+             * @description What the joint adds, in degrees counterclockwise.
+             * @default 0
+             */
+            angle: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * JointEnd
+         * @description One side of a joint: a module in the assembly, and its gable.
+         */
+        "trainmeet.cad-1.export.JointEnd": {
+            /**
+             * Module
+             * Format: uuid
+             */
+            module: string;
+            gable: components["schemas"]["trainmeet.cad-1.export.GableEnd"];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * LineSegment
+         * @description LINE: a straight piece of track centre, in mm.
+         */
+        "trainmeet.cad-1.export.LineSegment": {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "line";
+            /** Start */
+            start: [
+                number,
+                number
+            ];
+            /** End */
+            end: [
+                number,
+                number
+            ];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * ModuleStatus
+         * @enum {string}
+         */
+        "trainmeet.cad-1.export.ModuleStatus": "draft" | "approved";
+        /**
+         * NodeType
+         * @description What is at a node. A node joins track pieces; how many depends on the type.
+         * @enum {string}
+         */
+        "trainmeet.cad-1.export.NodeType": "switch" | "crossing" | "signal_point" | "block_boundary" | "module_joint" | "joint" | "stop_point" | "buffer_stop" | "line_exit" | "turntable";
+        /**
+         * Norm
+         * @description A gable's norm: the organisation whose rules the gable follows (CAD9, CAD11, CAD12).
+         * @enum {string}
+         */
+        "trainmeet.cad-1.export.Norm": "fremo" | "mmm" | "usms" | "club" | "fremo_spur_0" | "fremo_n";
+        /**
+         * Owner
+         * @description Who owns a module or an own gable profile: a person or a club in TrainMeet ID.
+         */
+        "trainmeet.cad-1.export.Owner": {
+            kind: components["schemas"]["trainmeet.cad-1.export.OwnerKind"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * OwnerKind
+         * @enum {string}
+         */
+        "trainmeet.cad-1.export.OwnerKind": "person" | "club";
+        /**
+         * PlacedModule
+         * @description A module in an assembly, at the version it pinned (CAD-21), shifted and turned.
+         */
+        "trainmeet.cad-1.export.PlacedModule": {
+            /**
+             * Module
+             * Format: uuid
+             */
+            module: string;
+            /** Version */
+            version: number;
+            /**
+             * At
+             * @description Where the module's origin (gable A at Kant 1) lies, in mm.
+             */
+            at: [
+                number,
+                number
+            ];
+            /**
+             * Angle
+             * @description The module's turn, in degrees, counterclockwise.
+             */
+            angle: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * ReadBy
+         * @description How a label's text came out of a drawing (bildkedjan R4): the PDF's or SVG's own text
+         *     layer, read by code; OCR; or transcribed by AI from a raster page.
+         * @enum {string}
+         */
+        "trainmeet.cad-1.export.ReadBy": "text_layer" | "ocr" | "ai";
+        /**
+         * Scale
+         * @description The module's scale (CAD10, CAD12).
+         * @enum {string}
+         */
+        "trainmeet.cad-1.export.Scale": "H0" | "N" | "0";
+        /**
+         * SignalType
+         * @description The signal catalogue (§2). New types are added here for all stations (STD-19).
+         * @enum {string}
+         */
+        "trainmeet.cad-1.export.SignalType": "hsi" | "hdvsi" | "dvsi" | "fsi" | "stop_lamp";
+        /**
+         * Straight
+         * @description Rak modul: length × width.
+         */
+        "trainmeet.cad-1.export.Straight": {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "straight";
+            /**
+             * Length
+             * @description Along Kant 1, gable A to gable B.
+             */
+            length: number;
+            /**
+             * Width
+             * @description Gable width, Kant 1 to the far side.
+             */
+            width: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * SwitchType
+         * @description Växeltyp (RS1).
+         * @enum {string}
+         */
+        "trainmeet.cad-1.export.SwitchType": "ordinary" | "y" | "single_slip" | "double_slip" | "crossing";
+        /**
+         * SymbolKind
+         * @description What a symbol in a drawing is, classed against the standard interlocking's catalogue
+         *     (bildkedjan R3, contracts/station_model.py).
+         * @enum {string}
+         */
+        "trainmeet.cad-1.export.SymbolKind": "signal" | "buffer_stop" | "unknown";
+        /**
+         * TrackGraph
+         * @description Spårgraf: what CAD sends to Studio (CAD-10). Ids are never changed when the module is
+         *     redrawn, and never used again for something else (CAD-20). geometry is "mm" for a module's
+         *     real geometry; a drawing read by the photo chain for Studio gives "schema" (bildkedjan, 21),
+         *     in the drawing's own coordinates with y down, with its labels and its symbols, and line exits
+         *     and buffer stops at the tracks' ends. The same format goes both ways to Studio.
+         *     complete is false while the tracks between the gables are unknown: a module from measures
+         *     whose gables differ waits for its photo or its drawing. A module's turntable is a node at the
+         *     pit's centre with its diameter, and its radial tracks end there (CAD_NODE_TYPES).
+         */
+        "trainmeet.cad-1.export.TrackGraph": {
+            /**
+             * Geometry
+             * @default mm
+             * @enum {string}
+             */
+            geometry: "mm" | "schema";
+            /** Nodes */
+            nodes?: components["schemas"]["trainmeet.cad-1.export.GraphNode"][];
+            /** Pieces */
+            pieces?: components["schemas"]["trainmeet.cad-1.export.GraphPiece"][];
+            /** Switches */
+            switches?: components["schemas"]["trainmeet.cad-1.export.GraphSwitch"][];
+            /** Labels */
+            labels?: components["schemas"]["trainmeet.cad-1.export.GraphLabel"][];
+            /**
+             * Symbols
+             * @description Symbols read from a drawing (bildkedjan R3, 21).
+             */
+            symbols?: components["schemas"]["trainmeet.cad-1.export.GraphSymbol"][];
+            /**
+             * Complete
+             * @default true
+             */
+            complete: boolean;
+            /**
+             * Issued
+             * @description Ids issued so far; the next is one more.
+             * @default 0
+             */
+            issued: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * Trapezoid
+         * @description A trapezoid, as MMM's (685 × 480/280): the gables parallel, length apart, width_a and
+         *     width_b wide. Gable B's corner at Kant 1 lies offset mm from gable A's across the module (y
+         *     down), the förskjutning the photo test solved for (lärdomarna, Trapets). With offset 0 Kant 1
+         *     is straight and at right angles to the gables, and only the far side slants. A track at the
+         *     same distance from Kant 1 in both gables of a slanting Kant 1 has to bend: Lås mått makes it
+         *     straight, arc, straight, arc, straight (CAD-24).
+         */
+        "trainmeet.cad-1.export.Trapezoid": {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "trapezoid";
+            /** Length */
+            length: number;
+            /** Width A */
+            width_a: number;
+            /** Width B */
+            width_b: number;
+            /**
+             * Offset
+             * @description Förskjutning: gable B's Kant 1 corner across the module from gable A's, mm.
+             * @default 0
+             */
+            offset: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * Visibility
+         * @description Vem ser modulen (CAD-05): bara jag, min klubb, alla i TrainMeet.
+         * @enum {string}
+         */
+        "trainmeet.cad-1.export.Visibility": "me" | "club" | "all";
+        /**
+         * OwnersRemoved
+         * @description These owners are gone: a removed account, and the clubs that went with it (ID13).
+         */
+        "trainmeet.cad-1.owners-removed": {
+            /** Owners */
+            owners: string[];
+        } & {
+            [key: string]: unknown;
+        };
+        /** RemovedCount */
+        "trainmeet.cad-1.removed-count": {
+            /**
+             * Removed
+             * @description How many of the owners CAD had something of.
+             */
+            removed: number;
         } & {
             [key: string]: unknown;
         };
@@ -17788,6 +18601,115 @@ export interface operations {
             };
             /** @description CAD säger nej */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.cad-1.problem"];
+                };
+            };
+        };
+    };
+    cadExportForId: {
+        parameters: {
+            query?: {
+                person?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.cad-1.export"];
+                };
+            };
+            /** @description CAD säger nej */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.cad-1.problem"];
+                };
+            };
+            /** @description CAD säger nej */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.cad-1.problem"];
+                };
+            };
+            /** @description CAD säger nej */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.cad-1.problem"];
+                };
+            };
+        };
+    };
+    cadRemovedById: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["trainmeet.cad-1.owners-removed"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.cad-1.removed-count"];
+                };
+            };
+            /** @description CAD säger nej */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.cad-1.problem"];
+                };
+            };
+            /** @description CAD säger nej */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.cad-1.problem"];
+                };
+            };
+            /** @description CAD säger nej */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.cad-1.problem"];
+                };
+            };
+            /** @description CAD säger nej */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

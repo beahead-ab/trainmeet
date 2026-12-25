@@ -17,7 +17,16 @@ from typing import Annotated, Final
 from uuid import UUID
 
 import httpx
-from fastapi import Cookie, Depends, FastAPI, HTTPException, Request, Response
+from fastapi import (
+    BackgroundTasks,
+    Cookie,
+    Depends,
+    FastAPI,
+    Header,
+    HTTPException,
+    Request,
+    Response,
+)
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import (
     FileResponse,
@@ -45,6 +54,7 @@ from cad import (
     smoothing,
     store,
 )
+from cad.accounts import Accounts
 from cad.anyrail import api as anyrail_api
 from cad.anyrail.service import AnyRailImports
 from cad.assemblies import Assemblies
@@ -63,6 +73,7 @@ from cad.photos import Photos
 from cad.settings import Settings, from_env
 from contracts.cad import (
     CadAccount,
+    CadExport,
     CadProblem,
     CadSession,
     CadTrialLogin,
@@ -84,8 +95,10 @@ from contracts.cad import (
     ModuleShare,
     NewModule,
     NewProfile,
+    OwnersRemoved,
     ProblemCode,
     ProfileList,
+    RemovedCount,
     Scale,
     SmoothAsk,
     SmoothResult,
@@ -206,6 +219,9 @@ def create_app(settings: Settings | None = None, *, id_http: httpx.Client | None
     handoffs = mobile.Handoffs(db, modules)
     # Import från AnyRail (#91): the file in CAD only, the modules and the assembly.
     anyrail = AnyRailImports(db, modules, assemblies)
+    # A removed account (KONTO-31): the person's file, and everything of theirs taken away.
+    accounts = Accounts(db, modules, assemblies, photos, drawings)
+    photos.swept = accounts.clean_rows
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -257,6 +273,7 @@ def create_app(settings: Settings | None = None, *, id_http: httpx.Client | None
     app.state.db = db
     app.state.photos = photos
     app.state.drawings = drawings
+    app.state.accounts = accounts
 
     @app.exception_handler(Refused)
     def refused(_: Request, error: Refused) -> JSONResponse:
@@ -432,6 +449,29 @@ def create_app(settings: Settings | None = None, *, id_http: httpx.Client | None
         return session_of(account)
 
     # --- The library --------------------------------------------------------------------------
+
+    # --- For TrainMeet ID itself (KONTO-31, ID7, ID13) ----------------------------------------
+
+    def from_id(authorization: str | None = Header(default=None)) -> None:
+        if with_id is None:
+            raise Refused(404, ProblemCode.NOT_FOUND, "Finns inte.")
+        with_id.check_caller(authorization)
+
+    @app.get(API + "/id/export")
+    def export_for_id(person: UUID, _: None = Depends(from_id)) -> CadExport:
+        """The person's data for the file they fetch in ID before removing the account."""
+        return accounts.export(person)
+
+    @app.post(API + "/id/removed")
+    def removed_by_id(
+        body: OwnersRemoved, background: BackgroundTasks, _: None = Depends(from_id)
+    ) -> RemovedCount:
+        """The account is removed in ID: what was the person's goes, and the clubs' that went
+        with it. The photos' files are deleted after the answer has gone."""
+        removed = accounts.remove(body.owners)
+        LOGGER.info("ID tog bort %d ägare i CAD.", removed)
+        background.add_task(accounts.clean)
+        return RemovedCount(removed=removed)
 
     @app.get(API + "/libraries")
     def libraries(asker: Who = Depends(who)) -> list[Library]:  # noqa: B008
