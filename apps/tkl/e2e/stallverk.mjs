@@ -800,7 +800,7 @@ try {
 
   // Delställverk (#87): ärendets prov på Charlottendal, med Rangerbangården i en egen profil.
   await rangerbangarden(browser, page);
-  await engelska(page.context(), { base: TKL, screenshot, name: "stallverket", paths: ["/", "/?skarm=2", "/studio/koppla-in", "/studio/prova", "/studio/installningar/stream-deck", "/installningar"] });
+  await engelska(page.context(), { base: TKL, screenshot, name: "stallverket", paths: ["/", "/?skarm=2", "/del/rangerbangarden", "/studio/koppla-in", "/studio/prova", "/studio/installningar/stream-deck", "/installningar"] });
   check(!errors.length, `Fel i sidan: ${errors.join("; ")}`);
   console.log(`Prova i TKL: ${tried} vägar gick igenom, Klart.`);
   console.log(`Fjärrstyrning: ${catalogue} tågvägar i Studios fjärrkatalog; stationen erbjöds fjärrställverket och erbjudandet togs tillbaka.`);

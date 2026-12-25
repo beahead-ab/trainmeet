@@ -9,7 +9,7 @@ import { drawing, filled, routeEnds } from "./stallverk";
 import { text, type Say } from "./texter";
 import { ownerChoices, SKIN_NAMES, skinOf, type MenuTheme, type SkinId } from "./skal";
 import type { Screens } from "./useScreens";
-import { t } from "./i18n";
+import { LANGUAGE, t } from "./i18n";
 
 const skins: [SkinId, string][] = [
   ["59", t("SJ:s signalställverk modell 59.")],
@@ -19,7 +19,7 @@ const skins: [SkinId, string][] = [
   ["foto", t("Räls och landskap från stationens geometri i CAD.")],
 ];
 const themes: [MenuTheme, string][] = [["system", t("Följ datorn")], ["light", t("Ljust")], ["dark", t("Mörkt")]];
-const say: Say = (key, vars) => text("sv", key, vars);
+const say: Say = (key, vars) => text(LANGUAGE, key, vars);
 type Sample = { plan: TrackPlan; state: Interlocking | null; owner: Manover | null };
 
 // Keep the five drawings out of the one-second clock updates. Pass no

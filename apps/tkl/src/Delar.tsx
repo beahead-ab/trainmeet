@@ -26,7 +26,7 @@ import { screenNumber, skinOf } from "./skal";
 import { clickPoint, clickSwitch, drawing, filled, guidance, NOTHING, routeEnds, routeName, type Calls, type Done, type Valet } from "./stallverk";
 import { text, type Say } from "./texter";
 import "./delar.css";
-import { LOCALE, t } from "./i18n";
+import { LANGUAGE, LOCALE, t } from "./i18n";
 
 type Work = () => Promise<InterlockingAnswer>;
 
@@ -156,7 +156,7 @@ export function PartBoxView({ state, say, working: busy, onWork, pointed = null,
   );
 }
 
-const sv: Say = (key, vars) => text("sv", key, vars);
+const panelText: Say = (key, vars) => text(LANGUAGE, key, vars);
 const storage = (): Storage | null => (typeof localStorage === "undefined" ? null : localStorage);
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const nowText = () => new Date().toLocaleTimeString(LOCALE);
@@ -364,16 +364,16 @@ export function DelPanel({ plan, state: raw, part, calls, onState, trains: given
           panel={panel}
           drawn={drawn}
           skin={skin}
-          say={sv}
+          say={panelText}
           title={part.name}
           choice={valet.choice}
           height="56vh"
           area={area}
-          onPoint={(name) => void run(() => clickPoint(valet, name, asCalls, sv))}
+          onPoint={(name) => void run(() => clickPoint(valet, name, asCalls, panelText))}
           onSwitch={(sw) => void run(() => clickSwitch(valet, sw, asCalls))}
           onRoute={(route) => setValet({ ...valet, route, confirm: null })}
         />
-        <p className="stv-hjalp liten">{valet.choice ? guidance(valet, sv) : t("Klicka på en signal i {name} för en växlingsväg, eller på en växel. Det gråa är stationens.", { name: part.name })}</p>
+        <p className="stv-hjalp liten">{valet.choice ? guidance(valet, panelText) : t("Klicka på en signal i {name} för en växlingsväg, eller på en växel. Det gråa är stationens.", { name: part.name })}</p>
         {mine.length ? (
           <div className="stv-vagar">
             <span className="liten">{t("Mina vägar:")}</span>
@@ -541,7 +541,7 @@ export function DelKnappar(props: KnapparProps) {
             props.onAnnounce(number, null);
           }}
         >
-          <input aria-label={t("Annat tågnummer")} placeholder={t("Tågnummer")} value={number} maxLength={8} size={8} onChange={(e) => props.onNumber(e.target.value)} />
+          <input aria-label={t("Annat tågnummer")} placeholder={t("Tågnummer")} value={number} maxLength={8} size={12} onChange={(e) => props.onNumber(e.target.value)} />
           <button type="submit" disabled={working || !number.trim()}>
             {t("Anmäl klart att skicka")}
           </button>

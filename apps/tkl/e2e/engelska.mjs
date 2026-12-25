@@ -6,7 +6,7 @@ import { en } from "../src/engelska.ts";
 
 /** Det som TKL:s och Hubbens svar säger på svenska med samma ord som appen (#1098). Hubben är hubbens
  * eget namn när ingen har gett den ett annat. */
-const SERVERNS = /^Hubben$|^[Ss]pår \S+( › \S+)?$|^Växel \S+ är ändrad\.$|^Stationen är inte provad i Studio › Prova\.$|^\S+ lämnade tillbaka |^[^:]+: Växelgatan .+ lagd mot /;
+const SERVERNS = /^Hubben$|^[Ss]pår \S+( ut| › \S+)?$|^Växel \S+ är ändrad\.$|^Stationen är inte provad i Studio › Prova\.$|^\S+ lämnade tillbaka |^[^:]+: Växelgatan .+ lagd mot /;
 /** Knapparnas namn i Studio › Stream Deck skrivs av TKL:s server. Växel 42 är spåret efter växeln vid
  * vändskivan, som stationen heter det. */
 const KNAPPARNA = /^(Tågknapp|Linjeknapp|Larm och klocka|Dagens väg|Dagens vägar|Favorit|Väster|Öster|Lös ut|Lös ut \(fast\)|Lös ut alla|Ankommit|Kör|Avbryt|Tillbaka|Lås|Noll|Nödutlösning|Läge|Nästa sida|Från skivan \d+|Alla|Platser|Plats \S+|Vägen \S+ → \S+ finns inte i stationsmodellen\.)$/;
