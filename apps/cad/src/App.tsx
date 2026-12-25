@@ -67,7 +67,7 @@ export function switcherApps(host: string, apps?: AppKey[] | null): SwitcherApp[
     { product: "TKL", label: "TrainMeet TKL", what: t("Ställverket och Studio"), href: at("tkl") },
     { product: "CAD", label: "TrainMeet CAD", what: t("Modulbiblioteket") },
     { product: "CATALOG", label: "TrainMeet Catalog", what: t("Fordonen och resan till träffen"), href: at("catalog") },
-    { product: "LOKFÖRAREN", label: "Lokföraren", what: t("Köruppdraget i telefonen") },
+    { product: "LOKFÖRAREN", label: "Lokföraren", what: t("Köruppdraget i telefonen"), href: apps?.includes("driver") ? at("driver") : undefined },
     { product: "ID", label: "TrainMeet ID", what: t("Konto, klubbar och tokens"), href: at("id") },
   ];
   if (!apps?.length) return all;

@@ -88,6 +88,14 @@ describe("an empty Catalog", () => {
 describe("the app switcher", () => {
   const t = (key: Parameters<typeof text>[1]) => text("sv", key);
 
+  it("links to Lokföraren on the Hub only with the role from ID (KONTO-38)", () => {
+    const driver = (apps: ReturnType<typeof switcherApps>) => apps.find((a) => a.product === "LOKFÖRAREN");
+    expect(driver(switcherApps(t, "catalog.trainmeet.se", ["driver"]))?.href).toBe("https://hub.trainmeet.se/lokforaren/");
+    expect(driver(switcherApps(t, "catalog.trainmeet.se", ["catalog", "id"]))).toBeUndefined();
+    expect(driver(switcherApps(t, "catalog.trainmeet.se", null))?.href).toBeUndefined();
+    expect(driver(switcherApps(t, "private.example.org", ["driver"]))?.href).toBeUndefined();
+  });
+
   it("has the seven apps as drawn, with links to the other hosted apps", () => {
     const apps = switcherApps(t, "catalog.trainmeet.se");
     expect(apps.map((app) => app.product)).toEqual(["HUB", "TKL", "CAD", "CATALOG", "TMBOX", "LOKFÖRAREN", "ID"]);
