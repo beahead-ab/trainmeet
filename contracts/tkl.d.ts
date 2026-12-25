@@ -20470,6 +20470,11 @@ export interface components {
          */
         "trainmeet.tkl-1.deck-studio.TklDeckStudioPage": {
             ref: components["schemas"]["trainmeet.tkl-1.deck-studio.DeckPageRef"];
+            /**
+             * Title
+             * @description Sidans namn att visa. Sidan hittas med namnet i ref.
+             */
+            title: string;
             /** Faces */
             faces: components["schemas"]["trainmeet.tkl-1.deck-studio.TklDeckFace"][];
             /**

@@ -66,7 +66,7 @@ const TEXT = {
     style: "Clock style in the draft",
     analog: "Analog, built in",
     own: "own clock face",
-    digital: "Digital is chosen for a screen in Klienter.",
+    digital: "Digital is chosen for a screen in Clients.",
     use: "Use as the clock's style",
     using: "Selected in the draft",
     back: "Back to analog",

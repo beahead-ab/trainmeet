@@ -508,7 +508,7 @@ export function DelKnappar(props: KnapparProps) {
           {t("Grindar")}
         </button>
         <button type="button" className={part.rings ? "ringer" : undefined} disabled={working} onClick={props.onRing}>
-          {part.rings ? t("Ringer …") : "Ring"}
+          {part.rings ? t("Ringer …") : t("Ring")}
         </button>
         <button type="button" onClick={props.onHorn}>
           {t("Tuta")}
@@ -572,7 +572,7 @@ function StreetButton({ street, working, onPress }: { street: PartStreet; workin
   return (
     <button type="button" className={`del-knapp gata ${state}`} data-street={street.id} title={street.reason ?? t("{name} mot {track}", { name: street.name, track: street.track })} disabled={working} onClick={onPress}>
       <b>{street.track}</b>
-      <span className="liten">{street.laid ? "ligger" : street.possible === false ? (street.reason ?? t("hindrad")) : street.name}</span>
+      <span className="liten">{street.laid ? t("ligger") : street.possible === false ? (street.reason ?? t("hindrad")) : street.name}</span>
     </button>
   );
 }
@@ -580,7 +580,7 @@ function StreetButton({ street, working, onPress }: { street: PartStreet; workin
 function WayButton({ way, giving, working, onPress }: { way: PartWay; giving: boolean; working: boolean; onPress: () => void }) {
   const state = way.route != null ? "ligger" : way.possible === false ? "hindrad" : "ledig";
   const ends = `${way.start} → ${way.end}`;
-  const under = way.route != null ? (giving ? t("tryck: lös ut") : "ligger") : way.possible === false ? (way.reason ?? t("hindrad")) : ends;
+  const under = way.route != null ? (giving ? t("tryck: lös ut") : t("ligger")) : way.possible === false ? (way.reason ?? t("hindrad")) : ends;
   return (
     <button type="button" className={`del-knapp vag ${state}`} data-way={ends} title={way.reason ?? ends} disabled={working} onClick={onPress}>
       <b>{wayName(way)}</b>

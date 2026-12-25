@@ -457,7 +457,7 @@ export function AnyRailView(props: AnyRailViewProps) {
                   <td>{sideText(sw)}</td>
                   <td>{sw.radius ? `${number(sw.radius, 0)} mm` : "–"}</td>
                   <td>{modules.find((m) => m.key === sw.module)?.number ?? "–"}</td>
-                  <td>{sw.assumed ? "ja" : "nej"}</td>
+                  <td>{sw.assumed ? t("ja") : t("nej")}</td>
                 </tr>
               ))}
             </tbody>

@@ -189,7 +189,7 @@ export function BanaPage({ admin: allowed, meet, draft, initialChoice = null, on
   const only = mode === "only" ? active : undefined;
   const onCad = mode === "behind" && active?.kind === "cad";
   const fallback = active && !overlay.onPicture && !only
-    ? schematic(pkg, overlay.missing, active.kind === "cad" ? t("CAD-kartan") : "banbilden") : null;
+    ? schematic(pkg, overlay.missing, active.kind === "cad" ? t("CAD-kartan") : t("banbilden")) : null;
   const map: MapProps = {
     pkg, choice, unsure, drawing, only,
     picture: mode === "behind" ? active?.picture : null,

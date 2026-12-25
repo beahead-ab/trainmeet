@@ -427,7 +427,7 @@ export const en = {
   Lämna: "Leave",
   Grindar: "Gates",
   "Ringer …": "Ringing …",
-  Tuta: "Toot",
+  Tuta: "Horn",
   Klocka: "Clock",
   "Klart att skicka": "Ready to send",
   "ur planen": "from the plan",
@@ -1875,4 +1875,8 @@ export const en = {
   "Modulen kort {address} sitter i": "The module card {address} is in",
   "+ (rakt)": "+ (straight)",
   "− (avvikande)": "− (diverging)",
+  Ring: "Call",
+  ligger: "laid",
+  ingen: "none",
+  hubben: "the hub",
 } as const satisfies Record<string, string>;

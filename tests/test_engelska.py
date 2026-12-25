@@ -20,19 +20,15 @@ APPS = ("design", "cad", "tkl", "hubben", "planering", "skarmar", "trafikledning
 #: the source compares with or looks up by: the names the station's file and the server use.
 NAMES = ('"LOKFÖRAREN"', '"Lokföraren"', "<b>Lokföraren</b>")
 DATA: dict[str, tuple[str, ...]] = {
-    "cad": ('part.label === "Rakt"',),
     "tkl": (
         "`Fält ${i + 1}`",
         "`Spår ${track.id}`",
         "`Spår ${track}`",
         "`Spår ${name}`",
-        '"är tillbaka"',
         'å: "a", ä: "a", ö: "o", Å: "A", Ä: "A", Ö: "O"',
         'station_tracks: ["Spår 1", "Spår 2"]',
         'facing === "east" ? "ö" : "v"',
         '"1Ö"',
-        '"Lokal provbuss"',
-        'face.text === "Tuta"',
         'kind === "Ank"',
         'kind: "Ank" | "Avg"',
         'arriving ? "Ank" : "Avg"',
@@ -62,7 +58,6 @@ DATA: dict[str, tuple[str, ...]] = {
     "trafikledning": (
         "Spärrad",
         "Följer",
-        'new Set(["Väntar på föregående ankomst", "På väg"])',
     ),
 }
 #: Pages with both languages side by side in the file, chosen by the meet's or the page's language.
