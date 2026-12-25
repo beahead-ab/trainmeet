@@ -2,7 +2,7 @@
 import { texts } from "@trainmeet/design";
 import { en } from "./engelska";
 
-export { decimal, LANGUAGE, LanguageButton, LOCALE } from "@trainmeet/design";
+export { decimal, LANGUAGE, LanguageButton, languageHeaders, LOCALE } from "@trainmeet/design";
 
 export const t = texts(en);
 export type TextKey = keyof typeof en;

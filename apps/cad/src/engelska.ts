@@ -1101,4 +1101,8 @@ export const en = {
   " Fotot gav {n} px per mm, så här finns bara några få pixlar per räl.": " The photo gave {n} px per mm, so there are only a few pixels per rail here.",
   " Fotot gav {n} px per mm.": " The photo gave {n} px per mm.",
   "TrainMeets modell": "TrainMeet’s model",
+  ja: "yes",
+  nej: "no",
+  // What the server says, that the page looks for (tests/test_engelska_servern.py).
+  Rakt: "Straight",
 } as const satisfies Record<string, string>;

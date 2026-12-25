@@ -970,4 +970,7 @@ export const en = {
   " Dina osparade ändringar ligger kvar när du hämtar utkastet.": " Your unsaved changes are kept when you fetch the draft.",
   "Hämta utkast och kontroll": "Fetch the draft and the check",
   "Granska revision {reviewedRevision}. Trafikkontrollen gäller nu samma utkast.": "Review revision {reviewedRevision}. The traffic check is now for the same draft.",
+  banbilden: "the track picture",
+  stationslista: "station list",
+  banbild: "track picture",
 } as const satisfies Record<string, string>;

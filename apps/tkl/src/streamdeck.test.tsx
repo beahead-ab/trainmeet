@@ -74,8 +74,8 @@ function studioOf(more: Partial<DeckStudio> = {}): DeckStudio {
     ],
     profile: { model: "15", grid: { columns: 5, rows: 3, dials: 0, strip: false, info: false, touch: 0, pedals: 0 }, style: "row", fixed: FIXED, modes: ["platser"], pages: [platser, signaler], pedals: [] },
     pages: [
-      { ref: refOf(platser), faces: faces(platser), changed: true },
-      { ref: refOf(signaler), faces: faces(signaler), changed: false },
+      { ref: refOf(platser), title: platser.name, faces: faces(platser), changed: true },
+      { ref: refOf(signaler), title: signaler.name, faces: faces(signaler), changed: false },
     ],
     deviations: [{ change: "flytta", page: refOf(platser), key: place("V"), cell: 0, text: null, under: null, press: null, hold: null, number: null, dim: null, confirm: null, mode: null, order: [], pedal: null }],
     saved: false,
@@ -377,7 +377,7 @@ describe("Deck (SD46, SD58, SD35, SD36)", () => {
   const deckProps = (more: Partial<DeckTabProps> = {}): DeckTabProps => ({
     decks,
     chosen: "skarm-1",
-    pages: ["Platser", "Alla"],
+    pages: [{ name: "Platser", title: "Platser" }, { name: "Alla", title: "All" }],
     hid: true,
     said: [],
     busy: false,
@@ -397,6 +397,7 @@ describe("Deck (SD46, SD58, SD35, SD36)", () => {
     expect(markup).toContain("Inte inkopplat");
     expect((markup.match(/Inte provad</g) ?? []).length).toBe(1);
     expect(markup).toContain(">Tågen<");
+    expect(markup).toMatch(/<option value="Alla"[^>]*>All<\/option>/); // saved by its name, shown by its title
     expect(markup).toContain("Blinkar …");
     expect(markup).toContain("Koppla in ett deck");
     const all = elements(DeckTab(props));

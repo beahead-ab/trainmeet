@@ -18,15 +18,19 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image, ImageChops
 
+from contracts.language import HEADER
 from contracts.tkl import (
     DeckPlanDrawn,
+    DeckStyle,
     TklDeckFace,
+    TklDeckGrid,
+    TklDeckSettings,
     TklDeckStrip,
     TklDeckTile,
     TklDeckView,
 )
 from tkl import track_plan
-from tkl.deck import look, render
+from tkl.deck import english, look, render
 from tkl.stallverk import Interlocking, plant_of
 from tkl.tests.provstation import provby
 from tkl.tests.test_app import API, set_up, tkl
@@ -366,6 +370,45 @@ def test_a_key_as_a_picture_with_its_etag(client: TestClient) -> None:
     assert client.get(D + "/W1/key/99.png").status_code == 200, "beyond the keys: black"
     assert client.get(D + "/W1/key/0.png?size=4").status_code == 422
     assert client.get(D + "/okand/key/0.png").status_code == 404
+
+
+def test_the_pictures_in_english_for_an_english_page(client: TestClient) -> None:
+    """ST10: a deck in the browser follows the page. The picture has its own ETag, so the browser
+    never shows the other language's, and the names of the places are the same."""
+    in_english = {HEADER: "en"}
+    client.post(D + "/W1", json={"model": "xl"})
+    swedish = TklDeckView.model_validate(client.get(D + "/W1").json())
+    shown = TklDeckView.model_validate(client.get(D + "/W1", headers=in_english).json())
+    release = next(i for i, f in enumerate(swedish.keys) if f.text == "Lös ut")
+    place = next(i for i, f in enumerate(swedish.keys) if f.label == "Plats O")
+    assert (shown.keys[release].text, shown.keys[release].under) == ("Release", "hold: all")
+    assert (shown.keys[place].text, shown.keys[place].label) == ("O", "Place O")
+    for i in (release, place):
+        address = f"{D}/W1/key/{i}.png?size=96"
+        one, other = client.get(address), client.get(address, headers=in_english)
+        assert HEADER in one.headers["vary"] and HEADER in other.headers["vary"]
+        assert one.headers["etag"] != other.headers["etag"]
+    lost, gone = (
+        client.get(f"{D}/ingen-kontakt.png?size=96", headers=headers).content
+        for headers in ({}, in_english)
+    )
+    assert lost != gone
+
+
+def test_a_no_is_cut_in_english_where_the_deck_ends() -> None:
+    """The info line and the strip hold 60 letters: the Swedish no is cut there, and the English
+    one is made from the whole message."""
+    no = "Ställverket har lagda vägar eller tågnummer. Lös ut vägarna och ta bort tågnumren innan "
+    no += "Provkör, så att inget läggs om under ett tåg."
+    settings = TklDeckSettings(
+        serial="N1", grid=TklDeckGrid(columns=4, rows=2, info=True), workplace="Ställverket"
+    )
+    view = TklDeckView(
+        settings=settings, revision=1, style=DeckStyle.LAST, message=no, accepted=False
+    ).model_copy(update={"info": f"12:34  Nej: {no}"[:60], "said": no[:60]})
+    shown = english.view(view)
+    assert shown.info == "12:34  No: The interlocking has laid routes or train numbers."[:60]
+    assert shown.said == "The interlocking has laid routes or train numbers. Release t"
 
 
 def test_the_strip_and_the_info_line_as_pictures(client: TestClient) -> None:
