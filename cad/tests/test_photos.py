@@ -249,6 +249,53 @@ def test_ai_through_the_meter_costs_12_once_and_the_same_job_is_free(world: Worl
     assert world.id.balance == start - 12
 
 
+def test_two_photos_of_a_long_module_are_one_measuring_image_at_12_tokens(world: World) -> None:
+    """CAD-29: a long module in two photos is one measuring image, so the first reading costs
+    12 tokens once, and a follow-up question is included."""
+    scene = syntetisk.long_scene()
+    tex = syntetisk.texture(scene)
+    shots = [
+        replace(
+            syntetisk.Shot(centre=(0.32, 0.5), fill=1.45, turn=4, tilt=8, tilt_toward=10, seed=21),
+            distortion=0.0,
+        ),
+        replace(
+            syntetisk.Shot(centre=(0.68, 0.5), fill=1.45, turn=6, tilt=9, tilt_toward=200, seed=22),
+            distortion=0.0,
+        ),
+    ]
+    photos = [syntetisk.take(scene, shot, tex) for shot in shots]
+    world.id.answer = truth_answer(scene, {("A1", "B1"), ("A2", "B2")})
+    start_form = {
+        "name": "Lång modul",
+        "scale": "H0",
+        "kind": "straight",
+        "width": 500,
+        "length": 2400,
+    }
+    _, files = _form(start_form, photos[0].jpeg, photos[1].jpeg)
+    answer = world.as_(A.id).post(PHOTOS, files=files)
+    assert answer.status_code == 201, answer.text
+    job = answer.json()
+    assert len(job["photos"]) == 2
+    start = world.id.balance
+    done = read(world, A.id, job, photos[0], ai=True, consent=True)
+    assert done["state"] == "done", done["message"]
+    assert done["cost"] == 12
+    assert world.id.balance == start - 12
+    assert world.id.reads == 1
+    open_ = [q for q in done["questions"] if not q.get("answer")]
+    if open_:
+        answered = world.as_(A.id).post(
+            f"{PHOTOS}/{job['id']}/answers",
+            json={"answers": [{"key": open_[0]["key"], "answer": open_[0]["choices"][0]["id"]}]},
+        )
+        assert answered.status_code == 200, answered.text
+        assert answered.json()["cost"] == 12
+    assert world.id.balance == start - 12
+    assert world.id.reads == 1
+
+
 def test_an_unreadable_answer_gives_everything_back_and_the_owner_is_asked(world: World) -> None:
     photo = straight()
     world.id.answer = lambda prompt: "Jag tror att alla spår hänger ihop."

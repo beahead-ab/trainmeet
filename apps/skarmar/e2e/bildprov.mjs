@@ -91,6 +91,34 @@ try {
     assert.match(await page.locator(".banoversikt desc").textContent(), /Tåg 8042 från Östby mot Mellby, mellan Östby och Torp/);
     if (view === "tracks") {
       const board = page.locator("#tracks-view");
+      // H41 and H47. The time belongs to the field at the destination.
+      // No automatic time for 6131 until Drift supplies one.
+      const inbound = board.locator(".spartid.kommer[data-plats]");
+      const end = board.locator(".spartid.slutar[data-plats]");
+      assert.equal(await inbound.textContent(), "på väg hit · 14:40");
+      assert.equal(await end.textContent(), "slutar här");
+      await page.evaluate(() => window.showTraffic("tracks", 0, { stabling: "14:35" }));
+      assert.equal(await end.textContent(), "slutar här · ställs undan 14:35");
+      assert.ok(await board.locator(".spartid[data-plats]").evaluateAll(labels =>
+        labels.length === 2 && labels.every(label => {
+          const note = label.getBoundingClientRect();
+          const field = label.parentElement.querySelector(".falt").getBoundingClientRect();
+          const obstacles = label.closest("svg").querySelectorAll(".ruta, .hallplats, .strecka .falt, .pratbubbla");
+          return getComputedStyle(label).visibility === "visible" && note.left > field.right &&
+            note.top < field.bottom && note.bottom > field.top && [...obstacles].every(el => {
+              const r = el.getBoundingClientRect();
+              return note.right < r.left || note.left > r.right || note.top > r.bottom || note.bottom < r.top;
+            });
+        })), "Readable times beside the tracks in Mellby and Östby");
+      await capture("tracks-times");
+      await page.evaluate(() => window.showTraffic("tracks"));
+      assert.equal(await end.textContent(), "slutar här");
+      const key = board.locator(".bantecken");
+      for (const [name, style] of [["kommer", "dashed"], ["slutar", "dotted"]]) {
+        const sample = key.locator("." + name);
+        assert.equal(await sample.evaluate(el => getComputedStyle(el, "::before").borderBottomStyle), style);
+        assert.ok(await sample.evaluate(el => parseFloat(getComputedStyle(el, "::before").height) >= 10));
+      }
       const line = board.getByRole("region", { name: "Banöversikt", exact: true });
       const left = board.locator(".bana-vanster button").first();
       const right = board.locator(".bana-hoger button").first();
@@ -352,6 +380,7 @@ try {
     await page.setViewportSize({ width, height });
     const numbers = page.locator(".banoversikt .strecka .tagnummer");
     const expected = folded ? ["◀ 54206", "102 ▶"] : ["54206 ▶", "◀ 102"];
+    const minimum = folded && width === 1920 ? 13 : 9;
     await page.waitForFunction(({ text, previousBox }) => {
       const board = document.querySelector("#tracks-view .banoversikt[data-liten]");
       return board?.querySelector(".strecka .tagnummer")?.textContent === text
@@ -364,7 +393,7 @@ try {
       const field = label.parentElement.querySelector("rect.falt").getBoundingClientRect();
       const box = label.getBoundingClientRect();
       return box.left >= field.left && box.right <= field.right && box.height >= minimum;
-    }), folded && width === 1920 ? 13 : 9);
+    }), minimum);
     assert.ok(fits, `Whole number and direction at ${width} × ${height}`);
   }
   assert.deepEqual(errors, []);

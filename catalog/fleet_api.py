@@ -84,8 +84,10 @@ def router(
         scale: str = "",
         state: VehicleState | None = None,
         place: str = "",
+        tagged: bool | None = None,
     ) -> VehicleList:
-        """The fleet. place is a place's id, or none for the vehicles without a place."""
+        """The fleet. place is a place's id, or none for the vehicles without a place.
+        tagged is whether the vehicle has a tag (CAT-65)."""
         place_id: UUID | None = None
         if place and place != "none":
             try:
@@ -100,6 +102,7 @@ def router(
             state=state,
             place=place_id,
             without_place=place == "none",
+            tagged=tagged,
         )
         return shown_list(found, work)
 

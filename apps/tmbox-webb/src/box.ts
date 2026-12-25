@@ -59,6 +59,66 @@ export function labels(frame: Frame | null, entry: string | null): Record<string
 export type SendKey = { key: Key; train_number?: string; entry_context?: string };
 export type Pressed = { entry: string | null; send?: SendKey };
 
+// terminal16-guard in trainmeet-server. The box owns only this temporary
+// last line. The real picture keeps arriving while the key is being answered.
+const SWEDISH = { waiting: "VÄNTAR PÅ SVAR", missing: "INGET SVAR" };
+const REPLY_TEXT: Record<string, typeof SWEDISH> = {
+  sv: SWEDISH,
+  en: { waiting: "AWAITING REPLY", missing: "NO REPLY" },
+  da: { waiting: "AFVENTER SVAR", missing: "INTET SVAR" },
+  nb: { waiting: "VENTER PÅ SVAR", missing: "INGEN SVAR" },
+  de: { waiting: "WARTE AUF ANTW.", missing: "KEINE ANTWORT" },
+};
+
+export type ReplyLine = "waiting" | "missing" | null;
+
+export function displayLines(frame: Frame | null, entry: string | null, reply: ReplyLine): string[] {
+  const lines = shownLines(frame, entry);
+  if (!frame || !reply) return lines;
+  const text = REPLY_TEXT[frame.language]?.[reply] ?? SWEDISH[reply];
+  return [...lines.slice(0, -1), text.padEnd(frame.cols ?? columnsOf(lines))];
+}
+
+/** Never queue a second command behind an unanswered key. A new station or
+ * session cancels both timers and cannot inherit the previous box's reply. */
+export class KeyReply {
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private pending: { id: string; navigation: boolean } | null = null;
+  private readonly display: (line: ReplyLine) => void;
+
+  constructor(display: (line: ReplyLine) => void) {
+    this.display = display;
+  }
+
+  permits(pressed: Pressed): boolean {
+    // A harmless page turn need not block local typing. If the page turn
+    // changes the station, that station always starts with an empty entry.
+    return !this.pending || (this.pending.navigation && !pressed.send);
+  }
+
+  begin(id: string, navigation: boolean) {
+    this.clear();
+    this.pending = { id, navigation };
+    this.timer = setTimeout(() => this.display("waiting"), 1500);
+  }
+
+  finish(id: string, missing: boolean): boolean {
+    if (this.pending?.id !== id) return false;
+    this.clear();
+    if (missing) {
+      this.display("missing");
+      this.timer = setTimeout(() => this.display(null), 3000);
+    }
+    return true;
+  }
+
+  clear() {
+    clearTimeout(this.timer);
+    this.pending = null;
+    this.display(null);
+  }
+}
+
 /** A new token alone need not mean a new screen. The hub also changes
  * it for unrelated events elsewhere in the meet. Only skip the new guard
  * when we know it is the very same view with a later history revision. */
@@ -93,7 +153,7 @@ export function press(frame: Frame | null, entry: string | null, key: Key, since
   }
   const info = frame.keys?.[key];
   if (!info) return { entry };
-  if (info.acts && sinceShown < (frame.input_guard_ms ?? 500)) return { entry };
+  if (info.acts !== false && sinceShown < (frame.input_guard_ms ?? 500)) return { entry };
   return { entry, send: { key } };
 }
 

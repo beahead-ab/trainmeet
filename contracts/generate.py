@@ -283,6 +283,7 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     "trainmeet.planning-1.id-meet-choice": planning.IdMeetChoice,
     "trainmeet.planning-1.meet-summary": planning.MeetSummary,
     "trainmeet.planning-1.changes": planning.Changes,
+    "trainmeet.planning-1.add-sections": planning.AddSections,
     "trainmeet.planning-1.clock-check": planning.ClockCheck,
     "trainmeet.planning-1.clock-stamps": planning.ClockStamps,
     "trainmeet.planning-1.clock-style": planning.ClockStyleChoice,
@@ -1229,6 +1230,9 @@ def openapi() -> str:
     route("post", m, "newMeet", p + "draft", p + "new-meet", bearer=True)
     route("get", m + "/{meet}", "planningDraft", p + "draft")
     route("post", m + "/{meet}/changes", "changeDraft", p + "draft", p + "changes", bearer=True)
+    route(
+        "post", m + "/{meet}/sections", "addSections", p + "draft", p + "add-sections", bearer=True
+    )
     route("post", m + "/{meet}/answers", "answerQuestion", p + "draft", p + "answer", bearer=True)
     stations = m + "/{meet}/station-proposals"
     route("get", stations, "stationProposals", p + "station-proposal", many=True)
@@ -1636,7 +1640,14 @@ def catalog_openapi() -> str:
         v,
         "vehicles",
         "vehicle-list",
-        query=(("q", text), ("kind", kinds), ("scale", text), ("state", text), ("place", text)),
+        query=(
+            ("q", text),
+            ("kind", kinds),
+            ("scale", text),
+            ("state", text),
+            ("place", text),
+            ("tagged", {"type": "boolean"}),
+        ),
         problems=(401, 422),
     )
     route("post", v, "addVehicle", "vehicle", "new-vehicle", created=True, problems=write)
@@ -1710,6 +1721,31 @@ def catalog_openapi() -> str:
     route("post", t + "/pending", "waitForTag", "pending", "new-pending", problems=write)
     route("delete", t + "/pending", "stopWaiting", "pending", problems=(401,))
     route("get", t + "/{uid}", "lookupTag", "lookup", problems=(422, 429))
+    paths[t + "/{uid}/miniatyr"] = {
+        "get": {
+            "operationId": "miniCardThumbnail",
+            "parameters": [
+                {"name": "uid", "in": "path", "required": True, "schema": {"type": "string"}}
+            ],
+            "responses": {
+                "200": {
+                    "description": "The mini card's thumbnail, checked on every fetch (CAT-109)",
+                    "content": {
+                        "image/jpeg": {"schema": {"type": "string", "format": "binary"}},
+                        "image/webp": {"schema": {"type": "string", "format": "binary"}},
+                    },
+                },
+                "404": {
+                    "description": "Catalog säger nej",
+                    "content": {"application/json": {"schema": openapi_ref(c + "problem")}},
+                },
+                "422": {
+                    "description": "Catalog säger nej",
+                    "content": {"application/json": {"schema": openapi_ref(c + "problem")}},
+                },
+            },
+        }
+    }
     route("post", t + "/{uid}/link", "linkTag", "vehicle", "tag-link", problems=write)
     route("get", t + "/{uid}/events", "tagEvents", "tag-event", many=True, problems=(401, 422))
     route("post", v + "/{vehicle}/tags/qr", "newLabel", "vehicle", "new-label", problems=write)

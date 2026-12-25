@@ -4,6 +4,7 @@ import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { PDFDocument } from "pdf-lib";
 import { chromium } from "playwright-core";
+import { loseReceipt } from "./brutet.mjs";
 
 const baseURL = process.env.PROV_ADRESS;
 assert.match(baseURL ?? "", /^http:\/\/(?:127\.0\.0\.1|localhost):\d+$/);
@@ -83,15 +84,18 @@ try {
   page.on("request", r => {
     if (r.method() === "POST" && new URL(r.url()).pathname === url) sent.push(r);
   });
-  const act = async (control, revision, expected) => {
+  const act = async (control, revision, expected, lost = false) => {
+    if (lost) await loseReceipt(page, url);
     const count = sent.length;
     const wait = page.waitForResponse(r => r.request().method() === "POST" && new URL(r.url()).pathname === url);
     await control.press("Enter");
     const result = await wait;
     assert.equal(result.status(), expected);
     assert.equal(new URL(result.url()).searchParams.get("revision"), String(revision));
-    if (expected === 412) {
+    if (expected === 412 || lost) {
       await notice.filter({ hasText: "revision " + (revision + 1) }).waitFor();
+      assert.match(await notice.innerText(), lost ? /Sparningen kunde inte bekräftas/ : /Utkastet har ändrats/);
+      await page.keyboard.press("Enter");
       assert.equal(await select.inputValue(), "");
       assert.equal(await confirm.count(), 0);
       assert.equal(await view.locator('a[href^="blob:"]').count(), 0);
@@ -130,7 +134,13 @@ try {
   await choose();
   assert.deepEqual(await field.evaluateAll(nodes => nodes.map(n => n.value)), ["", ""]);
   await prepare(2, 2);
-  const next = await act(button("Ersätt originalet"), changed.revision, 200);
+  const next = await act(button("Ersätt originalet"), changed.revision, 200, true);
+  if (process.env.PROV_BILDER) {
+    await page.screenshot({ path: join(process.env.PROV_BILDER, "original-brutet.png"), animations: "disabled" });
+  }
+  await choose();
+  assert.deepEqual(await field.evaluateAll(nodes => nodes.map(n => n.value)), ["", ""]);
+  await button("Ta bort original").waitFor();
   const revised = await original();
   assert.deepEqual(await widths(revised), [500]);
   assert.deepEqual(await selected(2), [500]);
@@ -151,7 +161,9 @@ try {
   assert.deepEqual(await original(), revised);
   await choose();
   await button("Ta bort original").press("Enter");
-  const kept = await act(confirm, latest.revision, 200);
+  const kept = await act(confirm, latest.revision, 200, true);
+  await choose();
+  assert.equal(await button("Ta bort original").count(), 0);
   assert.equal(kept.package.places.find(p => p.id === "p4").phone, "318");
   assert.equal((await writer.get(url)).status(), 404);
   assert.deepEqual(await get(plan + "/versions/1"), pkg);

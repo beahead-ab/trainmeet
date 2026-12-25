@@ -52,8 +52,27 @@ svg.fjarrbild {
 .fj-bild svg.gammal-bild {
   opacity: 0.6;
 }
+.fj-bild + .fj-automater,
+.fj-automater + .fj-tecken,
 .fj-bild + .fj-tecken {
   margin-top: 8px;
+}
+.fj-automater {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+.fj-automatrad {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.fj-automatrad button.kod {
+  font-weight: 700;
+  min-width: 2.4em;
+}
+.fj-automatrad button.kod.pa {
+  color: #e6c84a;
 }
 svg.fjarrbild .fj-klick {
   cursor: pointer;

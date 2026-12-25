@@ -63,13 +63,13 @@ export const api = {
   makeChange: (request: MakeChange, run?: string | null) => call<DriftEvent>(`${DRIFT}/changes`, request, runHeaders(run)),
   dropChange: (id: string, run?: string | null) => call<DriftEvent>(`${DRIFT}/changes/${encodeURIComponent(id)}/drop`, {}, runHeaders(run)),
   forceChange: (id: string, run?: string | null) => call<DriftEvent>(`${DRIFT}/changes/${encodeURIComponent(id)}/force`, {}, runHeaders(run)),
-  package: (expected?: string | null) => call<Package>(`${DRIFT}/package`, undefined, {}, headers => {
+  package: (expected?: string | null, signal?: AbortSignal) => call<Package>(`${DRIFT}/package`, undefined, {}, headers => {
     // Older hubs sent no revision. The meet id is checked in either case.
     const revision = headers.get("X-TrainMeet-Revision");
     if (expected && revision !== null && expected !== revision) {
       throw new Problem("Banan har ändrats. Hämtar på nytt.", 409);
     }
-  }),
+  }, signal),
   // Versionsbyte (TRAFIK-03) and Lås upp (DRIFT-47).
   versions: (meet: string, signal?: AbortSignal) =>
     call<PlanVersion[]>(`/api/planering/1/meets/${encodeURIComponent(meet)}/versions`, undefined, {}, undefined, signal),

@@ -56,7 +56,7 @@ describe("The timetable while the current station report is missing (LOK-20, LOK
     const view = () => renderToStaticMarkup(<Screen lok={lok} state={lok.state} now={lok.clock.seconds()} />);
     lok.state.planUnavailable = true;
     const offline = view();
-    expect(offline).not.toMatch(/lok-verklighet|lok-klarering|avg 06:02|2 min sen|enligt stationerna/);
+    expect(offline).not.toMatch(/lok-verklighet|lok-klarering|lok-utfart|avg 06:02|2 min sen|enligt stationerna/);
     expect(offline).toContain("06:08");
     expect(offline).toContain("Mellanå");
     expect(offline).toContain("lok-nu");
@@ -75,7 +75,7 @@ describe("The timetable while the current station report is missing (LOK-20, LOK
     expect(view()).toContain("lok-klarering approved");
     vi.advanceTimersByTime(31_000);
     expect(view()).toContain(TEXT.sv.lostNote);
-    expect(view()).not.toMatch(/lok-verklighet|lok-klarering/);
+    expect(view()).not.toMatch(/lok-verklighet|lok-klarering|lok-utfart/);
   });
 
   it("does not offer to finish the duty or post an arrival from the retained copy", async () => {
@@ -174,6 +174,21 @@ describe("Körplan (LOK-03, LOK-12, LOK-20, LOK-24)", () => {
     const plain = draw({ me: me(), korplan: { ...real, settings: { reality: false, clearances: false, arrival: false } }, route: "korplan" }).html;
     expect(plain).not.toContain("på linjen mot");
     expect(plain).not.toContain("Sträckan till");
+  });
+
+  it("shows the exit signal from TKL on the körplan, without giving departure (LOK-08, LOK-11)", () => {
+    const plan = korplan({
+      rows: [row("t101-nby", null, "06:00", { first_of_train: true, exit_signal: { aspect: "proceed", to_place: "asn" } }), ...rows().slice(1)],
+    });
+    const { html } = draw({ me: me(), korplan: plan, route: "korplan" });
+    expect(html).toContain("Utfartssignalen visar kör.");
+    expect(html).toContain(TEXT.sv.departureNote);
+    const stopped = draw({
+      me: me(),
+      korplan: korplan({ rows: [row("t101-nby", null, "06:00", { first_of_train: true, exit_signal: { aspect: "stop", to_place: "asn" } }), ...rows().slice(1)] }),
+      route: "korplan",
+    }).html;
+    expect(stopped).toContain("Utfartssignalen visar stopp.");
   });
 
   it("marks a change Ändrat for ten game minutes, without acknowledging (LOK-24, LOK-41)", () => {
@@ -539,6 +554,19 @@ describe("Förare and Jag (LOK-27, LOK-37)", () => {
     const shown = presence("Bo", { driver: { ...presence("Bo").driver, photo: "/api/drift/1/drivers/photos/forare-b?v=1" }, service_number: "2" });
     const { html } = draw({ me: me(), presence: [shown], services: services(), route: "forare" });
     expect(html).toContain('src="/api/drift/1/drivers/photos/forare-b?v=1"');
+  });
+
+  it("opens Hjälp och fel in TrainMeet ID when the driver is logged in with ID (KONTO-06)", () => {
+    const guest = draw({ me: me(), route: "jag", hub: { name: "Hubben", set_up: true, logged_in: true, person: null } as LokState["hub"] }).html;
+    expect(guest).not.toContain("Hjälp och fel");
+    const linked = draw({
+      me: me(),
+      route: "jag",
+      hub: { name: "Hubben", set_up: true, logged_in: true, person: "Kim Ek", help_url: "https://id.example/hjalp" } as LokState["hub"],
+    }).html;
+    expect(linked).toContain("Hjälp och fel");
+    expect(linked).toContain("app=driver");
+    expect(linked).toContain("sida=%2Flokforaren%2Fjag");
   });
 
   it("has the name, the service, Paus or Inväntar start, the reminders, level, language, theme and leaving", () => {

@@ -260,7 +260,11 @@ describe("Versioner (S6)", () => {
     expect(html).toContain(" · Mån–Fre");
     expect(html).toContain('href="/planering/varnamo/data?block=calls&amp;sok=5661">Visa i rutnätet</a>');
     expect(html).toContain(">Låt stå<");
-    expect(html).toContain("<summary>1 lämnade som de är</summary>");
+    expect(html).toContain("<summary>1 lämnad som den är</summary>");
+    const fri = { ...checked, deviations: [{ ...deviation("fri", false), days: ["fri"] }] } as Check;
+    const read = renderToStaticMarkup(<VersionerPage admin={false} meet="varnamo" draft={draft} check={fri} versions={versions} />);
+    expect(read).toContain(" · Fredag");
+    expect(read).not.toContain(">Låt stå<");
     expect(html).toContain(">Ta tillbaka<");
     const newer = renderToStaticMarkup(<VersionerPage admin meet="varnamo" draft={draft} check={{ ...checked, revision: 4 }} versions={versions} />);
     expect(newer).toContain("Rimlighetskontroll saknas");

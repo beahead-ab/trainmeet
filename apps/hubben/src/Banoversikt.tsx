@@ -1,6 +1,6 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Checkins, driverSummary, type DriverIcons } from "./DriverIcons";
-import { describeLine, fieldAt, orderedTrack, trackNote, yardLabel } from "./bantext";
+import { describeLine, fieldAt, orderedTrack, trackNote, trackTiming, yardLabel } from "./bantext";
 import type { Now } from "./api";
 import type { Package } from "./andringar";
 import { BOX_W, drawing, FIELD_H, FIELD_W, fitDrawing, FOLD_EDGE, GAP_X, HEAD_H, KIND_ENGLISH, KIND_TEXT, plural, reminderMinutes, ROW_H, sectionLabel, sectionNote, trafficOf, type Box, type OnSection, type OnTrack, type Traffic } from "./bana";
@@ -113,15 +113,56 @@ function sideMargin(drawn: ReturnType<typeof drawing>) {
   return wider ? MARGIN + HALF_ROW : MARGIN;
 }
 
+// A halt at the left of a vertical section needs room for its tick, name
+// and two icons. Use an inset, so the positions and the distances inside
+// the plan stay fixed. Do not pan the map when an icon comes or goes.
+function haltInset(drawn: ReturnType<typeof drawing>) {
+  let inset = 0;
+  for (const { a, b, section } of drawn.links) {
+    if ((section?.parts?.length ?? 0) < 2) continue;
+    const first = drawn.boxes.get(a)!;
+    const second = drawn.boxes.get(b)!;
+    if (first.band !== second.band || first.y === second.y || Math.abs(first.x - second.x) >= BOX_W) continue;
+    const x = (first.x + second.x + first.w) / 2;
+    const extra = section?.tracks === "double" ? HALF_COLUMN : 0;
+    inset = Math.max(inset, 24 + extra + 56 + 49 - x);
+  }
+  return inset;
+}
+
 // In a scrolling view the picture and its edge buttons need the same unwrapped
 // coordinates. The large view can use the screen's folded line when it fits better.
 export function lineStrip(pkg: Package, aspect?: number, phoneWidth = 0) {
   const drawn = aspect ? fitDrawing(pkg, aspect, 2 * MARGIN + CALLOUT, sideMargin) : drawing(pkg);
   // Where only one station and its approaches fit, start with the next
   // column just outside the window. The same inset works at the far end.
-  const margin = phoneWidth < drawn.width && phoneWidth <= BOX_W + 2 * GAP_X
+  const base = phoneWidth < drawn.width && phoneWidth <= BOX_W + 2 * GAP_X
     ? Math.max(sideMargin(drawn), phoneWidth - BOX_W - GAP_X + 6) : sideMargin(drawn);
-  return { drawn, margin, top: MARGIN + CALLOUT, width: drawn.width + 2 * margin, height: drawn.height + 2 * MARGIN + CALLOUT };
+  const margin = Math.max(base, haltInset(drawn));
+  return { drawn, margin, top: MARGIN + CALLOUT, width: drawn.width + margin + base, height: drawn.height + 2 * MARGIN + CALLOUT };
+}
+
+// The text beside the field in Nu and Banöversikt is optional. Actual fonts,
+// switches of language, two-way track, branches and hand-placed stations all
+// affect the free space. Measure first, then reveal only labels that fit.
+// A hidden label is still available in the track title and the map description.
+function fitTimings(map: SVGSVGElement) {
+  const labels = Array.from(map.querySelectorAll<SVGTextElement>(".spartid"));
+  if (!labels.length) return;
+  const edge = map.getBoundingClientRect();
+  const busy = Array.from(map.querySelectorAll(
+    ".ruta, .spar, .strecka .falt, .strecka-namn, .strecka-not, .hallplats, .pratbubbla, .forarikoner",
+  ), node => node.getBoundingClientRect());
+  const fits = labels.map(label => {
+    const r = label.getBoundingClientRect();
+    if (r.height < 10 || r.right > edge.right || r.bottom > edge.bottom) return false;
+    if (busy.some(b => r.right + 3 > b.left && b.right + 3 > r.left && r.bottom + 3 > b.top && b.bottom + 3 > r.top)) {
+      return false;
+    }
+    busy.push(r);
+    return true;
+  });
+  labels.forEach((label, i) => label.toggleAttribute("data-plats", fits[i]));
 }
 
 export type BanoversiktProps = {
@@ -133,7 +174,8 @@ export type BanoversiktProps = {
   sectionPrefix?: string;
   /** Width over height until the actual space on the screen is measured. */
   aspect?: number;
-  strip?: ReturnType<typeof lineStrip>;
+  /** A precomputed strip is normally shown at full size. */
+  strip?: ReturnType<typeof lineStrip> & { scale?: number };
   language?: "sv" | "en";
 };
 
@@ -158,7 +200,25 @@ export function Banoversikt({ pkg, now, drivers, traffic = trafficOf(pkg, now), 
   );
   // Keep the direction and the whole number inside the same field even for a five-digit
   // train or a second train on the same track. A scrolling strip already has full-size text.
-  const small = fit && room && Math.min(room.width / width, room.height / height) < 0.8;
+  const small = strip ? (strip.scale ?? 1) < 0.8 : room && Math.min(room.width / width, room.height / height) < 0.8;
+  useLayoutEffect(() => {
+    if (svg.current && !small) fitTimings(svg.current);
+  }, [drawn, traffic, drivers, small, language]);
+  // One observer for the life of the map, independent of the clock ticks.
+  useEffect(() => {
+    const map = svg.current;
+    if (!map) return;
+    const measure = () => fitTimings(map);
+    const observer = new ResizeObserver(measure);
+    observer.observe(map);
+    const pan = map.closest(".bana-svep");
+    if (pan) observer.observe(pan);
+    document.fonts.addEventListener("loadingdone", measure);
+    return () => {
+      observer.disconnect();
+      document.fonts.removeEventListener("loadingdone", measure);
+    };
+  }, []);
   function trainNumber(label: string, x: number, y: number, available: number) {
     const limit = available - 8;
     const fitText = label.length * (small ? 13 : 11) > limit;
@@ -276,12 +336,31 @@ export function Banoversikt({ pkg, now, drivers, traffic = trafficOf(pkg, now), 
               const stop = forward ? part.to_place : (parts[count - 2 - k] ?? part).to_place;
               const side = upright(fields, (k + 1) / count);
               const extra = double ? (side ? HALF_COLUMN : HALF_ROW) : 0;
+              // A halt shares the space between the section's number fields.
+              // On a tightly drawn plan keep the faces below the name. Never
+              // move the organiser's stations to make space for a check-in.
+              const icons = drivers?.get(stop);
+              const badge = icons?.length ? 22 * Math.min(icons.length, 2) + 5 : 0;
+              const step = Math.abs(along(fields, k / count)[0] - x);
+              const room = side ? x - extra - 24 : Math.max(28, (count > 2 ? step : step * 2) - 6);
+              const label = name(stop);
+              const stack = badge && !side && label.length * 7 + badge > room;
+              const beside = stack ? 0 : badge;
+              const length = Math.min(Math.max(28, label.length * 7), Math.max(28, room - beside));
+              const left = side ? x - 20 - extra - length - beside : x - (length + beside) / 2;
+              const labelX = side ? x - 20 - extra : x + beside / 2;
+              const labelY = side ? y + 4 : y + 32 + extra;
+              const scale = stack ? Math.min(1, room / (badge - 5)) : 1;
               return (
                 <g key={`h${k}`} className="hallplats">
                   {side ? <line x1={x - 14 - extra} y1={y} x2={x + 14 + extra} y2={y} /> : <line x1={x} y1={y - 14 - extra} x2={x} y2={y + 14 + extra} />}
-                  <text x={side ? x - 20 - extra : x} y={side ? y + 4 : y + 32 + extra} textAnchor={side ? "end" : "middle"}>
-                    {name(stop)}
+                  <text x={labelX} y={labelY} textAnchor={side ? "end" : "middle"}
+                    textLength={badge && label.length * 9 > length ? length : undefined} lengthAdjust="spacingAndGlyphs">
+                    {label}
                   </text>
+                  {badge > 0 && <g transform={`translate(${stack ? x : left + (badge - 5) / 2} ${stack ? labelY + 16 : labelY - 4}) scale(${scale})`}>
+                    <Checkins icons={icons} x={0} y={0} title={checkedIn} limit={2} />
+                  </g>}
                 </g>
               );
             })}
@@ -295,7 +374,19 @@ export function Banoversikt({ pkg, now, drivers, traffic = trafficOf(pkg, now), 
       {[...drawn.boxes.values()].map((box) => {
         const [x, y] = shift([box.x, box.y]);
         const place = box.place;
-        const icons = <Checkins icons={drivers?.get(place.id)} x={x + box.w - 48} y={y - 6} title={checkedIn} />;
+        // Keep clear of the large station name and of the last number field
+        // above a branch. On double track both fields reach the station edge.
+        const group = drivers?.get(place.id);
+        const above = group?.length ? drawn.links.find(link => {
+          if (!link.section || (link.a !== place.id && link.b !== place.id)) return false;
+          const other = drawn.boxes.get(link.a === place.id ? link.b : link.a)!;
+          return other.band === box.band && other.y < box.y && other.x === box.x;
+        }) : undefined;
+        const outside = above?.section?.tracks === "double" && box.w < 2 * (FIELD_W + 52);
+        const center = outside ? (x + box.w + 48 < width ? x + box.w + 24 : x - 24)
+          : x + box.w - (above ? 24 : 48);
+        const icons = <Checkins icons={group} x={center} y={y - (place.kind === "halt" ? 6 : 11)}
+          title={checkedIn} limit={above ? 2 : 4} />;
         const more = box.w - BOX_W;
         const roomy = small && more >= 40;
         const phone = place.phone && `${en ? "ext." : "tel"} ${place.phone}`;
@@ -346,15 +437,20 @@ export function Banoversikt({ pkg, now, drivers, traffic = trafficOf(pkg, now), 
               const ty = y + HEAD_H + i * ROW_H;
               const list = orderedTrack(tracks?.get(track) ?? []);
               const entry = list[0];
+              const timing = entry && list.length === 1 ? trackTiming(entry, en) : null;
               return (
                 <g key={track}>
-                  {list.length > 1 && <title>{list.map(item => item.number + " " + trackNote(item, name, en)).join(" · ")}</title>}
+                  {(list.length > 1 || timing) && <title>{list.map(item => item.number + " " + trackNote(item, name, en)).join(" · ")}</title>}
                   <text x={x + 12} y={ty + 17} className="spar-namn">
                     {track}
                   </text>
                   <rect x={x + 40} y={ty + 2} width={box.w - 52} height={FIELD_H} rx={3} className={`falt ${entry ? TRACK_CLASS[entry.state] : ""}`} />
                   {entry && trainNumber(numberField(entry, list, box),
                     x + 40 + (box.w - 52) / 2, ty + 13, box.w - 52)}
+                  {entry && timing && !small && (
+                    <text className={`spartid ${TRACK_CLASS[entry.state]}`} x={x + box.w + 8} y={ty + 18}
+                      aria-hidden="true">{timing}</text>
+                  )}
                 </g>
               );
             })}

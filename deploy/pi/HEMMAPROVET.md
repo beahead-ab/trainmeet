@@ -35,6 +35,8 @@ Ange Pi:ns egen adress i A och B, till exempel `http://trainmeet.local`. Om adre
 5. Boxarna visar bilden igen, och TKL och telefonen har kontakt utan ny kod. Skärmarna visar sina vyer.
 6. Starta klockan under Nu.
 
+Titta också på de öppna klareringarna. En väntande fråga och ett tåg som redan har fått klart kan ha samma nummer. Provet jämför både svaret och om tåget har avgått. Stod klockan still även före omstarten ska allt vara lika. Gick den, jämför ändringarna med Logg. Någon kan ha hunnit svara mellan avläsningen och strömavbrottet.
+
 Se särskilt efter raden ”Samma körning som före omstarten”. En ny start av samma version av träffen kan visa precis samma klockslag. Om filen kommer från en äldre version av provet kan uppgiften om körningen saknas. Börja då om med steg 1 och ta en ny bild med `fore`.
 
 Klockan stannar på senast sparade tid (H33), alltså vid Drifts senaste händelse före strömavbrottet. `efter` skriver hur långt det är.

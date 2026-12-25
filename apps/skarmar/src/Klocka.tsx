@@ -95,6 +95,22 @@ export function minuteBounce(ms: number): number {
 
 export type ClockReading = { picture: ScreenPicture; fetchedAt: number; now: number; notice?: string };
 
+/** A delayed map must not take the clock down with it. The time comes
+ * from the current picture, independently of the package being read. */
+export function WaitingForPackage({ picture, fetchedAt, now, notice, children }: ClockReading & { children: string }) {
+  const { clock } = picture;
+  return (
+    <section className="vantar paketvantan">
+      <h1>{picture.meet}</h1>
+      <p className={notice ? "kontaktbortfall" : undefined} role="status">
+        {notice || children}
+      </p>
+      <p className="paketgang">{notice ? "Senast" : clock.running ? `Klockan går · ×${clock.speed}` : "Klockan står still"}</p>
+      <p className="tid">{notice ? clock.time : clockText(picture, fetchedAt, now)}</p>
+    </section>
+  );
+}
+
 /** The meet's own face: layers stacked, hands turned about the centre. About 90 % of the short side. */
 function OwnFace({ face, picture, fetchedAt, now, theme }: ClockReading & { face: ClockFace; theme: "morkt" | "ljust" }) {
   const seconds = clockSeconds(picture, fetchedAt, now);

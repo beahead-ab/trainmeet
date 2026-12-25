@@ -158,7 +158,7 @@ def test_what_must_be_the_same_after_the_restart() -> None:
     assert all(ok for ok, _ in hemmaprovet.compare(before, after))
     running = {**after, "clock": {**after["clock"], "running": True}}
     assert [line for ok, line in hemmaprovet.compare(before, running) if not ok] == [
-        "Klockan står still på 06:10 tills någon startar den."
+        "Klockan går på 06:10 men ska stå still efter omstarten."
     ]
     lost = {**after, "clients": [["c1", "tkl", ["nby"]], ["c2", "tmbox_app", ["nby"]]]}
     assert [line for ok, line in hemmaprovet.compare(before, lost) if not ok] == [
@@ -172,6 +172,85 @@ def test_what_must_be_the_same_after_the_restart() -> None:
     later = {**after, "clock": {**after["clock"], "seconds": 22000}, "clearances": []}
     assert all(ok for ok, _ in hemmaprovet.compare(ran, later))
     assert not all(ok for ok, _ in hemmaprovet.compare(ran, {**later, "run_digest": "b" * 64}))
+
+
+def test_stopped_clock_requires_the_same_clearance_states_too() -> None:
+    saved: dict[str, Any] = {
+        "run_digest": "a" * 64,
+        "meet": "provbanan",
+        "version": 1,
+        "traffic_day": "mon",
+        "game_day": 1,
+        "clock": {"time": "06:10", "seconds": 22200, "running": False},
+        "clearances": ["c-101", "c-102"],
+        "clearance_states": {"c-101": ["waiting", False], "c-102": ["approved", False]},
+        "clients": [],
+    }
+    assert all(ok for ok, _ in hemmaprovet.compare(saved, saved))
+    for change in (
+        {"c-101": ["approved", False]},
+        {"c-102": ["approved", True]},
+        {"c-101": ["approved", False], "c-102": ["waiting", False]},
+    ):
+        changed = saved | {"clearance_states": saved["clearance_states"] | change}
+        errors = [line for ok, line in hemmaprovet.compare(saved, changed) if not ok]
+        assert len(errors) == 1
+        assert f"{len(change)} har ändrat läge" in errors[0]
+        assert "c-101" not in errors[0]
+
+    replaced = saved | {
+        "clearances": ["c-101", "c-103"],
+        "clearance_states": {"c-101": ["waiting", False], "c-103": ["approved", False]},
+    }
+    errors = [line for ok, line in hemmaprovet.compare(saved, replaced) if not ok]
+    assert len(errors) == 1 and "1 saknas" in errors[0] and "1 har tillkommit" in errors[0]
+    assert "finns kvar" not in errors[0]
+    # An older capture knows the ids but cannot attest to their states.
+    old = dict(saved)
+    old.pop("clearance_states")
+    checks = hemmaprovet.compare(old, saved)
+    assert all(ok for ok, _ in checks)
+    assert "bara id" in checks[-1][1]
+
+
+def test_while_running_changes_are_shown_without_assuming_why(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    old: dict[str, Any] = {
+        "run_digest": "a" * 64,
+        "meet": "provbanan",
+        "version": 1,
+        "traffic_day": "mon",
+        "game_day": 1,
+        "clock": {"time": "06:10", "seconds": 22207, "running": True},
+        "clearances": ["c-101"],
+        "clearance_states": {"c-101": ["waiting", False]},
+        "clients": [],
+    }
+    out = tmp_path / "före.json"
+    out.write_text(json.dumps(old), encoding="utf-8")
+    new = old | {
+        "clock": {"time": "06:10", "seconds": 22202, "running": False},
+        "clearance_states": {"c-101": ["approved", False]},
+    }
+    args = ["efter", "--hub", "http://localhost", "--pin", PIN, "--fil", str(out)]
+    with (
+        patch.object(hemmaprovet, "wait_for", return_value=0),
+        patch.object(hemmaprovet, "login", return_value="test"),
+        patch.object(hemmaprovet, "state", return_value=new),
+    ):
+        assert hemmaprovet.main(args) == 0
+        message = capsys.readouterr().out
+        assert "5 modellsekunder tidigare" in message
+        assert "1 har ändrat läge" in message and "Logg" in message
+        assert "c-101" not in message and PIN not in message
+        new["clock"]["seconds"] = 22210
+        assert hemmaprovet.main(args) == 0
+        assert "3 modellsekunder senare" in capsys.readouterr().out
+        new["run_digest"] = "b" * 64
+        assert hemmaprovet.main(args) == 1
+        message = capsys.readouterr().out
+        assert "annan körning" in message and "ändrat läge" not in message
 
 
 def test_an_old_file_does_not_count_as_a_pass(tmp_path: Path) -> None:
@@ -322,14 +401,17 @@ def test_the_meet_stands_after_a_power_cut_in_the_middle(
         # The phone comes back by itself: its key is good after the restart.
         seen = hub.call("GET", f"/api/station/1/places/{phone.place}", key=phone.key)
         assert seen[0] == 200 and "c-101" in str(seen[1])
+        observed = next(c for c in seen[1]["clearances"] if c["clearance_id"] == "c-101")
         # Again with the clock stopped: then the time and the clearance stand exactly.
         assert hemmaprovet.main(["fore", "--hub", address, "--pin", PIN, "--fil", str(saved)]) == 0
         power_cut(second)
     with pi_hub(tmp_path, port):
         assert hemmaprovet.main(["efter", "--hub", address, "--pin", PIN, "--fil", str(saved)]) == 0
         said = capsys.readouterr().out
-        assert "✓ Klockan står där den stod före omstarten" in said, said
+        assert "✓ Samma klockslag som före omstarten" in said, said
         assert "✓ Samma körning som före omstarten." in said
         assert "✓ Alla öppna klareringar finns kvar (1)." in said
-    assert "c-101" in str(saved.read_text(encoding="utf-8"))
+    assert json.loads(saved.read_text(encoding="utf-8"))["clearance_states"] == {
+        "c-101": [observed["status"], observed["departed"]]
+    }
     assert phone.key not in saved.read_text(encoding="utf-8")

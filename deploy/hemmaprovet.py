@@ -6,7 +6,8 @@ klienterna. Efter omstarten väntar `efter` tills hubben svarar igen och jämfö
 körning, träff, version, trafikdag och speldygn. Klockan ska stå still och klienterna ska finnas
 kvar med sina driftplatser. Stod klockan still redan i `fore` ska också klockslaget och
 klareringarna vara desamma. Gick den, stannar den vid Drifts senaste händelse före omstarten, och
-hur långt det är från läget i `fore` skrivs ut.
+provet visar tidsskillnaden och eventuella ändringar i klareringarna. När tiden går kan någon
+ha hunnit svara eller rapportera en avgång efter `fore`.
 
     python3 -m deploy.hemmaprovet fore --hub http://trainmeet.local --pin <PIN>
     # Dra ur strömmen till Pi:n, vänta tio sekunder och sätt i den igen.
@@ -58,6 +59,9 @@ def state(hub: Hub, admin: str) -> dict[str, Any]:
         "game_day": now["game_day"],
         "clock": {"time": clock["time"], "seconds": clock["seconds"], "running": clock["running"]},
         "clearances": sorted(c["clearance_id"] for c in now["clearances"]),
+        "clearance_states": {
+            c["clearance_id"]: [c["status"], c["departed"]] for c in now["clearances"]
+        },
         "clients": sorted(
             [c["client_id"], c["kind"], sorted(c["places"])]
             for c in clients
@@ -79,8 +83,42 @@ def wait_for(hub: Hub, seconds: float) -> float:
     raise SystemExit(f"Hubben svarade inte inom {seconds:.0f} sekunder.")
 
 
+def _clearances(before: dict[str, Any], after: dict[str, Any]) -> tuple[bool, str]:
+    """A waiting request, a clear signal and a departure share the same id."""
+    old, new = set(before["clearances"]), set(after["clearances"])
+    states = "clearance_states" in before and "clearance_states" in after
+    changed = 0
+    if states:
+        changed = sum(
+            before["clearance_states"][key] != after["clearance_states"][key] for key in old & new
+        )
+    if old != new or changed:
+        return False, (
+            f"Antal öppna klareringar före {len(old)} och efter {len(new)}. "
+            f"{len(old - new)} saknas, {len(new - old)} har tillkommit"
+            + (f" och {changed} har ändrat läge." if states else ".")
+        )
+    if not states and old:
+        return True, "Samma öppna klareringar. Den äldre provfilen innehåller bara id."
+    if not old:
+        return True, "Inga öppna klareringar före eller efter omstarten."
+    return True, f"Alla öppna klareringar finns kvar ({len(old)}). Samma svar och avgångsläge."
+
+
+def _difference(before: int, after: int) -> str:
+    if before == after:
+        return "samma modellsekund"
+    seconds = abs(after - before)
+    if seconds < 60:
+        amount = "1 modellsekund" if seconds == 1 else f"{seconds} modellsekunder"
+    else:
+        minutes, rest = divmod(seconds, 60)
+        amount = f"{minutes} min {rest:02d} s i modelltid"
+    return amount + (" tidigare" if after < before else " senare")
+
+
 def compare(before: dict[str, Any], after: dict[str, Any]) -> list[tuple[bool, str]]:
-    """The checks, each with its line. Only ids are compared, never names."""
+    """Compare the same run, clients and traffic without printing personal details."""
     if not before.get("run_digest"):
         return [(False, NO_RUN)]
     same_run = before["run_digest"] == after.get("run_digest")
@@ -102,7 +140,9 @@ def compare(before: dict[str, Any], after: dict[str, Any]) -> list[tuple[bool, s
         ),
         (
             not after["clock"]["running"],
-            f"Klockan står still på {after['clock']['time']} tills någon startar den.",
+            f"Klockan går på {after['clock']['time']} men ska stå still efter omstarten."
+            if after["clock"]["running"]
+            else f"Klockan står still på {after['clock']['time']} tills någon startar den.",
         ),
     ]
     clients = {tuple(map(str, c[:2])) for c in after["clients"]}
@@ -117,18 +157,19 @@ def compare(before: dict[str, Any], after: dict[str, Any]) -> list[tuple[bool, s
         )
     )
     if not before["clock"]["running"]:
+        same_time = after["clock"]["seconds"] == before["clock"]["seconds"]
         checks.append(
             (
-                after["clock"]["seconds"] == before["clock"]["seconds"],
-                f"Klockan står där den stod före omstarten ({before['clock']['time']}).",
+                same_time,
+                f"Samma klockslag som före omstarten ({before['clock']['time']})."
+                if same_time
+                else "Klockan visar "
+                + _difference(before["clock"]["seconds"], after["clock"]["seconds"])
+                + ".",
             )
         )
-        checks.append(
-            (
-                after["clearances"] == before["clearances"],
-                f"Alla öppna klareringar finns kvar ({len(before['clearances'])}).",
-            )
-        )
+        if same_run:
+            checks.append(_clearances(before, after))
     return checks
 
 
@@ -169,12 +210,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     for ok, line in checks:
         print(("✓ " if ok else "✗ ") + line)
     if before["run_digest"] == after["run_digest"] and before["clock"]["running"]:
-        behind = (before["clock"]["seconds"] - after["clock"]["seconds"]) / 60
-        print(
-            f"Klockan gick före omstarten ({before['clock']['time']}) och stannade på "
-            f"{after['clock']['time']}, {behind:.0f} modellminuter från läget före. "
-            "Den stannar vid Drifts senaste händelse före omstarten."
-        )
+        if not after["clock"]["running"]:
+            gap = _difference(before["clock"]["seconds"], after["clock"]["seconds"])
+            print(
+                f"Klockan gick före omstarten ({before['clock']['time']}) och stannade på "
+                f"{after['clock']['time']}, {gap}. "
+                "Den stannar vid Drifts senaste händelse före omstarten."
+            )
+        unchanged, line = _clearances(before, after)
+        print(line)
+        if not unchanged:
+            print(
+                "Kontrollera ändringarna i Logg. När klockan gick kan något ha hänt "
+                "mellan avläsningen och avbrottet."
+            )
     if all(ok for ok, _ in checks):
         print("Träffen står kvar efter omstarten.")
         return 0

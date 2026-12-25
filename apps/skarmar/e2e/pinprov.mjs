@@ -27,6 +27,7 @@ try {
           state.checks++;
           if (state.setUp === null) return route.fulfill({ status: 503 });
           return route.fulfill({ json: { set_up: state.setUp } });
+        case "/api/screen/session": return route.abort();
         case "/api/screen/output":
           assert.equal(req.postDataJSON().output, number);
           await join.promise;
@@ -152,13 +153,16 @@ try {
   await submit();
   await page.locator("#reconnect").click();
   await page.locator("#code").waitFor();
-  for (const [width, height] of [[640, 320], [320, 568], [1920, 1080]]) {
+  await page.locator("#code").fill("123456");
+  await page.locator("#login-form button").click();
+  await page.locator("#message").filter({ hasText: "Klienter" }).waitFor();
+  for (const [width, height] of [[568, 320], [640, 320], [320, 568], [1920, 1080]]) {
     await page.setViewportSize({ width, height });
     assert.ok(await page.evaluate(() => {
       const rect = s => document.querySelector(s).getBoundingClientRect();
       const bar = rect("#lock-open");
       return bar.left >= 0 && bar.right <= innerWidth && bar.bottom <= innerHeight + 1 &&
-        ["#name", "#code", "#login-form button"].every(s => {
+        ["#name", "#code", "#login-form button", "#message"].every(s => {
           const field = rect(s);
           return field.top >= 0 && field.bottom <= bar.top && field.left >= 0 && field.right <= innerWidth;
         });
@@ -166,8 +170,88 @@ try {
   }
   assert.equal(await other.page.locator("#time").textContent(), "14:32");
   assert.deepEqual([state.checks, other.state.checks], checks, "Stop checking after first setup");
+  // A fixed HDMI output reuses its row on the Hub. Its first reply never
+  // comes. A separate screen using a code must wait for an explicit retry.
+  for (const automatic of [true, false]) {
+    const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+    page.setDefaultTimeout(7500);
+    page.on("pageerror", e => errors.push(e.message));
+    const time = new Date("2026-12-19T14:32:00Z");
+    await page.clock.install({ time });
+    await page.clock.pauseAt(new Date(+time + 1000));
+    const login = automatic ? "/api/screen/output" : "/api/screen/session";
+    let posts = 0, pictures = 0;
+    const stalled = page.waitForRequest("**" + login);
+    await page.route("**/api/**", route => {
+      const req = route.request();
+      switch (new URL(req.url()).pathname) {
+        case "/api/hub": return route.fulfill({ json: { set_up: true } });
+        case login:
+          if (automatic) assert.equal(req.postDataJSON().output, 2);
+          if (++posts === 1) return;
+          return route.fulfill({ status: 201, json: { session_key: "test-screen" } });
+        case "/api/screen/picture":
+          assert.equal(req.headers().authorization, "Bearer test-screen");
+          if (++pictures === 1) return;
+          return route.fulfill({ json: { name: "Torget", view: null, meet: "Provbanan",
+            clock: { time: "14:32", seconds: 52320, speed: 4, game_day: 2, running: false } } });
+        default: throw Error(req.url());
+      }
+    });
+    await page.goto(server.resolvedUrls.local[0] + (automatic ? "?utgang=2" : ""));
+    const enter = page.locator("#login-form button");
+    if (!automatic) {
+      await page.setViewportSize({ width: 320, height: 568 });
+      await page.locator("#login").evaluate(el => { el.style.fontSize = "32px"; });
+      await page.locator("#name").fill("Torget");
+      await page.locator("#code").fill("123456");
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Enter");
+      await page.locator("#login-form").evaluate(form => {
+        for (let i = 0; i < 3; i++) form.requestSubmit();
+      });
+      assert.equal(await enter.isDisabled(), true);
+      assert.equal(await page.locator("#code").isEditable(), false);
+    }
+    const held = await stalled;
+    const aborted = page.waitForEvent("requestfailed", r => r === held);
+    await page.clock.fastForward(7500);
+    await page.clock.fastForward(600);
+    await aborted;
+    assert.equal(posts, 1);
+    const first = page.waitForRequest("**/api/screen/picture");
+    if (automatic) {
+      await page.locator("#connecting #message").filter({ hasText: "svarar inte" }).waitFor();
+      assert.equal(await page.locator("#login").count(), 0);
+      await page.clock.fastForward(2500);
+    } else {
+      await page.locator("#message").filter({ hasText: "Klienter" }).waitFor();
+      await page.clock.fastForward(9000);
+      assert.equal(posts, 1);
+      assert.equal(await page.locator("#name").inputValue(), "Torget");
+      assert.equal(await page.locator("#code").inputValue(), "123456");
+      assert.ok(await enter.evaluate(button => {
+        const reply = document.querySelector("#message").getBoundingClientRect();
+        const rect = button.getBoundingClientRect();
+        return button === document.activeElement && rect.top >= 6 && rect.bottom + 6 <= reply.top &&
+          reply.bottom <= innerHeight && document.querySelector("#login").scrollWidth <= innerWidth;
+      }), "Both the keyboard focus and the reply should be visible at double text size");
+      await page.keyboard.press("Enter");
+    }
+    // The registration worked but the picture never arrived. Only repeat
+    // the read, with the same session, even on an automatic output.
+    await first;
+    await page.clock.fastForward(8100);
+    await page.locator("#connecting #message").filter({ hasText: "första bilden" }).waitFor();
+    assert.equal(await page.locator("#connecting button").count(), automatic ? 0 : 1);
+    await page.clock.fastForward(2100);
+    await page.locator("#waiting").waitFor();
+    assert.equal(pictures, 2);
+    assert.equal(posts, 2);
+    await page.close();
+  }
   assert.deepEqual(errors, []);
-  console.log("Two outputs, waiting, analog and digital, Escape, timeout, normal unlock and relock OK");
+  console.log("Two outputs, delayed join, repeated clicks, waiting, analog and digital, Escape, timeout, normal unlock and relock OK");
 } finally {
   await browser?.close();
   await server.close();

@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
+import { contactLoss, joinOnce } from "./avbrott.mjs";
 
 const server = await createServer({ configFile: false, root: "apps/tmbox-webb", server: { host: "127.0.0.1", port: 0 } });
 await server.listen();
@@ -38,7 +39,7 @@ try {
       if (req.url().endsWith("/keys")) {
         sent.push(req.postDataJSON());
         await wait;
-        return route.fulfill({ json: { status: "rejected", frame: first } });
+        return route.fulfill({ json: { status: "rejected", command_id: req.postDataJSON().command_id, message: "Äldre bild", frame: first } });
       }
       return route.fulfill({ json: {} });
     });
@@ -197,10 +198,43 @@ try {
     assert.ok(await page.locator(".boxtabell").evaluate(el =>
       el.getBoundingClientRect().bottom <= innerHeight && el.scrollWidth <= el.clientWidth));
   }
+  // A stream update is not an acknowledgement. Do not resend a key after
+  // losing its reply or switch stations on an unrelated acknowledgement.
+  const errors = [];
+  const pressed = [];
+  page.on("pageerror", e => errors.push(e.message));
+  await page.route("**/api/terminal/keys", route => {
+    const key = route.request().postDataJSON();
+    pressed.push(key.key);
+    if (pressed.length === 1) return route.abort("connectionreset");
+    if (pressed.length === 2) return route.fulfill({ status: 200, body: '{"status":"accepted",' });
+    return route.fulfill({ json: {
+      command_id: "other", status: "accepted", message: "", frame: { ...waiting, revision: 99, station: "Fel station" },
+    } });
+  });
+  // Let the 500 ms guard following the new display expire.
+  await page.waitForResponse(r => r.url().endsWith("/events"));
+  const alert = page.getByRole("alert");
+  for (let n = 1; n <= 3; n++) {
+    await page.locator('button[data-key="#"]').click();
+    await alert.filter({ hasText: "Bekräftelse saknas" }).waitFor();
+    const event = await page.waitForResponse(r => r.url().endsWith("/events"));
+    await event.finished();
+    assert.match(await alert.innerText(), /”Ge klart” i Charlottendal kan ha gått fram/);
+    assert.match(await page.locator("#box-name").innerText(), /Charlottendal/);
+    assert.ok(await alert.evaluate(el => el.getBoundingClientRect().bottom < innerHeight && el.scrollWidth <= el.clientWidth));
+    await page.getByRole("button", { name: "Dölj beskedet" }).press("Enter");
+    await alert.waitFor({ state: "hidden" });
+    assert.deepEqual(pressed, Array(n).fill("#"));
+  }
+  assert.deepEqual(errors, []);
+  console.log("Tappat, avklippt och felaktigt svar utan nytt knapptryck");
   await page.locator("#logout").press("Enter");
   await page.locator("#login").waitFor();
   assert.equal(await page.locator(".boxtabell").count(), 0);
   await page.close();
+  await contactLoss(browser, server.resolvedUrls.local[0], waiting);
+  await joinOnce(browser, server.resolvedUrls.local[0], waiting);
 } finally {
   await browser?.close();
   await server.close();

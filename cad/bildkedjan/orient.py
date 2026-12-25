@@ -209,6 +209,36 @@ def _resampled(xs: Array, ys: Array) -> tuple[Array, Array]:
     return grid, np.interp(grid, xs, ys)
 
 
+def _move_image(image: Array, source: rectify.Grid, grid: rectify.Grid, back: Frame) -> Array:
+    """Map the new measuring grid to the original pixels, a strip at a time."""
+    x = np.arange(grid.width, dtype=np.float64) / grid.ppm + grid.x0
+    y = np.arange(grid.height, dtype=np.float64) / grid.ppm + grid.y0
+    # Each source coordinate is the sum of a column term and a row term.
+    # Only the strip, never the entire image, needs a pair of lookup tables.
+    cols = back.turn[:, 0, None] * x
+    rows = back.turn[:, 1, None] * y
+    result = np.empty((grid.height, grid.width, *image.shape[2:]), dtype=image.dtype)
+    step = max(1, (256 * 1024) // grid.width)
+    for start in range(0, grid.height, step):
+        strip = slice(start, start + step)
+        maps: list[Array] = []
+        for axis, origin in enumerate((source.x0, source.y0)):
+            values = cols[axis] + rows[axis, strip, None]
+            values += back.shift[axis]
+            values -= origin
+            values *= source.ppm
+            maps.append(values.astype(np.float32))
+        cv2.remap(
+            image,
+            maps[0],
+            maps[1],
+            cv2.INTER_LINEAR,
+            dst=result[strip],
+            borderMode=cv2.BORDER_REPLICATE,
+        )
+    return result
+
+
 def reorient(measured: Measured, kant1: int, gable_a: int) -> Reoriented:
     """The measured module in the frame of another Kant 1 and gable A: no new measuring."""
     setup = measured.setup
@@ -272,18 +302,7 @@ def reorient(measured: Measured, kant1: int, gable_a: int) -> Reoriented:
     grid = rectify.grid_for(outline, measured.grid.ppm)
     image = measured.image
     if image is not None:
-        gx, gy = np.meshgrid(
-            np.arange(grid.width, dtype=np.float64), np.arange(grid.height, dtype=np.float64)
-        )
-        mm = back.points(grid.to_mm(np.stack([gx.ravel(), gy.ravel()], axis=1)))
-        px = measured.grid.to_px(mm).astype(np.float32)
-        image = cv2.remap(
-            image,
-            px[:, 0].reshape(grid.height, grid.width),
-            px[:, 1].reshape(grid.height, grid.width),
-            cv2.INTER_LINEAR,
-            borderMode=cv2.BORDER_REPLICATE,
-        )
+        image = _move_image(image, measured.grid, grid, back)
     c = measured.camera
     to_old = back.homogeneous()
     camera = Camera(

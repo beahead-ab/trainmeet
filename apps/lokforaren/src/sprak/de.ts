@@ -23,6 +23,7 @@ export const de: Text = {
   code: "Zahl unter dem QR-Code",
   codeNote: "Sechs Ziffern. Scanne den QR-Code beim Treffen oder gib die Zahl darunter ein.",
   start: "Losfahren",
+  help: "Hilfe und Fehler",
   idLogin: "Mit TrainMeet ID anmelden",
   idLoggedIn: (name: string) => `Mit TrainMeet ID als ${name} angemeldet.`,
   joinNote: "Du brauchst kein Konto. Dienste für deine Erfahrungsstufe stehen oben. Mit TrainMeet ID kannst du dein Profil zum nächsten Treffen mitnehmen.",
@@ -180,6 +181,8 @@ export const de: Text = {
   clearRejected: (from: string, to: string) => `Die Anfrage des Fahrdienstleiters in ${from} für die Strecke nach ${to} wurde abgelehnt. Warte auf eine neue Meldung.`,
   clearTrack: (place: string, train: string, track: string) => `Der Fahrdienstleiter in ${place} lässt ${train} auf Gleis ${track} einfahren.`,
   departureNote: "Nur der Fahrdienstleiter oder das Signal gibt die Abfahrt frei. Die App dient zur Information.",
+  exitSignal: (aspect: "stop" | "proceed" | "unknown") =>
+    `Das Ausfahrsignal zeigt ${aspect === "proceed" ? "Fahrt" : aspect === "stop" ? "Halt" : "unbekannt"}.`,
   changed: "Geändert",
   changedAt: (time: string) => `Fahrplan geändert um ${time}. Änderungen sind markiert.`,
   previousValue: (current: string, previous: string) => `${current} (zuvor ${previous})`,

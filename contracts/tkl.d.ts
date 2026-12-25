@@ -4795,6 +4795,12 @@ export interface components {
              * @default null
              */
             account: components["schemas"]["trainmeet.tkl-1.state.TklAccount"] | null;
+            /**
+             * Help Url
+             * @description Hjälp och fel i TrainMeet ID (KONTO-06), för den som är inloggad med ID.
+             * @default null
+             */
+            help_url: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -6785,6 +6791,12 @@ export interface components {
              * @default false
              */
             changed: boolean;
+            /**
+             * Help Url
+             * @description Hjälp och fel i TrainMeet ID (KONTO-06), för den som är inloggad med ID.
+             * @default null
+             */
+            help_url: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -22207,6 +22219,23 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * LocalRequestHere
+         * @description A local area the people on the station have asked for and not yet been answered (FR20).
+         */
+        "trainmeet.tkl-1.fjarr.LocalRequestHere": {
+            /** Code */
+            code: string;
+            /**
+             * All Day
+             * @default false
+             */
+            all_day: boolean;
+            /** Asked At */
+            asked_at: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * LockedRoute
          * @description A catalogue route the station's interlocking holds locked. It stays until the train has
          *     gone, also when the station is taken back (FR15).
@@ -22423,6 +22452,11 @@ export interface components {
             trains?: components["schemas"]["trainmeet.tkl-1.fjarr.TrainOnTrack"][];
             /** Sections */
             sections?: components["schemas"]["trainmeet.tkl-1.fjarr.SectionOverview"][];
+            /**
+             * Local Requests
+             * @description Lokala områden stationen har bett om, utan svar än (FR20).
+             */
+            local_requests?: components["schemas"]["trainmeet.tkl-1.fjarr.LocalRequestHere"][];
         } & {
             [key: string]: unknown;
         };

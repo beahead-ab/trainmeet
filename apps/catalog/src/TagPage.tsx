@@ -35,6 +35,7 @@ export function MiniCardView({
       <p className="tm-overrubrik">{t("someoneElses")}</p>
       <h1>{`${card.litt} ${card.number}`.trim() || t("draftTitle")}</h1>
       <section className="tm-kort cat-minikort">
+        {card.thumbnail ? <img className="cat-listbild" src={card.thumbnail} alt="" width={72} height={48} /> : null}
         <p className="cat-ingress">{[kindText(t, card.kind), card.operator, card.scale].filter(Boolean).join(" · ")}</p>
         {found.outcome === "shared" ? <p>{t("ownerIs", { name: found.owner_name })}</p> : null}
       </section>

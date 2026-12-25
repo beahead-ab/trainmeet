@@ -36,10 +36,13 @@ try {
     }
     assert.equal(path, "/api/screen/package");
     packages++;
+    if (mode === "stalled") { mode = "ok"; return; }
     if (mode === "hold") { paused(); await hold; return route.fulfill({ status: 503 }); }
     const result = structuredClone(pkg);
     result.meet.id = mode === "wrong-meet" ? "annan" : meet;
     result.places[0].name = mode === "legacy" ? "Östby" : mode === "ok" ? (version === 1 ? "Norrby" : "Söderby") : "Fel plats";
+    if (mode === "empty") result.places = [];
+    if (mode === "partial") delete result.places;
     const headers = mode === "legacy" ? {} : { "X-TrainMeet-Package": mode === "wrong-key" ? "c" : key };
     return route.fulfill({ json: result, headers });
   });
@@ -71,7 +74,12 @@ try {
   await page.getByText(/Hämtar banan/).waitFor();
   release();
   await page.waitForLoadState("networkidle");
-  for (const [fail, screen, text] of [["wrong-key", "graph", "Hämtar tidtabellen"], ["wrong-meet", "overview", "Hämtar träffen"]]) {
+  for (const [fail, screen, text] of [
+    ["wrong-key", "graph", "Hämtar tidtabellen"],
+    ["wrong-meet", "overview", "Hämtar träffen"],
+    ["empty", "tracks", "Hämtar banan"],
+    ["partial", "overview", "Hämtar träffen"],
+  ]) {
     view = screen;
     mode = fail;
     await read();
@@ -99,6 +107,23 @@ try {
   await next();
   await page.locator("#tracks-view").waitFor();
   assert.equal(packages, after + 1);
+  // A missing response must not block all further reads of this same map.
+  key = "ny";
+  version++;
+  mode = "stalled";
+  const stuck = page.waitForRequest("**/api/screen/package");
+  await next();
+  const request = await stuck;
+  const aborted = page.waitForEvent("requestfailed", r => r === request);
+  const retry = page.waitForResponse("**/api/screen/package");
+  await page.getByText("Klockan står still").waitFor();
+  await page.getByText("14:32", { exact: true }).waitFor();
+  assert.doesNotMatch(await body.innerText(), /Östby|Söderby/);
+  for (let i = 0; i < 5; i++) await next();
+  await aborted;
+  await (await retry).finished();
+  await page.getByText("Söderby", { exact: true }).first().waitFor();
+  assert.equal(packages, after + 3);
   assert.deepEqual(errors, []);
   await page.close();
   await testClockCodes(browser, server.resolvedUrls.local[0]);

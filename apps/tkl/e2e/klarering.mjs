@@ -373,9 +373,21 @@ try {
       close() {}
     };
   });
+  const sent = [];
   await page.route("**/api/**", route => {
     const req = route.request();
     const key = new URL(req.url()).pathname.slice("/api/tkl/1/".length);
+    if (key === "commands" && req.method() === "POST") {
+      const command = req.postDataJSON();
+      sent.push(command);
+      if (command.action === "train.arrived") {
+        snapshot.on_the_way = snapshot.on_the_way.filter(t => t.call !== command.payload.call);
+        const arrived = snapshot.calls.find(c => c.call === command.payload.call);
+        if (arrived) arrived.arrival_state = "arrived";
+        snapshot.place_revision++;
+      }
+      return route.fulfill({ json: { status: "accepted", snapshot: structuredClone(snapshot) } });
+    }
     if (req.method() !== "GET" || !Object.hasOwn(values, key)) errors.push(req.method() + " " + key);
     return route.fulfill({ json: values[key] ?? {} });
   });
@@ -470,6 +482,36 @@ try {
   const heading = page.locator("#kol-klarering");
   assert.ok(await heading.evaluate(el => el === document.activeElement));
   assert.ok((await heading.boundingBox()).y >= (await page.locator("header.tm-sidhuvud").boundingBox()).height);
+  // KLAR-16: arrival is one button on level 0.
+  snapshot.on_the_way = [{ call: "8042", train_number: "8042", section: "b", other_place: "oby", planned_track: "2", departed_at: "14:29" }];
+  snapshot.calls = [
+    { call: "8042", train_number: "8042", from_place: "oby", to_place: "eby", arrival: "14:34", departure: "14:44", planned_track: "2", arrival_state: "on_the_way", allowed_actions: ["train.track.change", "train.arrived"] },
+    ...snapshot.calls.filter(c => c.call !== "8042"),
+  ];
+  await show("14:37", "8042 avgick från Östby");
+  await tones();
+  await button("Ankommit").click();
+  await page.locator(".kort.kommer").waitFor({ state: "detached" });
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].action, "train.arrived");
+  assert.equal(sent[0].payload.call, "8042");
+  // KLAR-07: turning a sound off on this screen silences that sound only.
+  await page.evaluate(() => {
+    localStorage.setItem("tkl.ljud.2.eby", JSON.stringify({ request: true, coming: false, alarm: true }));
+  });
+  await page.reload();
+  await page.locator("#kol-tag").waitFor();
+  await tones();
+  snapshot.on_the_way = [{ call: "8043", train_number: "8043", section: "b", other_place: "oby", planned_track: "2", departed_at: "14:38" }];
+  snapshot.calls = [
+    { call: "8043", train_number: "8043", from_place: "oby", to_place: "eby", arrival: "14:43", departure: "14:53", planned_track: "2", arrival_state: "on_the_way", allowed_actions: ["train.track.change", "train.arrived"] },
+    ...snapshot.calls.filter(c => c.call !== "8042"),
+  ];
+  await show("14:38", "8043 avgick från Östby");
+  assert.deepEqual(await tones(), [], "Avstängt tåg på väg hit ljuder inte på skärm 2");
+  snapshot.clearances = [{ ...request, clearance_id: "to-eby-2", reminders: 0, requested_at: "14:39" }];
+  await show("14:39", "begär klart för 9715 hit");
+  assert.deepEqual((await tones()).sort(), [660, 880], "Begäran ljuder fortfarande när bara tåg på väg hit är av");
   assert.deepEqual(errors, []);
   await page.close();
   for (const remote of [false, true]) {

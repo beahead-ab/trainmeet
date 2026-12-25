@@ -34,6 +34,7 @@ const sv = {
   code: "Koden från QR-koden",
   codeNote: "Sex siffror. Skanna QR-koden på träffen, eller skriv koden som står under den.",
   start: "Börja köra",
+  help: "Hjälp och fel",
   idLogin: "Logga in med TrainMeet ID",
   idLoggedIn: (name: string) => `Inloggad med TrainMeet ID som ${name}.`,
   joinNote: "Inget konto behövs. Listan visar tjänster på din nivå först. Med TrainMeet ID kan du ta med din profil till nästa träff.",
@@ -194,6 +195,8 @@ const sv = {
   clearRejected: (from: string, to: string) => `Tågklareraren i ${from} fick nej för sträckan till ${to}. Vänta på nytt besked.`,
   clearTrack: (place: string, train: string, track: string) => `Tågklareraren i ${place}: ${train} tas in på spår ${track}.`,
   departureNote: "Avgång får du av tågklareraren eller signalen, inte av appen.",
+  exitSignal: (aspect: "stop" | "proceed" | "unknown") =>
+    `Utfartssignalen visar ${aspect === "proceed" ? "kör" : aspect === "stop" ? "stopp" : "okänt"}.`,
   changed: "Ändrat",
   changedAt: (time: string) => `Körplanen ändrades ${time}. Det nya är markerat.`,
   previousValue: (current: string, previous: string) => `${current} (tidigare ${previous})`,
@@ -407,6 +410,7 @@ const en: Text = {
   code: "The code from the QR code",
   codeNote: "Six digits. Scan the QR code at the meet, or type the code under it.",
   start: "Start driving",
+  help: "Help and faults",
   idLogin: "Log in with TrainMeet ID",
   idLoggedIn: (name: string) => `Logged in with TrainMeet ID as ${name}.`,
   joinNote: "No account is needed. Services at your level come first. With TrainMeet ID you can take your profile to your next meet.",
@@ -564,6 +568,8 @@ const en: Text = {
   clearRejected: (from: string, to: string) => `The clearer at ${from} was refused the section to ${to}. Wait for a new word.`,
   clearTrack: (place: string, train: string, track: string) => `The clearer at ${place}: ${train} is taken in on track ${track}.`,
   departureNote: "Departure is given by the clearer or the signal, not by the app.",
+  exitSignal: (aspect: "stop" | "proceed" | "unknown") =>
+    `The exit signal shows ${aspect === "proceed" ? "proceed" : aspect === "stop" ? "stop" : "unknown"}.`,
   changed: "Changed",
   changedAt: (time: string) => `Plan changed at ${time}. Changes are highlighted.`,
   previousValue: (current: string, previous: string) => `${current} (previously ${previous})`,

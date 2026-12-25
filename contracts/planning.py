@@ -31,6 +31,7 @@ from contracts.meet import (
     Meet,
     MeetPackage,
     PlaceKind,
+    Section,
     TrackKind,
     TrafficWeek,
     VehicleText,
@@ -660,6 +661,17 @@ _DataRow = (
 Change = Annotated[Annotated[ClockChange, Tag("clock")] | _DataRow, Discriminator(_change_kind)]
 
 
+class AddSections(ReviewedDraft):
+    """Granskad väg i Bana (H84). Hubben delar vid varje plats med egen klarering."""
+
+    places: list[Id] = Field(
+        min_length=2, description="Från, eventuella mellanplatser i ordning och till."
+    )
+    tracks: list[TrackKind] = Field(
+        min_length=1, description="Ett spårval per klareringssträcka, i samma ordning."
+    )
+
+
 class Changes(ReviewedDraft):
     """Several changes saved at once (Spara in Data). They are kept in order. They carry the
     draft's revision they were made against: one saved by someone else in between is refused,
@@ -841,6 +853,11 @@ class Draft(Contract):
         default_factory=list,
         description="Planerarens ändringar, i ordning. De gäller även när underlaget läses om.",
     )
+    added_sections: list[Section] = Field(
+        default_factory=list,
+        exclude_if=lambda value: not value,
+        description="Sträckor skapade i Bana. Behåll vid ny import om platserna stämmer.",
+    )
     taken: list[TakenChange] = Field(
         default_factory=list, description="Förslagen från Drift som tagits med, i ordning."
     )
@@ -860,6 +877,16 @@ class Draft(Contract):
     )
     lengths: list[SectionLength] = Field(
         default_factory=list, description="Sträckornas längder ur anläggningen (CAD-11)."
+    )
+    source_layout: dict[Id, MapPoint] | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="Planens ursprungliga lägen när CAD anger kartan i paketet (PLAN-02).",
+    )
+    cad_places: dict[Id, Id] = Field(
+        default_factory=dict,
+        exclude_if=lambda value: not value,
+        description="Driftplatsens id till motsvarande plats i CAD, även efter granskning.",
     )
 
 

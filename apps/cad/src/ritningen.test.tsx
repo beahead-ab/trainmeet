@@ -7,6 +7,7 @@ import { fromA, gableLine, mmText, onGable, projectPath } from "./geometry";
 import { drawingPath, lockPath, routeFor } from "./routes";
 import { HISTORY, STATION } from "./testdata";
 import { DRAWING } from "./testdrawing";
+import { PROPOSAL } from "./testlandskap";
 
 const MODULE = { ...STATION, name: "Modul 1213 × 680", version: 3, latest: 3 };
 
@@ -49,7 +50,7 @@ describe("Ritningen", () => {
     const html = page({});
     expect(html).toContain("Ritning</button>");
     expect(html).toContain('disabled="" title="Fota modulen under Foto på modulens sida">Fotot under <span class="cad-kommer-text">inget foto</span>');
-    expect(html).toContain("Landskap <span class=\"cad-kommer-text\">kommer</span>");
+    expect(html).toContain("Landskap <span class=\"cad-kommer-text\">inget landskap</span>");
     expect(html).toContain("x – · y – mm");
     expect(html).toContain(">GAVEL A</text>");
     expect(html).toContain(">GAVEL B</text>");
@@ -98,12 +99,20 @@ describe("Ritningen", () => {
     expect(html).toContain("Knaggliga linjer blir mjuka kurvor. Normal: minsta radie 400 mm och högst 9 mm från linjen.");
   });
 
-  it("has the layers, with Fotot under and Landskap off until parts c and d", () => {
+  it("has the layers, with Fotot under and Landskap off until the module has them", () => {
     const html = page();
     for (const layer of ["Spår och växlar", "Växelnummer", "Gavelmått"]) expect(html).toContain(`<span>${layer}</span>`);
     expect(html).toContain('disabled="" name="lager-photo"');
     expect(html).toContain('disabled="" name="lager-landscape"');
     expect(html).toContain('name="lager-numbers" checked=""');
+  });
+
+  it("shows the landscape under the drawing when the version has one (CAD-03, CAD-04)", () => {
+    const html = page({ landscape: PROPOSAL, view: { ...DRAWING, photo: PROPOSAL.photo } });
+    expect(html).toContain(">Landskap</button>");
+    expect(html).not.toContain("inget landskap");
+    expect(html).toContain('name="lager-landscape"');
+    expect(html).not.toContain('disabled="" name="lager-landscape"');
   });
 
   it("says when someone saved in between", () => {

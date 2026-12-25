@@ -30,6 +30,7 @@ def make_client(database_url: str, tmp_path: Path, *, simulated: bool = True) ->
         migrate="auto",
         trial_login=True,
         web_dir=tmp_path,
+        pictures_dir=tmp_path / "pictures",
         tag_base=BASE,
         simulated_tags=simulated,
         build=CatalogVersion(version="0.1.0"),
@@ -150,6 +151,46 @@ def test_someone_else_without_the_name_gets_exactly_the_mini_card(
             "thumbnail": None,
         },
     }
+
+
+def _jpeg() -> bytes:
+    from io import BytesIO
+
+    from PIL import Image
+
+    out = BytesIO()
+    Image.new("RGB", (64, 48), (40, 90, 160)).save(out, "JPEG")
+    return out.getvalue()
+
+
+def test_the_mini_card_thumbnail_is_checked_on_every_fetch(
+    owner: TestClient, visitor: TestClient
+) -> None:
+    """CAT-16, CAT-100, CAT-109: the mini card has the thumbnail, and the address stops
+    working when the tag is unlinked."""
+    car = vehicle(owner, operator="Green Cargo", scale="H0")
+    uploaded = owner.post(
+        f"{API}/vehicles/{car['id']}/pictures",
+        content=_jpeg(),
+        headers={"Content-Type": "image/jpeg"},
+    )
+    assert uploaded.status_code == 201, uploaded.text
+    link(owner, UID, car["id"])
+    card = lookup(visitor, UID).json()["card"]
+    assert card["thumbnail"] == f"{API}/tags/{UID}/miniatyr"
+    shown = visitor.get(card["thumbnail"])
+    assert shown.status_code == 200
+    assert shown.headers["cache-control"] == "private, no-store"
+    assert shown.headers["content-type"].startswith("image/")
+    gone = owner.post(
+        f"{API}/vehicles/{car['id']}/tags/unlink",
+        json={
+            "assignment": owner.get(f"{API}/vehicles/{car['id']}").json()["tags"][0]["assignment"],
+            "confirm": True,
+        },
+    )
+    assert gone.status_code == 200, gone.text
+    assert visitor.get(card["thumbnail"]).status_code == 404
 
 
 def test_the_owners_name_only_when_shown_and_only_to_those_logged_in(
