@@ -94,7 +94,7 @@ from enum import StrEnum
 from typing import Annotated, Final, Literal
 from uuid import UUID
 
-from pydantic import Field, StringConstraints, model_validator
+from pydantic import BeforeValidator, Field, StringConstraints, model_validator
 
 from contracts.cad import DrawingJob, StudioSource, StudioSourceKind
 from contracts.common import Contract, Id, Text, TimeOfDay
@@ -1476,6 +1476,15 @@ class TklFieldMode(StrEnum):
     PRETEND = "pretend"  # LocoNet ej ansluten: låtsas-LocoNet, som Prova använder (STUDIO-21)
 
 
+class TklFault(Contract):
+    """A switch or a signal that shows something else than TKL has ordered (SD15)."""
+
+    kind: ObjectKind
+    name: Name
+    text: Text
+    since: datetime = Field(description="När det började.")
+
+
 class TklField(Contract):
     """Ställverket på nivå 3 med LocoNet: what the layout has reported, and what TKL has
     ordered. Unknown is None: nothing counts as free or in place until it is reported."""
@@ -1501,6 +1510,11 @@ class TklField(Contract):
         default_factory=dict,
         description="Spårledningar vars givare har släppt men som räknas som belagda tills "
         "släpptiden har gått (STUDIO-35): när givaren släppte.",
+    )
+    faults: list[TklFault] = Field(
+        default_factory=list,
+        description="Växlar och signaler som i sex sekunder har visat något annat än TKL har "
+        "beordrat. En väg som hålls av sin växel säger det själv.",
     )
 
 
@@ -1531,6 +1545,11 @@ class TklPartRequest(Contract):
     route: int | None = Field(default=None, description="Den lagda vägen, när den är godkänd.")
     asked: datetime
     answered: datetime | None = None
+    shown: datetime | None = Field(
+        default_factory=lambda: None,
+        description="Visa i panelen från ett Stream Deck (SD16): panelerna markerar vägen en "
+        "stund när den ändras.",
+    )
 
 
 class TklPartRefusal(Contract):
@@ -2362,6 +2381,24 @@ KeyText = Annotated[str, StringConstraints(max_length=60)]
 """Text on a key: empty when the key has none."""
 
 
+def _cut_to(most: int) -> BeforeValidator:
+    """What a deck shows is cut to what it holds: a long reason or name never leaves the deck
+    without its picture."""
+
+    def cut(value: object) -> object:
+        if isinstance(value, str) and len(value) > most:
+            return value[: most - 1].rstrip() + "\N{HORIZONTAL ELLIPSIS}"
+        return value
+
+    return BeforeValidator(cut)
+
+
+FaceText = Annotated[str, _cut_to(60), StringConstraints(max_length=60)]
+"""Text the deck shows, on a key, the strip or the info line."""
+FaceLabel = Annotated[str, _cut_to(200), StringConstraints(max_length=200)]
+"""What a screen reader says of a key: room for the whole reason."""
+
+
 class DeckModelId(StrEnum):
     """Elgato's models (SD52). Module 6, 15 and 32 and the older editions of the 15 get the
     profile of the size they have (SD54)."""
@@ -2440,6 +2477,7 @@ class DeckPageKind(StrEnum):
     PART = "del"  # the places of one part
     SIGNALS = "signaler"  # the geographic pages (SD25)
     ALL = "alla"  # every start (SD25)
+    TURNTABLE = "skivan"  # the routes over a turntable, which the dial turns (SD33, TKL72)
     WHOLE = "hela"  # Spårplan, Hela stationen (SD70)
     CUTOUT = "utsnitt"  # Spårplan, the cut-out (SD71)
     OWN = "egen"  # a page the owner added in Studio (SD40)
@@ -2527,6 +2565,7 @@ class DeckDial(StrEnum):
     REQUEST = "begar"  # Bangård on +: turn chooses the route out, press requests it (SD87)
     STREET = "gata"  # Bangård: turn chooses the track, press lays the street from the end
     READY = "klart-tag"  # Bangård: turn chooses the train, press announces it (SD60)
+    RING = "ring"  # Bangård: press rings the tågklarerare (TKL98)
 
 
 class DeckHold(StrEnum):
@@ -2625,6 +2664,10 @@ class TklDeckPage(Contract):
         default=None, ge=0, description="Där Avbryt står medan en start är vald."
     )
     part: int | None = Field(default=None, ge=0, description="Delen sidan visar (SD79).")
+    turntable: Name | None = Field(
+        default_factory=lambda: None,
+        description="Vändskivan sidan gäller; ratten för spår vrider den (SKIVAN, SD33).",
+    )
 
 
 class TklDeckPlace(Contract):
@@ -2786,10 +2829,11 @@ class TklDeckFace(Contract):
     """What a key shows: the prototype's look, with the locked colours (SD3, SD6)."""
 
     type: DeckFaceType = "empty"
-    text: KeyText = ""
-    top: KeyText = ""
-    under: KeyText = ""
-    small: KeyText = Field(default="", description="Liten text, som signalnumren (SD69).")
+    text: FaceText = ""
+    top: FaceText = ""
+    under: FaceText = ""
+    small: FaceText = Field(default="", description="Liten text, som signalnumren (SD69).")
+    kind: FaceText = Field(default="", description="Tågslaget på tågknappen (SD7).")
     bg: Colour = "#0d0f11"
     fg: Colour = "#0d0f11"
     frame: Colour | None = None
@@ -2800,7 +2844,7 @@ class TklDeckFace(Contract):
     bar_dashed: bool = False
     dot: Colour | None = Field(default=None, description="Märket för en hindrad väg (SD17).")
     star: bool = Field(default=False, description="Planerat spår bland målen (SD20).")
-    chip: KeyText = Field(default="", description="Tågnumret på platsen (SD19).")
+    chip: FaceText = Field(default="", description="Tågnumret på platsen (SD19).")
     chip_colour: Literal["green", "red", ""] = ""
     blink: Colour | None = Field(default=None, description="Blinkar mellan bg och den här.")
     ready: bool = Field(
@@ -2808,15 +2852,15 @@ class TklDeckFace(Contract):
     )
     dim: bool = False
     tile: TklDeckTile | None = None
-    label: KeyText = Field(default="", description="För skärmläsare: vad knappen är.")
+    label: FaceLabel = Field(default="", description="För skärmläsare: vad knappen är.")
 
 
 class TklDeckStrip(Contract):
     """What a dial stands on, in the touch strip (SD83)."""
 
-    label: KeyText
-    value: KeyText = ""
-    under: KeyText = ""
+    label: FaceText
+    value: FaceText = ""
+    under: FaceText = ""
 
 
 class TklDeckView(Contract):
@@ -2827,10 +2871,10 @@ class TklDeckView(Contract):
     style: DeckStyle
     modes: list[DeckMode] = Field(default_factory=list)
     mode: DeckMode | None = None
-    page: KeyText = ""
+    page: FaceText = ""
     keys: list[TklDeckFace] = Field(default_factory=list)
     fixed: list[int] = Field(default_factory=list)
-    info: KeyText = Field(
+    info: FaceText = Field(
         default="", description="Inforaden (SD82): klockan och sidan, eller valet."
     )
     strip: list[TklDeckStrip] = Field(default_factory=list)
@@ -2840,7 +2884,7 @@ class TklDeckView(Contract):
     contact: bool = Field(default=True, description="Ställverket svarar; annars Ingen kontakt.")
     message: Text | None = Field(default=None, description="Ställverkets senaste svar.")
     accepted: bool | None = None
-    said: KeyText = Field(
+    said: FaceText = Field(
         default="",
         description="Ställverkets nej i tre sekunder, för pekremsan på + och + XL (SD18).",
     )

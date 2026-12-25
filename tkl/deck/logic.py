@@ -37,7 +37,7 @@ import math
 import time as clock_time
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Final, Literal, Protocol
 
 from contracts import station
@@ -65,25 +65,32 @@ from contracts.tkl import (
     TklDeckStrip,
     TklDeckTile,
     TklDeckView,
+    TklFjarr,
     TklInterlocking,
     TklNumberColour,
     TklPartTrain,
+    TklPieceState,
     TklTarget,
     TklTargets,
 )
-from tkl.deck import look, yard
+from tkl.deck import alarm, look, turntable, yard
+from tkl.deck.alarm import Case
 from tkl.deck.places import Geography
 from tkl.deck.profile import cut_size
-from tkl.deck.trains import Case, Daily, Line, Step, Turn, cases, daily, lines, turns
+from tkl.deck.trains import Daily, Line, Step, Turn, daily, lines, turns
 from tkl.stallverk import Interlocking, Plant, UnknownStart
 
 K = DeckKeyType
 HOLD_MS: Final = {DeckHold.SHORT: 400, DeckHold.NORMAL: 600, DeckHold.LONG: 1000}
 """How long a hold is (SD29): Normal is 0.6 seconds."""
+UNKNOWN: Final = "okänt läge"
+"""On a track whose circuit has not reported: silence is never free (SD21)."""
 FLASH_SECONDS: Final = 3.0
 """The reason stands on the key this long after a no (SD18)."""
 BLINK_SECONDS: Final = 3.0
 """Blinka in Studio lights the deck this long (SD46)."""
+AFAR_SECONDS: Final = 2.0
+"""How often the deck reads again while a station is offered to or controlled from here."""
 ASK_SECONDS: Final = 3.0
 """A key that asks once more waits this long for the second press."""
 HOLD_ONLY: Final = frozenset({DeckAction.RELEASE_ALL, DeckAction.RESET, DeckAction.EMERGENCY})
@@ -110,6 +117,8 @@ FAMILIES: Final = {
     DeckPageKind.YARD: "yard",
 }
 """The pages ▶ turns between on the bigger decks: those of the same kind."""
+TRACK_DIALS: Final = frozenset({DeckDial.TRACK, DeckDial.GOAL})
+"""The dials that choose a track or a goal: on the page Skivan they turn the bridge (TKL72)."""
 MOST_FAVOURITES: Final = 10
 """The most used routes on Favoriter, after the pinned ones (TKL70)."""
 
@@ -130,12 +139,33 @@ class Hands(Protocol):
     def step(self, route: int) -> Said: ...
     def arrive(self, route: int) -> Said: ...
     def function(self, name: str, on: bool) -> Said: ...
+    def turn(self, name: str, piece: str) -> Said:
+        """Vändskivan: the bridge turned to a track, as from the panel (SD33, TKL72)."""
+        ...
+
     def command(
         self,
         action: station.Action,
         payload: dict[str, object],
         revision: station.Revision | None,
     ) -> Said: ...
+    def command_at(self, place: str, action: station.Action, payload: dict[str, object]) -> Said:
+        """A command for another station, offered or controlled from here (FR8, FR20): Hubben
+        checks who asks, as from the fjärrbild."""
+        ...
+
+    def part_reply(self, request: int, approved: bool) -> Said:
+        """Godkänn or Neka a part's request, as the box in Ställverket (SD16, TKL59)."""
+        ...
+
+    def part_show(self, request: int) -> Said:
+        """Visa i panelen: every panel marks the route a part has asked for (SD16)."""
+        ...
+
+    def part_ring_answer(self, part: str) -> Said:
+        """Svar when a part rings (TKL76)."""
+        ...
+
     def lock(self) -> Said:
         """Lås (Fika, SD30): TKL is locked for the whole station until the PIN opens it."""
         ...
@@ -186,6 +216,8 @@ class Flash:
     text: str
     reason: str
     page: int
+    over: str | None = None
+    """The kind of page the logic showed over the deck's own when it said no."""
 
 
 @dataclass
@@ -224,6 +256,11 @@ class Deck:
     second press sends it (#36 del d, SD37)."""
     sent_routes: dict[str, tuple[str, str]] = field(default_factory=dict)
     """Fjärr: the routes the deck asked for, by request id, until the station has answered."""
+    bridge: dict[str, str] = field(default_factory=dict)
+    """Skivan: the track the dial last turned each bridge to (SD33)."""
+    answered: dict[tuple[str | None, ...], float] = field(default_factory=dict)
+    """The cases answered from afar, by case, and until when they are not asked for again
+    while the station does them (SD15)."""
 
 
 @dataclass
@@ -247,7 +284,12 @@ class World:
     """Dagens vägar as TKL's runtime data keeps them (SD49); else made from the snapshot."""
     part_trains: list[TklPartTrain] | None = None
     """Bangård: the trains the part may announce, from the plan (TKL108); None without one."""
+    fjarr: TklFjarr | None = None
+    """What Hubben says of other stations, while one is offered to or controlled from here
+    (TKL76)."""
     now: float = field(default_factory=clock_time.monotonic)
+    moment: datetime = field(default_factory=lambda: datetime.now(UTC))
+    """The time of the look, to put what waits in order: the oldest first (SD15)."""
     _state: TklInterlocking | None = None
     _targets: dict[str, TklTargets | None] = field(default_factory=dict)
     _turns: list[Turn] | None = None
@@ -286,8 +328,15 @@ class World:
 
     @property
     def cases(self) -> list[Case]:
+        """What waits on the alarm key, the oldest first (SD15)."""
         if self._cases is None:
-            self._cases = cases(self.state, self.snapshot)
+            self._cases = alarm.ordered(
+                [
+                    *alarm.here(self.state, self.snapshot, self.moment),
+                    *alarm.offers(self.fjarr, self.moment),
+                    *alarm.afar(self.fjarr, self.moment),
+                ]
+            )
         return self._cases
 
     @property
@@ -445,6 +494,23 @@ def place_pieces(world: World, place: TklDeckPlace) -> set[str]:
     return set(track.pieces) if track is not None else set()
 
 
+def occupied(world: World, place: TklDeckPlace) -> bool:
+    """A train stands on the place: its number, or at level 3 the track circuit's word."""
+    shown = world.state.pieces
+    return number_at(world, place)[1] == "red" or any(
+        p in shown and shown[p].state == TklPieceState.OCCUPIED for p in place_pieces(world, place)
+    )
+
+
+def _silent(world: World, pieces: set[str]) -> bool:
+    """At level 3: a track circuit there has not said whether it is occupied (SD21)."""
+    field_ = world.state.field
+    return field_ is not None and any(
+        said is None and set(world.state.sections.get(name, [])) & pieces
+        for name, said in field_.sections.items()
+    )
+
+
 def number_at(world: World, place: TklDeckPlace) -> tuple[str, Literal["green", "red", ""]]:
     """The train number on a place (SD19): red where a train stands, green where one is
     expected."""
@@ -472,9 +538,21 @@ def number_at(world: World, place: TklDeckPlace) -> tuple[str, Literal["green", 
 # --- the faces --------------------------------------------------------------------------------
 
 
+def _close_answered(deck: Deck, world: World) -> None:
+    """A case's page goes when it no longer waits: the panel, another deck or the neighbour
+    was first."""
+    if deck.overlay is None or deck.overlay.kind != "case" or deck.overlay.case is None:
+        return
+    if world.locked or world.interlocking is None:
+        return
+    if all(c.key != deck.overlay.case.key for c in waiting(deck, world)):
+        deck.overlay = None
+
+
 def view(deck: Deck, selection: Selection, world: World) -> TklDeckView:
     """Every key's face, the info line and the strip."""
     settle(deck, world)
+    _close_answered(deck, world)
     profile = deck.profile
     page = current(deck)
     faces = keys(deck, selection, world)
@@ -497,6 +575,9 @@ def view(deck: Deck, selection: Selection, world: World) -> TklDeckView:
         # Larm och klocka and Neo's info line turn with the minute (SD15, SD34): read again
         # then, not when the next wait runs out.
         flashing.append(world.now + world.minute_in)
+    if world.fjarr is not None:
+        # What waits at another station comes from Hubben, not from a press here (TKL76).
+        flashing.append(world.now + AFAR_SECONDS)
     refresh = int(max(200, (min(flashing) - world.now) * 1000 + 50)) if flashing else 15000
     return TklDeckView(
         settings=deck.settings,
@@ -548,7 +629,7 @@ def keys(deck: Deck, selection: Selection, world: World) -> list[TklDeckFace]:
             return yard.fika_faces(size)
         yard.observe(deck, world, current(deck))
     if deck.overlay is not None:
-        return _overlay(deck, selection, world)
+        return _flashed(deck, world, _overlay(deck, selection, world))
     page = current(deck)
     if page is None:
         return [look.EMPTY] * size
@@ -561,8 +642,17 @@ def keys(deck: Deck, selection: Selection, world: World) -> list[TklDeckFace]:
     asking = deck.asking
     if asking is not None and asking[2] > world.now and asking[0] == deck.page and asking[1] < size:
         faces[asking[1]] = look.asking(faces[asking[1]].text)
+    return _flashed(deck, world, faces)
+
+
+def _flashed(deck: Deck, world: World, faces: list[TklDeckFace]) -> list[TklDeckFace]:
+    """The latest noes on their keys, red for three seconds (SD18): on the page they were given,
+    or on the page the logic showed over it."""
+    over = deck.overlay.kind if deck.overlay is not None else None
     for index, flash in deck.flash.items():
-        if flash.until > world.now and flash.page == deck.page and index < size:
+        if flash.until <= world.now or index >= len(faces):
+            continue
+        if flash.page == deck.page and flash.over == over:
             faces[index] = look.refused(flash.text, flash.reason)
     return faces
 
@@ -601,7 +691,7 @@ def _face(
         case K.LINE:
             return _line_face(_line(world, key.slot))
         case K.ALARM:
-            return _alarm_face(world)
+            return alarm.face(waiting(deck, world), look.clock(world.time, world.station))
         case K.PLACE | K.TRACK:
             return _place_face(deck, selection, world, key)
         case K.PART:
@@ -669,14 +759,16 @@ def _way(turn: Turn, deck: Deck, entry: bool) -> str:
 
 
 def _train_face(d: Deck, world: World, turn: Turn | None) -> TklDeckFace:
-    """The train key (SD7): the way at the top, the number, and the next step under; a train
-    that is ready to send has the green mark (SD62)."""
+    """The train key (SD7): its type and its time in the corners, the way at the top, the
+    number, and the next step under; a train that is ready to send has the green mark (SD62)."""
     if turn is None:
         return look.EMPTY
     face = _train_step_face(d, world, turn)
-    if not turn.ready:
-        return face
-    return face.model_copy(update={"ready": True, "label": f"{face.label}, klart att skicka"})
+    told = turn.step == Step.LEFT or face.under == turn.time
+    more: dict[str, object] = {"kind": turn.kind[:8], "small": "" if told else turn.time}
+    if turn.ready:
+        more |= {"ready": True, "label": f"{face.label}, klart att skicka"}
+    return face.model_copy(update=more)
 
 
 def _train_step_face(d: Deck, world: World, turn: Turn) -> TklDeckFace:
@@ -863,37 +955,10 @@ def _line_face(line: Line | None) -> TklDeckFace:
     return base.model_copy(update={"under": said, "label": f"Linje {line.code}: {said}"})
 
 
-def _alarm_face(world: World) -> TklDeckFace:
-    """The alarm key (SD15): the clock at rest, else what waits, the oldest first."""
-    found = world.cases
-    if not found:
-        return look.clock(world.time, world.station)
-    first = found[0]
-    more = f" +{len(found) - 1}" if len(found) > 1 else ""
-    if first.kind == "clearance":
-        return TklDeckFace(
-            type="alarm",
-            top=first.top,
-            text=first.text,
-            under=first.under + more,
-            bg="#0f1a2b",
-            fg="#ffffff",
-            frame=look.LIGHT_BLUE,
-            dashed=True,
-            blink="#1e3a5f",
-            label=f"Larm: {first.text} {first.under}",
-        )
-    return TklDeckFace(
-        type="alarm",
-        top=first.top,
-        text=first.text,
-        under=look.short(first.under) + more,
-        bg="#1f2937",
-        fg="#ffffff",
-        frame="#f3f4f6",
-        dashed=True,
-        label=f"Larm: {first.under}",
-    )
+def waiting(deck: Deck, world: World) -> list[Case]:
+    """What waits for this deck: not what it has just answered from afar, while the station
+    does it."""
+    return [c for c in world.cases if deck.answered.get(c.key, 0.0) <= world.now]
 
 
 def _place_face(deck: Deck, selection: Selection, world: World, key: TklDeckKey) -> TklDeckFace:
@@ -935,15 +1000,18 @@ def _place_face(deck: Deck, selection: Selection, world: World, key: TklDeckKey)
         label=f"Plats {place.name}",
     )
     if key.type == K.TRACK and not selection.chosen:
-        out = bool(number) and colour == "red"
-        return base.model_copy(
-            update={
-                "under": "ut" if out else "ledigt · in",
-                "label": f"Spår {place.name}: {'ut' if out else 'in'}",
-            }
-        )
+        if occupied(world, place):
+            under = "ut" if number else "belagt · ut"
+        elif _silent(world, pieces):
+            under = UNKNOWN
+        elif bar != look.BAR_FREE:
+            under = "väg lagd"
+        else:
+            under = "ledigt · in"
+        return base.model_copy(update={"under": under, "label": f"Spår {place.name}: {under}"})
     if selection.place is None:
-        return base
+        silent = not number and not coming and _silent(world, pieces)
+        return base.model_copy(update={"under": UNKNOWN}) if silent else base
     if selection.place == place.id:
         return base.model_copy(
             update={"frame": look.LIGHT_BLUE, "under": "start", "label": f"Start {place.name}"}
@@ -1177,6 +1245,9 @@ def _quick_face(deck: Deck, world: World, key: TklDeckKey) -> TklDeckFace:
     found = _route_face(
         world, route.start, route.end, route.kind, text, "", "route", key.dim is not False
     )
+    named = turntable.named(world.plant, route)
+    if named is not None:
+        found = found.model_copy(update={"top": named[0], "text": named[1]})
     if key.number is False:
         return found
     place = place_of(world, deck, world.geo.end_place.get(route.end))
@@ -1537,31 +1608,7 @@ def _overlay(deck: Deck, selection: Selection, world: World) -> list[TklDeckFace
         faces[size - 1] = back
         return faces
     if overlay.kind == "case" and overlay.case is not None:
-        case = overlay.case
-        faces[0] = TklDeckFace(
-            type="case",
-            top=case.top,
-            text=case.text,
-            under=look.short(case.under) if case.kind == "fault" else case.under,
-            bg="#0f1a2b" if case.kind == "clearance" else "#1f2937",
-            fg="#ffffff",
-            frame=look.LIGHT_BLUE,
-            label=f"{case.top}: {case.text} {case.under}",
-        )
-        if case.kind == "clearance" and size >= 4:
-            faces[1] = TklDeckFace(
-                type="answer",
-                text="Klart",
-                bg=look.GREEN,
-                fg="#ffffff",
-                band=look.GREEN_BAND,
-                label="Klart",
-            )
-            faces[2] = TklDeckFace(
-                type="answer", text="Nej", bg=look.RED, fg="#ffffff", label="Nej"
-            )
-        faces[size - 1] = back
-        return faces
+        return alarm.page(overlay.case, size, back)
     if overlay.kind in ("choose", "routes"):
         return _choices(deck, selection, world, overlay, size, back)
     return faces
@@ -1688,6 +1735,9 @@ def _strip_part(
         shunter = yard.strip_part(deck, world, dial, at)
         if shunter is not None:
             return shunter
+    table_page = _table_page(deck)
+    if table_page is not None and dial in TRACK_DIALS:
+        return turntable.strip(deck, world, table_page)
     state = world.state
     match dial:
         case DeckDial.TRAIN:
@@ -1695,7 +1745,9 @@ def _strip_part(
             if turn is None:
                 return TklDeckStrip(label="Tåg", value="Inga")
             return TklDeckStrip(
-                label="Tåg", value=f"{turn.number}", under=turn.time or turn.step.value
+                label="Tåg",
+                value=turn.number,
+                under=f"{turn.kind} {turn.time or turn.step.value}".strip(),
             )
         case DeckDial.TRACK | DeckDial.GOAL:
             choice = _dial_goal(deck, selection, world, at)
@@ -1740,6 +1792,13 @@ def _strip_part(
     return TklDeckStrip(label=dial.value)
 
 
+def _table_page(deck: Deck) -> TklDeckPage | None:
+    """The page Skivan, when the deck shows it: the dial for the track turns the bridge there
+    (SD33, TKL72)."""
+    page = current(deck)
+    return page if page is not None and page.kind == DeckPageKind.TURNTABLE else None
+
+
 def _dial_goal(deck: Deck, selection: Selection, world: World, at: int) -> Goal | None:
     if selection.place is None:
         return None
@@ -1775,7 +1834,11 @@ def _said(deck: Deck, world: World, said: Said, index: int | None, text: str) ->
     deck.said_at = world.now
     if not said.accepted and index is not None:
         deck.flash[index] = Flash(
-            world.now + FLASH_SECONDS, text, look.short(said.message), deck.page
+            world.now + FLASH_SECONDS,
+            text,
+            look.short(said.message),
+            deck.page,
+            deck.overlay.kind if deck.overlay is not None else None,
         )
     return said
 
@@ -1921,8 +1984,7 @@ def _press_key(
         case K.LINE:
             _press_line(deck, world, hands, _line(world, key.slot), index)
         case K.ALARM:
-            if world.cases:
-                deck.overlay = Overlay(kind="case", case=world.cases[0])
+            _press_alarm(deck, world, hands, index)
         case K.PLACE:
             _press_place(deck, selection, world, hands, key.place or "", index, hold)
         case K.TRACK:
@@ -1996,7 +2058,8 @@ def _press_quick(
     route = key.route
     if route is None:
         return
-    text = f"{route.start}\N{RIGHTWARDS ARROW}{route.end}"
+    named = turntable.named(world.plant, route)
+    text = named[1] if named is not None else f"{route.start}\N{RIGHTWARDS ARROW}{route.end}"
     laid = next(
         (r for r in world.state.routes if r.start == route.start and r.end == route.end), None
     )
@@ -2108,21 +2171,10 @@ def _press_overlay(
             deck.overlay = None
         return
     if overlay.kind == "case":
-        case = overlay.case
-        if index == size - 1:
+        if index == size - 1 or overlay.case is None:
             deck.overlay = None
-            return
-        if case is not None and case.kind == "clearance" and case.clearance and index in (1, 2):
-            c = case.clearance
-            said = hands.command(
-                station.Action.CLEARANCE_RESPONSE,
-                {"clearance_id": c.clearance_id, "approved": index == 1},
-                station.Revision(
-                    scope=station.RevisionScope.CASE, key=c.clearance_id, value=c.revision
-                ),
-            )
-            _said(deck, world, said, None, "Klart" if index == 1 else "Nej")
-            deck.overlay = None
+        elif 0 < index <= len(overlay.case.answers):
+            _answer(deck, world, hands, overlay.case, index)
         return
     if overlay.kind in ("choose", "routes"):
         if index == size - 1:
@@ -2137,6 +2189,65 @@ def _press_overlay(
             if said.accepted:
                 selection.clear()
                 deck.overlay = None
+
+
+def _press_alarm(deck: Deck, world: World, hands: Hands, index: int) -> None:
+    """Larmknappen (SD15): a press opens the oldest case with its answers as keys. Only a ring
+    is answered at once (TKL76)."""
+    found = waiting(deck, world)
+    if not found:
+        return
+    first = found[0]
+    if first.kind != "ring":
+        deck.overlay = Overlay(kind="case", case=first)
+    elif first.place is None:
+        _said(deck, world, hands.part_ring_answer(first.part or ""), index, first.text)
+    else:
+        _answer_afar(deck, world, hands, first, 0, index)
+
+
+def _answer(deck: Deck, world: World, hands: Hands, case: Case, index: int) -> None:
+    """An answer on the case's page (SD13, SD16). A no from the interlocking or Hubben stands on
+    the key (SD18), and the case is still there to answer."""
+    if all(c.key != case.key for c in waiting(deck, world)):
+        # The panel, another deck or the neighbour was first.
+        deck.overlay = None
+        _say(deck, world, alarm.GONE)
+        return
+    word = case.answers[index - 1]
+    if case.kind == "clearance" and case.clearance is not None:
+        c = case.clearance
+        said = hands.command(
+            station.Action.CLEARANCE_RESPONSE,
+            {"clearance_id": c.clearance_id, "approved": index == 1},
+            station.Revision(
+                scope=station.RevisionScope.CASE, key=c.clearance_id, value=c.revision
+            ),
+        )
+    elif case.place is not None:
+        _answer_afar(deck, world, hands, case, index - 1, index)
+        return
+    elif index == 3:
+        _said(deck, world, hands.part_show(int(case.request or 0)), index, word)
+        return
+    else:
+        said = hands.part_reply(int(case.request or 0), index == 1)
+    if _said(deck, world, said, index, word).accepted:
+        deck.overlay = None
+
+
+def _answer_afar(
+    deck: Deck, world: World, hands: Hands, case: Case, answer: int, index: int
+) -> None:
+    """An answer for another station, through Hubben. The case is not asked for again while
+    the station does it."""
+    sent = alarm.reply(case, answer)
+    if sent is None or case.place is None:
+        return
+    text = case.answers[answer] if case.answers else case.text
+    if _said(deck, world, hands.command_at(case.place, *sent), index, text).accepted:
+        deck.answered[case.key] = world.now + alarm.ANSWERED_SECONDS
+        deck.overlay = None
 
 
 def _toggle_variant(deck: Deck, mode: DeckMode) -> None:
@@ -2289,13 +2400,7 @@ def _press_line(deck: Deck, world: World, hands: Hands, line: Line | None, index
     if line.asks is not None:
         deck.overlay = Overlay(
             kind="case",
-            case=Case(
-                kind="clearance",
-                top="klarering",
-                text=line.code,
-                under=f"frågar: {line.asks.train_number}",
-                clearance=line.asks,
-            ),
+            case=alarm.question(line.asks, line.code),
         )
         return
     call = line.ask_for
@@ -2374,8 +2479,7 @@ def _press_track(
     if selection.chosen:
         _press_place(deck, selection, world, hands, place, index, hold)
         return
-    number, colour = number_at(world, found)
-    if number and colour == "red":
+    if occupied(world, found):
         _set_places(deck, world, hands, place, line.id, index, found.name)
     else:
         _set_places(deck, world, hands, line.id, place, index, found.name)
@@ -2645,6 +2749,10 @@ def dial(
     deck.dials[number] = at
     if deck.mode == DeckMode.YARD and yard.dial(deck, world, hands, what, at, turn, pushed):
         return
+    table_page = _table_page(deck)
+    if table_page is not None and what in TRACK_DIALS:
+        _dial_bridge(deck, world, hands, table_page, turn, pushed)
+        return
     state = world.state
     match what:
         case DeckDial.TRAIN:
@@ -2715,6 +2823,30 @@ def dial(
             point = _dial_signal(deck, at)
             if pushed and point is not None:
                 _choose_point(deck, selection, world, hands, point, -1)
+
+
+def _dial_bridge(
+    deck: Deck, world: World, hands: Hands, page: TklDeckPage, step: int, pushed: bool
+) -> None:
+    """Skivan (SD33): a step per track turns the bridge, and a press lays the route there."""
+    function = turntable.function_of(world, page)
+    if function is None or page.turntable is None:
+        return
+    if pushed:
+        here = turntable.stand(deck, world, page)
+        if here is None:
+            _say(deck, world, f"Vrid {function.name} till ett spår först.")
+        elif here.end is None:
+            _say(deck, world, f"Ingen väg från {page.turntable} till {here.name}.")
+        else:
+            _set(deck, world, hands, page.turntable, here.end, here.kind, None, here.end)
+        return
+    piece = turntable.after(deck, world, page, step) if step else None
+    if (
+        piece is not None
+        and _said(deck, world, hands.turn(function.name, piece), None, function.name).accepted
+    ):
+        deck.bridge[page.turntable] = piece
 
 
 def touch(deck: Deck, world: World, point: int) -> None:

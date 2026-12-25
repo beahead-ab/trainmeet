@@ -562,7 +562,17 @@ svg.panel .signal.planerad {
   font-size: 14px;
   line-height: 1.45;
 }
-.stv-okand strong { margin-right: 6px; }
+.stv-fel {
+  margin: 4px 0 8px;
+  padding: 6px 10px;
+  background: #3b1114;
+  color: #ffd7d7;
+  border-left: 4px solid #ef4444;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.45;
+}
+:is(.stv-okand, .stv-fel) strong { margin-right: 6px; }
 .stv-utan-lista, .stv-utan summary {
   padding: 4px 8px;
   font-size: 14px;
@@ -792,6 +802,14 @@ svg.stv-panel .tagnummer g {
 }
 svg.stv-panel .mal {
   animation: stv-puls 1.2s ease-in-out infinite;
+}
+.visad {
+  animation: stv-puls 0.9s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .visad {
+    animation: none;
+  }
 }
 @keyframes stv-puls {
   50% {

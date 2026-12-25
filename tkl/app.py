@@ -3522,6 +3522,11 @@ def create_app(
             action = TklFunctionAction.ON if on else TklFunctionAction.OFF
             return self.answer(lambda made: made.function(name, action, None, confirm=False))
 
+        def turn(self, name: str, piece: str) -> deck_logic.Said:
+            return self.answer(
+                lambda made: made.function(name, TklFunctionAction.SET, piece, confirm=False)
+            )
+
         def command(
             self,
             action: station.Action,
@@ -3551,6 +3556,22 @@ def create_app(
             store.remember(self.found, made, reply.snapshot)
             accepted = reply.status != station.ReplyStatus.REJECTED
             return deck_logic.Said(accepted, reply.message or ("Ja." if accepted else "Nej."))
+
+        def command_at(
+            self, place: str, action: station.Action, payload: dict[str, object]
+        ) -> deck_logic.Said:
+            """An answer for another station, offered or controlled from here (TKL76)."""
+            return remote_send(self.found, place, action, payload)
+
+        def part_reply(self, request: int, approved: bool) -> deck_logic.Said:
+            """Godkänn or Neka from the alarm key, as the box in Ställverket (SD16)."""
+            return self.answer(lambda made: made.part_reply(request, approved))
+
+        def part_show(self, request: int) -> deck_logic.Said:
+            return self.answer(lambda made: made.part_show(request))
+
+        def part_ring_answer(self, part: str) -> deck_logic.Said:
+            return self.answer(lambda made: made.part_ring_answer(part))
 
         def lock(self) -> deck_logic.Said:
             """Lås on the deck (Fika, SD30): TKL is locked for the whole station."""
@@ -3691,6 +3712,8 @@ def create_app(
         snapshot, heard, drift = deck_snapshot(found) if not locked else (None, None, False)
         here = store.station_of(found)
         clock, minute_in = deck_clock(snapshot, heard)
+        # Hubben's overview only while a station is offered to or controlled from here (TKL76).
+        away = snapshot is not None and bool(snapshot.offers or snapshot.controls)
         world = deck_logic.World(
             plant=plant,
             geo=geo,
@@ -3704,6 +3727,7 @@ def create_app(
             favourites=deck_service.favourites(store, found, plant).shown,
             daily_kept=deck_service.todays(store, found, snapshot, plant, geo),
             part_trains=deck_part_trains(found, plant, part) if part and not locked else None,
+            fjarr=deck_fjarr(found) if away and part is None else None,
         )
         return world, panel
 

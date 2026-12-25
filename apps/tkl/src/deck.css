@@ -121,6 +121,30 @@
   font: 600 7px system-ui, sans-serif;
   opacity: 0.8;
 }
+/* The train key (SD7): its type and time over the way, aligned with tkl/deck/render.py. */
+.sd-kind {
+  position: absolute;
+  top: 16%;
+  left: 10%;
+  transform: translateY(-50%);
+  max-width: 44%;
+  font: 700 8px/1 Inter, system-ui, sans-serif;
+  opacity: 0.9;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sd-horn:has(.sd-dot) .sd-kind { max-width: 34%; font-size: 7px; }
+.sd-face:has(.sd-klar) .sd-kind { left: 26%; }
+.sd-horn .sd-small {
+  top: 16%;
+  right: 10%;
+  transform: translateY(-50%);
+  font: 600 8px/1 Inter, system-ui, sans-serif;
+}
+.sd-horn:has(.sd-dot) .sd-small { right: 24%; font-size: 7px; }
+.sd-horn .sd-top { top: 31%; transform: translateY(-50%); line-height: 1; }
+.sd-horn .sd-text.med-top { top: 56%; }
 .sd-band {
   position: absolute;
   top: 0;
