@@ -579,7 +579,15 @@ export function TripPage({ ctx, id, simulated }: { ctx: Ctx; id: string; simulat
 
   const loadFleet = () => api.vehicles().then((found) => setFleet(found.vehicles), () => setFleet([]));
   useEffect(() => {
-    api.trip(id).then(setTrip, (failure) => setError(problemText(t, failure)));
+    api.trip(id).then(
+      (found) => {
+        setTrip(found);
+        // The page opens at the step the trip has come to and stays there until another is
+        // chosen: the last tick in Packa must not make the next tap count as På plats.
+        setChosenStep(found.step);
+      },
+      (failure) => setError(problemText(t, failure)),
+    );
   }, [id, t]);
   useEffect(() => {
     if (simulated) loadFleet();

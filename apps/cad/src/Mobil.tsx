@@ -5,7 +5,8 @@
 // web's, through CAD's own addresses, and everything AI does is a proposal until the owner approves
 // (CADMOB-09). The pages are pure (props in, events out) so the tests can render them; MobileApp
 // holds the state and talks to CAD.
-import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { TokensUrl } from "@trainmeet/design";
+import { useCallback, useEffect, useRef, useState, type Dispatch, type PointerEvent as ReactPointerEvent, type ReactNode, type SetStateAction } from "react";
 import {
   api,
   ApiError,
@@ -1333,8 +1334,16 @@ function message(failure: unknown): string {
 }
 
 export function MobileApp() {
+  const session = useState<Session | null>(null);
+  return (
+    <TokensUrl.Provider value={session[0]?.tokens_url ?? null}>
+      <MobilePages state={session} />
+    </TokensUrl.Provider>
+  );
+}
+
+function MobilePages({ state: [session, setSession] }: { state: [Session | null, Dispatch<SetStateAction<Session | null>>] }) {
   const [route, setRoute] = useState<MobileRoute>(() => mobileRouteFor(window.location.pathname, window.location.search));
-  const [session, setSession] = useState<Session | null>(null);
   const [flow, setFlow] = useState<MobileFlow | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [ended, setEnded] = useState(false);

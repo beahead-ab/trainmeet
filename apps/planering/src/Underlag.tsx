@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { OutOfTokens } from "@trainmeet/design";
 import { Problem } from "@trainmeet/hubben";
 import { planning, reviewConflict, type AiPages, type CadAssemblies, type CadChoice, type Draft, type ImportPreview } from "./api";
 import { describePreview, plural, sourceType } from "./data";
@@ -565,7 +566,7 @@ export function Skriv({ pages, writing, onWrite, onPrice }: { pages: AiPages; on
               ? `Sidorna läses av den egna AI:n som ${offer.payer} har kopplat in i TrainMeet ID (${offer.own_ai}). Inga tokens dras.`
               : `Sidorna läses av ${offer.where}. ${thousands(offer.price)} tokens dras från ${offer.payer}, som har ${thousands(offer.available)} kvar.`}
           </span>
-          {enough ? null : <span className="liten">Saldot räcker inte. Köp fler tokens i TrainMeet ID, eller koppla in egen AI.</span>}
+          {enough ? null : <span className="liten"><OutOfTokens /></span>}
         </div>
       ) : null}
       <div className="knapprad">

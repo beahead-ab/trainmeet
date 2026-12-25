@@ -129,7 +129,7 @@ export function PaperBanner({ state }: { state: LokState }) {
   const text = TEXT[state.language];
   const approved = paper.status === "approved";
   const count = photosOf(paper).length;
-  const label = `${text.yourPhotos} (${count})`;
+  const label = `${text.yourPhotos}, ${count}`;
   return (
     <div className={`lok-papper-banner${approved ? " godkand" : ""}`}>
       <p role="status">

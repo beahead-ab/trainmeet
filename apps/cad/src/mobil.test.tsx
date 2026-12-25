@@ -291,6 +291,8 @@ describe("3 Fota: the camera, then the corners and the price", () => {
     const page = html(<PhotoStepPage title="Fota uppifrån" onPhotos={none} camera={{ camera: "none" }} />);
     expect(page).toContain("Kameran går inte att använda här");
     expect(page).toContain('aria-label="Ta bilden med telefonens kamera"');
+    // The camera's file picker has a name of its own and no stop: the button opens it.
+    expect(page).toMatch(/<input[^>]*aria-label="Bilden från telefonens kamera"[^>]*tabindex="-1"[^>]*name="mobil-kamera"/i);
     expect(page).toContain('name="mobil-galleri"');
     expect(page).not.toContain("<video");
   });
