@@ -98,3 +98,20 @@ def test_the_owner_s_stations_are_listed_with_their_latest_version(stations: Sta
     ]
     assert [s.station_id for s in stations.owned("någon-annan")] == ["ovr"]
     assert stations.owned("ingen") == []
+
+
+def test_a_removed_account_takes_its_stations_and_no_one_elses(stations: Stations) -> None:
+    """KONTO-31: the newest package goes into the person's file, and then every version goes."""
+    station = outside()["station_id"]
+    stations.save("ägare-1", 0, package())
+    stations.save("ägare-1", 1, package(signals=5))
+    side = {**outside(), "station_id": "annan", "name": "Annan"}
+    stations.save(
+        "ägare-2", 0, json.dumps({"station_id": "annan", "outside": side, "inside": {}}).encode()
+    )
+    [(info, body)] = stations.newest_of("ägare-1")
+    assert (info.version, json.loads(body)["inside"]) == (2, {"signaler": 5})
+    assert stations.remove_owner("ägare-1") == 1
+    assert stations.remove_owner("ägare-1") == 0  # ID may say it again
+    assert stations.owner(station) is None and stations.newest_of("ägare-1") == []
+    assert stations.owner("annan") == "ägare-2"

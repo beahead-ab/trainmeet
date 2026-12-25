@@ -632,6 +632,14 @@ function RemoveView({ t, plan, navigate, remove }: { t: T; plan?: RemovalPlan; n
             <p className="id-detalj">{t("goesCatalog")}</p>
           </div>
           <div>
+            <p className="id-namn">TrainMeet CAD</p>
+            <p className="id-detalj">{t("goesCad")}</p>
+          </div>
+          <div>
+            <p className="id-namn">TrainMeet TKL</p>
+            <p className="id-detalj">{t("goesTkl")}</p>
+          </div>
+          <div>
             <p className="id-namn">TrainMeet Hub</p>
             <p className="id-detalj">{t("goesHub")}</p>
           </div>
