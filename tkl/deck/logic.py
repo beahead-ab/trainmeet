@@ -69,6 +69,7 @@ from contracts.tkl import (
     TklInterlocking,
     TklNumberColour,
     TklPartTrain,
+    TklPieceState,
     TklTarget,
     TklTargets,
 )
@@ -82,6 +83,8 @@ from tkl.stallverk import Interlocking, Plant, UnknownStart
 K = DeckKeyType
 HOLD_MS: Final = {DeckHold.SHORT: 400, DeckHold.NORMAL: 600, DeckHold.LONG: 1000}
 """How long a hold is (SD29): Normal is 0.6 seconds."""
+UNKNOWN: Final = "okänt läge"
+"""On a track whose circuit has not reported: silence is never free (SD21)."""
 FLASH_SECONDS: Final = 3.0
 """The reason stands on the key this long after a no (SD18)."""
 BLINK_SECONDS: Final = 3.0
@@ -489,6 +492,23 @@ def place_pieces(world: World, place: TklDeckPlace) -> set[str]:
     model_id = next((m for m, p in world.geo.track_place.items() if p == place.id), None)
     track = next((t for t in plant.model.station_tracks if t.id == model_id), None)
     return set(track.pieces) if track is not None else set()
+
+
+def occupied(world: World, place: TklDeckPlace) -> bool:
+    """A train stands on the place: its number, or at level 3 the track circuit's word."""
+    shown = world.state.pieces
+    return number_at(world, place)[1] == "red" or any(
+        p in shown and shown[p].state == TklPieceState.OCCUPIED for p in place_pieces(world, place)
+    )
+
+
+def _silent(world: World, pieces: set[str]) -> bool:
+    """At level 3: a track circuit there has not said whether it is occupied (SD21)."""
+    field_ = world.state.field
+    return field_ is not None and any(
+        said is None and set(world.state.sections.get(name, [])) & pieces
+        for name, said in field_.sections.items()
+    )
 
 
 def number_at(world: World, place: TklDeckPlace) -> tuple[str, Literal["green", "red", ""]]:
@@ -980,15 +1000,18 @@ def _place_face(deck: Deck, selection: Selection, world: World, key: TklDeckKey)
         label=f"Plats {place.name}",
     )
     if key.type == K.TRACK and not selection.chosen:
-        out = bool(number) and colour == "red"
-        return base.model_copy(
-            update={
-                "under": "ut" if out else "ledigt · in",
-                "label": f"Spår {place.name}: {'ut' if out else 'in'}",
-            }
-        )
+        if occupied(world, place):
+            under = "ut" if number else "belagt · ut"
+        elif _silent(world, pieces):
+            under = UNKNOWN
+        elif bar != look.BAR_FREE:
+            under = "väg lagd"
+        else:
+            under = "ledigt · in"
+        return base.model_copy(update={"under": under, "label": f"Spår {place.name}: {under}"})
     if selection.place is None:
-        return base
+        silent = not number and not coming and _silent(world, pieces)
+        return base.model_copy(update={"under": UNKNOWN}) if silent else base
     if selection.place == place.id:
         return base.model_copy(
             update={"frame": look.LIGHT_BLUE, "under": "start", "label": f"Start {place.name}"}
@@ -2456,8 +2479,7 @@ def _press_track(
     if selection.chosen:
         _press_place(deck, selection, world, hands, place, index, hold)
         return
-    number, colour = number_at(world, found)
-    if number and colour == "red":
+    if occupied(world, found):
         _set_places(deck, world, hands, place, line.id, index, found.name)
     else:
         _set_places(deck, world, hands, line.id, place, index, found.name)

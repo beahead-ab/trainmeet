@@ -8,6 +8,7 @@ and 2. Nothing here names a real station (RS13).
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
+from pathlib import Path
 
 from contracts import station
 from contracts.common import Side
@@ -26,6 +27,7 @@ from contracts.tkl import (
     TklDeckKey,
     TklDeckRoute,
     TklDeckSettings,
+    TklFieldMode,
     TklFunctionAction,
 )
 from tkl import track_plan
@@ -34,6 +36,7 @@ from tkl.deck.logic import Deck, Holds, Said, Selection, World
 from tkl.deck.models import model_of
 from tkl.deck.profile import build, geography_of
 from tkl.deck.trains import Step, Turn, turns
+from tkl.loconet.objects import SectionReported
 from tkl.stallverk import Interlocking, plant_of
 from tkl.standard import RouteKind as EngineKind
 from tkl.tests.niva3 import Rig, level_3
@@ -372,6 +375,113 @@ def test_a_train_without_a_type_has_none_on_its_key() -> None:
     call = s.snapshot.calls[0].model_copy(update={"train_type": None})
     s.snapshot = s.snapshot.model_copy(update={"calls": [call]})
     assert s.faces(s.deck())[0].kind == ""
+
+
+def one_line() -> Station:
+    """A reference station with one exit: its tracks are track keys (SD12)."""
+    files = Path(__file__).resolve().parents[1] / "referens"
+    for file in sorted(files.glob("*.tkl.json")):
+        found = StationModel.model_validate_json(file.read_text("utf-8"))
+        if len(plant_of(found).exits) == 1:
+            return provbanan(found)
+    raise AssertionError("no reference station with one line")
+
+
+def test_the_track_key_takes_a_train_in_and_lets_it_out() -> None:
+    """SD12: at a station with one line the track key shows the track's state and train number.
+    A press lays the way in on a free track and the way out from an occupied one."""
+    s = one_line()
+    deck = s.deck()
+    [line] = [p for p in deck.profile.places if p.kind == "exit"]
+    at = next(i for i, f in enumerate(s.faces(deck)) if f.type == "track")
+    key = s.faces(deck)[at]
+    assert (key.under, key.chip, key.bar) == ("ledigt · in", "", look.BAR_FREE)
+
+    s.press(deck, at)
+    [entry] = s.it.view().routes
+    assert entry.start == line.id
+    key = s.faces(deck)[at]
+    assert (key.under, key.bar) == ("väg lagd", look.BAR_TRAIN), "laid is not free"
+    s.press(deck, at, hold=True)
+    assert s.it.view().routes == [], "hold releases it"
+
+    s.it.put_train("41", exit=line.id)
+    s.press(deck, at)
+    for _ in range(8):
+        s.it.step(s.it.view().routes[0].id)
+    s.it.arrive(s.it.view().routes[0].id)
+    key = s.faces(deck)[at]
+    assert (key.under, key.chip, key.chip_colour) == ("ut", "41", "red")
+    s.press(deck, at)
+    [out] = s.it.view().routes
+    assert out.leaves is not None, "from an occupied track the way is out"
+
+
+def test_an_occupied_track_without_a_train_number_is_not_free_on_its_key() -> None:
+    """SD12, SD21: at level 3 a circuit may be occupied without a number, or not have reported.
+    Neither is free: the key says so, and a press on an occupied track lays the way out."""
+    both = level_3(model())
+    found = both.model_copy(update={"line_exits": both.line_exits[:1]})
+    it = Interlocking(plant_of(found))
+    s = provbanan(found, it)
+    assert it.field_connect(TklFieldMode.PRETEND).accepted
+    deck = s.deck()
+    at = next(i for i, f in enumerate(s.faces(deck)) if f.type == "track")
+    assert s.faces(deck)[at].under == "okänt läge", "silence is never free"
+    field_ = it.view().field
+    assert field_ is not None
+    it.field_reports([SectionReported(n, False) for n in field_.sections])
+    assert s.faces(deck)[at].under == "ledigt · in"
+    page = logic.current(deck)
+    assert page is not None
+    key = page.keys[at]
+    place = logic.place_of(s.world(), deck, key.place if key else None)
+    assert place is not None
+    mine = [
+        n
+        for n, pieces in it.view().sections.items()
+        if n in field_.sections and set(pieces) & logic.place_pieces(s.world(), place)
+    ]
+    it.field_reports([SectionReported(n, True) for n in mine])
+    assert (s.faces(deck)[at].under, s.faces(deck)[at].bar) == ("belagt · ut", look.BAR_OCCUPIED)
+    s.press(deck, at)
+    [line] = [p for p in deck.profile.places if p.kind == "exit"]
+    assert s.hands.calls[-1].split()[-1] in line.ends, "the way out"
+
+
+def test_a_place_whose_circuit_has_not_reported_says_so() -> None:
+    """SD21, SD66: silence never means free, in Platser either."""
+    found = level_3(model())
+    it = Interlocking(plant_of(found))
+    s = provbanan(found, it)
+    assert it.field_connect(TklFieldMode.PRETEND).accepted
+    deck = s.deck()
+
+    def under() -> set[str]:
+        return {f.under for f in s.faces(deck) if f.type == "place"}
+
+    assert under() == {"okänt läge"}
+    field_ = it.view().field
+    assert field_ is not None
+    it.field_reports([SectionReported(n, False) for n in field_.sections])
+    assert under() == {""}
+
+
+def test_the_deck_opens_in_the_mode_the_owner_chose_and_may_keep_it() -> None:
+    """SD65, TKL114: which mode the deck opens in, and whether it may be changed on the deck.
+    The default is Tågen at a meet (SD22)."""
+    s = provbanan()
+    s.snapshot = snapshot()
+    assert s.deck().mode == DeckMode.TRAINS
+    assert s.deck(opens_in=DeckMode.TRACK_PLAN).mode == DeckMode.TRACK_PLAN
+    s.snapshot = None
+    assert s.deck(opens_in=DeckMode.TRAINS).mode == DeckMode.PLACES, "no Hubben, no Tågen"
+
+    kept = s.deck(opens_in=DeckMode.PLACES, may_change_mode=False)
+    lage = next(i for i, f in enumerate(s.faces(kept)) if f.type == "mode")
+    s.press(kept, lage)
+    assert kept.overlay is None and kept.mode == DeckMode.PLACES
+    assert kept.message == "Läget går inte att byta på det här decket."
 
 
 def test_hold_on_the_train_key_chooses_another_track_with_a_star_on_the_planned() -> None:
