@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { planChangeText } from "@trainmeet/design";
-import { leaderSilent, publicationOf, WEEKDAYS } from "@trainmeet/hubben";
+import { leaderSilent, publicationOf, weekdayLabels } from "@trainmeet/hubben";
 import type { Now, PlanVersion, SwitchPreview, SwitchVersion, TakeOver } from "./api";
 import { changeText, type ChangeNow, type Package } from "./changes";
 import { t } from "./i18n";
@@ -12,7 +12,7 @@ import { Chip, Chips } from "./ui";
 // version falls away. A train the version changes that is out makes the switch wait, unless
 // it is forced through. And the lock (DRIFT-47): what was begun and never done.
 
-const LOCKED: Record<string, string> = { version: t("ett versionsbyte"), jump: t("ett tidshopp"), undo: t("Ångra"), day: t("ett dygnsskifte") };
+const LOCKED: Record<string, string> = { get version() { return t("ett versionsbyte"); }, get jump() { return t("ett tidshopp"); }, get undo() { return t("Ångra"); }, get day() { return t("ett dygnsskifte"); } };
 
 /** F5. Keep the comparison available after reloading Nu, including retained local changes. */
 export function Rattelser({ now }: { now: Now }) {
@@ -28,7 +28,7 @@ export function Rattelser({ now }: { now: Now }) {
             <div className="vem">
               <b>{t("Tåg {train_number} · {place_name}", { train_number: row.train_number, place_name: row.place_name })}</b>
               <span>{planChangeText(row.before, row.after)}</span>
-              <span className="liten">{WEEKDAYS.filter(([key]) => row.days.includes(key)).map(([, day]) => day).join(", ")}</span>
+              <span className="liten">{weekdayLabels().filter(([key]) => row.days.includes(key)).map(([, day]) => day).join(", ")}</span>
             </div>
           </li>
         ))}

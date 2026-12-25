@@ -1,7 +1,7 @@
 import { BottomNav, linkClick, ProductName, Skylt, type NavItem } from "@trainmeet/design";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { connectPicture, hub, type Joining, type Now, type Weekday } from "./api";
-import { clockNote, clockText, dayName, leaderSilent, meetTitle, meetVersion, PROVBANAN, WEEKDAYS, type MeetChoice } from "./traff";
+import { clockNote, clockText, dayName, leaderSilent, meetTitle, meetVersion, PROVBANAN, weekdayLabels, type MeetChoice } from "./traff";
 import { openedOnOutput, openOnOutput, outputAddress, useRelock } from "./utgang";
 import { LANGUAGE, LOCALE, t } from "./i18n";
 
@@ -337,7 +337,7 @@ function BytTraff({ now, nowStatus = "ready", choices, retryMeets, asked, onStar
           {t("Trafikdag")}{" "}
           <select id="new-day" value={day || (planned ? "" : fallback)} onChange={(event) => { setArmed(false); setDay(event.target.value as Weekday | ""); }}>
             {planned && <option value="">{t("Enligt planen")}</option>}
-            {WEEKDAYS.map(([key, name]) => (
+            {weekdayLabels().map(([key, name]) => (
               <option key={key} value={key}>
                 {name}
               </option>

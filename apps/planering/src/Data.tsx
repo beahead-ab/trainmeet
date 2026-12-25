@@ -88,7 +88,7 @@ const goalsOf = (value: string | null) => value ? value.split(",") : [];
 
 type AnyChange = Changes["changes"][number];
 type Days = Extract<AnyChange, { days: unknown }>["days"];
-const WEEK: [Days[number], string][] = [
+const weekLabels = (): [Days[number], string][] => [
   ["mon", t("Mån")],
   ["tue", t("Tis")],
   ["wed", t("Ons")],
@@ -226,11 +226,11 @@ function markMissing(draft: Draft): (edits: Edit[]) => Edit[] {
 }
 
 const editLabels: Record<Edit["kind"], string> = {
-  traffic_week: t("Trafikvecka"),
-  locomotive: t("Dragfordon"), dcc_address: t("DCC-adress"), consist: t("Vagnsätt"),
-  destinations: t("Rangeringsmål"), default_tracks: t("Standardspår"),
-  place: t("Telefon"), station: "Station", tracks: t("Antal spår"), section: t("Klarering"),
-  arrival: t("Ankomst"), departure: t("Avgång"), track: t("Spår"), number: t("Tågnummer"), note: t("Notering"), days: t("Trafikdagar"),
+  get traffic_week() { return t("Trafikvecka"); },
+  get locomotive() { return t("Dragfordon"); }, get dcc_address() { return t("DCC-adress"); }, get consist() { return t("Vagnsätt"); },
+  get destinations() { return t("Rangeringsmål"); }, get default_tracks() { return t("Standardspår"); },
+  get place() { return t("Telefon"); }, station: "Station", get tracks() { return t("Antal spår"); }, get section() { return t("Klarering"); },
+  get arrival() { return t("Ankomst"); }, get departure() { return t("Avgång"); }, get track() { return t("Spår"); }, get number() { return t("Tågnummer"); }, get note() { return t("Notering"); }, get days() { return t("Trafikdagar"); },
 };
 
 type CurrentField = { label: string; value: string | null };
@@ -654,9 +654,9 @@ function makeBlocks(context: Context): AnyBlock[] {
     const shown = train.days.join(",");
     return (
       <span className="dagar" role="group" aria-label={t("Trafikdagar, tåg {trainName}", { trainName: trainName(train) })} onClick={stop}>
-        {WEEK.map(([day, name]) => {
+        {weekLabels().map(([day, name]) => {
           const on = train.days.includes(day);
-          const next = WEEK.map(([key]) => key).filter((key) => (key === day ? !on : train.days.includes(key)));
+          const next = weekLabels().map(([key]) => key).filter((key) => (key === day ? !on : train.days.includes(key)));
           return (
             <button key={day} type="button" aria-pressed={on} disabled={on && next.length === 0} onClick={() => edit({ kind: "days", id: train.id, before: shown, after: next.join(",") })}>
               {name}

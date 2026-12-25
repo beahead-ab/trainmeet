@@ -5,132 +5,132 @@ import { changeText, type ChangeNow, type DriftChange } from "./changes";
 import { dayName } from "@trainmeet/hubben";
 import { planChangeText } from "@trainmeet/design";
 import { t } from "./i18n";
-export { dayName, WEEKDAYS } from "@trainmeet/hubben";
+export { dayName, weekdayLabels } from "@trainmeet/hubben";
 
 export const STATES: Record<Leg["state"], string> = {
-  planned: t("Ej begärd"),
-  requested: t("Begärd"),
-  cleared: t("Klar att avgå"),
-  on_the_way: t("På väg"),
-  arrived: t("Framme"),
+  get planned() { return t("Ej begärd"); },
+  get requested() { return t("Begärd"); },
+  get cleared() { return t("Klar att avgå"); },
+  get on_the_way() { return t("På väg"); },
+  get arrived() { return t("Framme"); },
 };
-export const CASES: Record<string, string> = { waiting: t("Väntar på svar"), approved: t("Klart givet") };
+export const CASES: Record<string, string> = { get waiting() { return t("Väntar på svar"); }, get approved() { return t("Klart givet"); } };
 export const KINDS: Record<Client["kind"], string> = {
-  tmbox_web: t("Webbox"),
+  get tmbox_web() { return t("Webbox"); },
   tmbox: "TMBox",
-  tmbox_app: t("TMBox-appen"),
+  get tmbox_app() { return t("TMBox-appen"); },
   tkl: "TKL",
-  dispatch: t("Trafikledningen"),
-  remote: t("Fjärrställverk"),
-  screen: t("Skärm"),
+  get dispatch() { return t("Trafikledningen"); },
+  get remote() { return t("Fjärrställverk"); },
+  get screen() { return t("Skärm"); },
 };
-export const APPROVAL: Record<string, string> = { waiting: t("Väntar"), approved: t("Godkänd"), refused: t("Nekad"), revoked: t("Återkallad") };
-export const SIDES: Record<Client["side"], string> = { both: t("Båda sidor"), left: t("Vänster"), right: t("Höger") };
+export const APPROVAL: Record<string, string> = { get waiting() { return t("Väntar"); }, get approved() { return t("Godkänd"); }, get refused() { return t("Nekad"); }, get revoked() { return t("Återkallad"); } };
+export const SIDES: Record<Client["side"], string> = { get both() { return t("Båda sidor"); }, get left() { return t("Vänster"); }, get right() { return t("Höger"); } };
 export const LANGUAGES: Record<string, string> = { sv: "Svenska", en: "English", da: "Dansk", nb: "Norsk", de: "Deutsch" };
 export const SPEEDS = [1, 2, 3, 4, 6, 8, 12];
-export const VIEWS: Record<string, string> = { clock: t("Klocka, analog"), clock_digital: t("Klocka, digital"), tracks: t("Banöversikt"), graph: t("Tågdiagram"), overview: t("Översikt") };
+export const VIEWS: Record<string, string> = { get clock() { return t("Klocka, analog"); }, get clock_digital() { return t("Klocka, digital"); }, get tracks() { return t("Banöversikt"); }, get graph() { return t("Tågdiagram"); }, get overview() { return t("Översikt"); } };
 export const EVENTS: Record<string, string> = {
-  "meet.started": t("Träffen startade"),
-  "leader.taken": t("Ledarskapet övertaget"),
-  "client.approved": t("Klienten godkänd"),
-  "client.revoked": t("Klientens behörighet återkallad"),
-  "client.assigned": t("Klientens koppling ändrad"),
-  "part.ringing": t("Delen ringer"),
-  "part.ring_answered": t("Samtalet besvarat"),
-  "clock.started": t("Klockan startade"),
-  "clock.stopped": t("Klockan stoppades"),
-  "clock.speed": t("Ny hastighet"),
-  "clock.jump": t("Tidshopp"),
-  "clock.jump_undone": t("Tidshoppet ångrat"),
-  "day.changed": t("Ny dag"),
-  "day.settings": t("Dygnsskiftet ändrat"),
-  "station.proposed": t("Station föreslagen"),
-  "station.track_linked": t("Spår kopplat"),
-  "place.phone": t("Telefonnumret ändrat"),
-  "change.made": t("Driftändring"),
-  "change.applied": t("Driftändringen gäller nu"),
-  "change.dropped": t("Driftändringen släppt"),
-  "version.switched": t("Ny version"),
-  "version.waiting": t("Versionsbytet väntar på tåg som är ute"),
-  "version.called_off": t("Versionsbytet avbrutet"),
-  "transition.done": t("Drift upplåst"),
-  "clearance.requested": t("Klarering begärd"),
-  "clearance.cancelled": t("Begäran återtagen"),
-  "clearance.invalidated": t("Klareringen blev ogiltig (spårbyte)"),
-  "clearance.reminded": t("Påminnelse"),
-  "train.departed": t("Avgång"),
-  "train.arrived": t("Ankomst"),
-  "train.moved_here": t("Flyttad hit"),
-  "train.set_aside": t("Undanställd"),
-  "train.track_changed": t("Spårbyte"),
-  "train.positioned": t("Uppställd"),
-  "train.crew_ready": t("Föraren på plats"),
-  "line.available": t("Ledig linje"),
-  "line.acknowledged": t("Ledig linje kvitterad"),
-  "signal.exit": t("Utfartssignalen"),
-  "section.occupancy": t("Beläggning"),
-  "place.manned": t("Platsen bemannad"),
-  "place.left": t("Lämnad till automatiken"),
-  "place.taken_back": t("Tagen tillbaka från automatiken"),
+  get "meet.started"() { return t("Träffen startade"); },
+  get "leader.taken"() { return t("Ledarskapet övertaget"); },
+  get "client.approved"() { return t("Klienten godkänd"); },
+  get "client.revoked"() { return t("Klientens behörighet återkallad"); },
+  get "client.assigned"() { return t("Klientens koppling ändrad"); },
+  get "part.ringing"() { return t("Delen ringer"); },
+  get "part.ring_answered"() { return t("Samtalet besvarat"); },
+  get "clock.started"() { return t("Klockan startade"); },
+  get "clock.stopped"() { return t("Klockan stoppades"); },
+  get "clock.speed"() { return t("Ny hastighet"); },
+  get "clock.jump"() { return t("Tidshopp"); },
+  get "clock.jump_undone"() { return t("Tidshoppet ångrat"); },
+  get "day.changed"() { return t("Ny dag"); },
+  get "day.settings"() { return t("Dygnsskiftet ändrat"); },
+  get "station.proposed"() { return t("Station föreslagen"); },
+  get "station.track_linked"() { return t("Spår kopplat"); },
+  get "place.phone"() { return t("Telefonnumret ändrat"); },
+  get "change.made"() { return t("Driftändring"); },
+  get "change.applied"() { return t("Driftändringen gäller nu"); },
+  get "change.dropped"() { return t("Driftändringen släppt"); },
+  get "version.switched"() { return t("Ny version"); },
+  get "version.waiting"() { return t("Versionsbytet väntar på tåg som är ute"); },
+  get "version.called_off"() { return t("Versionsbytet avbrutet"); },
+  get "transition.done"() { return t("Drift upplåst"); },
+  get "clearance.requested"() { return t("Klarering begärd"); },
+  get "clearance.cancelled"() { return t("Begäran återtagen"); },
+  get "clearance.invalidated"() { return t("Klareringen blev ogiltig (spårbyte)"); },
+  get "clearance.reminded"() { return t("Påminnelse"); },
+  get "train.departed"() { return t("Avgång"); },
+  get "train.arrived"() { return t("Ankomst"); },
+  get "train.moved_here"() { return t("Flyttad hit"); },
+  get "train.set_aside"() { return t("Undanställd"); },
+  get "train.track_changed"() { return t("Spårbyte"); },
+  get "train.positioned"() { return t("Uppställd"); },
+  get "train.crew_ready"() { return t("Föraren på plats"); },
+  get "line.available"() { return t("Ledig linje"); },
+  get "line.acknowledged"() { return t("Ledig linje kvitterad"); },
+  get "signal.exit"() { return t("Utfartssignalen"); },
+  get "section.occupancy"() { return t("Beläggning"); },
+  get "place.manned"() { return t("Platsen bemannad"); },
+  get "place.left"() { return t("Lämnad till automatiken"); },
+  get "place.taken_back"() { return t("Tagen tillbaka från automatiken"); },
   // Fjärrstyrning (#36, FR37): every handover, route, local area and automat, with who did it.
-  "place.offered": t("Stationen erbjuden"),
-  "place.offer_answered": t("Erbjudandet besvarat"),
-  "place.remote": t("Trafikledningen gav stationen för fjärrstyrning"),
-  "route.requested": t("Fjärrtågväg begärd"),
-  "route.answered": t("Svar på fjärrtågvägen"),
-  "route.cancelled": t("Fjärrtågvägen borttagen"),
-  "route.released": t("Fjärrtågvägen upplöst"),
-  "route.state": t("Stationens läge"),
-  "local_release.requested": t("Lokalt område begärt"),
-  "local_release.answered": t("Lokalt område givet"),
-  "local_release.ended": t("Lokalt område slut"),
-  "automat.set": t("Stationsautomat"),
+  get "place.offered"() { return t("Stationen erbjuden"); },
+  get "place.offer_answered"() { return t("Erbjudandet besvarat"); },
+  get "place.remote"() { return t("Trafikledningen gav stationen för fjärrstyrning"); },
+  get "route.requested"() { return t("Fjärrtågväg begärd"); },
+  get "route.answered"() { return t("Svar på fjärrtågvägen"); },
+  get "route.cancelled"() { return t("Fjärrtågvägen borttagen"); },
+  get "route.released"() { return t("Fjärrtågvägen upplöst"); },
+  get "route.state"() { return t("Stationens läge"); },
+  get "local_release.requested"() { return t("Lokalt område begärt"); },
+  get "local_release.answered"() { return t("Lokalt område givet"); },
+  get "local_release.ended"() { return t("Lokalt område slut"); },
+  get "automat.set"() { return t("Stationsautomat"); },
   // The parts of a remote-controlled station (#36 del d, FR50, FR51).
-  "part.requested": t("Delens begäran"),
-  "part.answered": t("Svar på delens begäran"),
-  "ready.moved": t("Klara att skicka flyttat"),
-  "ready.sent": t("Skickat"),
-  "automation.set": t("Automatikens inställningar ändrade"),
+  get "part.requested"() { return t("Delens begäran"); },
+  get "part.answered"() { return t("Svar på delens begäran"); },
+  get "ready.moved"() { return t("Klara att skicka flyttat"); },
+  get "ready.sent"() { return t("Skickat"); },
+  get "automation.set"() { return t("Automatikens inställningar ändrade"); },
   // Lokföraren (LOK-07): what the drivers do, and what the game lets them see.
-  "service.claimed": t("Tjänsten tagen"),
-  "service.released": t("Tjänsten släppt"),
-  "service.alarm_cleared": t("Larmet om tåg utan förare kvitterat"),
-  "driver.checked_in": t("Föraren checkade in"),
-  "driver.message": t("Meddelande från föraren"),
-  "driver.arrived": t("Föraren: Framme"),
-  "driver.settings": t("Förarnas val ändrade"),
+  get "service.claimed"() { return t("Tjänsten tagen"); },
+  get "service.released"() { return t("Tjänsten släppt"); },
+  get "service.alarm_cleared"() { return t("Larmet om tåg utan förare kvitterat"); },
+  get "driver.checked_in"() { return t("Föraren checkade in"); },
+  get "driver.message"() { return t("Meddelande från föraren"); },
+  get "driver.arrived"() { return t("Föraren: Framme"); },
+  get "driver.settings"() { return t("Förarnas val ändrade"); },
   // Efter pappret (LOK-13, LOK-29): a duty missing from the plan, read from the driver's photos.
-  "paper.created": t("Föraren kör efter pappret: tjänsten saknas i planen"),
-  "paper.approved": t("Tjänsten efter pappret godkänd"),
-  "paper.rejected": t("Tjänsten efter pappret avslagen"),
+  get "paper.created"() { return t("Föraren kör efter pappret: tjänsten saknas i planen"); },
+  get "paper.approved"() { return t("Tjänsten efter pappret godkänd"); },
+  get "paper.rejected"() { return t("Tjänsten efter pappret avslagen"); },
 };
 
 /** The drivers' ready-made messages (LOK-23), as Trafikledningen reads them. */
 export const DRIVER_MESSAGES: Record<string, string> = {
-  delayed: t("Försenad"),
-  stopped_on_line: t("Står på linjen"),
-  needs_help: t("Behöver hjälp"),
-  engine_trouble: t("Loket krånglar"),
+  get delayed() { return t("Försenad"); },
+  get stopped_on_line() { return t("Står på linjen"); },
+  get needs_help() { return t("Behöver hjälp"); },
+  get engine_trouble() { return t("Loket krånglar"); },
 };
 
 // Automatiken (F14): the place's mode, who left it, and the choices (F15, H42). The operating form
 // (driftform, FR5) adds Erbjuden and Fjärrstyrd (#36).
-export const MODES: Record<string, string> = { manned: t("Bemannad"), offered: t("Erbjuden"), remote: t("Fjärrstyrd"), no_contact: t("Kontakt saknas"), automatic: t("Automatiken") };
+export const MODES: Record<string, string> = { get manned() { return t("Bemannad"); }, get offered() { return t("Erbjuden"); }, get remote() { return t("Fjärrstyrd"); }, get no_contact() { return t("Kontakt saknas"); }, get automatic() { return t("Automatiken"); } };
 export const LEFT_BY: Record<string, string> = {
-  dispatcher: t("lämnad av trafikledningen"),
-  operator: t("lämnad av boxen eller TKL"),
-  lost_contact: t("tog över efter Kontakt saknas"),
+  get dispatcher() { return t("lämnad av trafikledningen"); },
+  get operator() { return t("lämnad av boxen eller TKL"); },
+  get lost_contact() { return t("tog över efter Kontakt saknas"); },
 };
 /** What the automation waits with as it should is not listed: only what may need someone. */
-export const ORDINARY = new Set([t("Väntar på föregående ankomst"), t("På väg")]);
-export const LOST: [0 | 2 | 5 | 10, string][] = [
+export const ordinaryReason = (reason: string) => reason === t("Väntar på föregående ankomst") || reason === t("På väg");
+export const lostLabels = (): [0 | 2 | 5 | 10, string][] => [
   [0, t("Aldrig")],
   [2, "2 min"],
   [5, "5 min"],
   [10, "10 min"],
 ];
-export const DISTURBANCES: Record<string, string> = { off: t("Av"), normal: "Normal", disrupted: t("Störd trafik") };
-export const WHERE: Record<string, string> = { both: t("Station och linje"), station: t("Bara station"), line: t("Bara linje") };
+export const DISTURBANCES: Record<string, string> = { get off() { return t("Av"); }, normal: "Normal", get disrupted() { return t("Störd trafik"); } };
+export const WHERE: Record<string, string> = { get both() { return t("Station och linje"); }, get station() { return t("Bara station"); }, get line() { return t("Bara linje"); } };
 
 export const placeName = (now: Now | null, id: string) => now?.places.find((place) => place.place === id)?.name ?? id;
 export const placeCode = (now: Now | null, id: string) => now?.places.find((place) => place.place === id)?.code ?? id;
@@ -151,7 +151,7 @@ export function byStation<Row>(rows: Row[], id: (row: Row) => string, partOf: (r
 
 export type Wanted = NonNullable<Client["wanted"]>[number];
 /** What each driftplats a TKL wants says in Klienter: Väntar, Godkänd, Nekad or Återkallad. */
-export const WANTED: Record<string, string> = { waiting: t("Väntar"), approved: t("Godkänd"), refused: t("Nekad"), revoked: t("Återkallad") };
+export const WANTED: Record<string, string> = { get waiting() { return t("Väntar"); }, get approved() { return t("Godkänd"); }, get refused() { return t("Nekad"); }, get revoked() { return t("Återkallad"); } };
 
 /** Godkännande per driftplats (TRAFIK-35): each place the client wants is its own row, a part
  * after its station and marked with it. Waiting, it may be approved or refused; refused, it may
@@ -202,7 +202,7 @@ export function contactAge(client: Client): string {
 }
 
 export type ClientGroup = "all" | "boxes" | "stations" | "screens" | "phones" | "lost";
-export const CLIENT_GROUPS: [ClientGroup, string, (client: Client) => boolean][] = [
+export const clientGroups = (): [ClientGroup, string, (client: Client) => boolean][] => [
   ["all", t("Alla"), () => true],
   ["boxes", t("Boxar"), (client) => client.kind === "tmbox" || client.kind === "tmbox_web"],
   ["stations", "TKL", (client) => client.kind === "tkl" || client.kind === "remote"],
@@ -270,13 +270,13 @@ export function dayDue(day: DayStatus): string | null {
 }
 
 const ROUTE_REASONS: Record<string, string> = {
-  conflicting_route: t("en fientlig väg är lagd"),
-  switch_not_in_control: t("växlarna ligger inte i kontroll"),
-  area_released: t("området är lokalt frigivet"),
-  track_occupied: t("spåret är upptaget"),
-  station_not_answering: t("stationen svarade inte"),
+  get conflicting_route() { return t("en fientlig väg är lagd"); },
+  get switch_not_in_control() { return t("växlarna ligger inte i kontroll"); },
+  get area_released() { return t("området är lokalt frigivet"); },
+  get track_occupied() { return t("spåret är upptaget"); },
+  get station_not_answering() { return t("stationen svarade inte"); },
 };
-const BY_WHOM: Record<string, string> = { remote: t("från fjärr"), station: t("på platsen"), automat: t("av sig själv") };
+const BY_WHOM: Record<string, string> = { get remote() { return t("från fjärr"); }, get station() { return t("på platsen"); }, get automat() { return t("av sig själv"); } };
 
 /** Fjärrstyrning in Logg (#36, FR37): who the station was handed to, the route and its answer. */
 function remoteText(event: DriftEvent, clients: Client[]): string | null {

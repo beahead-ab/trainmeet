@@ -5,7 +5,7 @@ import { emptyOptions, numbered, optionsFor, remember } from "./logOptions";
 import { canUndo, entries, exportText, groups, readLog, selectEntries, type Group, type Journal, type LogEntry } from "./logEntries";
 import { Chip, Chips, LoginFirst } from "./ui";
 import "./logg.css";
-import { LOCALE, t } from "./i18n";
+import { LANGUAGE, LOCALE, t } from "./i18n";
 
 /** Hand the browser a file to save. */
 function save(name: string, type: string, text: BlobPart) {
@@ -167,7 +167,10 @@ function CurrentLog(props: LoggProps) {
   return <Logg key={view.key} {...props} onJournal={onJournal} />;
 }
 
-const runDate = new Intl.DateTimeFormat(LOCALE, {dateStyle:"short", timeStyle:"medium"});
+const runDate = {
+  sv: new Intl.DateTimeFormat("sv-SE", {dateStyle:"short", timeStyle:"medium"}),
+  en: new Intl.DateTimeFormat("en-GB", {dateStyle:"short", timeStyle:"medium"}),
+};
 function RunPicker(props: LoggProps) {
   const [choices, setChoices] = useState<ArchivedRun[] | null>(null);
   const [key, setKey] = useState("");
@@ -226,7 +229,7 @@ function RunPicker(props: LoggProps) {
         }}>
           <option value="">{props.admin ? t("Pågående träff") : t("Välj en avslutad körning")}</option>
           {choices.map(run => <option key={run.key} value={run.key}>
-            {run.name} · {runDate.format(new Date(run.started))} · v{run.version}
+            {run.name} · {runDate[LANGUAGE].format(new Date(run.started))} · v{run.version}
           </option>)}
         </select>
       </label>
