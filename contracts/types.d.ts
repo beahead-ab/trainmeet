@@ -29121,6 +29121,12 @@ export interface components {
              * @description Hubbens programversion, till exempel 0.1.0.
              */
             software: string;
+            /**
+             * Build
+             * @description Ändringen hubben är byggd från.
+             * @default null
+             */
+            build: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -29174,6 +29180,12 @@ export interface components {
              * @description Hubbens programversion, till exempel 0.1.0.
              */
             software: string;
+            /**
+             * Build
+             * @description Ändringen hubben är byggd från.
+             * @default null
+             */
+            build: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -29215,6 +29227,12 @@ export interface components {
              * @description Hubbens programversion, till exempel 0.1.0.
              */
             software: string;
+            /**
+             * Build
+             * @description Ändringen hubben är byggd från.
+             * @default null
+             */
+            build: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -29244,6 +29262,12 @@ export interface components {
              * @default null
              */
             home: components["schemas"]["trainmeet.sync-1.version-list.Home"] | null;
+            /**
+             * Build
+             * @description Ändringen molnet är byggt från nu.
+             * @default null
+             */
+            build: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -29362,6 +29386,12 @@ export interface components {
              * @default null
              */
             heard: string | null;
+            /**
+             * Same Build
+             * @description Kör Pi:n och molnet samma version? Okänt om någon av dem inte säger det.
+             * @default null
+             */
+            same_build: boolean | null;
         } & {
             [key: string]: unknown;
         };
@@ -29415,6 +29445,12 @@ export interface components {
              * @default false
              */
             home_pending: boolean;
+            /**
+             * Same Build
+             * @description Kör Pi:n och molnet samma version? Okänt om någon av dem inte säger det.
+             * @default null
+             */
+            same_build: boolean | null;
         } & {
             [key: string]: unknown;
         };
@@ -29467,6 +29503,12 @@ export interface components {
              * @description Hubbens programversion, till exempel 0.1.0.
              */
             software: string;
+            /**
+             * Build
+             * @description Ändringen hubben är byggd från.
+             * @default null
+             */
+            build: string | null;
         } & {
             [key: string]: unknown;
         };

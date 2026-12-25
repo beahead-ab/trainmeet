@@ -306,11 +306,12 @@ import httpx
 from fastapi import APIRouter, Cookie, FastAPI, HTTPException, Query, Request, Response
 from fastapi import Path as PathPart
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, StreamingResponse
 from pydantic import ValidationError
 from starlette.middleware.base import RequestResponseEndpoint
 
 from contracts import station
+from contracts.build import with_build
 from contracts.cad import (
     DrawingAnswers,
     DrawingJob,
@@ -5497,7 +5498,10 @@ def create_app(
         index = root / "index.html"
         if not index.is_file():
             return Response("TKL:s webbapp är inte byggd: npm run build -w apps/tkl", 503)
-        return FileResponse(index, headers={"Cache-Control": "no-store"})
+        return HTMLResponse(
+            with_build(index.read_text(encoding="utf-8"), software.build),
+            headers={"Cache-Control": "no-store"},
+        )
 
     return app
 

@@ -539,6 +539,8 @@ export const en = {
   "Ingen träff valdes i molnet. Börja om och välj träffen.": "No meet was chosen in the cloud. Start over and choose the meet.",
   "För många försök. Vänta en stund och börja om.": "Too many attempts. Wait a while and start over.",
   "Molnhubben sa nej till kopplingen. Börja om, eller koppla med en kod nedan.": "The cloud hub refused the linking. Start over, or link with a code below.",
+  "Pi:n och molnet kör olika versioner av TrainMeet. De ska köra samma under en träff. Uppdatera innan träffen startar.":
+    "The Pi and the cloud run different versions of TrainMeet. During a meet they should run the same one. Update before the meet starts.",
   "Pi:n följer träffen.": "The Pi follows the meet.",
   "En Pi följer en träff som planeras i molnhubben och hämtar varje version när den publiceras. Pi:n ringer alltid ut; ingen port öppnas på träffen.": "A Pi follows a meet that is planned in the cloud hub and fetches every version when it is published. The Pi always calls out; no port is opened at the meet.",
   "Logga in med hubbens PIN-kod för att koppla Pi:n till molnet.": "Log in with the hub’s PIN to link the Pi to the cloud.",

@@ -232,6 +232,18 @@ jobs:
           node --import ./apps/design/e2e/wcag.mjs apps/skarmar/e2e/klockpaket.mjs
           node --import ./apps/design/e2e/wcag.mjs apps/skarmar/e2e/skarmflode.mjs
 
+      # En sida som stod öppen när hubben uppdaterades (#348): Trafikledningen, Planering,
+      # Lokföraren (också ur telefonens kopia) och TMBox web säger till och laddas om när
+      # personen vill; skärmen på väggen läser in den nya versionen själv, en gång.
+      - name: En sida från en äldre version (#348)
+        timeout-minutes: 3
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          PROV_ADRESS: http://localhost:8080
+          PROV_PIN: "482915"
+          PROV_BILDER: ${{ runner.temp }}/ny-version
+        run: node --import ./apps/design/e2e/wcag.mjs apps/hubben/e2e/ny-version.mjs
+
       - name: Skärmlåsets skärmbilder om något gick fel
         if: failure()
         uses: actions/upload-artifact@v6

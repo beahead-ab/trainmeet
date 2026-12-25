@@ -174,7 +174,12 @@ def create_app(
         return replace(info, hub_name=login.state().name)
 
     def hello() -> Hello:
-        return Hello(hub_id=links.hub_id(), hub_name=login.state().name, software=info.version)
+        return Hello(
+            hub_id=links.hub_id(),
+            hub_name=login.state().name,
+            software=info.version,
+            build=info.commit,
+        )
 
     runs = AnyRun(lambda: running.store, lambda: preview)
 
@@ -446,7 +451,7 @@ def create_app(
     app.include_router(screen_web.router(runs, screen_share, plans.file, clock.screen_stop))
 
     # The pages, built in React under apps/ (H62, GRUND-36).
-    app.include_router(web.router(web_root))
+    app.include_router(web.router(web_root, info.commit))
 
     @app.get("/healthz", response_class=PlainTextResponse)
     def healthz() -> str:

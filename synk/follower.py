@@ -31,6 +31,7 @@ from contracts.drift import DriftEvent
 from contracts.meet import MeetPackage
 from contracts.planning import Version
 from contracts.sync import (
+    BUILD_HEADER,
     HEADER,
     PROTOCOL,
     Hello,
@@ -287,11 +288,17 @@ class Follower:
             f"{reach.address}/api/sync/1/meets/{meet}/versions"
             f"?known={quote(self._marks.get(reach.meet, ''), safe='')}&wait={wait:g}"
         )
-        status, answer = self.call("GET", url, self._headers(reach.key), None, wait + 15)
+        headers = self._headers(reach.key)
+        build = self.hello().build
+        if build is not None:
+            headers[BUILD_HEADER] = build
+        status, answer = self.call("GET", url, headers, None, wait + 15)
         if status in (401, 403, 404):
             raise SyncError("Molnhubben känner inte längre den här Pi:n. Koppla om med en ny kod.")
         if status == 426:
-            raise SyncError("Molnhubben talar en annan version av synken.")
+            raise SyncError(
+                "Molnhubben talar en annan version av synken. Uppdatera den som är äldst."
+            )
         if status != 200:
             raise SyncError(f"Molnhubben svarade med fel {status}.")
         try:
@@ -304,6 +311,7 @@ class Follower:
             or (listed.home and listed.home.meet != reach.meet)
         ):
             raise SyncError("Versionslistan hör till en annan träff.")
+        self.links.cloud_build(reach.meet, listed.build)
         return listed
 
     def _receive(self, reach: Reach, listed: VersionList, version: Version) -> bool:

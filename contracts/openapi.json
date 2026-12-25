@@ -59081,6 +59081,20 @@
             "minLength": 1,
             "title": "Software",
             "type": "string"
+          },
+          "build": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Ändringen hubben är byggd från.",
+            "title": "Build"
           }
         },
         "required": [
@@ -59172,6 +59186,20 @@
             "minLength": 1,
             "title": "Software",
             "type": "string"
+          },
+          "build": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Ändringen hubben är byggd från.",
+            "title": "Build"
           }
         },
         "required": [
@@ -59250,6 +59278,20 @@
             "minLength": 1,
             "title": "Software",
             "type": "string"
+          },
+          "build": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Ändringen hubben är byggd från.",
+            "title": "Build"
           }
         },
         "required": [
@@ -59307,6 +59349,20 @@
             ],
             "default": null,
             "description": "Träffens hem, som molnet ser det."
+          },
+          "build": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Ändringen molnet är byggt från nu.",
+            "title": "Build"
           }
         },
         "required": [
@@ -59528,6 +59584,19 @@
             "default": null,
             "description": "När Pi:n senast hördes av.",
             "title": "Heard"
+          },
+          "same_build": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Kör Pi:n och molnet samma version? Okänt om någon av dem inte säger det.",
+            "title": "Same Build"
           }
         },
         "required": [
@@ -59618,6 +59687,19 @@
             "description": "Flytten väntar på besked. Lämna tillbaka om home_here, annars Ta hem.",
             "title": "Home Pending",
             "type": "boolean"
+          },
+          "same_build": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Kör Pi:n och molnet samma version? Okänt om någon av dem inte säger det.",
+            "title": "Same Build"
           }
         },
         "required": [
@@ -59707,6 +59789,20 @@
             "minLength": 1,
             "title": "Software",
             "type": "string"
+          },
+          "build": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Ändringen hubben är byggd från.",
+            "title": "Build"
           }
         },
         "required": [

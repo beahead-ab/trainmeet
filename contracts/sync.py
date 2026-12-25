@@ -25,6 +25,7 @@ from contracts.station_outside import StationOutside
 
 PROTOCOL: Final = "trainmeet.sync/1"
 HEADER: Final = "TrainMeet-Sync"  # the protocol each call speaks
+BUILD_HEADER: Final = "TrainMeet-Build"  # the change the calling Pi is built from (#348)
 CODE = Field(pattern=r"^[0-9]{6}$", description="Sex siffror. Gäller en gång, i 15 minuter.")
 
 
@@ -35,6 +36,9 @@ class Hello(Contract):
     hub_id: Id = Field(description="Hubbens id: slumpat vid första start, inte hemligt.")
     hub_name: Text
     software: Text = Field(description="Hubbens programversion, till exempel 0.1.0.")
+    build: str | None = Field(
+        default=None, max_length=40, description="Ändringen hubben är byggd från."
+    )
 
 
 class LinkCode(Contract):
@@ -83,6 +87,9 @@ class VersionList(Contract):
     publications: dict[str, PublicationDetails] = Field(default_factory=dict)
     mark: Text = Field(description="Listans kännetecken: ändras när en version publiceras.")
     home: Home | None = Field(default=None, description="Träffens hem, som molnet ser det.")
+    build: str | None = Field(
+        default=None, max_length=40, description="Ändringen molnet är byggt från nu."
+    )
 
 
 class Follower(Contract):
@@ -93,6 +100,10 @@ class Follower(Contract):
     software: Text
     linked: datetime
     heard: datetime | None = Field(default=None, description="När Pi:n senast hördes av.")
+    same_build: bool | None = Field(
+        default=None,
+        description="Kör Pi:n och molnet samma version? Okänt om någon av dem inte säger det.",
+    )
 
 
 class CloudLink(Contract):
@@ -112,6 +123,10 @@ class CloudLink(Contract):
     home_pending: bool = Field(
         default=False,
         description="Flytten väntar på besked. Lämna tillbaka om home_here, annars Ta hem.",
+    )
+    same_build: bool | None = Field(
+        default=None,
+        description="Kör Pi:n och molnet samma version? Okänt om någon av dem inte säger det.",
     )
 
 
