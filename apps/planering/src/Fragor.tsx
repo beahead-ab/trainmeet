@@ -6,7 +6,7 @@ import { CERTAINTY, sourceKind, type Fact, type Facts, type Origin, type Package
 import { t } from "./i18n";
 
 /** The causes in the order the planner answers them: what the plan says, the station, CAD. */
-const CAUSES: [cause: string, label: string][] = [
+const causeLabels = (): [cause: string, label: string][] => [
   ["train_type", t("Tågslag")],
   ["list_row", t("Stationslistor som säger olika")],
   ["station_part", t("Stationens delar")],
@@ -17,11 +17,11 @@ const CAUSES: [cause: string, label: string][] = [
 ];
 
 /** A cause this page does not know keeps its questions together under Övrigt. */
-export const causeText = (cause: string) => CAUSES.find(([key]) => key === cause)?.[1] ?? t("Övrigt");
+export const causeText = (cause: string) => causeLabels().find(([key]) => key === cause)?.[1] ?? t("Övrigt");
 
 const rank = (cause: string) => {
-  const at = CAUSES.findIndex(([key]) => key === cause);
-  return at < 0 ? CAUSES.length : at;
+  const at = causeLabels().findIndex(([key]) => key === cause);
+  return at < 0 ? causeLabels().length : at;
 };
 
 /** The questions with those of one cause together, each group in the hub's order. */

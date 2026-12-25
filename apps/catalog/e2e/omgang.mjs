@@ -14,7 +14,7 @@
 // tomma fotot, som pekas ut (CAT-150); det fylls i, alla fyra godkänns och står bland fordonen
 // med sina bilder.
 //
-// Sist Utskrift och filer (#56): två filer i Tellurians format importeras som utkast och godkänns
+// Sist Utskrift och filer (#56): två filer i kortappens format importeras som utkast och godkänns
 // (CAT-186), ett fordon går ut som en fil med EVN delat (CAT-185), kontoexporten är en ZIP
 // (CAT-188), och arket med QR-etiketter skrivs ut med littera, nummer och ägarens märkning under
 // koden (CAT-184).
@@ -33,9 +33,14 @@
 // utgivaren och utdraget per fält, och att belägget inte längre stämmer med det ändrade värdet
 // (CAT-170). C godkänner, och B ser sökningens 24 tokens komma tillbaka (CAT-172).
 import { chromium } from "playwright-core";
+import { testConnection } from "./kontakt.mjs";
+import { visibleTagChoices } from "./taggval.mjs";
+import { interruptedTag } from "./taggavbrott.mjs";
 import { mkdirSync } from "node:fs";
+import { homeScreen } from "./hemskarm.mjs";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
+import { mobileForms } from "./mobilfalt.mjs";
 
 const BASE = (process.env.PROV_ADRESS ?? "http://127.0.0.1:8090").replace(/\/+$/, "");
 const SHOTS = process.env.PROV_BILDER ?? "";
@@ -330,11 +335,11 @@ async function batch(page) {
 }
 
 async function files(page) {
-  // 1. Importera från Tellurian: two files, each a draft (CAT-186).
+  // 1. Importera från kortappen: two files, each a draft (CAT-186).
   await page.goto(`${BASE}/fordon`);
   await heading(page, "Fordon");
-  await add(page, "Importera från Tellurian");
-  await heading(page, "Filer i Tellurians format");
+  await add(page, "Importera från kortappen");
+  await heading(page, "Filer i kortappens format");
   await page.locator('input[type="file"]').setInputFiles([
     tellurianFile("Rps.json", {}),
     tellurianFile("B7.json", { OperatorSignature: "SJ", VehicleClass: "B7", InteroperatbilityNumber: 50, CountryRegistrationNumber: 74, VehicleNumber: "20-35 123", IsPassengerWagon: true, Scale: 1 }),
@@ -349,7 +354,7 @@ async function files(page) {
 
   // 2. The drafts in the batch's page, with the EVN joined again, and Godkänn alla (CAT-150).
   await outcome.getByRole("link", { name: "Granska och godkänn", exact: true }).click();
-  await heading(page, "Importen från Tellurian");
+  await heading(page, "Importen från kortappen");
   const rows = page.locator(".cat-omgangskort");
   await rows.nth(1).waitFor();
   const names = await rows.locator("b").allInnerTexts();
@@ -421,7 +426,7 @@ async function files(page) {
   check(paper.zoom === "1" && paper.code === 30 && paper.other === 0, `Pappret är ${JSON.stringify(paper)}.`);
   await screenshot(page, "etiketterna");
   await fleetWithTags(page);
-  console.log("Utskrift och filer: två filer från Tellurian godkända, filen ut, kontoexporten och QR-etiketten.");
+  console.log("Utskrift och filer: två filer från kortappen godkända, filen ut, kontoexporten och QR-etiketten.");
 }
 
 async function fleetWithTags(page) {
@@ -431,6 +436,32 @@ async function fleetWithTags(page) {
   await rpsRow.getByText("QR-etikett", { exact: true }).waitFor();
   await rows.filter({ hasText: "Hbis 2253" }).getByText("Ingen tagg", { exact: true }).waitFor();
   const size = page.viewportSize();
+  // The quick filters combine several kinds. A single kind must also be
+  // available on the phone and must not clear the selection (CAT-65).
+  await rpsRow.getByRole("checkbox").check();
+  const filters = page.getByRole("button", { name: /^Fler filter/ });
+  await filters.click();
+  const kind = page.getByRole("combobox", { name: "Slag" });
+  await kind.selectOption("passenger_coach");
+  await rpsRow.waitFor({ state: "hidden" });
+  await rows.filter({ hasText: "B7" }).first().waitFor();
+  await page.getByRole("button", { name: "Avmarkera Rps 3013" }).waitFor();
+  await page.setViewportSize({ width: 320, height: 760 });
+  await kind.selectOption("multiple_unit");
+  await rows.filter({ hasText: "B7" }).first().waitFor({ state: "hidden" });
+  await filters.click();
+  await page.getByRole("button", { name: /Fler filter · Motorvagn eller tågsätt/ }).waitFor();
+  check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Slagfiltret ryms inte.");
+  await screenshot(page, "fordon-vald-typ");
+  await filters.click();
+  await kind.selectOption("freight_wagon");
+  await page.setViewportSize(size);
+  await rpsRow.waitFor();
+  check(await rpsRow.getByRole("checkbox").isChecked(), "Det dolda fordonet tappade markeringen.");
+  await rpsRow.getByRole("checkbox").uncheck();
+  await kind.selectOption("all");
+  await rows.filter({ hasText: "B7" }).first().waitFor();
+  await filters.click();
   for (const width of [1440, 800, 320]) {
     await page.setViewportSize({ width, height: 900 });
     await page.evaluate(() => document.fonts.ready.then(() => true));
@@ -860,11 +891,16 @@ async function main() {
       // A no from Catalog is part of the test (422 for Godkänn alla); anything else is not.
       if (message.type() === "error" && !message.text().startsWith("Failed to load resource")) problems.push(`Konsolen: ${message.text()}`);
     });
+    await testConnection(browser, BASE, screenshot);
+    await homeScreen(page, BASE);
     await singlePhoto(page);
     await batch(page);
     await files(page);
     await trip(page, await simulatedTag(page));
     await webSearch(page);
+    await visibleTagChoices(page, BASE, screenshot);
+    await interruptedTag(page, BASE, screenshot);
+    await mobileForms(page, BASE, screenshot);
     check(problems.length === 0, problems.join("\n"));
     console.log("Webbläsarprovet gick igenom.");
   } catch (error) {

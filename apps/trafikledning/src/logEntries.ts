@@ -1,16 +1,16 @@
 import { api, Problem, type Client, type Command, type DriftEvent, type Now, type Package, type Refusal } from "./api";
 import { actorName, csv, describeInRun, eventRows, logLocation, logTime, placeName, refusalRows, shown } from "./drift";
-import { LOCALE, t } from "./i18n";
+import { LANGUAGE, t } from "./i18n";
 
 export const groups = {
-  all: t("Allt"),
-  clearance: t("Klarering och påminnelser"),
-  train: t("Avgång, ankomst, undanställt"),
-  change: t("Driftändringar"),
-  clock: t("Klockan"),
-  client: t("Klienter och bemanning"),
-  version: t("Version och ledare"),
-  refused: t("Avvisat"),
+  get all() { return t("Allt"); },
+  get clearance() { return t("Klarering och påminnelser"); },
+  get train() { return t("Avgång, ankomst, undanställt"); },
+  get change() { return t("Driftändringar"); },
+  get clock() { return t("Klockan"); },
+  get client() { return t("Klienter och bemanning"); },
+  get version() { return t("Version och ledare"); },
+  get refused() { return t("Avvisat"); },
 };
 export type Group = keyof typeof groups;
 export type Journal = { run?: string; events: DriftEvent[]; refusals: Refusal[]; eventCursor?: string; refusalCursor?: string };
@@ -83,56 +83,59 @@ function groupOf(kind: string): LogEntry["group"] {
 }
 
 const labels: Record<string, string> = {
-  "clearance.reminded": t("Påminnelse"), "train.departed": t("Avgång"), "train.arrived": t("Ankomst"),
-  "train.set_aside": t("Undanställt"), "train.track_changed": t("Spårbyte"), "driver.arrived": t("Framme"),
-  "clock.jump": t("Tidshopp"), "clock.jump_undone": t("Ångrat"), "day.changed": t("Ny dag"),
-  "leader.taken": t("Ledare"),
+  get "clearance.reminded"() { return t("Påminnelse"); }, get "train.departed"() { return t("Avgång"); }, get "train.arrived"() { return t("Ankomst"); },
+  get "train.set_aside"() { return t("Undanställt"); }, get "train.track_changed"() { return t("Spårbyte"); }, get "driver.arrived"() { return t("Framme"); },
+  get "clock.jump"() { return t("Tidshopp"); }, get "clock.jump_undone"() { return t("Ångrat"); }, get "day.changed"() { return t("Ny dag"); },
+  get "leader.taken"() { return t("Ledare"); },
 };
 const groupLabels = {
-  clearance: t("Klarering"), train: t("Tåg"), change: t("Driftändring"), clock: t("Klocka"),
-  client: t("Klienter"), version: "Version", refused: t("Avvisat"),
+  get clearance() { return t("Klarering"); }, get train() { return t("Tåg"); }, get change() { return t("Driftändring"); }, get clock() { return t("Klocka"); },
+  get client() { return t("Klienter"); }, version: "Version", get refused() { return t("Avvisat"); },
 };
 
 // A refused station command names an attempted action. An event label like
 // "Klart givet" would imply that it took effect. Keep other text (box keys,
 // older log entries and unknown actions) and the original export fields.
 const stationCommands = new Map(Object.entries({
-  "train.lookup": t("Sök tåg"),
-  "train.track.change": t("Spårbyte"),
-  "train.departed": t("Avgång"),
-  "train.arrived": t("Ankomst"),
-  "train.position.set": t("Uppställning"),
-  "train.crew_ready.set": t("Föraren på plats"),
-  "train.set_aside": t("Ställ undan tåg"),
-  "clearance.request": t("Begäran om klarering"),
-  "clearance.response": t("Svar på klarering"),
-  "clearance.cancel": t("Ta tillbaka begäran om klarering"),
-  "line.available.publish": t("Anmäl ledig linje"),
-  "line.available.acknowledge": t("Kvittera ledig linje"),
-  "section.occupancy": t("Beläggning"),
-  "signal.exit": t("Utfartssignal"),
-  "place.leave": t("Lämna till automatiken"),
-  "place.take_back": t("Ta tillbaka stationen"),
-  "place.offer": t("Erbjud fjärrstyrning"),
-  "place.offer.answer": t("Svar på erbjudande om fjärrstyrning"),
-  "route.request": t("Begäran om tågväg"),
-  "route.cancel": t("Ta bort tågväg"),
-  "route.response": t("Svar på begäran om tågväg"),
-  "route.state": t("Stationens läge"),
-  "automat.set": t("Ändra stationsautomat"),
-  "local_release.request": t("Begäran om lokalt område"),
-  "local_release.response": t("Svar på begäran om lokalt område"),
-  "local_release.end": t("Avsluta lokalt område"),
-  "part.answer": t("Svar på delens begäran"),
-  "part.ring_answer": t("Svara när en del ringer"),
-  "ready.move": t("Flytta tåg i Klara att skicka"),
-  "ready.sent": t("Markera tåg som skickat"),
+  get "train.lookup"() { return t("Sök tåg"); },
+  get "train.track.change"() { return t("Spårbyte"); },
+  get "train.departed"() { return t("Avgång"); },
+  get "train.arrived"() { return t("Ankomst"); },
+  get "train.position.set"() { return t("Uppställning"); },
+  get "train.crew_ready.set"() { return t("Föraren på plats"); },
+  get "train.set_aside"() { return t("Ställ undan tåg"); },
+  get "clearance.request"() { return t("Begäran om klarering"); },
+  get "clearance.response"() { return t("Svar på klarering"); },
+  get "clearance.cancel"() { return t("Ta tillbaka begäran om klarering"); },
+  get "line.available.publish"() { return t("Anmäl ledig linje"); },
+  get "line.available.acknowledge"() { return t("Kvittera ledig linje"); },
+  get "section.occupancy"() { return t("Beläggning"); },
+  get "signal.exit"() { return t("Utfartssignal"); },
+  get "place.leave"() { return t("Lämna till automatiken"); },
+  get "place.take_back"() { return t("Ta tillbaka stationen"); },
+  get "place.offer"() { return t("Erbjud fjärrstyrning"); },
+  get "place.offer.answer"() { return t("Svar på erbjudande om fjärrstyrning"); },
+  get "route.request"() { return t("Begäran om tågväg"); },
+  get "route.cancel"() { return t("Ta bort tågväg"); },
+  get "route.response"() { return t("Svar på begäran om tågväg"); },
+  get "route.state"() { return t("Stationens läge"); },
+  get "automat.set"() { return t("Ändra stationsautomat"); },
+  get "local_release.request"() { return t("Begäran om lokalt område"); },
+  get "local_release.response"() { return t("Svar på begäran om lokalt område"); },
+  get "local_release.end"() { return t("Avsluta lokalt område"); },
+  get "part.answer"() { return t("Svar på delens begäran"); },
+  get "part.ring_answer"() { return t("Svara när en del ringer"); },
+  get "ready.move"() { return t("Flytta tåg i Klara att skicka"); },
+  get "ready.sent"() { return t("Markera tåg som skickat"); },
 } satisfies Record<Command["action"], string>));
 
-const wallClock = new Intl.DateTimeFormat(LOCALE, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const wallClock = {
+  sv: new Intl.DateTimeFormat("sv-SE", { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
+  en: new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
+};
 function wallTime(value: string) {
   const at = Date.parse(value);
-  return Number.isFinite(at) ? wallClock.format(at) : "–";
+  return Number.isFinite(at) ? wallClock[LANGUAGE].format(at) : "–";
 }
 
 /** Both streams come newest first. Merge by real time while preserving Drift's sequence

@@ -60,7 +60,7 @@ export function useEntry() {
   return entry;
 }
 
-const levels = [
+const levelLabels = () => [
   [t("Klarering"), t("du är här · spår och utfarter som lista")],
   [t("Spårplan"), t("spår, växlar, utfarter")],
   [t("Signaler och spårledningar"), t("tågvägar signal till signal")],
@@ -70,7 +70,7 @@ const levels = [
 export function Levels() {
   return (
     <ol className="utsida-nivaer" aria-label={t("Stationens nivåer")}>
-      {levels.map(([title, detail], i) => (
+      {levelLabels().map(([title, detail], i) => (
         <li key={title} aria-current={i === 0 ? "step" : undefined}>
           <span>{i}</span>
           <div><strong>{title}</strong><small>{detail}</small></div>

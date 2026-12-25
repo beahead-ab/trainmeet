@@ -9,7 +9,7 @@ import { points, viewBox } from "./sparplan";
 import type { Screens } from "./useScreens";
 import { t } from "./i18n";
 
-const views: [ScreenView, string][] = [
+const viewLabels = (): [ScreenView, string][] => [
   ["all", t("Ställverket")], ["panel", t("Spårplanen")], ["row", t("Tåg · Klarering · Händelser")], ["clock", t("Klocka")],
 ];
 
@@ -64,7 +64,7 @@ function Card({ screens, number, width, height, panel, clock }: DisplayProps & {
       <h2 id={"skarm-" + number}>{t("Skärm {number}", { number })} {current ? <span>{t("· det här fönstret")}</span> : null}</h2>
       <label>{t("Visar")}
         <select value={kind} onChange={event => change({ view: event.target.value as ScreenView })}>
-          {views.map(([id, label]) => (
+          {viewLabels().map(([id, label]) => (
             <option key={id} value={id} disabled={!panel && (id === "panel" || id === "all")}>{label}</option>
           ))}
         </select>

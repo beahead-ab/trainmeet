@@ -654,6 +654,55 @@ main.startsida:has(.start-val) { max-width: 1100px; }
   }
 }
 
+/* Nu, Tåg and På linjen. Measure the traffic column, which shares the
+   desktop with the settings. Keep the times and track on the same row. */
+.nu-taglista { container: taglista / inline-size; }
+.nu-taglista .tabell :is(th, td):nth-child(6) { display: table-cell; }
+.nu-taglista :is(th, .avgang, .ankomst) { white-space: nowrap; }
+.nu-taglista .ledtext { display: none; }
+@container taglista (max-width: 42em) {
+  .nu-taglista :is(table, tbody) { display: block; }
+  .nu-taglista thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .nu-taglista tbody tr {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-areas:
+      "tag tag tag lage lage lage"
+      "via via via via  via  via"
+      "avg avg ank ank  spar spar";
+    gap: 6px 8px;
+    padding: 12px;
+    border-bottom: 1px solid var(--tm-line);
+    background: var(--tm-panel);
+  }
+  .nu-taglista tbody tr:first-child { border-radius: 12px 12px 0 0; }
+  .nu-taglista tbody tr:last-child { border-radius: 0 0 12px 12px; border-bottom: none; }
+  .nu-taglista tbody tr:only-child { border-radius: 12px; }
+  .nu-taglista .tabell td { padding: 0; border: 0; min-width: 0; }
+  .nu-taglista .tag { grid-area: tag; font-size: 1.13em; }
+  .nu-taglista .stracka { grid-area: via; }
+  .nu-taglista .avgang { grid-area: avg; }
+  .nu-taglista .ankomst { grid-area: ank; }
+  .nu-taglista .lage { grid-area: lage; text-align: right; }
+  .nu-taglista .spar { grid-area: spar; }
+  .nu-taglista .pill { font-size: 0.8em; white-space: normal; text-align: left; }
+  .nu-taglista .pill::before { flex-shrink: 0; }
+  .nu-taglista .ledtext { display: block; color: var(--tm-mute); font-size: 0.8em; }
+}
+@container taglista (max-width: 18em) {
+  .nu-taglista tbody tr {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas: "tag tag" "lage lage" "via via" "avg ank" "spar spar";
+  }
+  .nu-taglista .lage { text-align: left; }
+}
+
 /* Inställningar: the three heaps to the left, the cards to the right (H50). */
 main.installningssida {
   max-width: 1920px;

@@ -25,6 +25,7 @@ from secrets import randbelow, token_bytes, token_urlsafe
 from threading import Lock
 from typing import Final
 
+from contracts.common import HubLanguage
 from core.sqlite import add_columns, connect, prepare, reading
 from integrationer import fastclock
 
@@ -53,6 +54,10 @@ CREATE TABLE IF NOT EXISTS hub (
     pin_salt BLOB NOT NULL,
     pin_hash BLOB NOT NULL,
     created REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS hub_language (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    language TEXT NOT NULL CHECK (language IN ('sv', 'en'))
 );
 CREATE TABLE IF NOT EXISTS session (
     token_hash TEXT PRIMARY KEY,
@@ -269,6 +274,7 @@ class LetIn:
 class HubState:
     set_up: bool
     name: str
+    default_language: HubLanguage | None = None
 
 
 def _now() -> datetime:
@@ -323,8 +329,29 @@ class LocalLogin:
 
     def state(self) -> HubState:
         with self._reading() as db:
-            row = db.execute("SELECT name FROM hub WHERE id=1").fetchone()
-        return HubState(set_up=row is not None, name=row[0] if row else self.default_name)
+            row = db.execute(
+                "SELECT h.name, l.language FROM hub h LEFT JOIN hub_language l USING (id) "
+                "WHERE h.id=1"
+            ).fetchone()
+        return HubState(
+            set_up=row is not None,
+            name=row[0] if row else self.default_name,
+            default_language=row[1] if row else None,
+        )
+
+    def set_language(self, language: HubLanguage | None) -> None:
+        """A default on this machine, never part of a meet, ticket or shared package."""
+        with self._transaction() as db:
+            if db.execute("SELECT 1 FROM hub WHERE id=1").fetchone() is None:
+                raise NotSetUp()
+            if language is None:
+                db.execute("DELETE FROM hub_language WHERE id=1")
+            else:
+                db.execute(
+                    "INSERT INTO hub_language (id, language) VALUES (1, ?) "
+                    "ON CONFLICT(id) DO UPDATE SET language=excluded.language",
+                    (language,),
+                )
 
     def set_up(self, name: str, pin: str) -> str:
         """First start: the hub's name and the PIN. Returns a session for the one who did it."""

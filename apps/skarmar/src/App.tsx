@@ -7,7 +7,7 @@ import { DiagramView } from "./Diagram";
 import { OversiktView } from "./Oversikt";
 import { Klocka, type ClockFace } from "./Klocka";
 import { Skarmlas } from "./Las";
-import { LanguageButton, t } from "./i18n";
+import { LanguageButton, t, useLanguage } from "./i18n";
 
 export { clockText } from "./Klocka";
 
@@ -169,6 +169,7 @@ function JoinForm({ message, code, given, onJoin }: { message: string; code: str
 
 /** Follow this screen's picture, falling back to HTTP. Move the clock on every second. */
 export function App() {
+  useLanguage();
   const [key, setKey] = useState<string | null>(savedKey);
   const [picture, setPicture] = useState<ScreenPicture | null>(null);
   const [pkg, setPkg] = useState<Package | null>(null);

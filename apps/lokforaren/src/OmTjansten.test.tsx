@@ -137,6 +137,29 @@ describe("vehicles and yards in the service (LOK-28)", () => {
     expect(renderToStaticMarkup(<Bangardar pkg={bare} text={TEXT.sv} />)).toContain("Inga bangårdar i planen.");
   });
 
+  it("explains when a free duty has a PDF without exposing the original before assignment", () => {
+    const pkg = structuredClone(PKG);
+    const render = (selected = offer("1"), planUnavailable = false) => {
+      const lok = lokWith({ me: me({ service: null }), selected, planUnavailable, language: "sv" });
+      return renderToStaticMarkup(<TjanstKort lok={lok} state={lok.state} now={null} initialPackage={pkg} />);
+    };
+    const note = "Du kan hämta originalet som PDF när du har tagit tjänsten.";
+    expect(render()).not.toContain(note);
+    const hash = "b".repeat(64);
+    pkg.duties![0]!.original_sha256 = hash;
+    const free = render();
+    expect(free).toContain(note);
+    expect(free.indexOf(note)).toBeGreaterThan(free.indexOf('id="lok-hela"'));
+    expect(free).toContain("Fordon och vagnsätt");
+    expect(free).not.toContain("original.pdf");
+    expect(free).not.toContain(hash);
+    expect(render(offer("1", { taken: true }))).not.toContain(note);
+    expect(render(offer("1", { done: true }))).not.toContain(note);
+    expect(render(offer("1"), true)).not.toContain(note);
+    expect(render(offer("2"))).not.toContain(note);
+    expect(render(offer("1", { service: { kind: "train", id: "d1" } }))).not.toContain(note);
+  });
+
   it("links only to the held duty's original with the current assignment", () => {
     const pkg = structuredClone(PKG);
     const render = (number: string, marker?: string) => {

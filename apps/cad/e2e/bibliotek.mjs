@@ -133,6 +133,24 @@ try {
   await page.getByText("Spår 3 ligger 345 mm från Kant 1").waitFor();
   await page.getByText("2 spår in vid A, 3 spår ut vid B").waitFor();
   await shot(page, "04-rak-modul");
+  // Skala, form och gavelprofiler ska rymmas även på en liten telefon. Prova också mörkt tema.
+  const beforeMobile = page.viewportSize();
+  await page.emulateMedia({ colorScheme: "dark" });
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 780 });
+    check(await page.locator("form.cad-formular").evaluate((form) => {
+      const area = form.getBoundingClientRect();
+      const padding = parseFloat(getComputedStyle(form).paddingInlineStart) - 1;
+      return document.documentElement.scrollWidth <= innerWidth && area.left >= 0 && area.right <= innerWidth
+        && [...form.querySelectorAll("input, select, button")].every((field) => {
+          const rect = field.getBoundingClientRect();
+          return !rect.width || (rect.left >= area.left + padding && rect.right <= area.right - padding);
+        });
+    }), `Modulens fält ryms inte i formuläret vid ${width} px.`);
+    await shot(page, `04-rak-modul-mork-${width}`);
+  }
+  await page.setViewportSize(beforeMobile);
+  await page.emulateMedia({ colorScheme: "light" });
   await page.getByRole("button", { name: "Spara" }).click();
   await page.getByRole("heading", { name: "Exempelstation" }).waitFor();
   check(await page.getByText("M-001").first().isVisible(), "Modulen fick inget nummer.");

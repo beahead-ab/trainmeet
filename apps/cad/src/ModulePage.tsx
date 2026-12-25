@@ -10,7 +10,7 @@ import { metres } from "./geometry";
 import { drawingPath, editPath, exportPath, modulePath, PATHS, type Tab } from "./routes";
 import { t } from "./i18n";
 
-const TABS: [Tab, string][] = [
+const tabLabels = (): [Tab, string][] => [
   ["oversikt", t("Översikt")],
   ["ritning", t("Ritning")],
   ["foto", t("Foto")],
@@ -260,7 +260,7 @@ export function ModulePage(props: Props) {
         </p>
       ) : null}
       <nav className="cad-flikar" aria-label={t("Modulens flikar")}>
-        {TABS.map(([key, label]) => {
+        {tabLabels().map(([key, label]) => {
           // The Ritning tab opens Ritningen for those who may change the module (CAD-03, CAD-21).
           const href = key === "ritning" && module.may_edit && !old ? drawingPath(module.id) : modulePath(module.id, key, old ? module.version : undefined);
           return (

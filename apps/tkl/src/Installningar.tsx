@@ -77,10 +77,10 @@ export function Installningar(props: Props) {
 }
 
 const WAY: Record<Meet["way"], string> = {
-  here: t("Molnhubben kör träffen"),
-  relay: t("Genom molnhubbens relä"),
-  none: t("Körs inte just nu"),
-  preview: t("Provkörning"),
+  get here() { return t("Molnhubben kör träffen"); },
+  get relay() { return t("Genom molnhubbens relä"); },
+  get none() { return t("Körs inte just nu"); },
+  get preview() { return t("Provkörning"); },
 };
 
 /** How the meet is reached, in words. */

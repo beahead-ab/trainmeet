@@ -185,6 +185,18 @@ describe("the box's keys (BOXWEB-03)", () => {
     expect(press(first, null, "A", 500).send).toEqual({key:"A"});
   });
 
+  it("counts a letter with its ring as one LCD cell when entering the number", () => {
+    for (const [rows, cols] of [[2, 16], [4, 20]] as const) {
+      const first = "TÅG: _____  →".padEnd(cols);
+      const rest = Array<string>(rows - 1).fill("ÅÄÖ åäö ←".padEnd(cols));
+      const lines = [first, ...rest].map(line => line.normalize("NFD"));
+      const input = frame({ rows, cols, entry: { ...frame().entry!, lines } });
+      expect(shownLines(input, "413")).toEqual(["TÅG: 413__  →".padEnd(cols), ...rest]);
+      expect(columnsOf(shownLines(input, "413"))).toBe(cols);
+      expect(lines[0]).toBe(first.normalize("NFD"));
+    }
+  });
+
   it("keeps the typed train number until #, and sends it with the entry's context", () => {
     let entry: string | null = null;
     for (const key of ["4", "7", "1"] as const) entry = press(frame(), entry, key, 9999).entry;

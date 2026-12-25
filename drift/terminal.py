@@ -329,7 +329,7 @@ class Boxes:
         other = leg.arrival.place if leg.departure.place == place else leg.departure.place
         return box.side == "both" or self._side(place, leg.section, other) == box.side
 
-    def _label(self, place: str, leg: Leg) -> tuple[str, str]:
+    def _label(self, place: str, leg: Leg, width: int, plain: bool) -> tuple[str, str]:
         own = leg.departure.place == place
         other = leg.arrival.place if own else leg.departure.place
         side = self._side(place, leg.section, other)
@@ -343,8 +343,8 @@ class Boxes:
                 marker = "◀" if points_left else "▶"
             else:
                 marker = "<" if points_left else ">"
-        number = leg.train.number
-        code = self._code(other)
+        number = lcd.cells(leg.train.number)
+        code = lcd.display_code(self._code(other), width - len(number) - 1, plain)
         token = f"{code}{marker}{number}" if side == "left" else f"{number}{marker}{code}"
         return token, side
 
@@ -782,7 +782,7 @@ class Boxes:
         """Does the automation work this box's place? Only when someone left it to it."""
         return box.place is not None and self.drift.left_here(box.place)
 
-    def _overview(self, box: Box) -> str:
+    def _overview(self, box: Box, plain: bool) -> str:
         assert box.place is not None
         width = box.cols
         left: list[str] = []
@@ -790,7 +790,7 @@ class Boxes:
         for key in self._active_keys():
             leg = self.legs[key]
             if box.place in {leg.departure.place, leg.arrival.place} and self._on_side(box, leg):
-                token, side = self._label(box.place, leg)
+                token, side = self._label(box.place, leg, width, plain)
                 (left if side == "left" else right).append(token)
         a = left[0] if left else ""
         b = right[0] if right else ""
@@ -898,6 +898,10 @@ class Boxes:
         if box.place is None:
             return waiting_frame(self.epoch, box, clock, len(self.drift.history))
         self._advance(box)
+        return self._render(box, clock, plain=False)
+
+    def _render(self, box: Box, clock: str, *, plain: bool) -> dict[str, Any]:
+        assert box.place is not None
         buttons = self._buttons(box)
         action = buttons.get("#", ("", ""))[0]
         language = box.language
@@ -913,7 +917,7 @@ class Boxes:
         room = width - 5  # What a hint may take beside the clock.
         middle: list[str] | None = None
         hint = "Nr# A:Kö"
-        first = self._overview(box)
+        first = self._overview(box, plain)
         if box.screen == "overview":
             middle = self._upcoming_rows(box, t)
         selected = self.legs.get(box.selected or "")
@@ -936,19 +940,21 @@ class Boxes:
         automatic = self._automatic_here(box)
         if box.notice:
             first = row_(terminal_text.notice(language, box.notice))
-            hint = box.notice_hint
             named = self._place_named(box.notice_hint)
+            hint = lcd.display_code(named.code, room, plain) if named else box.notice_hint
             middle = [self._name_row(named, width)] if named is not None else None
         elif box.screen == "auto_confirm":
             first, hint = row_(t("AUTOMATIK?")), "#Ja *Nej"
         elif box.screen == "takeback":
             first, hint = row_(t("TA TILLBAKA?")), "#Ja *Nej"
         elif box.screen == "overview" and automatic and box.place is not None:
-            first, hint = row_(t("AUTOMATIK"), self.places[box.place].code), "#Aktiv"
+            word = t("AUTOMATIK")
+            code = lcd.display_code(self._code(box.place), width - len(lcd.cells(word)) - 1, plain)
+            first, hint = row_(word, code), "#Aktiv"
         elif box.screen == "requests":
             if position and selected is not None:
                 middle = self._leg_rows(box, selected, t)
-                label, side = self._label(box.place, selected)
+                label, side = self._label(box.place, selected, width, plain)
                 counter = f"{position}/{len(requests)}"
                 if len(label) + len(counter) < width:
                     first = row_(label, counter) if side == "left" else row_(counter, label)
@@ -1000,7 +1006,7 @@ class Boxes:
             hint = "#Undan"
             middle = self._leg_rows(box, selected, t)
         elif box.screen in {"detail", "active", "move"} and selected is not None:
-            label, side = self._label(box.place, selected)
+            label, side = self._label(box.place, selected, width, plain)
             first = row_(label) if side == "left" else row_("", label)
             middle = self._leg_rows(box, selected, t)
             hint = {
@@ -1031,7 +1037,8 @@ class Boxes:
                         hint = prefix + " " + compact(len(active))
 
         status = self._status(box, selected, requests, active, active_position, action, t)
-        hint = t(hint)
+        if not box.notice:
+            hint = t(hint)
         titles = [first]
         if box.screen == "overview" and not box.notice and not first.strip():
             titles = self._idle_titles(box)
@@ -1039,9 +1046,11 @@ class Boxes:
             number, destination = box.receipts[0]
             place = self.places[destination]
             middle = [self._name_row(place, width)]
-            first, hint = row_(number + " " + t("MOTTAGET")), place.code
-            if len(lcd.cells(hint)) > room:
-                first, hint = row_(number, place.code), t("MOTTAGET")
+            space = width - len(lcd.cells(number)) - 1
+            code = lcd.display_code(place.code, max(space, room), plain)
+            first, hint = row_(number + " " + t("MOTTAGET")), code
+            if len(code) > room:
+                first, hint = row_(number, code), t("MOTTAGET")
             titles = [first]
             status = t(
                 "Tåg {number} mottaget i {station}. Meddelandet försvinner automatiskt.",
@@ -1078,6 +1087,11 @@ class Boxes:
                 lines = [top, last]
             if lcd.fits([lines[0], lines[-1]]):
                 break
+        else:
+            if not plain:
+                # The eight custom glyphs are shared by all rows. Try again without
+                # custom glyphs in the station codes, never advancing the box twice.
+                return self._render(box, clock, plain=True)
         return self._picture(box, lines, buttons, clock, status, requests, active, active_position)
 
     def _status(

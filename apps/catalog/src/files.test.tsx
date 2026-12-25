@@ -230,7 +230,7 @@ describe("Tellurian's format (CAT-185, CAT-186)", () => {
     expect(tabOf("importFiles")).toBe("vehicles");
     const list: VehicleList = { vehicles: [], counts: { home: 0, packed: 0, at_meet: 0, lent: 0 }, total: 0 };
     const view = (c: Ctx) => renderToStaticMarkup(<VehiclesView ctx={c} account={account} list={list} q="" state={null} group="all" selected={new Map()} error={null} />);
-    expect(view(ctx())).toContain('<a href="/fordon/importera">Importera från Tellurian</a>');
+    expect(view(ctx())).toContain('<a href="/fordon/importera">Importera från kortappen</a>');
     expect(view(editor)).toContain('href="/fordon/importera"');
     expect(view(viewer)).not.toContain('href="/fordon/importera"');
   });
@@ -282,7 +282,7 @@ describe("Tellurian's format (CAT-185, CAT-186)", () => {
 
   it("shows the files chosen before they are sent", () => {
     const html = renderToStaticMarkup(<ImportView ctx={ctx()} chosen={[file("Gbs.json"), file("Hbis.json")]} problem="too_many" />);
-    expect(html).toContain("Filer i Tellurians format");
+    expect(html).toContain("Filer i kortappens format");
     expect(html).toContain('accept=".json,application/json"');
     expect(html).toContain("Importera 2 filer");
     expect(html).toContain('aria-label="Ta bort Hbis.json"');
@@ -310,7 +310,7 @@ describe("Tellurian's format (CAT-185, CAT-186)", () => {
     };
     const batch: Batch = { id: BATCH, ai: false, source: "file", mine: true, created_at: NOW, cards: [fromFile], waiting_until: null, message: null, already: [] };
     const html = renderToStaticMarkup(<BatchView ctx={ctx()} batch={batch} ai={false} consent={null} chosen={[]} />);
-    expect(html).toContain("Importen från Tellurian");
+    expect(html).toContain("Importen från kortappen");
     expect(html).toContain('href="/fordon/importera">Importera fler filer</a>');
     expect(html).not.toContain('type="file"');
     expect(html).toContain("Filerna kostar inga tokens.");

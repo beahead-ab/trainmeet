@@ -1,6 +1,6 @@
 import { describe as group, expect, it } from "vitest";
 import type { DriftEvent, Now } from "./api";
-import { busyTrains, buildChange, changeText, emptyDraft, KINDS, statusText, type ChangeNow, type DriftChange, type Package } from "./changes";
+import { busyTrains, buildChange, changeText, emptyDraft, changeLabels, statusText, type ChangeNow, type DriftChange, type Package } from "./changes";
 import { describe, describeInRun, logLocation } from "./drift";
 
 const call = (id: string, place: string, arrival: string | null, departure: string | null) => ({ id, place, arrival, departure, track: "1", day_offset: 0, stops: true, exchange: true, note: null });
@@ -20,7 +20,7 @@ const now = { traffic_day: "mon", clock: { time: "07:00" }, clearances: [{ train
 
 group("Driftändringar (DRIFT-41, TRAFIK-02)", () => {
   it("has the ten kinds of the prototype", () => {
-    expect(KINDS.map(([kind]) => kind)).toEqual(["cancel", "extra", "times", "place", "track", "tracks", "days", "number", "no_stop", "note"]);
+    expect(changeLabels().map(([kind]) => kind)).toEqual(["cancel", "extra", "times", "place", "track", "tracks", "days", "number", "no_stop", "note"]);
   });
 
   it("says what each change does", () => {

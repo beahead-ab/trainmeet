@@ -9,7 +9,7 @@ import { Andringar } from "./Andringar";
 import { Följer, Rattelser, Spärrad, Tillbakadragen } from "./Versionsbyte";
 import type { DriftChange } from "./changes";
 import { Bantecken, LoadingMeets, useDriverIcons, DeladeSpar, leaderSilent, numbers, reminderMinutes, sectionLabel, trafficOf, type MeetChoice } from "@trainmeet/hubben";
-import { CASES, DISTURBANCES, DRIVER_MESSAGES, LOST, ORDINARY, STATES, WEEKDAYS, byStation, dayDue, dayName, dayNote, modeText, partText, placeCode, placeName, stationOf } from "./drift";
+import { CASES, DISTURBANCES, DRIVER_MESSAGES, lostLabels, ordinaryReason, STATES, weekdayLabels, byStation, dayDue, dayName, dayNote, modeText, partText, placeCode, placeName, stationOf } from "./drift";
 import { alarmText } from "./Forare";
 import { LANGUAGE, LOCALE, t } from "./i18n";
 import { Chip, Chips } from "./ui";
@@ -130,7 +130,7 @@ function NoMeet({ admin, choices, retryMeets, asked, onStart }: NuProps) {
           <label>
             {t("Trafikdag")}{" "}
             <select id="first-day" value={day} onChange={(event) => picked && select({ value: picked.value, day: event.target.value as Weekday })}>
-              {WEEKDAYS.map(([key, name]) => (
+              {weekdayLabels().map(([key, name]) => (
                 <option key={key} value={key}>
                   {name}
                 </option>
@@ -187,23 +187,23 @@ function Dygnsskifte({ now, onNewDay }: { now: Now; onNewDay?: (request: NewDay)
 }
 
 const TELLURIAN_STATES: Record<string, string> = {
-  None: t("ingen klarering"),
-  Requested: t("begärd"),
-  Accepted: t("klar"),
-  Rejected: t("nekad"),
-  Revoked: t("återtagen"),
-  Departed: t("avgått"),
-  Arrived: t("framme"),
-  Canceled: t("inställd"),
-  Unknown: t("okänt läge"),
+  get None() { return t("ingen klarering"); },
+  get Requested() { return t("begärd"); },
+  get Accepted() { return t("klar"); },
+  get Rejected() { return t("nekad"); },
+  get Revoked() { return t("återtagen"); },
+  get Departed() { return t("avgått"); },
+  get Arrived() { return t("framme"); },
+  get Canceled() { return t("inställd"); },
+  get Unknown() { return t("okänt läge"); },
 };
 
 const DRIFT_STATES: Record<string, string> = {
-  waiting: t("begärd"),
-  approved: t("klar"),
-  rejected: t("nekad"),
-  cancelled: t("inställd"),
-  invalidated: t("ogiltig"),
+  get waiting() { return t("begärd"); },
+  get approved() { return t("klar"); },
+  get rejected() { return t("nekad"); },
+  get cancelled() { return t("inställd"); },
+  get invalidated() { return t("ogiltig"); },
 };
 
 /** Tellurian Dispatch i skugga (H79, IMPORT-34): Tellurian's clearances beside Drift's, with
@@ -225,10 +225,10 @@ export function Tellurian({ now }: { now: Now }) {
   return (
     <section id="tellurian" className={"kort tellurian" + (shadow.contact === "lost" ? " varning" : "")} aria-labelledby="tellurian-rubrik">
       <h2 id="tellurian-rubrik">
-        {t("Tellurian Dispatch i skugga")}{shadow.simulated ? ` · ${t("simulerad")}` : ""}
+        {t("Annan trafikledning i skugga")}{shadow.simulated ? ` · ${t("simulerad")}` : ""}
       </h2>
       <p className="liten" role="status" id="tellurian-lage">
-        {t("TrainMeet klarerar. Tellurian läses bredvid · {contact}.", { contact })}
+        {t("TrainMeet klarerar. Den andra trafikledningen läses bredvid · {contact}.", { contact })}
       </p>
       {sections.length > 0 && (
         <table className="tabell" id="tellurian-sektioner">
@@ -236,7 +236,7 @@ export function Tellurian({ now }: { now: Now }) {
             <tr>
               <th>{t("Tåg")}</th>
               <th>{t("Sträcka")}</th>
-              <th>Tellurian</th>
+              <th>{t("Annan trafikledning")}</th>
               <th>{t("Drift")}</th>
             </tr>
           </thead>
@@ -255,7 +255,7 @@ export function Tellurian({ now }: { now: Now }) {
           </tbody>
         </table>
       )}
-      {unmatched.length > 0 && <p className="liten">{t("Saknas hos Tellurian: {v}.", { v: unmatched.join(", ") })}</p>}
+      {unmatched.length > 0 && <p className="liten">{t("Saknas i den andra trafikledningen: {v}.", { v: unmatched.join(", ") })}</p>}
     </section>
   );
 }
@@ -448,7 +448,7 @@ function Tagtabell({now, onLine}: {now: Now; onLine: boolean}) {
   const detected = new Set((now.detected ?? []).map((d) => d.section));
   return (
     <>
-      <h2>{onLine ? t("På linjen") : t("Tågen")}</h2>
+      <h2 id="nu-tag-rubrik">{onLine ? t("På linjen") : t("Tågen")}</h2>
       {!onLine && <Chips label={t("Visa")}>
         <Chip label={t("Alla")} pressed={filter === "all"} onClick={() => setFilter("all")} count={now.legs.length} />
         {(Object.entries(STATES) as [Leg["state"], string][]).map(([state, label]) => (
@@ -456,26 +456,27 @@ function Tagtabell({now, onLine}: {now: Now; onLine: boolean}) {
         ))}
       </Chips>}
       {!legs.length && <p className="liten">{t("Inga tåg i det här läget.")}</p>}
-      <div className="ram">
-        <table className="tabell">
-          <thead>
-            <tr>
-              <th>{t("Tåg")}</th>
-              <th>{t("Sträcka")}</th>
-              <th>{t("Avgång")}</th>
-              <th>{t("Ankomst")}</th>
-              <th>{t("Läge")}</th>
-              <th>{t("Spår")}</th>
+      <div className="ram nu-taglista">
+        {/* Keep the table roles even when a narrow row uses a grid. */}
+        <table className="tabell" role="table" aria-labelledby="nu-tag-rubrik">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader" scope="col">{t("Tåg")}</th>
+              <th role="columnheader" scope="col">{t("Sträcka")}</th>
+              <th role="columnheader" scope="col">{t("Avgång")}</th>
+              <th role="columnheader" scope="col">{t("Ankomst")}</th>
+              <th role="columnheader" scope="col">{t("Läge")}</th>
+              <th role="columnheader" scope="col">{t("Spår")}</th>
             </tr>
           </thead>
-          <tbody id="legs">
+          <tbody id="legs" role="rowgroup">
             {legs.map((leg) => (
-              <tr key={leg.leg} className={leg.state === "arrived" ? "klar" : undefined}>
-                <td className="tag">
-                  {leg.train_number}
+              <tr key={leg.leg} role="row" className={leg.state === "arrived" ? "klar" : undefined}>
+                <td className="tag" role="cell">
+                  <span>{leg.train_number}</span>
                   {leg.paper && <span className="markt"> {t("efter pappret")}</span>}
                 </td>
-                <td>
+                <td role="cell" className="stracka">
                   {`${placeName(now, leg.from_place)} → ${placeName(now, leg.to_place)}`}
                   {detected.has(leg.section) && leg.state !== "arrived" && leg.state !== "planned" ? (
                     <span className="belagd" title={t("Belagd enligt detekteringen")}>
@@ -483,12 +484,21 @@ function Tagtabell({now, onLine}: {now: Now; onLine: boolean}) {
                     </span>
                   ) : null}
                 </td>
-                <td>{leg.departure ?? "–"}</td>
-                <td>{leg.arrival ?? "–"}</td>
-                <td>
+                <td role="cell" className="avgang">
+                  <span className="ledtext" aria-hidden="true">{t("Avgång")}</span>
+                  <span>{leg.departure ?? "–"}</span>
+                </td>
+                <td role="cell" className="ankomst">
+                  <span className="ledtext" aria-hidden="true">{t("Ankomst")}</span>
+                  <span>{leg.arrival ?? "–"}</span>
+                </td>
+                <td role="cell" className="lage">
                   <span className={`pill ${leg.state}`}>{STATES[leg.state]}</span>
                 </td>
-                <td>{leg.track ?? "–"}</td>
+                <td role="cell" className="spar">
+                  <span className="ledtext" aria-hidden="true">{t("Spår")}</span>
+                  <span>{leg.track ?? "–"}</span>
+                </td>
               </tr>
             ))}
           </tbody>
@@ -506,7 +516,7 @@ function Installningar({now, automation, pkg}: {now: Now; automation: Automation
       {pkg && <><dt>{t("Klarering som grundläge")}</dt><dd>{pkg.meet.clearance_mode === "direct" ? t("Direkt") : t("Begärd")}</dd></>}
       {settings && <>
         <dt>{t("Automatiken")}</dt><dd>{settings.enabled ? t("På") : t("Av")}</dd>
-        <dt>{t("Övertag vid tappad kontakt")}</dt><dd>{LOST.find(([m]) => m === settings.lost_contact_minutes)?.[1] ?? "–"}</dd>
+        <dt>{t("Övertag vid tappad kontakt")}</dt><dd>{lostLabels().find(([m]) => m === settings.lost_contact_minutes)?.[1] ?? "–"}</dd>
         <dt>{t("Störningar")}</dt><dd>{DISTURBANCES[settings.disturbance]}</dd>
       </>}
       {now.day && <><dt>{t("Dygnsskifte")}</dt><dd>{now.day.mode === "automatic" ? t("Automatiskt ") + now.day.time : t("Manuellt")}</dd></>}
@@ -544,7 +554,7 @@ function Automatiken({ now, clients, automation, openAutomation, onPlace }: NuPr
   const places = byStation(automation.places ?? [], (place) => place.place, (place) => stationOf(now, place.place));
   for (const place of places) counts[place.mode] = (counts[place.mode] ?? 0) + 1;
   const clientName = (id: string) => clients.find((client) => client.client_id === id)?.name ?? id;
-  const trains = (automation.trains ?? []).filter((train) => !ORDINARY.has(train.reason));
+  const trains = (automation.trains ?? []).filter((train) => !ordinaryReason(train.reason));
   const summary = settings.enabled
     ? t(" · {v} automatiska, {v2} bemannade", { v: counts["automatic"] ?? 0, v2: counts["manned"] ?? 0 }) + (counts["remote"] ? t(", {v} fjärrstyrda", { v: counts["remote"] }) : "") + (counts["no_contact"] ? t(", {v} utan kontakt", { v: counts["no_contact"] }) : "")
     : t(" · avstängd");

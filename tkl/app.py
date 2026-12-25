@@ -1568,7 +1568,13 @@ def create_app(
     def synk_of(found: str, account: IdAccount) -> moln.Synk:
         if cloud_hub is None:
             raise HTTPException(409, "Ingen molnhubb är inställd för stationspaketen.")
-        return moln.Synk(client, cloud_hub, access_of(found, account))
+        access = access_of(found, account)
+
+        def refused() -> None:
+            # Cloud working copies require ID. A local station has its own PIN.
+            store.lock_station(found, refused=(account.person, access))
+
+        return moln.Synk(client, cloud_hub, access, refused=refused if bound else None)
 
     def synk_failed(error: moln.SynkError) -> NoReturn:
         raise HTTPException(error.status, error.detail) from error

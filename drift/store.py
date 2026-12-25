@@ -195,13 +195,18 @@ CREATE TABLE IF NOT EXISTS picture_log (
     id INTEGER PRIMARY KEY CHECK(id=1), stamp BLOB NOT NULL
 );
 INSERT OR IGNORE INTO picture_log VALUES (1, randomblob(16));
+CREATE TABLE IF NOT EXISTS roster_log (
+    id INTEGER PRIMARY KEY CHECK(id=1), stamp BLOB NOT NULL
+);
+INSERT OR IGNORE INTO roster_log VALUES (1, randomblob(16));
 """ + "".join(
     f"""
-CREATE TRIGGER IF NOT EXISTS picture_log_{action} AFTER {action} ON preview_event
+CREATE TRIGGER IF NOT EXISTS {log}_{action} AFTER {action} ON {table}
 BEGIN
-    UPDATE picture_log SET stamp=randomblob(16) WHERE id=1;
+    UPDATE {log} SET stamp=randomblob(16) WHERE id=1;
 END;
 """
+    for log, table in (("picture_log", "preview_event"), ("roster_log", "station_client"))
     for action in ("INSERT", "UPDATE", "DELETE")
 )
 
@@ -479,9 +484,7 @@ class PreviewStore:
         # A waiting box reads alongside the writer. It only needs the immutable
         # clock and the event count. Never share a mutable engine between readers.
         self._last_clock: tuple[str, bytes, Clock, int] | None = None
-        self._last_clients: (
-            tuple[list[tuple[str, str, str, str]], dict[str, StationClient]] | None
-        ) = None
+        self._last_clients: tuple[str, bytes, dict[str, StationClient]] | None = None
         self._local = local()
         # The automation of each run (F14): what it knows of contact lives in memory.
         self._automatik: dict[str, Automatik] = {}
@@ -538,7 +541,9 @@ class PreviewStore:
         """The new events, written before Drift answers (DRIFT-21), and then copied to the USB
         stick if one is in. A run this hub follows takes events only from the hub that leads
         it (SYNK-14)."""
-        if new_events and not mirror and _mirrored(db, run_id):
+        if not new_events:
+            return
+        if not mirror and _mirrored(db, run_id):
             raise Refused(Reason.NOT_LEADER)
         db.executemany(
             "INSERT INTO preview_event VALUES (?, ?, ?)",
@@ -550,7 +555,7 @@ class PreviewStore:
                 ((run_id, e.seq) for e in new_events if e.kind in _PROPOSAL_KINDS),
             )
         saved = getattr(self._local, "saved", None)
-        if new_events and saved is not None:
+        if saved is not None:
             saved.append((run_id, list(new_events)))
 
     def _can_switch(self, number: int) -> bool:
@@ -1918,17 +1923,19 @@ class PreviewStore:
     # --- Fjärrstyrning (#36, TKL46–TKL48, TKL89) ---------------------------------------------
 
     def _run_clients(self, db: sqlite3.Connection, run_id: str) -> dict[str, StationClient]:
-        # Always read the current transaction's rows, including status, places
-        # and order. Only reuse the decoding of identical rows. No keys are
-        # cached and a change made by another process is visible at once.
+        # _approved always checks the key and permission in this transaction. Reuse
+        # only the public routing data, and only while every writer sees the same list.
+        # A fresh stamp for each write distinguishes rolled-back and committed changes.
+        row = db.execute("SELECT stamp FROM roster_log WHERE id=1").fetchone()
+        stamp = bytes(row[0]) if row and db.in_transaction else None
+        previous = self._last_clients
+        if previous is not None and previous[0] == run_id and previous[1] == stamp:
+            return previous[2]
         rows = db.execute(
             "SELECT client_id, request, status, places FROM station_client WHERE run_id=? "
             "ORDER BY created, client_id",
             (run_id,),
         ).fetchall()
-        previous = self._last_clients
-        if previous is not None and previous[0] == rows:
-            return previous[1]
         clients = {
             client_id: StationClient(
                 client_id,
@@ -1938,7 +1945,8 @@ class PreviewStore:
             )
             for client_id, request, status, places in rows
         }
-        self._last_clients = (rows, clients)
+        if stamp is not None:
+            self._last_clients = (run_id, stamp, clients)
         return clients
 
     @staticmethod

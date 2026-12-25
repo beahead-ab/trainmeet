@@ -10,7 +10,7 @@ import { GrafPage } from "./Graf.tsx";
 import { TraffarPage } from "./Traffar";
 import { ValjTraff } from "./ValjTraff";
 import { VersionerPage, type DecisionNotice } from "./Versioner";
-import { t } from "./i18n";
+import { t, useLanguage } from "./i18n";
 
 // Planering (PLAN-23) under the Hub's header: Träffar, and for each meet Data, Bana, Graf,
 // Versioner (S6) and Förarna (PLAN-40, H77).
@@ -33,6 +33,7 @@ export const isOwn = (path: string) => {
 };
 
 export function App() {
+  useLanguage();
   const [path, setPath] = useState(() => window.location.pathname);
   useEffect(() => {
     const onPop = () => setPath(window.location.pathname);

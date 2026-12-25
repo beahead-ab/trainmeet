@@ -51,7 +51,7 @@ try {
     const [resource, id] = path.split("/");
     const letter = id === A ? "A" : "B";
     switch (resource) {
-      case "session": return { account: method === "GET" ? kim : null, logout_url: null, owner: false, apps: method === "GET" ? ["hub", "catalog", "id"] : [] };
+      case "session": return { account: method === "GET" ? kim : null, logout_url: null, owner: false, apps: method === "GET" ? ["hub", "catalog", "driver", "id"] : [] };
       case "invitations": return [];
       case "account": return { clubs_removed: [{ id: A, name: "Klubb A" }], clubs_blocking: [] };
       case "tokens": return id === "shop" ? shop : id === "use" ? use : id === "purchases" ? { url: new URL("/tokens?kop=klart", origin).href } : balances;
@@ -183,7 +183,8 @@ try {
   assert.equal(await roles.locator('a[href^="/vagnparker/"]').count(), 0);
   assert.deepEqual(await main.locator(".id-saldo b").allTextContents(), ["1\u00a0240", "310"]);
   const apps = main.locator(".id-appar a");
-  assert.deepEqual(await apps.locator("svg").evaluateAll(icons => icons.map(icon => icon.getAttribute("aria-label"))), ["TrainMeet Hub", "TrainMeet Catalog"]);
+  assert.deepEqual(await apps.locator("svg").evaluateAll(icons => icons.map(icon => icon.getAttribute("aria-label"))), ["TrainMeet Hub", "TrainMeet Catalog", "Lokföraren"]);
+  assert.equal(await apps.last().getAttribute("href"), "https://hub.trainmeet.se/lokforaren/");
   const destinations = links => links.evaluateAll(items => items.map(link => link.href));
   assert.deepEqual(await destinations(apps), await destinations(page.locator(".tm-vaxlare a")));
   for (const width of [1440, 900, 800, 390, 320]) {
