@@ -1,4 +1,4 @@
-import { commandId, Header, ProductName, Skylt } from "@trainmeet/design";
+import { commandId, ProductName, Skylt } from "@trainmeet/design";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { fetchFrame, follow, logIn, readSession, sendKeys, writeSession, type BoxSession, type Frame, type Key } from "./api";
 import { columnsOf, displayLines, extras, guardNewView, KeyReply, KEYS, keyFor, labels, press, webDetails, type ReplyLine, type SendKey } from "./box";
@@ -85,15 +85,105 @@ export type BoxPageProps = {
 /** Everything on the page, from the state. No fetching here, so it can be rendered in tests. */
 export function BoxPage(props: BoxPageProps) {
   const { provbanan, hubName, session } = props;
+  if (session && extras(props.frame).waiting) return <main className="tmbox ansluten"><Waiting {...props} session={session} /></main>;
   if (session) return <main className="tmbox ansluten"><Box {...props} session={session} /></main>;
   return (
-    <>
-      <Header product="HUB" productLabel="TrainMeet Hub" place={hubName} home="/" navLabel="Huvudmeny" tabs={[]} />
-      <main className="tmbox">
-        {provbanan ? <a href="/provbanan">← Provbanan</a> : <a href="/">← Hubben</a>}
-        <LoginCard {...props} />
-      </main>
-    </>
+    <main className="tmbox ansluten">
+      <Head provbanan={provbanan} hubName={hubName} />
+      <LoginCard {...props} />
+      <Steps provbanan={provbanan} />
+      <footer className="boxfot">{provbanan ? <a href="/provbanan">← Provbanan</a> : <a href="/">← Hubben</a>}</footer>
+    </main>
+  );
+}
+
+/** The head until the box has its place (bild web-vantar). */
+function Head({ provbanan, hubName }: Pick<BoxPageProps, "provbanan" | "hubName">) {
+  return (
+    <header className="boxhuvud boxhuvud-fore">
+      <a href={provbanan ? "/provbanan" : "/"} className="tm-marke" aria-label={provbanan ? "Till Provbanan" : "Till Hubben"}>
+        <Skylt />
+        <ProductName name="TMBOX" label="TMBox" />
+      </a>
+      <h1>TMBox web</h1>
+      <div className="boxnamn">{hubName} · i webbläsaren</div>
+    </header>
+  );
+}
+
+function Steps({ provbanan }: Pick<BoxPageProps, "provbanan">) {
+  const steps = provbanan
+    ? [
+        ["Öppna boxen", "Med koden som står på Provbanan under Boxar."],
+        ["Ge den en plats", "Välj driftplats och sida för boxen på Provbanan."],
+      ]
+    : [
+        ["Öppna boxen", "Från deltagarvyn eller med koden under Anslut."],
+        ["Visa boxens namn", "Trafikledningen ger boxen en driftplats och en sida."],
+      ];
+  return (
+    <section className="boxsteg" aria-labelledby="tre-steg">
+      <h2 id="tre-steg">Anslut din TMBox i tre steg</h2>
+      <ol>
+        {[...steps, ["Klarera", "Med samma knappar som den riktiga boxen."]].map(([title, text]) => (
+          <li key={title}>
+            <b>{title}</b>
+            <span>{text}</span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+/** Connected but without a place: no key does anything yet, so the box shows its name and its
+ * own display, and the steps say what happens next (BOXWEB-02). */
+function Waiting({ provbanan, hubName, session, frame, stale, onLeave }: BoxPageProps & { session: BoxSession }) {
+  return (
+    <section id="box" className="boxvantar" aria-labelledby="box-name">
+      <Head provbanan={provbanan} hubName={hubName} />
+      {stale && (
+        <div className="boxkvitto avbrott" role="alert">
+          <strong>Hubben svarar inte</strong>
+          Bilden kan vara gammal. Boxen fortsätter försöka.
+        </div>
+      )}
+      <div className="boxvantkort" role="status">
+        <span className="boxrubrik">Väntar på station</span>
+        <strong id="box-name">{session.name}</strong>
+        <p>
+          {provbanan ? "Ge boxen en driftplats under Boxar på Provbanan." : "Visa namnet för trafikledningen."} Boxen öppnas när den har fått driftplats och sida.
+        </p>
+        {provbanan ? null : <p className="boxlage">Ansluten · trafikledningen ser boxen under Väntar</p>}
+      </div>
+      <div className="boxskarm">
+        <Display lines={displayLines(frame, null, null)} />
+      </div>
+      <Steps provbanan={provbanan} />
+      <footer className="boxfot">
+        <a href={provbanan ? "/provbanan" : "/"}>{provbanan ? "Provbanan" : "Hubben"}</a>
+        <button id="logout" type="button" className="lank" onClick={onLeave}>Koppla från</button>
+      </footer>
+    </section>
+  );
+}
+
+function Display({ lines }: { lines: string[] }) {
+  const columns = columnsOf(lines);
+  return (
+    <div className="lcd-frame">
+      <div id="lcd" className="lcd" role="img" aria-label={lines.join(". ")}>
+        {lines.map((line, row) => (
+          <div key={row} className="lcd-row" style={columns > 16 ? { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` } : undefined}>
+            {[...line.normalize("NFC")].map((character, cell) => (
+              <span key={cell} className="lcd-cell" style={columns > 16 ? { fontSize: `clamp(10px, ${(128 / columns).toFixed(2)}cqi, 19px)` } : undefined}>
+                {character}
+              </span>
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -118,7 +208,6 @@ function LoginCard({ provbanan, loginError, joining, code, onLogIn }: BoxPagePro
   };
   return (
     <section id="login" className="kort">
-      <h1>TMBox</h1>
       <p className="ingress">
         Anslut boxen till {provbanan ? "en provkörning med koden som står på Provbanan under Boxar" : "träffen med koden som trafikledningen visar under Anslut"}. Varje flik blir en egen box.
       </p>
@@ -149,7 +238,6 @@ function Box({ provbanan, session, frame, entry, message, reply, stale, unconfir
   const shown = labels(frame, entry);
   const extra = extras(frame);
   const lines = displayLines(frame, entry, reply ?? null);
-  const columns = columnsOf(lines);
   const web = webDetails(frame);
   const time = web && typeof frame?.web_time === "string" ? frame.web_time : null;
   const home = provbanan ? "/provbanan" : "/";
@@ -194,19 +282,7 @@ function Box({ provbanan, session, frame, entry, message, reply, stale, unconfir
         </section>
       )}
       <div className="tmbox-case">
-        <div className="lcd-frame">
-          <div id="lcd" className="lcd" role="img" aria-label={lines.join(". ")}>
-            {lines.map((line, row) => (
-              <div key={row} className="lcd-row" style={columns > 16 ? { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` } : undefined}>
-                {[...line.normalize("NFC")].map((character, cell) => (
-                  <span key={cell} className="lcd-cell" style={columns > 16 ? { fontSize: `clamp(10px, ${(128 / columns).toFixed(2)}cqi, 19px)` } : undefined}>
-                    {character}
-                  </span>
-                ))}
-              </div>
-            ))}
-          </div>
-        </div>
+        <Display lines={lines} />
         <div id="keypad" className="keypad">
           {/* With a current picture every key can be pressed, as on the box. */}
           {KEYS.map((key) => (
