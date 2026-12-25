@@ -432,6 +432,32 @@ async function fleetWithTags(page) {
   await rpsRow.getByText("QR-etikett", { exact: true }).waitFor();
   await rows.filter({ hasText: "Hbis 2253" }).getByText("Ingen tagg", { exact: true }).waitFor();
   const size = page.viewportSize();
+  // The quick filters combine several kinds. A single kind must also be
+  // available on the phone and must not clear the selection (CAT-65).
+  await rpsRow.getByRole("checkbox").check();
+  const filters = page.getByRole("button", { name: /^Fler filter/ });
+  await filters.click();
+  const kind = page.getByRole("combobox", { name: "Slag" });
+  await kind.selectOption("passenger_coach");
+  await rpsRow.waitFor({ state: "hidden" });
+  await rows.filter({ hasText: "B7" }).first().waitFor();
+  await page.getByRole("button", { name: "Avmarkera Rps 3013" }).waitFor();
+  await page.setViewportSize({ width: 320, height: 760 });
+  await kind.selectOption("multiple_unit");
+  await rows.filter({ hasText: "B7" }).first().waitFor({ state: "hidden" });
+  await filters.click();
+  await page.getByRole("button", { name: /Fler filter · Motorvagn eller tågsätt/ }).waitFor();
+  check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Slagfiltret ryms inte.");
+  await screenshot(page, "fordon-vald-typ");
+  await filters.click();
+  await kind.selectOption("freight_wagon");
+  await page.setViewportSize(size);
+  await rpsRow.waitFor();
+  check(await rpsRow.getByRole("checkbox").isChecked(), "Det dolda fordonet tappade markeringen.");
+  await rpsRow.getByRole("checkbox").uncheck();
+  await kind.selectOption("all");
+  await rows.filter({ hasText: "B7" }).first().waitFor();
+  await filters.click();
   for (const width of [1440, 800, 320]) {
     await page.setViewportSize({ width, height: 900 });
     await page.evaluate(() => document.fonts.ready.then(() => true));
