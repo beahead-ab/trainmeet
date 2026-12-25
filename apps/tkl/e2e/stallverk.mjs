@@ -295,9 +295,9 @@ async function fjarrStudio(page) {
   const routes = page.locator(".fjarr-vag input[type=checkbox]");
   const count = await routes.count();
   check(count > 0, "Fjärrkatalogen i Studio har inga tågvägar.");
-  check(await page.getByText("Tågväg in", { exact: true }).count(), "Katalogen visar inga vägar in.");
+  check(await page.getByText(/^In från /).count(), "Katalogen visar inga vägar in.");
   await page.getByRole("group", { name: "Snabbval" }).getByRole("button", { name: "Alla", exact: true }).click();
-  await page.getByText(`${count} av ${count} tågvägar i katalogen.`).waitFor();
+  await page.getByText(`${count} av ${count} tågvägar går att fjärrstyra`).waitFor();
   await page.getByRole("button", { name: "Spara", exact: true }).click();
   await page.getByRole("status").filter({ hasText: "Sparat" }).waitFor();
   await screenshot(page, "studio-fjarrstyrning");

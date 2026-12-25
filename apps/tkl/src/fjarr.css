@@ -119,6 +119,7 @@ svg.fjarrbild .fj-blink,
 }
 .fj-kolumner {
   margin-top: 4px;
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
 }
 .fj-ruta {
   background: var(--tm-panel);

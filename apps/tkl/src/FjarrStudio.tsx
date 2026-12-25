@@ -10,21 +10,22 @@
 import "./fjarrstation.css";
 import { useEffect, useState } from "react";
 import { api, Problem, type AutomatKind, type AutomatSpec, type Fjarr, type FjarrStudio as Studio, type ReceiverKind } from "./api";
-import { codeFor, grouped, KIND_NAMES, quick, tracksOf, type Quick } from "./fjarrstation";
+import { codeFor, grouped, KIND_NAMES, quick, quickOf, routeName, stillThere, tracksOf, type Quick } from "./fjarrstation";
 
 const RECEIVERS: [ReceiverKind, string][] = [
   ["neighbours", "Grannar längs linjen"],
   ["remote", "Fjärrställverk"],
 ];
+/** The kept choice as it can be kept again: without the routes a new drawing took away. */
+const draftOf = (found: Studio): Fjarr => ({ ...found.settings, routes: stillThere(found.candidates ?? [], found.settings.routes ?? []) });
 const NEW_KINDS: AutomatKind[] = ["a3", "a2", "a1", "an", "au"];
 
 export function FjarrStudio({ initial }: { initial?: Studio }) {
   const [studio, setStudio] = useState<Studio | null>(initial ?? null);
-  const [draft, setDraft] = useState<Fjarr | null>(initial?.settings ?? null);
+  const [draft, setDraft] = useState<Fjarr | null>(initial ? draftOf(initial) : null);
   const [message, setMessage] = useState("");
   const [problems, setProblems] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
-  const [except, setExcept] = useState("");
 
   useEffect(() => {
     if (initial) return;
@@ -32,7 +33,7 @@ export function FjarrStudio({ initial }: { initial?: Studio }) {
       .fjarr()
       .then((found) => {
         setStudio(found);
-        setDraft(found.settings);
+        setDraft(draftOf(found));
       })
       .catch((error: unknown) => setMessage(error instanceof Error ? error.message : "TKL svarar inte."));
   }, [initial]);
@@ -48,9 +49,11 @@ export function FjarrStudio({ initial }: { initial?: Studio }) {
     );
   }
   const chosen = new Set(draft.routes ?? []);
+  const now = quickOf(candidates, draft.routes ?? []);
   const automats = draft.automats ?? [];
   const receivers = draft.receivers ?? [];
   const tracks = tracksOf(candidates);
+  const gone = (studio.settings.routes ?? []).length - stillThere(candidates, studio.settings.routes ?? []).length;
   const changed = !studio.kept || JSON.stringify(draft) !== JSON.stringify(studio.settings);
   const setRoutes = (routes: string[]) => setDraft({ ...draft, routes });
   const toggle = (id: string) => setRoutes(chosen.has(id) ? [...chosen].filter((r) => r !== id) : [...(draft.routes ?? []), id]);
@@ -63,7 +66,7 @@ export function FjarrStudio({ initial }: { initial?: Studio }) {
     try {
       const kept = await api.saveFjarr(draft);
       setStudio(kept);
-      setDraft(kept.settings);
+      setDraft(draftOf(kept));
       setMessage("Sparat. Fjärrkatalogen följer med nästa version av utsidan, i Studio › Utsidan.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Det gick inte att spara.");
@@ -74,109 +77,133 @@ export function FjarrStudio({ initial }: { initial?: Studio }) {
   };
   return (
     <div className="fjarr-studio">
-      <section className="ruta">
-        <h2>Fjärrkatalogen</h2>
-        <p className="liten">
-          De tågvägar den som fjärrstyr stationen får begära. Stationens ställverk prövar varje begäran som om den lagts här. Växlingsvägar ingår aldrig (FR10); behöver någon växla ger den som fjärrstyr ett lokalt område.
-        </p>
-        <div className="knappar" role="group" aria-label="Snabbval">
-          <button type="button" onClick={() => pick({ kind: "all" })}>
-            Alla
-          </button>
-          <button type="button" onClick={() => pick({ kind: "none" })}>
-            Inga
-          </button>
-          <label>
-            Alla utom spår{" "}
-            <select aria-label="Alla utom spår" value={except} onChange={(e) => setExcept(e.target.value)}>
-              <option value="">–</option>
-              {tracks.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button type="button" disabled={!except} onClick={() => pick({ kind: "except", track: except })}>
-            Välj
-          </button>
-        </div>
-        <p className="liten" aria-live="polite">
-          {chosen.size} av {candidates.length} tågvägar i katalogen.
-        </p>
-        {studio.note ? <p className="liten">{studio.note}</p> : null}
-        {grouped(candidates).map((group) => (
-          <div key={group.exit} className="fjarr-utfart">
-            <h3>{group.name}</h3>
-            {(
-              [
-                ["Tågväg in", group.into],
-                ["Tågväg ut", group.out],
-              ] as const
-            ).map(([title, list]) =>
-              list.length ? (
-                <fieldset key={title}>
-                  <legend>{title}</legend>
-                  {list.map((c) => (
-                    <label key={c.id} className="fjarr-vag">
-                      <input type="checkbox" checked={chosen.has(c.id)} onChange={() => toggle(c.id)} /> <span className="tm-mono">{c.start}</span> → <span className="tm-mono">{c.end}</span>
-                      {c.via?.length ? <span className="liten"> genom {c.via.join(", ")}</span> : null} <span className="liten">· {c.track_label}</span>
-                    </label>
-                  ))}
-                </fieldset>
-              ) : null,
-            )}
+      <div className="fjarr-katalog">
+        <section className="ruta">
+          <div className="fjarr-katalog-huvud">
+            <div>
+              <h2>Fjärrkatalogen</h2>
+              <p aria-live="polite">
+                <b>{chosen.size}</b> av {candidates.length} tågvägar går att fjärrstyra
+              </p>
+            </div>
+            <div className="fjarr-snabbval" role="group" aria-label="Snabbval">
+              <button type="button" aria-pressed={now?.kind === "all"} onClick={() => pick({ kind: "all" })}>
+                Alla
+              </button>
+              <select aria-label="Alla utom ett spår" className={now?.kind === "except" ? "valt" : undefined} value={now?.kind === "except" ? now.track : ""} onChange={(e) => e.target.value && pick({ kind: "except", track: e.target.value })}>
+                <option value="">Alla utom …</option>
+                {tracks.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    Alla utom {t.label.charAt(0).toLowerCase() + t.label.slice(1)}
+                  </option>
+                ))}
+              </select>
+              <button type="button" aria-pressed={now?.kind === "none"} onClick={() => pick({ kind: "none" })}>
+                Inga
+              </button>
+            </div>
           </div>
-        ))}
-      </section>
+          {studio.note ? <p className="liten">{studio.note}</p> : null}
+          {gone ? (
+            <p className="notis">
+              {gone} {gone === 1 ? "tågväg i katalogen finns inte i spårplanen längre. Den" : "tågvägar i katalogen finns inte i spårplanen längre. De"} tas bort när du sparar.
+            </p>
+          ) : null}
+          {grouped(candidates).map((group) => (
+            <div key={group.exit} className="fjarr-utfart">
+              {(
+                [
+                  [`In från ${group.name}`, group.into],
+                  [`Ut mot ${group.name}`, group.out],
+                ] as const
+              ).map(([title, list]) =>
+                list.length ? (
+                  <fieldset key={title}>
+                    <legend>
+                      <span>{title}</span>{" "}
+                      <span className="tm-mono">
+                        {list.filter((c) => chosen.has(c.id)).length} av {list.length}
+                      </span>
+                    </legend>
+                    {list.map((c) => (
+                      <label key={c.id} className="fjarr-vag">
+                        <input type="checkbox" checked={chosen.has(c.id)} onChange={() => toggle(c.id)} />
+                        <span className="fjarr-vag-namn">{routeName(c)}</span>
+                        <span className="tm-mono liten">{[c.start, ...(c.via ?? []), c.end].join(" → ")}</span>
+                      </label>
+                    ))}
+                  </fieldset>
+                ) : (
+                  <div key={title} />
+                ),
+              )}
+            </div>
+          ))}
+          <p className="fjarr-vaxling">
+            <b>Växlingsvägar</b> är alltid lokala. Behöver någon växla ger den som fjärrstyr ett lokalt område.
+          </p>
+        </section>
+        <aside>
+          <section className="ruta">
+            <h2>Det katalogen gör</h2>
+            <p>Den som fjärrstyr kan bara begära tågvägar ur katalogen. Hubben säger nej till andra utan att fråga stationen.</p>
+          </section>
+          <section className="ruta">
+            <h2>Det katalogen inte gör</h2>
+            <p>Den prövar ingenting. Stationens ställverk prövar varje tågväg som om den lagts här: fritt spår, växlarnas läge och fientliga vägar.</p>
+          </section>
+        </aside>
+      </div>
       <section className="ruta">
         <h2>Stationsautomaterna</h2>
         <p className="liten">
           Automaterna sitter i stationens eget ställverk. A3 är automatdrift, A2 en enstaka förbigång och A1 ett enstaka möte; AN och AU automatdrift på ned- och uppspåret, för infartssignalen. Den förvalda kopplar stationen in själv efter 90 sekunder utan kontakt med den som fjärrstyr.
         </p>
-        <table>
-          <thead>
-            <tr>
-              <th>Kod</th>
-              <th>Slag</th>
-              <th>Infartssignal</th>
-              <th>Förvald</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {automats.map((a, i) => (
-              <tr key={`${a.code}-${i}`}>
-                <td>
-                  <input aria-label={`Automat ${i + 1}, kod`} className="tm-mono kort-falt" value={a.code} maxLength={12} onChange={(e) => setAutomat(i, { code: e.target.value.trim() })} />
-                </td>
-                <td>{KIND_NAMES[a.kind]}</td>
-                <td>
-                  {a.kind === "an" || a.kind === "au" ? (
-                    <select aria-label={`Automat ${i + 1}, infartssignal`} value={a.signals?.[0] ?? ""} onChange={(e) => setAutomat(i, { signals: e.target.value ? [e.target.value] : [] })}>
-                      <option value="">–</option>
-                      {(studio.entry_signals ?? []).map((s) => (
-                        <option key={s} value={s}>
-                          {s}
-                        </option>
-                      ))}
-                    </select>
-                  ) : a.kind === "local_release" ? (
-                    <span className="liten">{a.function}</span>
-                  ) : (
-                    <span className="liten">alla</span>
-                  )}
-                </td>
-                <td>{a.kind === "local_release" ? null : <input type="radio" name="forvald" aria-label={`${a.code} förvald`} checked={a.default ?? false} onChange={() => setAutomat(i, { default: true })} />}</td>
-                <td>
-                  <button type="button" className="lank" onClick={() => setDraft({ ...draft, automats: automats.filter((_, j) => j !== i) })}>
-                    Ta bort
-                  </button>
-                </td>
+        <div className="fjarr-tabell">
+          <table>
+            <thead>
+              <tr>
+                <th>Kod</th>
+                <th>Slag</th>
+                <th>Infartssignal</th>
+                <th>Förvald</th>
+                <th />
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {automats.map((a, i) => (
+                <tr key={`${a.code}-${i}`}>
+                  <td>
+                    <input aria-label={`Automat ${i + 1}, kod`} className="tm-mono kort-falt" value={a.code} maxLength={12} onChange={(e) => setAutomat(i, { code: e.target.value.trim() })} />
+                  </td>
+                  <td>{KIND_NAMES[a.kind]}</td>
+                  <td>
+                    {a.kind === "an" || a.kind === "au" ? (
+                      <select aria-label={`Automat ${i + 1}, infartssignal`} value={a.signals?.[0] ?? ""} onChange={(e) => setAutomat(i, { signals: e.target.value ? [e.target.value] : [] })}>
+                        <option value="">–</option>
+                        {(studio.entry_signals ?? []).map((s) => (
+                          <option key={s} value={s}>
+                            {s}
+                          </option>
+                        ))}
+                      </select>
+                    ) : a.kind === "local_release" ? (
+                      <span className="liten">{a.function}</span>
+                    ) : (
+                      <span className="liten">alla</span>
+                    )}
+                  </td>
+                  <td>{a.kind === "local_release" ? null : <input type="radio" name="forvald" aria-label={`${a.code} förvald`} checked={a.default ?? false} onChange={() => setAutomat(i, { default: true })} />}</td>
+                  <td>
+                    <button type="button" className="lank" onClick={() => setDraft({ ...draft, automats: automats.filter((_, j) => j !== i) })}>
+                      Ta bort
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
         <div className="knappar">
           {NEW_KINDS.map((kind) => (
             <button

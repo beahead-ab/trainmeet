@@ -97,6 +97,31 @@ describe("TMBox web (BOXWEB-01, BOXWEB-10)", () => {
     }
   });
 
+  it("waits as bild web-vantar: the name to show, the box's own display and the three steps, but no keys", () => {
+    const waiting = { ...frame, station: "Box 12", lines: ["KOPPLA BOXEN    ", "Box 12          "], keys: {}, waiting: true, status: "Box 12 väntar på att trafikledningen tilldelar en driftplats.", requests: undefined } as unknown as Frame;
+    const html = render({ session, frame: waiting });
+    expect(html).toContain("Väntar på station");
+    expect(html).toContain('<strong id="box-name">Box 12</strong>');
+    expect(html).toContain("Testhubben · i webbläsaren");
+    expect(html).toContain('aria-label="KOPPLA BOXEN    . Box 12          "');
+    expect(html).toContain("Anslut din TMBox i tre steg");
+    expect(html).not.toContain('id="keypad"');
+    expect(html).toContain("Koppla från");
+    expect(render({ session, frame: waiting, stale: true })).toContain("Hubben svarar inte");
+    // The run on Provbanan has no trafikledning: the places are given on its own page.
+    expect(render({ provbanan: true, session, frame: waiting })).toContain("under Boxar på Provbanan");
+    // The steps are gone once the box has its place.
+    expect(render({ session, frame })).not.toContain("tre steg");
+  });
+
+  it("shows the same head and steps before the box is connected", () => {
+    const html = render();
+    expect(html).toContain("TMBox web");
+    expect(html).toContain("Testhubben · i webbläsaren");
+    expect(html).toContain("Anslut din TMBox i tre steg");
+    expect(html).not.toContain("Väntar på station");
+  });
+
   it("is built as the old web box: tmbox-case > lcd-frame > lcd, and 16 keys with A–D as function keys", () => {
     const html = render({ session, frame });
     expect(html).toContain('<div class="tmbox-case"><div class="lcd-frame"><div id="lcd" class="lcd" role="img"');
