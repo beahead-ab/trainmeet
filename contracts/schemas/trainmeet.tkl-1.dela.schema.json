@@ -79,6 +79,157 @@
       "title": "Origin",
       "type": "object"
     },
+    "PanelFunction": {
+      "additionalProperties": true,
+      "description": "A button on the panel, from the catalogue, with its parameters.",
+      "properties": {
+        "type": {
+          "$ref": "#/$defs/PanelFunctionType"
+        },
+        "name": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "track_circuits": {
+          "description": "Området.",
+          "items": {
+            "maxLength": 80,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Track Circuits",
+          "type": "array"
+        },
+        "switches": {
+          "description": "Lokala växlar, som läggs med knappar på modulerna.",
+          "items": {
+            "maxLength": 80,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Switches",
+          "type": "array"
+        },
+        "locked": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Position"
+          },
+          "description": "Skyddsväxlarnas spakar och läget de låses i.",
+          "propertyNames": {
+            "maxLength": 80,
+            "minLength": 1
+          },
+          "title": "Locked",
+          "type": "object"
+        },
+        "signals": {
+          "description": "Signaler som visar växling.",
+          "items": {
+            "maxLength": 80,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Signals",
+          "type": "array"
+        },
+        "pieces": {
+          "description": "Spåret funktionen gäller.",
+          "items": {
+            "maxLength": 80,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Pieces",
+          "type": "array"
+        },
+        "at": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Platsen för knappen, till exempel en nod.",
+          "title": "At"
+        },
+        "modes": {
+          "description": "Körströmmens lägen, 2R och 3R.",
+          "items": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Modes",
+          "type": "array"
+        },
+        "codes": {
+          "additionalProperties": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "description": "Knappens kod per skal, till exempel L01 i 95.",
+          "propertyNames": {
+            "maxLength": 80,
+            "minLength": 1
+          },
+          "title": "Codes",
+          "type": "object"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "origin": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Origin"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "type",
+        "name"
+      ],
+      "title": "PanelFunction",
+      "type": "object"
+    },
+    "PanelFunctionType": {
+      "description": "The panel functions' catalogue. New functions are added here for all (STD-19).",
+      "enum": [
+        "signal_stop",
+        "local_release",
+        "traction_current",
+        "out_of_service",
+        "emergency_release",
+        "turntable",
+        "programming_track"
+      ],
+      "title": "PanelFunctionType",
+      "type": "string"
+    },
     "PartOwner": {
       "description": "Who steers a border switch (TKL99).",
       "enum": [
@@ -452,6 +603,21 @@
           "description": "Delen kontrollen gäller.",
           "title": "Part"
         },
+        "release": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Den lokala frigivningen kontrollen gäller, vid namn.",
+          "title": "Release"
+        },
         "kind": {
           "anyOf": [
             {
@@ -543,7 +709,8 @@
         "switch",
         "signal",
         "street",
-        "route_out"
+        "route_out",
+        "release"
       ],
       "title": "TklDelaRefKind",
       "type": "string"
@@ -555,6 +722,83 @@
       ],
       "title": "TklDelaState",
       "type": "string"
+    },
+    "TklReleaseFound": {
+      "additionalProperties": true,
+      "description": "What Studio works out for one local release from the station's track plan (TKL44, TKL103):\nwhere its area meets the rest, and what the area suggests.",
+      "properties": {
+        "release": {
+          "description": "Den lokala frigivningens namn.",
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Release",
+          "type": "string"
+        },
+        "edge": {
+          "description": "Noderna där området möter resten av stationen.",
+          "items": {
+            "maxLength": 80,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Edge",
+          "type": "array"
+        },
+        "switches": {
+          "description": "Växlarna som ligger helt i området och kan läggas med knapparna på modulerna.",
+          "items": {
+            "maxLength": 80,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Switches",
+          "type": "array"
+        },
+        "locked": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Position"
+          },
+          "description": "Skyddsväxlarnas spakar, i läget som leder bort från området.",
+          "propertyNames": {
+            "maxLength": 80,
+            "minLength": 1
+          },
+          "title": "Locked",
+          "type": "object"
+        },
+        "levers": {
+          "additionalProperties": {
+            "items": {
+              "maxLength": 80,
+              "minLength": 1,
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "description": "Växlarna på varje skyddsväxels spak, låst eller föreslagen, för panelen.",
+          "propertyNames": {
+            "maxLength": 80,
+            "minLength": 1
+          },
+          "title": "Levers",
+          "type": "object"
+        },
+        "signals": {
+          "description": "Dvärgsignalerna i området, som kan visa växling.",
+          "items": {
+            "maxLength": 80,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Signals",
+          "type": "array"
+        }
+      },
+      "required": [
+        "release"
+      ],
+      "title": "TklReleaseFound",
+      "type": "object"
     }
   },
   "additionalProperties": true,
@@ -618,6 +862,21 @@
         "$ref": "#/$defs/TklDelaFound"
       },
       "title": "Found",
+      "type": "array"
+    },
+    "releases": {
+      "description": "Stationens lokala frigivningar, på samma slags område som delarna (TKL103).",
+      "items": {
+        "$ref": "#/$defs/PanelFunction"
+      },
+      "title": "Releases",
+      "type": "array"
+    },
+    "releases_found": {
+      "items": {
+        "$ref": "#/$defs/TklReleaseFound"
+      },
+      "title": "Releases Found",
       "type": "array"
     },
     "checks": {

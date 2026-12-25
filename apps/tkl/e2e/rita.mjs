@@ -22,6 +22,7 @@ import { wiring } from "./koppla-in.mjs";
 import { stationCards, versionChoice } from "./moln.mjs";
 import { planWays, versionList, versionOfModel } from "./utsidan.mjs";
 import { layoutEditor } from "./jmri.mjs";
+import { localRelease } from "./dela-frigivning.mjs";
 import { concurrentParts } from "./dela-samtidigt.mjs";
 import { changePlan, waitingParts } from "./sparplan-byte.mjs";
 import { borderView } from "./dela-vy.mjs";
@@ -789,6 +790,7 @@ try {
 
   // 6. Dela stationen (#87 del b): spår 2 och benet dit från växel 1 blir delen Lastplatsen.
   await dela(page);
+  await localRelease(page, TKL, screenshot);
   await changePlan(page, TKL, screenshot);
   await versionOfModel(page, TKL);
   await falt(page);

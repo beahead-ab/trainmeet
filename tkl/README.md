@@ -40,6 +40,12 @@ Webbappen skickar den granskade stationsmodellen med adressändringar, inlärnin
 
 I [webbläsarprovet](../apps/tkl/e2e/koppla-in.mjs) får växel 1 först adress 51 och sedan 57. Ett äldre svar får inte göra 57 grön. Provet körs med Rita på en lokal TKL med låtsas-LocoNet.
 
+## Lokal frigivning i Dela stationen
+
+En del är fast och har sin egen operatör. En lokal frigivning är ett område som tågklareraren släpper för växling en stund, med en knapp under Panelens knappar i Ställverket. Båda ställs in i Studio › Dela stationen, på samma panel och i samma utkast. Välj området sektion för sektion. TKL föreslår vilka växlar som läggs med knapparna på modulerna, vilka växlar som låses åt andra hållet och vilka signaler som visar växling. *Ta med förslaget* lägger till det som saknas och ändrar inget som ägaren har valt. *Kontroller* säger till om området inte hänger ihop, om en spak är både lokal och låst eller om en växel leder in i området utan att vara låst.
+
+I [webbläsarprovet](../apps/tkl/e2e/dela-frigivning.mjs) blir spår 2 en lokal frigivning. Växel 1 låses i plus när den slås på och går att lägga igen när den slås av.
+
 ## Ladda upp ritning
 
 I Studio › Rita är *Ladda upp ritning* den andra vägen in (STUDIO-01, STUDIO-03). Ägaren väljer stationens signalplan, panelritning eller spårplan som PDF, SVG eller bild, ser priset, läser den och svarar på frågorna, teckenförklaringen först. TKL:s server skickar ritningen till TrainMeet CAD:s bildkedja med personens egen token från TrainMeet ID (CAD6), och Studio gör ett förslag av CAD:s ritningsavläsning: Ritas utkast med allt gult och panelen som motorn lägger ut. *Använd ritningen* väntar tills ägaren har bekräftat förslaget, en sak i taget eller med *Bekräfta förslaget* (TKL27).

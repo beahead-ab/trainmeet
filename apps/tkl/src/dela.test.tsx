@@ -82,8 +82,8 @@ const view = (parts: StationPart[], more: Partial<Dela> = {}): Dela => ({
     },
   ],
   checks: [
-    { text: "Bangården är egen driftplats men har ingen signatur. Hubben använder namnet.", problem: false, part: "bangarden", kind: "part", id: "bangarden" },
-    { text: "Bangården: växel 3 står vid gränsen. Gör den till gränsväxel och ange vem som äger den (TKL99).", problem: true, part: "bangarden", kind: "switch", id: "3" },
+    { text: "Bangården är egen driftplats men har ingen signatur. Hubben använder namnet.", problem: false, part: "bangarden", release: null, kind: "part", id: "bangarden" },
+    { text: "Bangården: växel 3 står vid gränsen. Gör den till gränsväxel och ange vem som äger den (TKL99).", problem: true, part: "bangarden", release: null, kind: "switch", id: "3" },
   ],
   ...more,
 });
@@ -159,7 +159,7 @@ describe("drawing the area", () => {
 
   it("shows the area tinted on the panel, the border where it meets the rest, and each piece a button with the area tool", () => {
     const part = yard({ pieces: ["v", "u", "x", "q"], switches: ["4"], signals: ["U1"], border: [{ switch: "3", owner: "station", towards_part: "-" }], border_signals: ["B"] });
-    const markup = renderToStaticMarkup(<DelaPanel panel={panel} part={part} parts={[part, yard({ id: "lok", name: "Lok", pieces: ["s"] })]} found={view([part]).found?.[0] ?? null} sections={sections} tool="area" marked={null} onPiece={() => undefined} onSwitch={() => undefined} onSignal={() => undefined} />);
+    const markup = renderToStaticMarkup(<DelaPanel panel={panel} part={part} parts={[part, yard({ id: "lok", name: "Lok", pieces: ["s"] })]} edge={view([part]).found?.[0]?.edge ?? []} sections={sections} tool="area" marked={null} onPiece={() => undefined} onSwitch={() => undefined} onSignal={() => undefined} />);
     expect(markup).toContain('data-piece="q" data-area="ja" class="dela-i"');
     expect(markup).toContain('data-piece="s" class="dela-annan"');
     expect(markup).toContain('data-edge="B"');
