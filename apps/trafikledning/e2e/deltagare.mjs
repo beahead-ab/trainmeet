@@ -66,6 +66,16 @@ try {
     const connect = page.locator("#anslut-box");
     const share = page.locator("#dela-traffen");
     const publicOnly = page.locator("#bara-trafiken");
+    const accessNotice = page.locator(".deltagare-anslut");
+    const checkAccessFocus = async () => {
+      assert.ok(await accessNotice.evaluate(el => el === document.activeElement),
+        "Fokus ska följa beskedet när knappen som öppnade rutan försvinner");
+      assert.equal(await accessNotice.getAttribute("aria-labelledby"), "bara-trafiken");
+      assert.ok(await publicOnly.evaluate(el => {
+        const rect = el.getBoundingClientRect();
+        return rect.top >= 0 && rect.bottom <= window.innerHeight;
+      }), "Beskedet ska gå att läsa utan att leta på sidan");
+    };
     await page.clock.install();
     await page.goto(server.resolvedUrls.local[0] + "apps/trafikledning/e2e/deltagare.html");
     await page.locator(".deltagare-bana").waitFor();
@@ -88,6 +98,14 @@ try {
       await page.clock.fastForward(31000);
       await firstCheck;
       for (const control of [shortcut, share, connect]) {
+        // Offline can arrive after Tab but before Enter. Only move focus if
+        // the control that had it disappeared.
+        await control.focus();
+        await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+        await publicOnly.waitFor();
+        await checkAccessFocus();
+        assert.equal(await sheet.count(), 0);
+        await page.evaluate(() => window.dispatchEvent(new Event("online")));
         await checkin.waitFor();
         participant = outside;
         block = Promise.withResolvers();
@@ -101,9 +119,124 @@ try {
         block = null;
         await publicOnly.waitFor();
         assert.equal(await sheet.count(), 0);
+        await checkAccessFocus();
+        await page.keyboard.press("Tab");
+        assert.ok(await page.locator("#deltagare-logga-in").evaluate(el => el === document.activeElement));
         participant = logOut;
         await page.evaluate(() => window.dispatchEvent(new Event("online")));
+        await checkin.waitFor();
+        assert.ok(await page.locator("#deltagare-logga-in").evaluate(el => el === document.activeElement),
+          "Ett nytt nätbesked får inte flytta fokus från Logga in");
       }
+
+      // The sticky header can cover a focused card in landscape at 200%.
+      await page.setViewportSize({ width: 568, height: 320 });
+      await page.evaluate(() => {
+        const header = document.createElement("header");
+        header.className = "tm-sidhuvud hubbhuvud";
+        header.style.height = "80px";
+        document.body.prepend(header);
+        document.documentElement.style.fontSize = "200%";
+        document.body.style.fontSize = "30px";
+      });
+      await share.focus();
+      await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+      await publicOnly.waitFor();
+      assert.ok(await accessNotice.evaluate(el => {
+        const header = document.querySelector(".tm-sidhuvud").getBoundingClientRect();
+        return el === document.activeElement && el.getBoundingClientRect().top > header.bottom;
+      }), "Sidhuvudet får inte täcka början på avbrottsbeskedet");
+      const logIn = page.locator("#deltagare-logga-in");
+      const checkLoginVisible = () => logIn.evaluate(el => {
+        const rect = el.getBoundingClientRect();
+        const header = document.querySelector(".tm-sidhuvud").getBoundingClientRect();
+        return el === document.activeElement && rect.top >= header.bottom + 5 && rect.bottom <= window.innerHeight - 5;
+      });
+      const stale = async lost => {
+        await page.evaluate(bad => window.visa("grimslov", true, "sv", 1, undefined, "a", bad ? "stale" : "ready"), lost);
+        await page.locator(`.deltagare-live[data-waiting="${lost}"]`).waitFor();
+      };
+      await page.keyboard.press("Tab");
+      assert.ok(await checkLoginVisible(), "Tab ska fortsätta till en synlig inloggning");
+      await stale(true);
+      assert.ok(await checkLoginVisible(), "Knappen får inte döljas när klockan förlorar kontakten");
+      await stale(false);
+      assert.ok(await checkLoginVisible(), "Knappen ska vara kvar i bild när trafiken blir aktuell igen");
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await stale(true);
+      assert.equal(await page.evaluate(() => window.scrollY), 0, "Låt den som rullat tillbaka till början stanna där");
+      await stale(false);
+
+      // Rotate after losing access, with the line still in flight. The login
+      // keeps keyboard focus even when a late map pushes it below the screen.
+      await page.setViewportSize({ width, height: 844 });
+      delay = Promise.withResolvers();
+      const requested = page.waitForRequest("**/api/drift/1/package");
+      await page.evaluate(() => window.visa("grimslov", true, "sv", 1, undefined, "b"));
+      await requested;
+      const line = page.locator(".deltagare-bana");
+      await line.waitFor({ state: "detached" });
+      await page.evaluate(() => window.dispatchEvent(new Event("online")));
+      await share.focus();
+      participant = outside;
+      await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+      await publicOnly.waitFor();
+      await page.setViewportSize({ width: 844, height: 390 });
+      await page.waitForFunction(() => {
+        const top = document.getElementById("bara-trafiken")?.getBoundingClientRect().top;
+        const header = document.querySelector(".tm-sidhuvud").getBoundingClientRect();
+        return document.activeElement.matches(".deltagare-anslut") && top >= header.bottom && top < innerHeight;
+      });
+      await page.keyboard.press("Tab");
+      assert.ok(await checkLoginVisible(), "Logga in ska synas efter vridningen");
+      participant = logOut;
+      await page.evaluate(() => window.dispatchEvent(new Event("online")));
+      await share.waitFor();
+      delay.resolve();
+      delay = null;
+      await line.waitFor();
+      await checkin.waitFor();
+      assert.ok(await checkLoginVisible(), "Kartan får inte skjuta Logga in utanför skärmen");
+      await page.evaluate(() => window.visa());
+      await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+      await publicOnly.waitFor();
+      await page.setViewportSize({ width: 568, height: 320 });
+
+      // Some engines leave a partly visible button where it is on Tab.
+      // Reproduce that without relying on the browser's own focus scrolling.
+      const showTopEdge = async () => {
+        await accessNotice.evaluate(el => el.focus({ preventScroll: true }));
+        return logIn.evaluate(el => {
+          window.scrollBy(0, el.getBoundingClientRect().top + 12 - window.innerHeight);
+          const rect = el.getBoundingClientRect();
+          return { x: rect.left + rect.width / 2, y: rect.top + 6, cut: rect.bottom > window.innerHeight };
+        });
+      };
+      assert.ok((await showTopEdge()).cut, "Provet börjar med bara överkanten av Logga in i bild");
+      await logIn.evaluate(el => el.focus({ preventScroll: true }));
+      assert.ok(await checkLoginVisible(), "Hela knappen ska synas även när webbläsaren inte rullar själv");
+      // A pointer press on the same visible edge must stay over the button.
+      const point = await showTopEdge();
+      await page.mouse.move(point.x, point.y);
+      await page.mouse.down();
+      assert.ok(await logIn.evaluate((el, p) => el === document.elementFromPoint(p.x, p.y), point),
+        "Logga in får inte flytta sig mitt i ett tryck");
+      await page.mouse.move(0, 0);
+      await page.mouse.up();
+      await page.evaluate(() => {
+        document.querySelector(".tm-sidhuvud").remove();
+        document.documentElement.style.removeProperty("font-size");
+        document.body.style.removeProperty("font-size");
+        window.dispatchEvent(new Event("online"));
+      });
+      await page.setViewportSize({ width, height: 844 });
+      await checkin.waitFor();
+
+      await events.focus();
+      await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+      await publicOnly.waitFor();
+      assert.ok(await events.evaluate(el => el === document.activeElement));
+      await page.evaluate(() => window.dispatchEvent(new Event("online")));
 
       // Escape during a pending check must not open the sheet on a late answer.
       await checkin.waitFor();
@@ -461,6 +594,7 @@ try {
     participant = outside;
     await page.clock.fastForward(6100);
     await publicOnly.waitFor();
+    await checkAccessFocus();
     assert.equal(await page.locator("dialog, .qr-par img, .forarikoner").count(), 0);
     participant = { ...inside, logged_in: false };
     await page.clock.fastForward(31000);
@@ -476,6 +610,7 @@ try {
     await sheet.waitFor();
     await page.evaluate(() => window.dispatchEvent(new Event("offline")));
     await publicOnly.waitFor();
+    await checkAccessFocus();
     assert.equal(await sheet.count(), 0);
     await page.evaluate(() => window.dispatchEvent(new Event("online")));
     await share.click();
