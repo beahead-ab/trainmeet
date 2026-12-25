@@ -8,6 +8,7 @@ import { useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNod
 import type { Module, PhotoChoice, PhotoConsent, PhotoJob, PhotoLayer, PhotoMeasure, PhotoQuestion, PhotoStart, Scale, StorageUse } from "./api";
 import { count, dayText } from "./common";
 import { f, kantOne, outline, pathOf, poly, segsOf } from "./Drawing";
+import { Icon } from "./Icon";
 import { mmText, type Point } from "./geometry";
 import { dimensions, DrawingView, GableMarks } from "./FotomattBild";
 import { compared, samePhoto, withMeasurement, type MeasureChoice } from "./fotomatt";
@@ -68,14 +69,71 @@ type UploadProps = {
   error?: string | null;
   navigate?: Navigate;
   onUpload?: (start: PhotoStart, files: File[]) => void;
+  /** The photos dropped on Ny modul. */
+  photos?: File[];
   /** The form chosen at first: a straight module unless told otherwise. */
   initialKind?: "straight" | "trapezoid" | "curve";
 };
 
+const PHOTO_TYPES = ["image/jpeg", "image/png"];
+
+/** Dra hit fotot eller välj fil: the photos dropped on the box, or chosen (bild ny-modul). */
+export function PhotoDrop({ label, onFiles }: { label: string; onFiles?: (files: File[]) => void }) {
+  const [over, setOver] = useState(false);
+  const [refused, setRefused] = useState(false);
+  const take = (list: FileList | null) => {
+    const found = Array.from(list ?? []);
+    const files = found.filter((file) => PHOTO_TYPES.includes(file.type)).slice(0, MAX_PHOTOS);
+    setRefused(files.length < Math.min(found.length, MAX_PHOTOS));
+    if (files.length) onFiles?.(files);
+  };
+  return (
+    <>
+      <label
+        className={`cad-dropp${over ? " over" : ""}`}
+        onDragOver={(event) => {
+          event.preventDefault();
+          setOver(true);
+        }}
+        onDragLeave={() => setOver(false)}
+        onDrop={(event) => {
+          event.preventDefault();
+          setOver(false);
+          take(event.dataTransfer.files);
+        }}
+      >
+        <input
+          type="file"
+          className="cad-dold"
+          name="foton"
+          accept={PHOTO_TYPES.join(",")}
+          multiple
+          aria-label={label}
+          onChange={(event) => {
+            take(event.currentTarget.files);
+            // The same photo can be chosen again.
+            event.currentTarget.value = "";
+          }}
+        />
+        <Icon name="upp" />
+        <span>
+          <b>Dra hit fotot</b> eller <span className="cad-lank">välj fil</span>
+        </span>
+        <span className="cad-dampad">Alla fyra hörnen ska synas</span>
+      </label>
+      {refused ? (
+        <p className="cad-fel" role="alert">
+          Fotona ska vara JPG eller PNG, högst {MAX_PHOTOS}.
+        </p>
+      ) : null}
+    </>
+  );
+}
+
 /** Ladda upp foto: one to four photos of one module from above, and for a new module its width;
  * the length can come from the photo. A curve module comes with its chord and sagitta on track 1
  * and track 1's distance from Kant 1 (part c2). */
-export function PhotoUpload({ module, scale, consent, storage, busy, error, navigate, onUpload, initialKind }: UploadProps) {
+export function PhotoUpload({ module, scale, consent, storage, busy, error, navigate, onUpload, photos, initialKind }: UploadProps) {
   const [name, setName] = useState("");
   const [kind, setKind] = useState<"straight" | "trapezoid" | "curve">(initialKind ?? "straight");
   const [width, setWidth] = useState("");
@@ -85,7 +143,7 @@ export function PhotoUpload({ module, scale, consent, storage, busy, error, navi
   const [sagitta, setSagitta] = useState("");
   const [track1, setTrack1] = useState("");
   const [edge, setEdge] = useState<"outer" | "inner">("outer");
-  const [files, setFiles] = useState<File[]>([]);
+  const [files, setFiles] = useState<File[]>(photos ?? []);
   const [keep, setKeep] = useState(false);
   const number = (text: string) => Number(text.replace(",", "."));
   const curveReady = number(chord) > 0 && number(sagitta) > 0 && number(sagitta) < number(chord) / 2 && number(track1) > 0;
@@ -235,19 +293,13 @@ export function PhotoUpload({ module, scale, consent, storage, busy, error, navi
           ) : null}
         </>
       )}
-      <label className="cad-falt cad-filval">
+      <div className="cad-falt">
         <span>Foton, 1–{MAX_PHOTOS} av samma modul</span>
-        <input
-          type="file"
-          name="foton"
-          accept="image/jpeg,image/png"
-          multiple
-          onChange={(event) => setFiles(Array.from(event.currentTarget.files ?? []).slice(0, MAX_PHOTOS))}
-        />
-      </label>
+        <PhotoDrop label={`Foton, 1–${MAX_PHOTOS} av samma modul`} onFiles={setFiles} />
+      </div>
       {files.length ? (
-        <p className="cad-dampad">
-          {count(files.length, "foto", "foton")} · {nr(size / MB)} MB
+        <p className="cad-dampad" role="status">
+          {count(files.length, "foto", "foton")} · {nr(size / MB)} MB: <bdi>{files.map((file) => file.name).join(", ")}</bdi>
         </p>
       ) : null}
       <label className="cad-kryss">
@@ -1459,7 +1511,7 @@ function Langd(props: PhotoPageProps) {
           </div>
           <div className="cad-kort">
             <h2 className="cad-overrubrik">Mät gärna själv</h2>
-            <label className="cad-falt">
+            <label className="cad-falt cad-uppmatt">
               <span>Uppmätt längd</span>
               <span className="cad-mm">
                 <input ref={input} name="uppmatt-langd" inputMode="decimal" placeholder={nr(length, 0)} value={typed} onChange={(event) => setTyped(event.currentTarget.value)} />

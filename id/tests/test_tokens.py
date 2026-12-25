@@ -21,6 +21,7 @@ from contracts.tokens import (
     TokenOwnerKind,
     TokenReservation,
     TokenReserve,
+    TokenUse,
 )
 from id.db import Database
 from id.roles import Refused
@@ -298,3 +299,37 @@ def test_the_days_cap_counts_the_storage_too(
             "hub", TokenReserve(person=None, owner=mine, amount=1, key="h", what="sidor")
         )
     assert hub.value.status == 403
+
+
+def test_the_person_sees_the_latest_draws_and_the_caps_of_their_balances(world: World) -> None:
+    """Senaste dragningarna and Tak per dygn (id/tokens.jpg, TOKEN-18, TK15): one's own and the
+    clubs', newest first, without who in the club drew; what came back is not a draw."""
+    kim, club, people = club_with(world, ("Sara Holm", "sara@example.com"))
+    sara = people["Sara Holm"]
+    mine, clubs = f"person:{kim.id}", f"club:{club}"
+    assert TokenUse.model_validate(kim.client.get(f"{API}/tokens/use").json()).draws == []
+    for owner, amount, drawn, key in (
+        (mine, 12, 12, "a"),
+        (clubs, 48, 36, "b"),
+        (mine, 12, 0, "c"),
+    ):
+        made = reserve(world, kim.id, owner, amount, key).json()
+        step = "draw" if drawn else "return"
+        body = {"amount": drawn} if drawn else None
+        assert app_post(world, f"reservations/{made['id']}/{step}", body).status_code == 200
+    held = reserve(world, sara.id, f"person:{sara.id}", 24, "d")
+    assert held.status_code == 201
+    use = TokenUse.model_validate(kim.client.get(f"{API}/tokens/use").json())
+    assert [(d.title, d.app, d.what, d.drawn) for d in use.draws] == [
+        ("Västby MJK", "hub", "4 sidor i importen", 36),
+        ("Kim Ek", "hub", "1 sidor i importen", 12),
+    ]
+    assert [(c.owner.kind, c.used_today, c.daily_cap) for c in use.caps] == [
+        (TokenOwnerKind.PERSON, 12, 240),
+        (TokenOwnerKind.CLUB, 36, 1200),
+    ]
+    # Sara sees the club's draw, not Kim's own; her reservation counts today but is no draw yet.
+    hers = TokenUse.model_validate(sara.client.get(f"{API}/tokens/use").json())
+    assert [d.title for d in hers.draws] == ["Västby MJK"]
+    assert hers.caps[0].used_today == 24
+    assert world.browser().get(f"{API}/tokens/use").status_code == 401

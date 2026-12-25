@@ -2514,7 +2514,7 @@ export const ANYRAIL: AnyRailImport = {
    "assumed": false
   }
  ],
- "stats": {
+ "default_stats": null, "stats": {
   "parts": 74,
   "track_parts": 26,
   "modules": 6,
