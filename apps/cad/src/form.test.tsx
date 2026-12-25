@@ -34,6 +34,8 @@ describe("Rak modul", () => {
     expect(html).toContain("2 spår in vid A, 3 spår ut vid B");
     expect(html).toContain('aria-label="Gavel A sedd utifrån"');
     expect(html).toContain('aria-label="Gavel B sedd utifrån"');
+    // The drawing has the measures typed in.
+    expect(html).toContain('class="cad-matt">1500</text>');
     // Nothing changed yet: nothing to save as a new version.
     expect(html).toMatch(/<button type="submit" class="tm-knapp primar" disabled="">Spara<\/button>/);
   });

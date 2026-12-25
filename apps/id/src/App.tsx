@@ -27,6 +27,7 @@ import {
   type TokenPurchase,
   type TokenSettings,
   type TokenShop,
+  type TokenUse,
 } from "./api";
 import { storeLanguage, text, type Language, type TextKey } from "./i18n";
 import { AccountIcon, ClubsIcon, FleetIcon, MeetsIcon, TokensIcon } from "./icons";
@@ -86,10 +87,13 @@ export type Data = {
   /** ID's own version, for Hjälp och fel from ID itself. */
   version?: string;
   removal?: RemovalPlan;
-  /** The person's balance first, then their clubs' (#79, TOKEN-01). */
-  tokens?: TokenBalance[];
+  /** The person's balance first, then their clubs' (#79, TOKEN-01). Null when a page that can
+   * do without them could not fetch them. */
+  tokens?: TokenBalance[] | null;
   /** Whether buying is open, and the packages (TOKEN-02). */
   shop?: TokenShop;
+  /** The latest draws and the caps per day (TOKEN-18). Null when they could not be fetched. */
+  use?: TokenUse | null;
   /** Ägarsidan, for TrainMeet's owners (TOKEN-05). */
   owner?: OwnerPage;
   /** Granskare i Catalog, on the owner page (KONTO-30, ID6). */
@@ -211,7 +215,7 @@ export function Shell(props: ShellProps) {
         ) : session === null ? null : account ? (
           <Content key={props.visit} {...props} t={t} />
         ) : (
-          <LoginCard t={t} language={language} route={route} search={props.search ?? ""} path={props.path ?? "/"} />
+          <LoginCard t={t} host={host} language={language} route={route} search={props.search ?? ""} path={props.path ?? "/"} />
         )}
       </main>
       {account ? (
@@ -236,25 +240,39 @@ export function Shell(props: ShellProps) {
   );
 }
 
-function LoginCard({ t, language, route, search, path }: { t: T; language: Language; route: Route; search: string; path: string }) {
+function LoginCard({ t, host, language, route, search, path }: { t: T; host: string; language: Language; route: Route; search: string; path: string }) {
   const params = new URLSearchParams(search);
   const failed = params.get("inloggning") === "fel";
   const removed = params.get("borttaget");
   const here = route.page === "missing" ? PATHS.account : path;
   return (
-    <section className="tm-kort id-inloggning">
-      <h1>{t("logIn")}</h1>
-      {failed ? (
-        <p className="id-fel" role="alert">
-          {t("loginFailed")}
-        </p>
-      ) : null}
-      {removed === "1" || removed === "vantar" ? <p role="status">{t(removed === "vantar" ? "removedPending" : "removed")}</p> : null}
-      <p>{t("loginIntro")}</p>
-      <a className="tm-knapp primar" href={loginHref(here, language)}>
-        {t("logIn")}
-      </a>
-    </section>
+    <div className="id-raster id-valkommen">
+      <div>
+        <p className="id-overrubrik">TrainMeet ID</p>
+        <h1>
+          {t("heroOne")}
+          <br />
+          {t("heroTwo")}
+        </h1>
+        <p>{t("heroText")}</p>
+        <div className="id-familj">
+          <AppList apps={switcherApps(t, host).filter((app) => app.product !== "ID")} current="ID" comingLabel={t("coming")} />
+        </div>
+      </div>
+      <section className="tm-kort id-inloggning">
+        <h2>{t("logIn")}</h2>
+        {failed ? (
+          <p className="id-fel" role="alert">
+            {t("loginFailed")}
+          </p>
+        ) : null}
+        {removed === "1" || removed === "vantar" ? <p role="status">{t(removed === "vantar" ? "removedPending" : "removed")}</p> : null}
+        <p>{t("loginIntro")}</p>
+        <a className="tm-knapp primar" href={loginHref(here, language)}>
+          {t("logIn")}
+        </a>
+      </section>
+    </div>
   );
 }
 
@@ -303,8 +321,8 @@ function Content(props: ShellProps & { t: T }) {
     case "clubs":
       return (
         <div className="id-raster">
+          <h1 className="id-ingress">{t("clubs")}</h1>
           <div className="id-kolumn">
-            <h1>{t("clubs")}</h1>
             <ClubsCard t={t} clubs={data.clubs} navigate={navigate} />
             <NewClubCard t={t} create={actions.createClub} />
           </div>
@@ -314,14 +332,14 @@ function Content(props: ShellProps & { t: T }) {
         </div>
       );
     case "club":
-      return data.club && data.club.club.id === route.id ? <ClubView t={t} page={data.club} me={props.session?.account?.id ?? ""} actions={actions} language={language} navigate={navigate} /> : null;
+      return data.club && data.club.club.id === route.id ? <ClubView t={t} page={data.club} balance={data.tokens?.find(({ owner }) => owner.kind === "club" && owner.id === route.id)} me={props.session?.account?.id ?? ""} actions={actions} language={language} navigate={navigate} /> : null;
     case "fleet":
       return data.fleet && data.fleet.owner.id === route.id ? <FleetView t={t} page={data.fleet} actions={actions} language={language} /> : null;
     case "meets":
       return (
         <div className="id-raster">
+          <h1 className="id-ingress">{t("meets")}</h1>
           <div className="id-kolumn">
-            <h1>{t("meets")}</h1>
             <MeetsCard t={t} meets={data.meets} navigate={navigate} language={language} empty="noMeetsYet" withClub />
           </div>
           <div className="id-kolumn">
@@ -333,20 +351,7 @@ function Content(props: ShellProps & { t: T }) {
       return data.meet && data.meet.meet.id === route.id ? <MeetView t={t} page={data.meet} me={props.session?.account?.id ?? ""} actions={actions} language={language} navigate={navigate} /> : null;
     case "tokens":
       return (
-        <TokensCard
-          t={t}
-          heading={1}
-          tokens={data.tokens}
-          language={language}
-          shop={data.shop}
-          admin={(data.clubs ?? []).filter((club) => club.role === "admin").map((club) => club.id)}
-          buy={actions.buy}
-          bought={new URLSearchParams(props.search ?? "").get("kop")}
-          ownAi={new URLSearchParams(props.search ?? "").has("egen-ai")}
-          connect={actions.connectOwnAi}
-          remove={actions.removeOwnAi}
-          owner={props.session?.owner ?? false}
-        />
+        <TokensView t={t} data={data} language={language} search={props.search ?? ""} actions={actions} owner={props.session?.owner ?? false} />
       );
     case "owner":
       return data.owner ? (
@@ -466,6 +471,7 @@ function MeetsCard({ t, meets, navigate, language, empty, withClub = false, head
         <ul className="id-lista">
           {meets.map((meet) => (
             <li key={meet.id}>
+              <span className="id-symbol"><MeetsIcon /></span>
               <div>
                 <a className="id-namn" href={meetPath(meet.id)} onClick={linkClick(navigate, meetPath(meet.id))}>
                   {meet.name}
@@ -505,7 +511,7 @@ function HelpView({ t, email, search, version, send }: { t: T; email: string; se
     if (await run(() => send?.({ kind, text: text.trim(), ...about }) ?? Promise.resolve(null))) setSent(true);
   };
   return (
-    <div className="id-kolumn">
+    <div className="id-raster">
       <section className="tm-kort" aria-labelledby="hjalp">
         <h1 id="hjalp">{t("help")}</h1>
         {sent ? (
@@ -531,12 +537,22 @@ function HelpView({ t, email, search, version, send }: { t: T; email: string; se
             <p className="id-detalj">
               {t("helpWith", { app: APP_NAMES[about.app], page: about.page || t("unknown"), version: about.version || t("unknown") })}
             </p>
-            <button type="submit" className="tm-knapp primar" disabled={busy || !text.trim()}>
-              {t("helpSend")}
-            </button>
+            <div className="id-knappar">
+              <button type="submit" className="tm-knapp primar" disabled={busy || !text.trim()}>
+                {t("helpSend")}
+              </button>
+              <button type="button" className="tm-knapp" onClick={() => window.history.back()}>
+                {t("cancel")}
+              </button>
+            </div>
             <Problem text={problem} />
           </form>
         )}
+      </section>
+      <section className="tm-kort" aria-labelledby="bra-att-veta">
+        <h2 id="bra-att-veta">{t("helpGood")}</h2>
+        <p>{t("helpMeet")}</p>
+        <p>{t("helpWho")}</p>
       </section>
     </div>
   );
@@ -635,6 +651,26 @@ function HubCard({ t }: { t: T }) {
   );
 }
 
+/** Whoever is new at the meet is let in by the Hub, and drivers need no account (H56, LF1). */
+function NewcomersCard({ t }: { t: T }) {
+  return (
+    <section className="tm-kort">
+      <h2>{t("newcomersTitle")}</h2>
+      <p>{t("newcomersText")}</p>
+    </section>
+  );
+}
+
+/** A person's initials on a round shade of their own, the same on every page. */
+function Initials({ person }: { person: MeetPage["grants"][number]["person"] }) {
+  const shade = [...person.id].reduce((sum, letter) => sum + letter.charCodeAt(0), 0) % 4;
+  return (
+    <span className={`id-initialer liten nyans-${shade}`} aria-hidden="true">
+      {person.initials}
+    </span>
+  );
+}
+
 /** Name and days of a meet, to make it or to change it. */
 function MeetForm({ t, id, initial, submitLabel, onSave }: { t: T; id: string; initial?: NewMeet; submitLabel: TextKey; onSave: (meet: NewMeet) => Promise<string | null> }) {
   const [name, setName] = useState(initial?.name ?? "");
@@ -673,19 +709,25 @@ function MeetForm({ t, id, initial, submitLabel, onSave }: { t: T; id: string; i
 }
 
 /** One person's roles at the meet. Ändra shows what the person asking may take back. */
-function RolesRow({ t, name, grants, mayTake, me, busy, onTake }: { t: T; name: string; grants: MeetPage["grants"]; mayTake: (grant: MeetPage["grants"][number]) => boolean; me: boolean; busy: boolean; onTake: (grant: string) => void }) {
+function RolesRow({ t, language, person, grants, mayTake, me, busy, onTake }: { t: T; language: Language; person: MeetPage["grants"][number]["person"]; grants: MeetPage["grants"]; mayTake: (grant: MeetPage["grants"][number]) => boolean; me: boolean; busy: boolean; onTake: (grant: string) => void }) {
   const [open, setOpen] = useState(false);
   const takeable = grants.filter(mayTake);
+  const name = person.name;
+  const first = grants.reduce((earliest, grant) => (grant.at < earliest.at ? grant : earliest));
   return (
     <li className="id-rollrad">
       <div className="id-rollrad-topp">
-        <p className="id-namn">{name}</p>
+        <Initials person={person} />
+        <div>
+          <p className="id-namn">{name}</p>
+          <p className="id-detalj">{t("roleSince", { role: t(first.role as TextKey).toLowerCase(), date: date(first.at, language) })}</p>
+        </div>
         <div className="id-knappar">
           {grants.map((grant) => (
             <RoleChip key={grant.id} t={t} role={grant.role} />
           ))}
           {takeable.length > 0 ? (
-            <button type="button" className="tm-knapp" aria-expanded={open} aria-label={t("changeRolesNamed", { name })} onClick={() => setOpen(!open)}>
+            <button type="button" className="tm-knapp" aria-expanded={open} aria-label={t(open ? "doneNamed" : "changeRolesNamed", { name })} onClick={() => setOpen(!open)}>
               {open ? t("done") : t("change")}
             </button>
           ) : null}
@@ -718,11 +760,9 @@ function MeetView({ t, page, me, actions, language, navigate }: { t: T; page: Me
   const [role, setRole] = useState<MeetRole | "">(page.may_give[0] ?? "");
   const [sure, setSure] = useState(false);
   const [busy, problem, run] = useAction();
-  const people = new Map<string, { name: string; grants: MeetPage["grants"] }>();
+  const people = new Map<string, MeetPage["grants"]>();
   for (const grant of page.grants) {
-    const entry = people.get(grant.person.id) ?? { name: grant.person.name, grants: [] };
-    entry.grants.push(grant);
-    people.set(grant.person.id, entry);
+    people.set(grant.person.id, [...(people.get(grant.person.id) ?? []), grant]);
   }
   const give = async (event: FormEvent) => {
     event.preventDefault();
@@ -730,23 +770,31 @@ function MeetView({ t, page, me, actions, language, navigate }: { t: T; page: Me
   };
   return (
     <div className="id-raster">
+      <div className="id-ingress">
+        <p className="id-overrubrik">{t("meetIn", { club: meet.club_name })}</p>
+        <h1>{meet.name}</h1>
+        <p>{days(meet, language)}</p>
+        <p>{t("meetIntro")}</p>
+      </div>
       <div className="id-kolumn">
-        <div>
-          <p className="id-overrubrik">{t("meetIn", { club: meet.club_name })}</p>
-          <h1>{meet.name}</h1>
-          <p>{days(meet, language)}</p>
-          <p>{t("meetIntro")}</p>
-        </div>
         <section className="tm-kort" aria-labelledby="roller">
-          <h2 id="roller">{t("rolesAt", { name: meet.name })}</h2>
+          <div className="id-rubrikrad">
+            <h2 id="roller">{t("rolesAt", { name: meet.name })}</h2>
+            {page.may_give.length > 0 ? (
+              <button type="button" className="tm-knapp mjuk" onClick={() => document.getElementById("roll-person")?.focus()}>
+                {t("addPerson")}
+              </button>
+            ) : null}
+          </div>
           {people.size === 0 ? <p className="id-detalj">{t("noRoles")}</p> : null}
           <ul className="id-lista">
-            {[...people.entries()].map(([id, entry]) => (
+            {[...people.entries()].map(([id, grants]) => (
               <RolesRow
                 key={id}
                 t={t}
-                name={entry.name}
-                grants={entry.grants}
+                language={language}
+                person={grants[0]!.person}
+                grants={grants}
                 me={id === me}
                 busy={busy}
                 mayTake={(grant) => grant.person.id === me || page.may_give.includes(grant.role as MeetRole)}
@@ -803,6 +851,7 @@ function MeetView({ t, page, me, actions, language, navigate }: { t: T; page: Me
             ) : null}
           </section>
         ) : null}
+        <NewcomersCard t={t} />
         <HubCard t={t} />
         <a href={clubPath(meet.club)} onClick={linkClick(navigate, clubPath(meet.club))}>
           {meet.club_name}
@@ -891,102 +940,229 @@ function InvitationsCard({ t, invitations, answer, heading = 2 }: { t: T; invita
   );
 }
 
-/** The balances (TOKEN-01, TOKEN-12): what can be used now, this month's free quota, which is
- * not saved, and the bought tokens, which never run out. */
-function TokensCard({
-  t,
-  navigate,
-  heading = 2,
-  tokens,
-  language,
-  shop,
-  admin = [],
-  buy,
-  bought = null,
-  ownAi = false,
-  connect,
-  remove,
-  owner = false,
-}: {
-  t: T;
-  heading?: 1 | 2;
-  tokens?: TokenBalance[];
-  language: Language;
-  shop?: TokenShop;
-  admin?: string[];
-  buy?: Actions["buy"];
-  bought?: string | null;
-  /** Använd egen AI in another app when the balance is out (TOKEN-04): the person's form is open. */
-  ownAi?: boolean;
-  connect?: Actions["connectOwnAi"];
-  remove?: Actions["removeOwnAi"];
-  owner?: boolean;
-  navigate?: Navigate;
-}) {
-  const number = new Intl.NumberFormat(language === "sv" ? "sv-SE" : "en-GB");
-  const [busy, problem, run] = useAction();
-  const open = shop?.mode === "test";
-  // A person buys for their own balance, and for a club's as its admin.
-  const mayBuy = (balance: TokenBalance) => balance.owner.kind === "person" || admin.includes(balance.owner.id);
+const figures = (language: Language) => new Intl.NumberFormat(language === "sv" ? "sv-SE" : "en-GB");
+
+/** Whose balance it is: the person's own, or a club's by its name. */
+const whose = (t: T, balance: Pick<TokenBalance, "owner" | "title">) => (balance.owner.kind === "person" ? t("tokensOwn") : t("tokensClub", { name: balance.title }));
+
+/** The balances on Konto (TOKEN-01, TOKEN-12): what can be used now, and what it is made of. */
+function TokensCard({ t, navigate, tokens, language }: { t: T; tokens?: TokenBalance[] | null; language: Language; navigate?: Navigate }) {
+  const number = figures(language);
   return (
     <section className="tm-kort id-tokens">
-      {heading === 2 ? (
-        <div className="id-tokensrubrik">
-          <h2>{t("tokensTitle")}</h2>
-          <a className="tm-knapp" href={PATHS.tokens} onClick={linkClick(navigate, PATHS.tokens)}>{t("showTokens")}</a>
-        </div>
-      ) : (
-        <>
-          <h1>{t("tokensTitle")}</h1>
-          <p className="id-detalj">{t("tokensIntro")}</p>
-        </>
-      )}
-      {tokens === undefined ? null : (
+      <div className="id-rubrikrad">
+        <h2>{t("tokensTitle")}</h2>
+        <a className="tm-knapp mjuk" href={PATHS.tokens} onClick={linkClick(navigate, PATHS.tokens)}>{t("showTokens")}</a>
+      </div>
+      {tokens ? (
         <ul className="id-lista id-saldon">
           {tokens.map((balance) => (
             <li key={`${balance.owner.kind}:${balance.owner.id}`}>
               <div>
-                {heading === 2 && <span className="id-saldo"><b>{number.format(balance.available)}</b> {t("tokens").toLowerCase()} · </span>}
-                <strong>{balance.owner.kind === "person" ? t("tokensOwn") : t("tokensClub", { name: balance.title })}</strong>
-                <div className="id-detalj">{t("tokensFree", { left: number.format(balance.free_left), monthly: number.format(balance.free_monthly) })}</div>
-                <div className="id-detalj">{t("tokensBought", { n: number.format(balance.bought) })}</div>
-                {balance.reserved > 0 ? <div className="id-detalj">{t("tokensReserved", { n: number.format(balance.reserved) })}</div> : null}
+                <span className="id-saldo"><b>{number.format(balance.available)}</b> {t("tokens").toLowerCase()} · </span>
+                <strong>{whose(t, balance)}</strong>
+                <MadeOf t={t} balance={balance} language={language} />
               </div>
-              {heading === 1 && <span className="id-saldo">{t("tokensAvailable", { n: number.format(balance.available) })}</span>}
-              {open && buy && mayBuy(balance) ? (
-                <div className="id-knappar id-paket">
-                  {shop.packages.map((pack) => (
-                    <button
-                      key={pack.tokens}
-                      type="button"
-                      className="tm-knapp"
-                      disabled={busy}
-                      onClick={() => void run(() => buy({ owner: balance.owner, tokens: pack.tokens }))}
-                    >
-                      {t("tokensPackage", { n: number.format(pack.tokens), price: number.format(pack.price_sek) })}
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-              {connect && remove && mayBuy(balance) ? <OwnAiForm t={t} balance={balance} asked={ownAi && balance.owner.kind === "person"} connect={connect} remove={remove} /> : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <p className="id-detalj">{t("tokensIntro")}</p>
+    </section>
+  );
+}
+
+/** This month's free quota, which is not saved, the bought tokens, which never run out, and what
+ * an app holds for work that is going on. */
+function MadeOf({ t, balance, language }: { t: T; balance: TokenBalance; language: Language }) {
+  const number = figures(language);
+  return (
+    <>
+      <div className="id-detalj">{t("tokensFree", { left: number.format(balance.free_left), monthly: number.format(balance.free_monthly) })}</div>
+      <div className="id-detalj">{t("tokensBought", { n: number.format(balance.bought) })}</div>
+      {balance.reserved > 0 ? <div className="id-detalj">{t("tokensReserved", { n: number.format(balance.reserved) })}</div> : null}
+    </>
+  );
+}
+
+/** A balance in one large figure, with the free quota and the bought tokens as a bar. */
+function BalanceFigure({ t, balance, language, children }: { t: T; balance: TokenBalance; language: Language; children?: ReactNode }) {
+  return (
+    <div className="id-siffra">
+      {children}
+      <p className="id-stort">
+        <b>{figures(language).format(balance.available)}</b> {t("tokens").toLowerCase()}
+      </p>
+      <MadeOf t={t} balance={balance} language={language} />
+      <span className="id-stapel" aria-hidden="true">
+        <span className="gratis" style={{ flexGrow: balance.free_left }} />
+        <span className="kopt" style={{ flexGrow: balance.bought }} />
+        <span style={{ flexGrow: balance.free_monthly - balance.free_left }} />
+      </span>
+    </div>
+  );
+}
+
+/** Tokens (bild Tokens): the balances, buying more, the latest draws, own AI and the caps. */
+function TokensView({ t, data, language, search, actions, owner }: { t: T; data: Data; language: Language; search: string; actions: Actions; owner: boolean }) {
+  const { tokens, shop, use } = data;
+  const asked = new URLSearchParams(search);
+  const { connectOwnAi: connect, removeOwnAi: remove, buy } = actions;
+  // A person manages their own balance, and a club's as its admin.
+  const admin = new Set((data.clubs ?? []).filter((club) => club.role === "admin").map((club) => club.id));
+  const mine = (tokens ?? []).filter((balance) => balance.owner.kind === "person" || admin.has(balance.owner.id));
+  return (
+    <div className="id-raster">
+      <div className="id-ingress">
+        <h1>{t("tokensTitle")}</h1>
+        <p>{t("tokensIntro")}</p>
+        {asked.get("kop") === "klart" ? (
+          <p className="tm-kort" role="status">
+            {t("tokensBought_done")}
+          </p>
+        ) : null}
+      </div>
+      <div className="id-kolumn">
+        {tokens ? (
+          <section className="tm-kort" aria-labelledby="saldot">
+            <h2 id="saldot">{t("tokensBalance")}</h2>
+            <div className="id-saldorutnat">
+              {tokens.map((balance) => (
+                <BalanceFigure key={`${balance.owner.kind}:${balance.owner.id}`} t={t} balance={balance} language={language}>
+                  <h3>{whose(t, balance)}</h3>
+                </BalanceFigure>
+              ))}
+            </div>
+          </section>
+        ) : null}
+        <section className="tm-kort" aria-labelledby="kop">
+          <h2 id="kop">{t("buyTitle")}</h2>
+          {shop?.mode === "test" && buy && mine.length > 0 ? (
+            <BuyForm t={t} shop={shop} balances={mine} club={asked.get("klubb")} language={language} buy={buy} />
+          ) : (
+            <p className="id-detalj">{t("tokensBuyLater")}</p>
+          )}
+        </section>
+        {use ? <DrawsCard t={t} draws={use.draws} language={language} /> : null}
+      </div>
+      <div className="id-kolumn">
+        {connect && remove && mine.length > 0 ? (
+          <section className="tm-kort" aria-labelledby="egen-ai">
+            <h2 id="egen-ai">{t("ownAiTitle")}</h2>
+            <p>{t("ownAiIntro")}</p>
+            {mine.map((balance) => (
+              // Använd egen AI in another app opens the person's own form (TOKEN-04).
+              <OwnAiForm key={`${balance.owner.kind}:${balance.owner.id}`} t={t} balance={balance} named={mine.length > 1} asked={asked.has("egen-ai") && balance.owner.kind === "person"} connect={connect} remove={remove} />
+            ))}
+          </section>
+        ) : null}
+        {use?.caps.length ? <CapsCard t={t} caps={use.caps} language={language} /> : null}
+        {owner ? (
+          <p>
+            <a href={PATHS.owner}>{t("ownerLink")}</a>
+          </p>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+/** Köp tokens (TOKEN-02): a package, for whom, and the price on the button that opens Stripe. */
+function BuyForm({ t, shop, balances, club, language, buy }: { t: T; shop: TokenShop; balances: TokenBalance[]; /** Köp on a club's page. */ club: string | null; language: Language; buy: NonNullable<Actions["buy"]> }) {
+  const number = figures(language);
+  const key = ({ owner }: TokenBalance) => `${owner.kind}:${owner.id}`;
+  const [to, setTo] = useState(key(balances.find(({ owner }) => owner.kind === "club" && owner.id === club) ?? balances[0]!));
+  const [size, setSize] = useState(shop.packages[Math.floor(shop.packages.length / 2)]?.tokens);
+  const [busy, problem, run] = useAction();
+  const chosen = shop.packages.find((pack) => pack.tokens === size);
+  const balance = balances.find((one) => key(one) === to);
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (chosen && balance) void run(() => buy({ owner: balance.owner, tokens: chosen.tokens }));
+  };
+  return (
+    <form className="id-formular id-kop" onSubmit={submit}>
+      {balances.length > 1 ? (
+        <>
+          <label htmlFor="kop-till">{t("buyTo")}</label>
+          <select id="kop-till" value={to} onChange={(event) => setTo(event.target.value)}>
+            {balances.map((one) => (
+              <option key={key(one)} value={key(one)}>
+                {whose(t, one)}
+              </option>
+            ))}
+          </select>
+        </>
+      ) : null}
+      <fieldset className="id-paket">
+        <legend>{t("buyPackage")}</legend>
+        {shop.packages.map((pack) => (
+          <label key={pack.tokens}>
+            <input type="radio" name="paket" checked={pack.tokens === size} value={pack.tokens} onChange={() => setSize(pack.tokens)} />
+            <b>{number.format(pack.tokens)}</b> <span>{t("tokens").toLowerCase()}</span> <strong>{number.format(pack.price_sek)} kr</strong>
+          </label>
+        ))}
+      </fieldset>
+      <div className="id-knappar">
+        <button type="submit" className="tm-knapp primar" disabled={busy || !chosen}>
+          {chosen ? t("tokensPackage", { n: number.format(chosen.tokens), price: number.format(chosen.price_sek) }) : t("buyTitle")}
+        </button>
+        <span className="id-detalj">{t("buyCard")}</span>
+      </div>
+      <p className="id-detalj">{t("tokensTestMode")}</p>
+      <Problem text={problem} />
+    </form>
+  );
+}
+
+/** Senaste dragningarna: when, what for, whose balance and how much. */
+function DrawsCard({ t, draws, language }: { t: T; draws: TokenUse["draws"]; language: Language }) {
+  const number = figures(language);
+  const when = new Intl.DateTimeFormat(language === "sv" ? "sv-SE" : "en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  return (
+    <section className="tm-kort" aria-labelledby="dragningar">
+      <h2 id="dragningar">{t("drawsTitle")}</h2>
+      {draws.length === 0 ? (
+        <p className="id-detalj">{t("drawsNone")}</p>
+      ) : (
+        <ul className="id-lista id-dragningar">
+          {draws.map((draw, index) => (
+            <li key={`${draw.at}-${index}`}>
+              <time dateTime={draw.at}>{when.format(new Date(draw.at))}</time>
+              <span className="id-vad">{draw.what}</span>
+              <span className="id-vems">{draw.owner.kind === "person" ? t("drawsMe") : draw.title}</span>
+              <b>{`\u2212${number.format(draw.drawn)}`}</b>
             </li>
           ))}
         </ul>
       )}
-      {bought === "klart" ? <p role="status">{t("tokensBought_done")}</p> : null}
-      <p className="id-detalj">{heading === 2 ? t("tokensIntro") : open ? t("tokensTestMode") : t("tokensBuyLater")}</p>
-      {owner ? (
-        <p>
-          <a href={PATHS.owner}>{t("ownerLink")}</a>
-        </p>
-      ) : null}
-      <Problem text={problem} />
+    </section>
+  );
+}
+
+/** Tak per dygn (TOKEN-18, TK15): today's use of each. TrainMeet's owner sets them. */
+function CapsCard({ t, caps, language }: { t: T; caps: TokenUse["caps"]; language: Language }) {
+  const number = figures(language);
+  return (
+    <section className="tm-kort" aria-labelledby="tak">
+      <h2 id="tak">{t("capsTitle")}</h2>
+      <ul className="id-lista">
+        {caps.map((cap) => (
+          <li key={`${cap.owner.kind}:${cap.owner.id}`}>
+            <div>
+              <p className="id-namn">{whose(t, cap)}</p>
+              <p className="id-detalj">{t("capsUsed", { used: number.format(cap.used_today), cap: number.format(cap.daily_cap) })}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <p className="id-detalj">{t("capsNote")}</p>
     </section>
   );
 }
 
 /** Egen AI på kontot (TOKEN-03, TK4): the first choice, with which no AI tokens are drawn. */
-function OwnAiForm({ t, balance, asked, connect, remove }: { t: T; balance: TokenBalance; asked: boolean; connect: NonNullable<Actions["connectOwnAi"]>; remove: NonNullable<Actions["removeOwnAi"]> }) {
+function OwnAiForm({ t, balance, named, asked, connect, remove }: { t: T; balance: TokenBalance; /** Several balances here: say whose it is. */ named: boolean; asked: boolean; connect: NonNullable<Actions["connectOwnAi"]>; remove: NonNullable<Actions["removeOwnAi"]> }) {
   const owner = `${balance.owner.kind}:${balance.owner.id}`;
   const [format, setFormat] = useState<OwnAiChange["format"]>("chat");
   const [address, setAddress] = useState("");
@@ -999,6 +1175,7 @@ function OwnAiForm({ t, balance, asked, connect, remove }: { t: T; balance: Toke
   };
   return (
     <div className="id-egen-ai">
+      {named ? <h3>{balance.owner.kind === "person" ? t("myAccount") : t("tokensClub", { name: balance.title })}</h3> : null}
       {balance.own_ai ? (
         <p className="id-detalj">
           {t("ownAiNow", { model: balance.own_ai })}{" "}
@@ -1009,7 +1186,6 @@ function OwnAiForm({ t, balance, asked, connect, remove }: { t: T; balance: Toke
       ) : null}
       <details open={asked}>
         <summary>{balance.own_ai ? t("ownAiChange") : t("ownAiOpen")}</summary>
-        <p className="id-detalj">{t("ownAiIntro")}</p>
         <form onSubmit={(event) => void send(event)} className="id-formular">
           <label>
             {t("ownAiFormat")}
@@ -1068,13 +1244,42 @@ function OwnerView({
       <input type="number" step={step} min="0" value={Number(given[key])} onChange={(event) => setGiven({ ...given, [key]: Number(event.target.value) })} />
     </label>
   );
+  const [now] = page.months;
   return (
     <div className="id-raster">
-      <div className="id-kolumn">
+      <div className="id-ingress">
         <h1>{t("ownerTitle")}</h1>
+        <p>{t("ownerIntro")}</p>
+      </div>
+      <div className="id-kolumn">
+        {now ? (
+          <div className="id-nyckeltal">
+            {(
+              [
+                ["ownerCostNow", `${number.format(now.cost_sek)} kr`, "ownerCostWhat"],
+                ["ownerRevenueNow", `${number.format(now.revenue_sek)} kr`, "ownerRevenueWhat"],
+                ["ownerFreeNow", t("tokensAvailable", { n: number.format(now.free_used) }), "ownerFreeWhat"],
+              ] as const
+            ).map(([label, figure, what]) => (
+              <section key={label} className="tm-kort" aria-labelledby={label}>
+                <h2 id={label}>{t(label)}</h2>
+                <p className="id-tal">{figure}</p>
+                <p className="id-detalj">{t(what)}</p>
+              </section>
+            ))}
+          </div>
+        ) : null}
         <section className="tm-kort">
           <h2>{t("ownerBudget")}</h2>
           <p className="id-saldo">{t("ownerUsed", { n: number.format(page.budget_used) })}</p>
+          <div className="id-budget">
+            <span className="id-stapel" aria-hidden="true">
+              <span className={page.budget_used >= 100 ? "slut" : page.budget_used >= 80 ? "larm" : "kopt"} style={{ width: `${Math.min(page.budget_used, 100)}%` }} />
+            </span>
+            <span className="larm">{t("ownerAlarm")}</span>
+            <span className="slut">{t("ownerStop")}</span>
+          </div>
+          <p className="id-detalj">{t("ownerStops")}</p>
           <ul className="id-lista">
             {page.months.map((month) => (
               <li key={month.month}>
@@ -1215,52 +1420,92 @@ function InviteForm({ t, submitLabel, onSend, children }: { t: T; submitLabel: T
   );
 }
 
-function ClubView({ t, page, me, actions, language, navigate }: { t: T; page: ClubPage; me: string; actions: Actions; language: Language; navigate?: Navigate }) {
+/** A form that opens from the button in its card's heading (bild Klubb): Bjud in and Ny träff. */
+function useFold(id: string, label: string): [ReactNode, (form: ReactNode) => ReactNode] {
+  const [open, setOpen] = useState(false);
+  return [
+    <button key="knapp" type="button" className="tm-knapp mjuk" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
+      {label}
+    </button>,
+    (form) => (
+      <div id={id} hidden={!open}>
+        {form}
+      </div>
+    ),
+  ];
+}
+
+/** One member. Ändra shows what the admin can do with them; anyone may leave. */
+function MemberRow({ t, member, club, me, admin, busy, run, actions, language }: { t: T; member: ClubPage["members"][number]; club: string; me: boolean; admin: boolean; busy: boolean; run: (work: () => Promise<string | null>) => Promise<boolean>; actions: Actions; language: Language }) {
+  const [open, setOpen] = useState(false);
+  const { id, name } = member.person;
+  return (
+    <li className="id-rollrad">
+      <div className="id-rollrad-topp">
+        <span className="id-symbol"><AccountIcon /></span>
+        <div>
+          <p className="id-namn">{name}</p>
+          <p className="id-detalj">{t("memberSince", { date: date(member.since, language) })}</p>
+        </div>
+        <div className="id-knappar">
+          <RoleChip t={t} role={member.role} />
+          {me ? (
+            <button type="button" className="tm-knapp" disabled={busy} onClick={() => run(() => actions.removeMember?.(club, id) ?? Promise.resolve(null))}>
+              {t("leave")}
+            </button>
+          ) : admin ? (
+            <button type="button" className="tm-knapp" aria-expanded={open} aria-label={t(open ? "doneNamed" : "changeNamed", { name })} onClick={() => setOpen(!open)}>
+              {open ? t("done") : t("change")}
+            </button>
+          ) : null}
+        </div>
+      </div>
+      {admin && !me ? (
+        <div className="id-knappar" hidden={!open}>
+          <button
+            type="button"
+            className="tm-knapp"
+            disabled={busy}
+            aria-label={t(member.role === "admin" ? "makeMemberNamed" : "makeAdminNamed", { name })}
+            onClick={() => run(() => actions.changeRole?.(club, id, member.role === "admin" ? "member" : "admin") ?? Promise.resolve(null))}
+          >
+            {t(member.role === "admin" ? "makeMember" : "makeAdmin")}
+          </button>
+          <button type="button" className="tm-knapp" disabled={busy} aria-label={t("removeNamed", { name })} onClick={() => run(() => actions.removeMember?.(club, id) ?? Promise.resolve(null))}>
+            {t("remove")}
+          </button>
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
+function ClubView({ t, page, balance, me, actions, language, navigate }: { t: T; page: ClubPage; /** The club's tokens, when they could be fetched. */ balance?: TokenBalance; me: string; actions: Actions; language: Language; navigate?: Navigate }) {
   const admin = page.club.role === "admin";
   const [busy, problem, run] = useAction();
+  const [inviteButton, inviteFold] = useFold("bjud-in", t("invite"));
+  const [meetButton, meetFold] = useFold("ny-traff", t("newMeet"));
+  const buyFor = `${PATHS.tokens}?${new URLSearchParams({ klubb: page.club.id })}`;
   return (
     <div className="id-raster">
+      <div className="id-ingress">
+        <p className="id-overrubrik">{t("club")}</p>
+        <h1>{page.club.name}</h1>
+      </div>
       <div className="id-kolumn">
-        <div>
-          <p className="id-overrubrik">{t("club")}</p>
-          <h1>{page.club.name}</h1>
-        </div>
         <section className="tm-kort" aria-labelledby="medlemmar">
-          <h2 id="medlemmar">{t("members", { count: page.members.length })}</h2>
+          <div className="id-rubrikrad">
+            <h2 id="medlemmar">{t("members", { count: page.members.length })}</h2>
+            {admin ? inviteButton : null}
+          </div>
+          {admin ? inviteFold(<InviteForm t={t} submitLabel="send" onSend={(email) => actions.invite?.(page.club.id, email) ?? Promise.resolve(null)} />) : null}
           <ul className="id-lista">
             {page.members.map((member) => (
-              <li key={member.person.id}>
-                <div>
-                  <p className="id-namn">{member.person.name}</p>
-                  <p className="id-detalj">{t("memberSince", { date: date(member.since, language) })}</p>
-                </div>
-                <div className="id-knappar">
-                  <RoleChip t={t} role={member.role} />
-                  {member.person.id === me ? (
-                    <button type="button" className="tm-knapp" disabled={busy} onClick={() => run(() => actions.removeMember?.(page.club.id, me) ?? Promise.resolve(null))}>
-                      {t("leave")}
-                    </button>
-                  ) : admin ? (
-                    <>
-                      <button
-                        type="button"
-                        className="tm-knapp"
-                        disabled={busy}
-                        aria-label={t(member.role === "admin" ? "makeMemberNamed" : "makeAdminNamed", { name: member.person.name })}
-                        onClick={() => run(() => actions.changeRole?.(page.club.id, member.person.id, member.role === "admin" ? "member" : "admin") ?? Promise.resolve(null))}
-                      >
-                        {t(member.role === "admin" ? "makeMember" : "makeAdmin")}
-                      </button>
-                      <button type="button" className="tm-knapp" disabled={busy} aria-label={t("removeNamed", { name: member.person.name })} onClick={() => run(() => actions.removeMember?.(page.club.id, member.person.id) ?? Promise.resolve(null))}>
-                        {t("remove")}
-                      </button>
-                    </>
-                  ) : null}
-                </div>
-              </li>
+              <MemberRow key={member.person.id} t={t} member={member} club={page.club.id} me={member.person.id === me} admin={admin} busy={busy} run={run} actions={actions} language={language} />
             ))}
             {page.invitations?.map((invitation) => (
               <li key={invitation.id}>
+                <span className="id-symbol"><AccountIcon /></span>
                 <div>
                   <p className="id-namn">{invitation.sent_to}</p>
                   <p className="id-detalj">{t("invitedAt", { date: date(invitation.at, language) })}</p>
@@ -1276,21 +1521,38 @@ function ClubView({ t, page, me, actions, language, navigate }: { t: T; page: Cl
           </ul>
           <Problem text={problem} />
         </section>
-        {admin ? (
-          <section className="tm-kort" aria-labelledby="bjud-in">
-            <h2 id="bjud-in">{t("invite")}</h2>
-            <InviteForm t={t} submitLabel="send" onSend={(email) => actions.invite?.(page.club.id, email) ?? Promise.resolve(null)} />
-          </section>
-        ) : null}
-        <MeetsCard t={t} meets={page.meets ?? []} navigate={navigate} language={language} empty="noMeets" heading={<h2 id="traffar">{t("clubMeets")}</h2>} />
-        {admin ? (
-          <section className="tm-kort" aria-labelledby="ny-traff">
-            <h2 id="ny-traff">{t("newMeet")}</h2>
-            <MeetForm t={t} id="ny-traff" submitLabel="add" onSave={(meet) => actions.createMeet?.(page.club.id, meet) ?? Promise.resolve(null)} />
-          </section>
-        ) : null}
+        <MeetsCard
+          t={t}
+          meets={page.meets ?? []}
+          navigate={navigate}
+          language={language}
+          empty="noMeets"
+          heading={
+            <>
+              <div className="id-rubrikrad">
+                <h2 id="traffar">{t("clubMeets")}</h2>
+                {admin ? meetButton : null}
+              </div>
+              {admin ? meetFold(<MeetForm t={t} id="traff" submitLabel="add" onSave={(meet) => actions.createMeet?.(page.club.id, meet) ?? Promise.resolve(null)} />) : null}
+            </>
+          }
+        />
       </div>
       <div className="id-kolumn">
+        {balance ? (
+          <section className="tm-kort" aria-labelledby="klubbens-saldo">
+            <div className="id-rubrikrad">
+              <h2 id="klubbens-saldo">{t("clubBalance")}</h2>
+              {admin ? (
+                <a className="tm-knapp mjuk" href={buyFor} aria-label={t("clubBuyNamed", { name: page.club.name })} onClick={linkClick(navigate, buyFor)}>
+                  {t("clubBuy")}
+                </a>
+              ) : null}
+            </div>
+            <BalanceFigure t={t} balance={balance} language={language} />
+            <p className="id-detalj">{t("clubPays")}</p>
+          </section>
+        ) : null}
         <SeparateCard t={t} />
       </div>
     </div>
@@ -1356,15 +1618,18 @@ function FleetView({ t, page, actions, language }: { t: T; page: FleetPage; acti
   );
 }
 
+/** What the page can do without: null when it could not be fetched, but not when logged out. */
+const orNull = <R,>(asked: Promise<R>): Promise<R | null> =>
+  asked.catch((error: unknown) => {
+    if (error instanceof ApiError && error.status === 401) throw error;
+    return null;
+  });
+
 async function readPage(route: Route): Promise<Data> {
   switch (route.page) {
     case "account": {
       const [clubs, meets, invitations, tokens, fleets] = await Promise.all([
-        api.clubs(), api.meets(), api.invitations(), api.tokens(),
-        api.fleets().catch(error => {
-          if (error instanceof ApiError && error.status === 401) throw error;
-          return null;
-        }),
+        api.clubs(), api.meets(), api.invitations(), api.tokens(), orNull(api.fleets()),
       ]);
       return { clubs, meets, invitations, tokens, fleets };
     }
@@ -1375,13 +1640,15 @@ async function readPage(route: Route): Promise<Data> {
       return { owner, reviewers };
     }
     case "tokens": {
-      const [tokens, shop, clubs] = await Promise.all([api.tokens(), api.shop(), api.clubs()]);
-      return { tokens, shop, clubs };
+      const [tokens, shop, clubs, use] = await Promise.all([api.tokens(), api.shop(), api.clubs(), orNull(api.tokenUse())]);
+      return { tokens, shop, clubs, use };
     }
     case "clubs":
       return { clubs: await api.clubs() };
-    case "club":
-      return { club: await api.club(route.id ?? "") };
+    case "club": {
+      const [club, tokens] = await Promise.all([api.club(route.id ?? ""), orNull(api.tokens())]);
+      return { club, tokens };
+    }
     case "fleet":
       return { fleet: await api.fleet(route.id ?? "") };
     case "meets":

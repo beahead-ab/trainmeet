@@ -420,7 +420,7 @@ export function ModuleForm({ kind, scale, profiles, module, owners = [], owner =
                 </select>
               </Field>
             ) : null}
-            <div className="cad-rad">
+            <div className="cad-rad cad-skalaform">
               <Field label="Skala">
                 <select
                   name="skala"
@@ -582,7 +582,7 @@ export function ModuleForm({ kind, scale, profiles, module, owners = [], owner =
               </span>
             </div>
             {shape && a && b ? (
-              <ModuleDrawing shape={shape} tracks={[a, b]} gables={[labelFor(state.a, scaleProfiles, a), labelFor(state.sameB ? state.a : state.b, scaleProfiles, b)]} />
+              <ModuleDrawing measured shape={shape} tracks={[a, b]} gables={[labelFor(state.a, scaleProfiles, a), labelFor(state.sameB ? state.a : state.b, scaleProfiles, b)]} />
             ) : (
               <p className="cad-dampad cad-tomritning">Fyll i måtten så ritas modulen här.</p>
             )}

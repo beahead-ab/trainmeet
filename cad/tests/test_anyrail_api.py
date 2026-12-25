@@ -74,6 +74,9 @@ def test_other_measures_read_the_same_file_again_as_the_next_revision(world: Wor
     after = changed.json()
     assert after["revision"] == 2 and after["measures"]["join_distance"] == 5.0
     assert after["stats"]["gaps"] < found["stats"]["gaps"]
+    # What the defaults gave stays beside it, also when the page is opened again (anyrail-matt).
+    assert after["default_stats"] == found["stats"] and found["default_stats"] is None
+    assert client.get(f"{ANYRAIL}/{found['id']}").json()["default_stats"] == found["stats"]
     stale = client.put(
         f"{ANYRAIL}/{found['id']}", json={"base": 1, "scale": "H0", "measures": measures}
     )
@@ -83,6 +86,7 @@ def test_other_measures_read_the_same_file_again_as_the_next_revision(world: Wor
         json={"base": 2, "scale": "H0", "measures": found["defaults"]},
     )
     assert back.json()["modules"] == found["modules"]  # the same measures, the same answer
+    assert back.json()["default_stats"] is None
 
 
 def test_only_the_chosen_switch_is_confirmed_when_two_modules_have_the_same_id(
