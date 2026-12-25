@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Problem } from "@trainmeet/hubben";
 import { planning, reviewConflict, type AiPages, type CadAssemblies, type CadChoice, type Draft, type ImportPreview } from "./api";
-import { LEVELS, describePreview, plural, sourceType } from "./data";
+import { describePreview, plural, sourceType } from "./data";
+import { Steg } from "./Niva";
 import { sourceSize } from "./text";
 
 // Lägg till underlag (S6), opened from Data: drop or choose Tellurian's planning file (JSON) or
@@ -307,14 +308,7 @@ export function Underlag({ meet, onClose, onApplied, onReview, onFail, initial, 
                 <p role="alert" className="problem">Hubben behöver uppdateras innan det går att lägga in underlaget.</p>
               )}
               <p className="overrubrik">Underlagets nivå</p>
-              <div id="levels" className="nivaer">
-                {LEVELS.map(([step, name]) => (
-                  <div key={step} className={step <= preview.report.level ? "fylld" : undefined}>
-                    <i />
-                    {`${step} ${name}`}
-                  </div>
-                ))}
-              </div>
+              <Steg id="levels" level={preview.report.level} />
               {preview.source.kind === "station_lists" && preview.report.verdicts?.length ? (
                 <Domar preview={preview} text="Utkastet ändras inte. Varje lista får en dom, rad för rad (IMPORT-27)." />
               ) : (

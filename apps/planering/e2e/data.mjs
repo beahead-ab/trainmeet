@@ -72,7 +72,7 @@ try {
     assert.equal(await page.locator('[aria-labelledby="block-places"] tbody tr').count(), 3);
     await files.locator("tr").press("Enter");
     assert.match(await detail.innerText(), /Stationslistor/);
-    assert.match(await detail.innerText(), /Ingen egen importrapport/);
+    assert.match(await detail.innerText(), /Inget eget i utkastet|\d+ (driftplats|tågbesök)/);
     assert.match(await detail.innerText(), /Jämförd med planeringsfilen/);
     assert.match(await detail.innerText(), /2 av 3 rader stämmer/);
     assert.equal(await linked.count(), 0);

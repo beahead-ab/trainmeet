@@ -42568,6 +42568,21 @@
             "description": "Saldot som är kvar.",
             "title": "Available"
           },
+          "own_ai": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Modellen i betalarens egen AI, som då läser fotona. Annars, när inte hubbens egen AI läser, är det TrainMeets AI: Claude hos Anthropic, utanför EU (TOKEN-31).",
+            "title": "Own Ai"
+          },
           "ready": {
             "description": "Går att läsa nu.",
             "title": "Ready",
@@ -47156,6 +47171,18 @@
             },
             "title": "Origins",
             "type": "array"
+          },
+          "gives": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.planning-1.import.ListedCall"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Tågbesöket som svaret ger, när två listor säger olika om det (IMPORT-16)."
           }
         },
         "required": [
@@ -48202,6 +48229,59 @@
           "agreeing"
         ],
         "title": "ListVerdict",
+        "type": "object"
+      },
+      "trainmeet.planning-1.import.ListedCall": {
+        "additionalProperties": true,
+        "description": "What one station list says about a train's visit, when the lists disagree (IMPORT-16).",
+        "properties": {
+          "track": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Track"
+          },
+          "arrival": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Arrival"
+          },
+          "departure": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Departure"
+          },
+          "stops": {
+            "default": true,
+            "title": "Stops",
+            "type": "boolean"
+          }
+        },
+        "title": "ListedCall",
         "type": "object"
       },
       "trainmeet.planning-1.import.MapPoint": {
@@ -49978,6 +50058,18 @@
             },
             "title": "Origins",
             "type": "array"
+          },
+          "gives": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.planning-1.draft.ListedCall"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Tågbesöket som svaret ger, när två listor säger olika om det (IMPORT-16)."
           }
         },
         "required": [
@@ -52008,6 +52100,59 @@
           "agreeing"
         ],
         "title": "ListVerdict",
+        "type": "object"
+      },
+      "trainmeet.planning-1.draft.ListedCall": {
+        "additionalProperties": true,
+        "description": "What one station list says about a train's visit, when the lists disagree (IMPORT-16).",
+        "properties": {
+          "track": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Track"
+          },
+          "arrival": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Arrival"
+          },
+          "departure": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Departure"
+          },
+          "stops": {
+            "default": true,
+            "title": "Stops",
+            "type": "boolean"
+          }
+        },
+        "title": "ListedCall",
         "type": "object"
       },
       "trainmeet.planning-1.draft.MapPoint": {
@@ -60315,6 +60460,18 @@
             },
             "title": "Origins",
             "type": "array"
+          },
+          "gives": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.sync-1.home-bundle.ListedCall"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Tågbesöket som svaret ger, när två listor säger olika om det (IMPORT-16)."
           }
         },
         "required": [
@@ -62639,6 +62796,59 @@
           "agreeing"
         ],
         "title": "ListVerdict",
+        "type": "object"
+      },
+      "trainmeet.sync-1.home-bundle.ListedCall": {
+        "additionalProperties": true,
+        "description": "What one station list says about a train's visit, when the lists disagree (IMPORT-16).",
+        "properties": {
+          "track": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Track"
+          },
+          "arrival": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Arrival"
+          },
+          "departure": {
+            "anyOf": [
+              {
+                "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Departure"
+          },
+          "stops": {
+            "default": true,
+            "title": "Stops",
+            "type": "boolean"
+          }
+        },
+        "title": "ListedCall",
         "type": "object"
       },
       "trainmeet.sync-1.home-bundle.MapPoint": {
