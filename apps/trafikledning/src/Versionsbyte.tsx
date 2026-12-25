@@ -3,6 +3,7 @@ import { planChangeText } from "@trainmeet/design";
 import { leaderSilent, publicationOf, WEEKDAYS } from "@trainmeet/hubben";
 import type { Now, PlanVersion, SwitchPreview, SwitchVersion, TakeOver } from "./api";
 import { changeText, type ChangeNow, type Package } from "./changes";
+import { t } from "./i18n";
 import { Chip, Chips } from "./ui";
 
 // Versionsbyte under träffen (TRAFIK-03, DRIFT-29, H4, H38, H66): Trafikledningen chooses when
@@ -11,7 +12,7 @@ import { Chip, Chips } from "./ui";
 // version falls away. A train the version changes that is out makes the switch wait, unless
 // it is forced through. And the lock (DRIFT-47): what was begun and never done.
 
-const LOCKED: Record<string, string> = { version: "ett versionsbyte", jump: "ett tidshopp", undo: "Ångra", day: "ett dygnsskifte" };
+const LOCKED: Record<string, string> = { version: t("ett versionsbyte"), jump: t("ett tidshopp"), undo: t("Ångra"), day: t("ett dygnsskifte") };
 
 /** F5. Keep the comparison available after reloading Nu, including retained local changes. */
 export function Rattelser({ now }: { now: Now }) {
@@ -19,13 +20,13 @@ export function Rattelser({ now }: { now: Now }) {
   if (!rows.length) return null;
   return (
     <details className="kort rattelser" id="plan-corrections" key={now.version}>
-      <summary>Version {now.version} togs direkt · {rows.length === 1 ? "ett rättat tågbesök" : `${rows.length} rättade tågbesök`}</summary>
-      <p className="liten">Ändringar i planen. Kvarvarande driftändringar gäller fortfarande.</p>
+      <summary>{t("Version {version} togs direkt · {v}", { version: now.version, v: rows.length === 1 ? t("ett rättat tågbesök") : t("{rows} rättade tågbesök", { rows: rows.length }) })}</summary>
+      <p className="liten">{t("Ändringar i planen. Kvarvarande driftändringar gäller fortfarande.")}</p>
       <ul className="lista">
         {rows.map(row => (
           <li key={row.call}>
             <div className="vem">
-              <b>Tåg {row.train_number} · {row.place_name}</b>
+              <b>{t("Tåg {train_number} · {place_name}", { train_number: row.train_number, place_name: row.place_name })}</b>
               <span>{planChangeText(row.before, row.after)}</span>
               <span className="liten">{WEEKDAYS.filter(([key]) => row.days.includes(key)).map(([, day]) => day).join(", ")}</span>
             </div>
@@ -41,11 +42,11 @@ export function Spärrad({ now, onUnlock, stale }: { now: Now; onUnlock?: () => 
   if (!now.locked) return null;
   return (
     <section id="locked" className="kort varning" role="alert" aria-labelledby="locked-title">
-      <h2 id="locked-title">Drift är spärrad</h2>
-      <p>{`${LOCKED[now.locked] ?? now.locked} påbörjades och blev aldrig klart.`.replace(/^./, (c) => c.toUpperCase())}</p>
-      <p className="liten">{stale ? "Vänta på kontakt med Hubben innan du låser upp." : "Kontrollera tågen och klareringarna nedan innan du låser upp. Du kan göra ett tidshopp efteråt om det behövs."}</p>
+      <h2 id="locked-title">{t("Drift är spärrad")}</h2>
+      <p>{t("{v} påbörjades och blev aldrig klart.", { v: LOCKED[now.locked] ?? now.locked }).replace(/^./, (c) => c.toUpperCase())}</p>
+      <p className="liten">{stale ? t("Vänta på kontakt med Hubben innan du låser upp.") : t("Kontrollera tågen och klareringarna nedan innan du låser upp. Du kan göra ett tidshopp efteråt om det behövs.")}</p>
       {!stale && <button id="unlock" type="button" className="primar" onClick={onUnlock}>
-        Lås upp
+        {t("Lås upp")}
       </button>}
     </section>
   );
@@ -73,20 +74,20 @@ export function Tillbakadragen({ now }: { now: Now }) {
     <>
       {now.incompatible_switch && (
         <section id="incompatible-switch" className="kort varning" role="status" aria-labelledby="incompatible-title">
-          <h2 id="incompatible-title">{`Bytet till version ${now.incompatible_switch} avbröts`}</h2>
-          <p>{`En driftändring kunde inte följa med. Träffen fortsätter på version ${now.version}. Granska bytet på nytt.`}</p>
+          <h2 id="incompatible-title">{t("Bytet till version {incompatible_switch} avbröts", { incompatible_switch: now.incompatible_switch })}</h2>
+          <p>{t("En driftändring kunde inte följa med. Träffen fortsätter på version {version}. Granska bytet på nytt.", { version: now.version })}</p>
         </section>
       )}
       {now.withdrawn_switch && (
         <section id="withdrawn-switch" className="kort varning" role="status" aria-labelledby="withdrawn-switch-title">
-          <h2 id="withdrawn-switch-title">{`Bytet till version ${now.withdrawn_switch} avbröts`}</h2>
-          <p>{`Planeringen drog tillbaka versionen medan bytet väntade. Träffen fortsätter på version ${now.version}.`}</p>
+          <h2 id="withdrawn-switch-title">{t("Bytet till version {withdrawn_switch} avbröts", { withdrawn_switch: now.withdrawn_switch })}</h2>
+          <p>{t("Planeringen drog tillbaka versionen medan bytet väntade. Träffen fortsätter på version {version}.", { version: now.version })}</p>
         </section>
       )}
       {now.withdrawn && (
         <section id="withdrawn" className="kort varning" role="status" aria-labelledby="withdrawn-title">
-          <h2 id="withdrawn-title">{`Version ${now.version} är tillbakadragen`}</h2>
-          <p>Planeringen har dragit tillbaka versionen som körs. Träffen fortsätter på den, men den kan inte startas igen. Byt till en nyare version när det passar.</p>
+          <h2 id="withdrawn-title">{t("Version {version} är tillbakadragen", { version: now.version })}</h2>
+          <p>{t("Planeringen har dragit tillbaka versionen som körs. Träffen fortsätter på den, men den kan inte startas igen. Byt till en nyare version när det passar.")}</p>
         </section>
       )}
     </>
@@ -101,12 +102,12 @@ export function Följer({ now, admin, stale, onTakeOver }: FollowProps) {
   if (!now.leader) return null;
   const { hub_name: name, silent } = now.leader;
   const quiet = leaderSilent(now);
-  const heard = silent < 5 ? "Hörd nyss" : silent < 120 ? `Hörd för ${silent} s sedan` : `Hörd för ${Math.round(silent / 60)} min sedan`;
+  const heard = silent < 5 ? t("Hörd nyss") : silent < 120 ? t("Hörd för {silent} s sedan", { silent }) : t("Hörd för {v} min sedan", { v: Math.round(silent / 60) });
   return (
     <section id="leader" className={"kort" + (quiet || stale ? " varning" : "")} role="status" aria-labelledby="leader-title">
-      <h2 id="leader-title">{stale ? "Senast kända läge" : quiet ? `Kontakt saknas med ${name}` : `Följer ${name} live`}</h2>
-      {stale ? <p>{`${name} ledde träffen när sidan senast hade kontakt med Hubben.`}</p> : (
-        <p>{quiet ? "Här visas det senast mottagna läget." : `${name} leder träffen, och den här hubben visar samma läge. Klockan, klareringarna och ändringarna sköts där.`} {heard}.</p>
+      <h2 id="leader-title">{stale ? t("Senast kända läge") : quiet ? t("Kontakt saknas med {name}", { name }) : t("Följer {name} live", { name })}</h2>
+      {stale ? <p>{t("{name} ledde träffen när sidan senast hade kontakt med Hubben.", { name })}</p> : (
+        <p>{quiet ? t("Här visas det senast mottagna läget.") : t("{name} leder träffen, och den här hubben visar samma läge. Klockan, klareringarna och ändringarna sköts där.", { name })} {heard}.</p>
       )}
       {admin && quiet && !stale && (
         <TakeOverForm key={now.leader.heard} meet={now.name} leader={now.leader} onTakeOver={onTakeOver} />
@@ -122,13 +123,13 @@ function TakeOverForm({ meet, leader, onTakeOver }: {
   const [typed, setTyped] = useState("");
   return (
     <div id="take-over">
-      <p className="liten">{`Kontrollera att ${leader.hub_name} inte längre leder trafiken innan du tar över. Klockan stannar där ${leader.hub_name} senast var. Du startar den igen. När ${leader.hub_name} kommer tillbaka följer den molnet. Det den gjorde under avbrottet läggs åt sidan.`}</p>
+      <p className="liten">{t("Kontrollera att {hub_name} inte längre leder trafiken innan du tar över. Klockan stannar där {hub_name} senast var. Du startar den igen. När {hub_name} kommer tillbaka följer den molnet. Det den gjorde under avbrottet läggs åt sidan.", { hub_name: leader.hub_name })}</p>
       <div className="rad">
-        <label htmlFor="take-over-name" className="liten">Skriv träffens namn</label>
+        <label htmlFor="take-over-name" className="liten">{t("Skriv träffens namn")}</label>
         <input id="take-over-name" value={typed} onChange={(event) => setTyped(event.target.value)} autoComplete="off" placeholder={meet} />
         <button id="take-over-button" type="button" className="fara" disabled={typed.trim().toLowerCase() !== meet.toLowerCase()}
           onClick={() => onTakeOver?.({ confirm: typed, heard: leader.heard })}>
-          Ta över i molnet
+          {t("Ta över i molnet")}
         </button>
       </div>
     </div>
@@ -159,27 +160,27 @@ export function Versionsbyte({ now, pkg, versions, preview, onPreview, onSwitch,
   if (waiting && versions?.some((v) => v.number === waiting.version && v.withdrawn)) {
     return (
       <section id="switch" className="kort varning" aria-labelledby="switch-title">
-        <h2 id="switch-title">{`Version ${waiting.version} är tillbakadragen`}</h2>
-        <p>Bytet kan inte genomföras. Träffen fortsätter på nuvarande version.</p>
-        <button id="switch-call-off" type="button" onClick={onCallOff}>Avbryt bytet</button>
+        <h2 id="switch-title">{t("Version {version} är tillbakadragen", { version: waiting.version })}</h2>
+        <p>{t("Bytet kan inte genomföras. Träffen fortsätter på nuvarande version.")}</p>
+        <button id="switch-call-off" type="button" onClick={onCallOff}>{t("Avbryt bytet")}</button>
       </section>
     );
   }
   if (waiting) {
     return (
       <section id="switch" className="kort" aria-labelledby="switch-title">
-        <h2 id="switch-title">{`Byte till version ${waiting.version} väntar`}</h2>
+        <h2 id="switch-title">{t("Byte till version {version} väntar", { version: waiting.version })}</h2>
         <VersionNote version={versions?.find(v => v.number === waiting.version)} />
-        <p className="pamin">{`Tåg ${(waiting.waits_for ?? []).join(", ")} är ute och får ändringar i version ${waiting.version}. Bytet görs när de är framme.`}</p>
+        <p className="pamin">{t("Tåg {v} är ute och får ändringar i version {version}. Bytet görs när de är framme.", { v: (waiting.waits_for ?? []).join(", "), version: waiting.version })}</p>
         <div className="rad">
           <button id="switch-force" type="button" className="fara" onClick={onForce}>
-            Tvinga igenom
+            {t("Tvinga igenom")}
           </button>
           <button id="switch-call-off" type="button" onClick={onCallOff}>
-            Avbryt bytet
+            {t("Avbryt bytet")}
           </button>
         </div>
-        <p className="liten">Tvingar du igenom ställs tågen enligt den nya versionen direkt, fast de är ute.</p>
+        <p className="liten">{t("Tvingar du igenom ställs tågen enligt den nya versionen direkt, fast de är ute.")}</p>
       </section>
     );
   }
@@ -204,18 +205,18 @@ export function Versionsbyte({ now, pkg, versions, preview, onPreview, onSwitch,
   return (
     <section id="switch" className="kort" aria-labelledby="switch-title">
       <div className="rad mellan">
-        <h2 id="switch-title">{`Version ${next.number} finns`}</h2>
+        <h2 id="switch-title">{t("Version {number} finns", { number: next.number })}</h2>
         {!open && (
           <button id="switch-open" type="button" className="primar" onClick={() => (setDrop([]), onPreview?.(next.number))}>
-            {`Byt till version ${next.number}`}
+            {t("Byt till version {number}", { number: next.number })}
           </button>
         )}
       </div>
       <VersionNote version={next} />
-      <p className="liten">{`Träffen kör version ${now.version}. Klockan, tågens lägen och de öppna klareringarna följer med vid bytet.`}</p>
+      <p className="liten">{t("Träffen kör version {version}. Klockan, tågens lägen och de öppna klareringarna följer med vid bytet.", { version: now.version })}</p>
       {open && (
         <>
-          <h3>Driftändringarna vid bytet</h3>
+          <h3>{t("Driftändringarna vid bytet")}</h3>
           <ul id="switch-changes" className="lista">
             {changes.length ? (
               changes.map((change) => (
@@ -223,43 +224,43 @@ export function Versionsbyte({ now, pkg, versions, preview, onPreview, onSwitch,
                   <div className="vem">
                     <b>{changeText(change.change, pkg, change)}</b>
                     {problems[change.change_id] ? (
-                      <strong>Går inte att behålla. {problems[change.change_id]}</strong>
+                      <strong>{t("Går inte att behålla.")} {problems[change.change_id]}</strong>
                     ) : (
-                      <span className="liten">{included.has(change.change_id) ? `Med i version ${next.number} · faller bort` : drop.includes(change.change_id) ? "Släpps vid bytet" : checking ? "Kontrolleras …" : "Ligger kvar ovanpå den nya versionen"}</span>
+                      <span className="liten">{included.has(change.change_id) ? t("Med i version {number} · faller bort", { number: next.number }) : drop.includes(change.change_id) ? t("Släpps vid bytet") : checking ? t("Kontrolleras …") : t("Ligger kvar ovanpå den nya versionen")}</span>
                     )}
                   </div>
                   {!included.has(change.change_id) && (
-                    <Chips label="Vid bytet">
-                      <Chip label="Behåll" pressed={!drop.includes(change.change_id)} onClick={() => choose(change.change_id, false)} />
-                      <Chip label="Släpp" pressed={drop.includes(change.change_id)} onClick={() => choose(change.change_id, true)} />
+                    <Chips label={t("Vid bytet")}>
+                      <Chip label={t("Behåll")} pressed={!drop.includes(change.change_id)} onClick={() => choose(change.change_id, false)} />
+                      <Chip label={t("Släpp")} pressed={drop.includes(change.change_id)} onClick={() => choose(change.change_id, true)} />
                     </Chips>
                   )}
                 </li>
               ))
             ) : (
-              <li className="tom">Inga driftändringar.</li>
+              <li className="tom">{t("Inga driftändringar.")}</li>
             )}
           </ul>
-          {checking && <p role="status">Kontrollerar dina val …</p>}
-          {blocked && <p role="status" className="pamin">Välj Släpp för det som ska tas bort. Välj Inte nu om du vill vänta med bytet.</p>}
-          {waits.length > 0 && <p id="switch-waits" className="pamin">{`Tåg ${waits.join(", ")} är ute och får ändringar i version ${next.number}. Bytet väntar tills de är framme, om du inte tvingar igenom det.`}</p>}
+          {checking && <p role="status">{t("Kontrollerar dina val …")}</p>}
+          {blocked && <p role="status" className="pamin">{t("Välj Släpp för det som ska tas bort. Välj Inte nu om du vill vänta med bytet.")}</p>}
+          {waits.length > 0 && <p id="switch-waits" className="pamin">{t("Tåg {v} är ute och får ändringar i version {number}. Bytet väntar tills de är framme, om du inte tvingar igenom det.", { v: waits.join(", "), number: next.number })}</p>}
           <div className="rad">
             {waits.length ? (
               <>
                 <button id="switch-go" type="button" className="primar" disabled={checking || blocked} onClick={() => send(false)}>
-                  {`Byt när tåg ${waits.join(", ")} är framme`}
+                  {t("Byt när tåg {v} är framme", { v: waits.join(", ") })}
                 </button>
                 <button id="switch-force-now" type="button" className="fara" disabled={checking || blocked} onClick={() => send(true)}>
-                  Tvinga igenom
+                  {t("Tvinga igenom")}
                 </button>
               </>
             ) : (
               <button id="switch-go" type="button" className="primar" disabled={checking || blocked} onClick={() => send(false)}>
-                {`Byt till version ${next.number}`}
+                {t("Byt till version {number}", { number: next.number })}
               </button>
             )}
             <button type="button" onClick={() => onPreview?.(null)}>
-              Inte nu
+              {t("Inte nu")}
             </button>
           </div>
         </>

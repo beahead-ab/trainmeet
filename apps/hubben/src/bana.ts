@@ -7,6 +7,7 @@ import type { components } from "../../../contracts/types";
 import type { Now } from "./api";
 import type { Package } from "./andringar";
 import { DAY, timeline } from "./graf";
+import { LANGUAGE, t } from "./i18n";
 
 type Schemas = components["schemas"];
 type Place = Package["places"][number];
@@ -521,7 +522,7 @@ export const KIND_ENGLISH: Record<string, string> = {
 export const sectionLabel = (section: Section) => (section.source_ids as Record<string, string> | undefined)?.["planning_json"] ?? "";
 
 /** What the section is: begärd or direkt, and dubbel when it is double track. */
-export function sectionNote(section: Section, pkg: Package, language: "sv" | "en" = "sv"): string {
+export function sectionNote(section: Section, pkg: Package, language: "sv" | "en" = LANGUAGE): string {
   const mode = section.clearance_mode ?? (pkg.meet as Schemas["trainmeet.meet-1"]["meet"]).clearance_mode;
   if (language === "en") return [mode === "direct" ? "direct" : "on request", section.tracks === "double" ? "double" : null].filter(Boolean).join(" · ");
   return [mode === "direct" ? "direkt" : "begärd", section.tracks === "double" ? "dubbel" : null].filter(Boolean).join(" · ");
@@ -532,10 +533,10 @@ export const plural = (count: number, one: string, many: string) => `${count} ${
 /** The line under the meet's name: what is on the line now. */
 export function summary(traffic: Traffic): string {
   return [
-    plural(traffic.online.length, "tåg på linjen", "tåg på linjen"),
-    `${traffic.cleared.length} klart, inte avgått`,
-    `${traffic.requested.length} väntar på svar`,
-    `${traffic.ends.length} slutar här`,
+    plural(traffic.online.length, t("tåg på linjen"), t("tåg på linjen")),
+    `${traffic.cleared.length} ${t("klart, inte avgått")}`,
+    `${traffic.requested.length} ${t("väntar på svar")}`,
+    `${traffic.ends.length} ${t("slutar här")}`,
   ].join(" · ");
 }
 

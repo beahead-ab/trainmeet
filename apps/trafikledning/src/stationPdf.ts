@@ -1,6 +1,7 @@
 import { PDFDocument, PageSizes, StandardFonts, rgb, type PDFFont } from "pdf-lib";
 import type { LogEntry } from "./logEntries";
 import { logTime } from "./drift";
+import { LOCALE, t } from "./i18n";
 
 // Drift's place filter also returns events on the other end of the line. The printable
 // station record, unlike the interactive view, is restricted to that station itself.
@@ -37,7 +38,7 @@ function wrap(text: string, width: number, font: PDFFont, size: number): string[
  * repeat headings, and split long entries across pages instead of dropping the tail. */
 export async function stationPdf(rows: LogEntry[], place: string, name: string, meet: string) {
   const local = atStation(rows, place).reverse();
-  if (!local.length) throw new Error("Inga egna händelser för driftplatsen.");
+  if (!local.length) throw new Error(t("Inga egna händelser för driftplatsen."));
   const doc = await PDFDocument.create();
   const regular = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
@@ -55,12 +56,12 @@ export async function stationPdf(rows: LogEntry[], place: string, name: string, 
   const ink = rgb(0.08, 0.13, 0.19);
   const muted = rgb(0.26, 0.32, 0.39);
   const columns = [32, 104, 186, 233, 445, width - 24];
-  const headings = ["Speltid", "Verklig tid", "Tåg", "Händelse", "Vem"];
+  const headings = [t("Speltid"), t("Verklig tid"), t("Tåg"), t("Händelse"), t("Vem")];
   let y = 0;
   function nextPage() {
     const page = doc.addPage(PageSizes.A4);
-    page.drawText("TRAINMEET    /    DRIFT    /    LOGG", { x: 32, y: height - 38, font: bold, size: 9, color: muted });
-    page.drawText("Sida " + doc.getPageCount(), { x: width - 80, y: height - 38, font: regular, size: 9, color: muted });
+    page.drawText(t("TRAINMEET    /    DRIFT    /    LOGG"), { x: 32, y: height - 38, font: bold, size: 9, color: muted });
+    page.drawText(t("Sida ") + doc.getPageCount(), { x: width - 80, y: height - 38, font: regular, size: 9, color: muted });
     y = height - 66;
     for (const line of wrap(printable(name + "   ·   " + meet), width - 64, bold, 15).slice(0, 4)) {
       page.drawText(line, { x: 32, y, font: bold, size: 15, color: ink });
@@ -68,7 +69,7 @@ export async function stationPdf(rows: LogEntry[], place: string, name: string, 
     }
     y -= 12;
     headings.forEach((text, i) => page.drawText(text, { x: columns[i]!, y, font: bold, size: 9, color: muted }));
-    page.drawText("Äldst först   ·   Verklig tid i " + Intl.DateTimeFormat().resolvedOptions().timeZone, { x: 32, y: 24, size: 8, font: regular, color: muted });
+    page.drawText(t("Äldst först   ·   Verklig tid i ") + Intl.DateTimeFormat().resolvedOptions().timeZone, { x: 32, y: 24, size: 8, font: regular, color: muted });
     y -= 19;
     return page;
   }
@@ -76,8 +77,8 @@ export async function stationPdf(rows: LogEntry[], place: string, name: string, 
   for (const row of local) {
     const raw = row.event ?? row.refusal;
     const at = new Date(raw.wall_time);
-    const date = Number.isFinite(at.getTime()) ? at.toLocaleDateString("sv-SE") : "–";
-    const day = row.event ? "Dag " + row.event.game_day : "";
+    const date = Number.isFinite(at.getTime()) ? at.toLocaleDateString(LOCALE) : "–";
+    const day = row.event ? t("Dag ") + row.event.game_day : "";
     const fields = [logTime(raw) + " " + day, date + " " + row.wall, row.train || "–", row.label + " · " + row.detail, row.who];
     const lines = fields.map((field, i) => wrap(printable(field), columns[i + 1]! - columns[i]! - 10, regular, 9));
     const count = Math.max(...lines.map((cell) => cell.length));

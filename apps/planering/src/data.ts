@@ -2,6 +2,7 @@
 // trains' days and the import's report. The same as the old page (hub/static/planering.js).
 import type { Draft, ImportPreview } from "./api";
 import { number } from "./text";
+import { LANGUAGE, t } from "./i18n";
 
 export type Package = NonNullable<Draft["package"]>;
 export type Place = NonNullable<Package["places"]>[number];
@@ -26,29 +27,34 @@ export type Fact = NonNullable<Draft["facts"]>[number];
 export type Origin = Fact["origins"][number];
 export type Question = NonNullable<Draft["questions"]>[number];
 
-export const KINDS: Record<string, string> = { manned: "Bemannad", remote: "Fjärrstyrd", unmanned: "Obemannad", shadow_yard: "Skuggbangård", halt: "Industri/hållplats" };
-export const KINDS_MANY: Record<string, string> = { manned: "bemannade", remote: "fjärrstyrda", unmanned: "obemannade", shadow_yard: "skuggbangårdar", halt: "industrier/hållplatser" };
-export const CERTAINTY: Record<string, string> = { sure: "säker", likely: "trolig", unsure: "osäker", confirmed: "bekräftad" };
-export const CONTENT: Record<string, string> = { passengers: "Resande", goods: "Gods", service: "Tjänst" };
-export const MODES: Record<string, string> = { requested: "Begärd", direct: "Direkt" };
-export const TRACKS: Record<string, string> = { single: "Enkel", double: "Dubbel" };
+export const KINDS: Record<string, string> = { manned: t("Bemannad"), remote: t("Fjärrstyrd"), unmanned: t("Obemannad"), shadow_yard: t("Skuggbangård"), halt: t("Industri/hållplats") };
+export const KINDS_MANY: Record<string, string> = { manned: t("bemannade"), remote: t("fjärrstyrda"), unmanned: t("obemannade"), shadow_yard: t("skuggbangårdar"), halt: t("industrier/hållplatser") };
+export const CERTAINTY: Record<string, string> = { sure: t("säker"), likely: t("trolig"), unsure: t("osäker"), confirmed: t("bekräftad") };
+export const CONTENT: Record<string, string> = { passengers: t("Resande"), goods: t("Gods"), service: t("Tjänst") };
+export const MODES: Record<string, string> = { requested: t("Begärd"), direct: t("Direkt") };
+export const TRACKS: Record<string, string> = { single: t("Enkel"), double: t("Dubbel") };
 export const LEVELS: [number, string][] = [
   [1, "ST"],
-  [2, "+ BILD"],
-  [3, "+ GRAF"],
+  [2, t("+ BILD")],
+  [3, t("+ GRAF")],
   [4, "JSON"],
 ];
 /** Rows shown per block before Visa alla. */
 export const SHOWN = 300;
 
 const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
-const DAY_NAMES = ["Mån", "Tis", "Ons", "Tor", "Fre", "Lör", "Sön"];
+const DAY_NAMES = [t("Mån"), t("Tis"), t("Ons"), t("Tor"), t("Fre"), t("Lör"), t("Sön")];
 
-export const plural = (count: number, one: string, many: string) => `${number(count)} ${count === 1 ? one : many}`;
+/** The English words whose Swedish is the same for one and for many. */
+const ONE: Record<string, string> = {
+  trains: "train", calls: "call", "train calls": "train call", duties: "duty", "vehicle turns": "vehicle turn", "shunting jobs": "shunting job", tracks: "track",
+};
+export const plural = (count: number, one: string, many: string) =>
+  `${number(count)} ${count !== 1 ? many : LANGUAGE === "en" && one === many ? (ONE[one] ?? one) : one}`;
 
 /** A train's days: Dagl, a run such as Mån–Fre, or the days one by one. */
 export function days(list: readonly string[]): string {
-  if (list.length === 7) return "Dagl";
+  if (list.length === 7) return t("Dagl");
   const indexes = list.map((day) => DAYS.indexOf(day));
   const run = indexes.every((value, i) => i === 0 || value === (indexes[i - 1] ?? -2) + 1);
   if (run && indexes.length > 2) return `${DAY_NAMES[indexes[0] ?? 0]}–${DAY_NAMES[indexes[indexes.length - 1] ?? 0]}`;
@@ -66,14 +72,14 @@ export function byStation<Row extends { id: string; part_of?: string | null }>(p
 }
 
 /** A part's mark: Del av and its station's name. */
-export const partOf = (place: { part_of?: string | null }, name: (id: string) => string) => (place.part_of ? `del av ${name(place.part_of)}` : null);
+export const partOf = (place: { part_of?: string | null }, name: (id: string) => string) => (place.part_of ? t("del av {name}", { name: name(place.part_of) }) : null);
 
 export function callKind(train: Train, call: Call, index: number): string {
-  if (index === 0) return "Utgångsstation";
-  if (index === train.calls.length - 1) return "Slutstation";
-  if (call.stops === false) return "Ej uppehåll";
-  if (call.exchange === false) return "Inget utbyte";
-  return "Uppehåll";
+  if (index === 0) return t("Utgångsstation");
+  if (index === train.calls.length - 1) return t("Slutstation");
+  if (call.stops === false) return t("Ej uppehåll");
+  if (call.exchange === false) return t("Inget utbyte");
+  return t("Uppehåll");
 }
 
 /** The facts by ref, and grouped by the thing they are about (place:p5 and place:p5.phone). */
@@ -135,23 +141,23 @@ export class Facts {
 
 /** A filename cannot distinguish e.g. a JSON plan from a station or an assembly. */
 export const SOURCE_KINDS = {
-  planning_json: { tag: "JSON", name: "Tellurians planeringsfil" },
-  station_lists: { tag: "ST", name: "Stationslistor" },
-  track_picture: { tag: "BILD", name: "Banbild" },
-  graph_picture: { tag: "GRAF", name: "Graf" },
-  station_outside: { tag: "STN", name: "Stationens utsida" },
-  cad_assembly: { tag: "CAD", name: "Anläggning från CAD" },
+  planning_json: { tag: "JSON", name: t("Tellurians planeringsfil") },
+  station_lists: { tag: "ST", name: t("Stationslistor") },
+  track_picture: { tag: t("BILD"), name: t("Banbild") },
+  graph_picture: { tag: t("GRAF"), name: t("Graf") },
+  station_outside: { tag: "STN", name: t("Stationens utsida") },
+  cad_assembly: { tag: "CAD", name: t("Anläggning från CAD") },
 } satisfies Record<Source["kind"], { tag: string; name: string }>;
 
 export function sourceType(kind: Source["kind"]) {
-  return SOURCE_KINDS[kind] ?? { tag: "?", name: "Okänt underlag" };
+  return SOURCE_KINDS[kind] ?? { tag: "?", name: t("Okänt underlag") };
 }
 
 export function sourceKind(origin: Origin, sources: Draft["sources"]): [label: string, kind: string, title: string] {
-  if (origin.source === "planner") return ["PLAN", "andrad", "Ändrat i Planering"];
-  if (origin.source === "regelboken") return ["REGEL", "regel", "Regelboken"];
+  if (origin.source === "planner") return ["PLAN", "andrad", t("Ändrat i Planering")];
+  if (origin.source === "regelboken") return [t("REGEL"), "regel", t("Regelboken")];
   const source = (sources ?? []).find((item) => item.id === origin.source);
-  if (!source) return ["?", "", "Underlaget saknas i utkastet"];
+  if (!source) return ["?", "", t("Underlaget saknas i utkastet")];
   return [sourceType(source.kind).tag, source.kind === "station_outside" ? "station" : "", source.filename];
 }
 
@@ -163,29 +169,29 @@ export function reportSummary(report: NonNullable<Draft["report"]>): string {
     .map(([kind, n]) => `${n} ${(n === 1 ? KINDS[kind]?.toLowerCase() : KINDS_MANY[kind]) ?? kind}`)
     .join(", ");
   return (
-    `${plural(count, "driftplats", "driftplatser")}${kinds ? ` (${kinds})` : ""}, ` +
-    `${plural(report.sections, "klareringssträcka", "klareringssträckor")}, ` +
-    `${plural(report.trains, "tåg", "tåg")} med ${plural(report.calls, "besök", "besök")}, ` +
-    `${plural(report.duties, "köruppdrag", "köruppdrag")}, ${plural(report.turns, "omlopp", "omlopp")}, ` +
-    `${plural(report.shunting ?? 0, "växlingsuppdrag", "växlingsuppdrag")}`
+    `${plural(count, t("driftplats"), t("driftplatser"))}${kinds ? ` (${kinds})` : ""}, ` +
+    `${plural(report.sections, t("klareringssträcka"), t("klareringssträckor"))}, ` +
+    t("{plural} med {plural2}, ", { plural: plural(report.trains, t("tåg"), t("tåg")), plural2: plural(report.calls, t("besök"), t("besök")) }) +
+    `${plural(report.duties, t("köruppdrag"), t("köruppdrag"))}, ${plural(report.turns, t("omlopp"), t("omlopp"))}, ` +
+    `${plural(report.shunting ?? 0, t("växlingsuppdrag"), t("växlingsuppdrag"))}`
   );
 }
 
 /** What a new source changes in the draft, before it is put in (Lägg till underlag). */
 export function describePreview(preview: ImportPreview): string {
   if (preview.source.kind === "station_outside") {
-    return preview.report.notes?.[0] ?? "Stationens utsida granskas i Data.";
+    return preview.report.notes?.[0] ?? t("Stationens utsida granskas i Data.");
   }
   const things: [keyof ImportPreview, string, string][] = [
-    ["trains", "tåg", "tåg"],
-    ["places", "driftplats", "driftplatser"],
-    ["sections", "sträcka", "sträckor"],
-    ["lines", "linje i grafen", "linjer i grafen"],
+    ["trains", t("tåg"), t("tåg")],
+    ["places", t("driftplats"), t("driftplatser")],
+    ["sections", t("sträcka"), t("sträckor")],
+    ["lines", t("linje i grafen"), t("linjer i grafen")],
   ];
   const diff = (key: keyof ImportPreview) => (preview[key] ?? { added: 0, removed: 0, changed: 0 }) as { added?: number; removed?: number; changed?: number };
   if (preview.first) {
     return (
-      "Allt är nytt: " +
+      t("Allt är nytt: ") +
       things
         .filter(([key]) => diff(key).added)
         .map(([key, one, many]) => plural(diff(key).added ?? 0, one, many))
@@ -196,16 +202,16 @@ export function describePreview(preview: ImportPreview): string {
   const parts: string[] = [];
   for (const [key, one, many] of things) {
     const { added = 0, removed = 0, changed = 0 } = diff(key);
-    if (added) parts.push(`${plural(added, one, many)} nya`);
-    if (removed) parts.push(`${plural(removed, one, many)} borta`);
-    if (changed) parts.push(`${plural(changed, one, many)} ändrade`);
+    if (added) parts.push(t("{plural} nya", { plural: plural(added, one, many) }));
+    if (removed) parts.push(t("{plural} borta", { plural: plural(removed, one, many) }));
+    if (changed) parts.push(t("{plural} ändrade", { plural: plural(changed, one, many) }));
   }
-  if (preview.times) parts.push(`${plural(preview.times, "tid", "tider")} ändrade`);
-  if (preview.tracks) parts.push(`${plural(preview.tracks, "spår", "spår")} ändrade`);
-  if (preview.lengths) parts.push(`${plural(preview.lengths, "sträcka", "sträckor")} får längd ur anläggningen`);
-  if (preview.questions) parts.push(plural(preview.questions, "fråga", "frågor"));
-  let text = parts.length ? `${parts.join(" · ")}.` : "Inga ändringar i trafikplanen.";
-  if (preview.kept) text += ` ${plural(preview.kept, "ändring", "ändringar")} från Planering står kvar.`;
+  if (preview.times) parts.push(t("{plural} ändrade", { plural: plural(preview.times, t("tid"), t("tider")) }));
+  if (preview.tracks) parts.push(t("{plural} ändrade", { plural: plural(preview.tracks, t("spår"), t("spår")) }));
+  if (preview.lengths) parts.push(t("{plural} får längd ur anläggningen", { plural: plural(preview.lengths, t("sträcka"), t("sträckor")) }));
+  if (preview.questions) parts.push(plural(preview.questions, t("fråga"), t("frågor")));
+  let text = parts.length ? `${parts.join(" · ")}.` : t("Inga ändringar i trafikplanen.");
+  if (preview.kept) text += t(" {plural} från Planering står kvar.", { plural: plural(preview.kept, t("ändring"), t("ändringar")) });
   return text;
 }
 
@@ -218,7 +224,7 @@ export function describePreview(preview: ImportPreview): string {
 export function remoteFrom(pkg: Package, place: Place, name: (id: string) => string): string | null {
   if (place.remote_area) {
     const area = (pkg.remote_areas ?? []).find((item) => item.id === place.remote_area);
-    return `fjärrområdet ${area?.name ?? place.remote_area}`;
+    return t("fjärrområdet {v}", { v: area?.name ?? place.remote_area });
   }
   return place.remote_from ? name(place.remote_from) : null;
 }

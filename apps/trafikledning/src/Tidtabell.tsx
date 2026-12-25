@@ -1,6 +1,6 @@
 import { callDays, clock, DAY, minutes, type Leg, type Now, type Package } from "@trainmeet/hubben";
 import { useMemo, useState } from "react";
-import type { Language } from "./Deltagare";
+import { LANGUAGE, type Language } from "@trainmeet/design";
 
 const TEXT = {
   sv: {
@@ -132,7 +132,7 @@ function TrainRow({ row, t, query, stale }: { row: Row & { state: State }; t: Wo
   );
 }
 
-export function Tidtabell({ pkg, now, language, stale }: { pkg: Package; now: Now; language: Language; stale: boolean }) {
+export function Tidtabell({ pkg, now, language = LANGUAGE, stale }: { pkg: Package; now: Now; language?: Language; stale: boolean }) {
   const t = TEXT[language];
   const [query, setQuery] = useState("");
   const [all, setAll] = useState(false);

@@ -5,6 +5,7 @@ import { emptyOptions, numbered, optionsFor, remember } from "./logOptions";
 import { canUndo, entries, exportText, groups, readLog, selectEntries, type Group, type Journal, type LogEntry } from "./logEntries";
 import { Chip, Chips, LoginFirst } from "./ui";
 import "./logg.css";
+import { LOCALE, t } from "./i18n";
 
 /** Hand the browser a file to save. */
 function save(name: string, type: string, text: BlobPart) {
@@ -49,7 +50,7 @@ async function earlier(history: History, place: string | null, number: string | 
   const { run } = history.saved;
   const result = await api.archive(run.key, place, number);
   if (result.run.key !== run.key || result.context.meet_id !== run.meet_id || result.context.version !== run.version) {
-    throw new Problem("Körningen har ändrats.", 409);
+    throw new Problem(t("Körningen har ändrats."), 409);
   }
   return savedRows(result);
 }
@@ -166,7 +167,7 @@ function CurrentLog(props: LoggProps) {
   return <Logg key={view.key} {...props} onJournal={onJournal} />;
 }
 
-const runDate = new Intl.DateTimeFormat("sv-SE", {dateStyle:"short", timeStyle:"medium"});
+const runDate = new Intl.DateTimeFormat(LOCALE, {dateStyle:"short", timeStyle:"medium"});
 function RunPicker(props: LoggProps) {
   const [choices, setChoices] = useState<ArchivedRun[] | null>(null);
   const [key, setKey] = useState("");
@@ -181,7 +182,7 @@ function RunPicker(props: LoggProps) {
     setHistory(undefined);
     setKey("");
     setChoices([]);
-    setProblem("Den sparade loggen är inte längre tillgänglig. Kontrollera anslutningen och din roll på träffen.");
+    setProblem(t("Den sparade loggen är inte längre tillgänglig. Kontrollera anslutningen och din roll på träffen."));
   }, []);
   useEffect(() => {
     let active = true;
@@ -219,26 +220,26 @@ function RunPicker(props: LoggProps) {
   }, [key, lost]);
   return <>
     {!!choices?.length && <div className="log-archive">
-      <label>Körning
+      <label>{t("Körning")}
         <select value={key} onChange={(e) => {
           setHistory(undefined); setProblem(""); setKey(e.target.value);
         }}>
-          <option value="">{props.admin ? "Pågående träff" : "Välj en avslutad körning"}</option>
+          <option value="">{props.admin ? t("Pågående träff") : t("Välj en avslutad körning")}</option>
           {choices.map(run => <option key={run.key} value={run.key}>
             {run.name} · {runDate.format(new Date(run.started))} · v{run.version}
           </option>)}
         </select>
       </label>
-      {history && <strong>{history.saved.run.name} · version {history.saved.run.version} · avslutad</strong>}
+      {history && <strong>{t("{name} · version {version} · avslutad", { name: history.saved.run.name, version: history.saved.run.version })}</strong>}
     </div>}
     {problem && <p role="alert">{problem} {props.admin &&
-      <button type="button" onClick={() => setProblem("")}>Visa pågående träff</button>}</p>}
+      <button type="button" onClick={() => setProblem("")}>{t("Visa pågående träff")}</button>}</p>}
     {problem ? null : key ? history ? <Logg key={key} admin={false} now={history.saved.context} clients={[]}
-      navigate={props.navigate} archive={history} /> : <p role="status">Hämtar loggen …</p>
+      navigate={props.navigate} archive={history} /> : <p role="status">{t("Hämtar loggen …")}</p>
       : props.admin ? <CurrentLog {...props} /> :
-        <p>{choices === null ? "Hämtar körningar …" : choices.length ?
-          "Välj en körning för att läsa loggen eller hämta en fil." :
-          "Du har inga avslutade körningar att visa. Loggen är tillgänglig för träffens arrangör och administratör."}</p>}
+        <p>{choices === null ? t("Hämtar körningar …") : choices.length ?
+          t("Välj en körning för att läsa loggen eller hämta en fil.") :
+          t("Du har inga avslutade körningar att visa. Loggen är tillgänglig för träffens arrangör och administratör.")}</p>}
   </>;
 }
 
@@ -269,7 +270,7 @@ function Logg(props: LoggProps & {archive?: History; onJournal?: (run: string) =
   }, [onDenied, onJournal]);
   return (
     <>
-      <h1 className="log-title">Logg</h1>
+      <h1 className="log-title">{t("Logg")}</h1>
       {accessError && <p role="alert">{accessError}</p>}
       <div className="log-filters">
         <div className="log-search">
@@ -277,20 +278,20 @@ function Logg(props: LoggProps & {archive?: History; onJournal?: (run: string) =
             <circle cx="8" cy="8" r="5.5" />
             <path d="M12 12 18 18" />
           </svg>
-          <input type="search" aria-label="Sök i loggen" placeholder="Tågnummer, driftplats eller text" value={search}
+          <input type="search" aria-label={t("Sök i loggen")} placeholder={t("Tågnummer, driftplats eller text")} value={search}
             onChange={(e) => { setSearch(e.target.value); setLimit(pageSize); }} />
         </div>
-        <label>Driftplats
-          <span aria-hidden="true" className="log-value">{places.get(place) ?? (place || "Alla")}</span>
-          <select aria-label="Driftplats" value={place} onChange={(e) => { setPlace(e.target.value); setLimit(pageSize); }}>
-            <option value="">Alla</option>
+        <label>{t("Driftplats")}
+          <span aria-hidden="true" className="log-value">{places.get(place) ?? (place || t("Alla"))}</span>
+          <select aria-label={t("Driftplats")} value={place} onChange={(e) => { setPlace(e.target.value); setLimit(pageSize); }}>
+            <option value="">{t("Alla")}</option>
             {[...places].map(([id, name]) => <option key={id} value={id}>{name}</option>)}
           </select>
         </label>
-        <label>Tåg
-          <span aria-hidden="true" className="log-value">{number || "Alla"}</span>
-          <select aria-label="Tåg" id="log-train" value={number} onChange={(e) => { setNumber(e.target.value); setLimit(pageSize); }}>
-            <option value="">Alla</option>
+        <label>{t("Tåg")}
+          <span aria-hidden="true" className="log-value">{number || t("Alla")}</span>
+          <select aria-label={t("Tåg")} id="log-train" value={number} onChange={(e) => { setNumber(e.target.value); setLimit(pageSize); }}>
+            <option value="">{t("Alla")}</option>
             {numbers.map((n) => <option key={n}>{n}</option>)}
           </select>
         </label>
@@ -342,7 +343,7 @@ function LogResults({ now, pkg = null, clients, place, train, observe, blocked, 
         } catch (error) {
           if (current() && !inaccessible(error)) {
             interrupt();
-            setProblem("Exporten avbröts. Försök igen när Hubben svarar.");
+            setProblem(t("Exporten avbröts. Försök igen när Hubben svarar."));
           }
           throw error;
         } finally {
@@ -351,17 +352,17 @@ function LogResults({ now, pkg = null, clients, place, train, observe, blocked, 
       }
       const journal = await read(selection || format === "pdf" ? place : null, selection ? train : null);
       if (!current()) return;
-      if (journal.run !== data.run || (now && journal.events.some((event) => event.meet_id !== now.meet_id))) throw new Problem("Träffen har bytts. Läs om loggen.", 409);
+      if (journal.run !== data.run || (now && journal.events.some((event) => event.meet_id !== now.meet_id))) throw new Problem(t("Träffen har bytts. Läs om loggen."), 409);
       const all = entries(journal, now, clients, pkg);
       const list = selection ? selectEntries(numbered(all, train), search, group).selected : all;
-      if (!list.length) throw new Error("Det finns inga rader att exportera.");
+      if (!list.length) throw new Error(t("Det finns inga rader att exportera."));
       if (format === "pdf" && place) {
         const { stationPdf } = await import("./stationPdf");
-        const pdf = await stationPdf(list, place, station, now?.name ?? "Träffen");
+        const pdf = await stationPdf(list, place, station, now?.name ?? t("Träffen"));
         if (!current()) return;
         const check = await read(place, null);
         if (!current()) return;
-        if (check.run !== data.run) throw new Problem("Körningen har bytts. Läs om loggen.", 409);
+        if (check.run !== data.run) throw new Problem(t("Körningen har bytts. Läs om loggen."), 409);
         save(logFile(now, "logg", "csv").replace(/\.csv$/, "-" + place + ".pdf"), "application/pdf", new Uint8Array(pdf));
       } else if (format !== "pdf") {
         download(format, list, !selection);
@@ -370,7 +371,7 @@ function LogResults({ now, pkg = null, clients, place, train, observe, blocked, 
       if (!current()) return;
       if (inaccessible(error)) return interrupt(error, true);
       if (archive && error instanceof Problem) return archive.lost();
-      setProblem(error instanceof Error ? error.message : "Exporten misslyckades.");
+      setProblem(error instanceof Error ? error.message : t("Exporten misslyckades."));
     } finally {
       if (current()) setBusy(false);
     }
@@ -378,65 +379,65 @@ function LogResults({ now, pkg = null, clients, place, train, observe, blocked, 
   return (
     <>
       <div className="log-status">
-        <span role="status" className={archive ? "archived" : status}>{({ live: archive ? "Arkiv" : "Live", loading: "Hämtar …", offline: "Kontakt saknas", sample: "Exempel" })[status]}</span>
-        <a className="log-export" href="#log-export" onClick={(event) => { event.preventDefault(); document.getElementById("log-export")?.focus(); }}>Exportera</a>
+        <span role="status" className={archive ? "archived" : status}>{({ live: archive ? t("Arkiv") : "Live", loading: t("Hämtar …"), offline: t("Kontakt saknas"), sample: t("Exempel") })[status]}</span>
+        <a className="log-export" href="#log-export" onClick={(event) => { event.preventDefault(); document.getElementById("log-export")?.focus(); }}>{t("Exportera")}</a>
       </div>
-      {status === "offline" && <p role="alert">Loggen kunde inte uppdateras. {data && "Visar senast hämtade uppgifter. "}Försöker igen …</p>}
-      <Chips label="Händelseslag">
+      {status === "offline" && <p role="alert">{t("Loggen kunde inte uppdateras.")} {data && t("Visar senast hämtade uppgifter. ")}{t("Försöker igen …")}</p>}
+      <Chips label={t("Händelseslag")}>
         {categories.map((key) => <Chip key={key} label={groups[key]} pressed={group === key} count={data ? counts[key] : undefined} onClick={() => choose(key)} />)}
       </Chips>
-      {train && <p className="liten">Avvisade kommandon saknar tågnummer. Välj alla tåg för att se dem.</p>}
+      {train && <p className="liten">{t("Avvisade kommandon saknar tågnummer. Välj alla tåg för att se dem.")}</p>}
       <div className="log-panels">
         <section className="log-list" aria-labelledby="log-heading">
-          <header><h2 id="log-heading">Händelser</h2>
-            <span>{data && selected.length.toLocaleString("sv-SE") + " · "}nyast först · speltid och verklig tid</span>
+          <header><h2 id="log-heading">{t("Händelser")}</h2>
+            <span>{data && selected.length.toLocaleString(LOCALE) + " · "}{t("nyast först · speltid och verklig tid")}</span>
           </header>
           <div className="log-scroll">
             <table aria-labelledby="log-heading">
-              <thead><tr>{["Speltid", "Verklig", "Driftplats", "Tåg", "Slag", "Vad hände", "Vem"].map((name) => <th key={name} scope="col">{name}</th>)}</tr></thead>
+              <thead><tr>{[t("Speltid"), t("Verklig"), t("Driftplats"), t("Tåg"), t("Slag"), t("Vad hände"), t("Vem")].map((name) => <th key={name} scope="col">{name}</th>)}</tr></thead>
               <tbody id="log">
                 {visible.map((row, i) => <EventRow key={row.event?.seq ?? "r-" + i} row={row}
                   undo={!archive && live && canUndo(now, row.event) ? onClock : undefined} />)}
                 {!visible.length && <tr><td className="tom" colSpan={7}>
-                  {!data ? (status === "offline" ? "Loggen är inte tillgänglig." : "Hämtar loggen …") : filtered ? "Inga händelser matchar filtren." : "Inget har hänt här än."}
+                  {!data ? (status === "offline" ? t("Loggen är inte tillgänglig.") : t("Hämtar loggen …")) : filtered ? t("Inga händelser matchar filtren.") : t("Inget har hänt här än.")}
                 </td></tr>}
               </tbody>
             </table>
           </div>
-          {data && <footer><span>Visar {visible.length} av {selected.length.toLocaleString("sv-SE")}</span>
-            {visible.length < selected.length && <button type="button" onClick={more}>Visa fler</button>}
+          {data && <footer><span>{t("Visar {visible} av {v}", { visible: visible.length, v: selected.length.toLocaleString(LOCALE) })}</span>
+            {visible.length < selected.length && <button type="button" onClick={more}>{t("Visa fler")}</button>}
           </footer>}
         </section>
         <aside>
-          <h2>Om loggen</h2>
-          <p>Här ser du vad som hänt i träffen. Loggen läses in igen vid omstart.</p>
+          <h2>{t("Om loggen")}</h2>
+          <p>{t("Här ser du vad som hänt i träffen. Loggen läses in igen vid omstart.")}</p>
           <ul>
-            <li>Speltiden följer träffens klocka. Verklig tid visas i din tidszon.</li>
-            <li>{archive ? "Du kan läsa och exportera den avslutade körningen. Trafiken påverkas inte." : "Tidshopp ändrar aldrig ordningen i loggen. Du kan ångra det senaste hoppet när Hubben leder träffen."}</li>
-            <li>När klockan går påminner Drift om en obesvarad begäran var tredje minut i verklig tid.</li>
-            <li>På en automatisk slutstation kan automatiken ställa undan tåget. När det sista tåget har flyttats frigörs spåret.</li>
-            <li>Avvisade kommandon visas med skälet. De ändrar inget i trafiken.</li>
-            {!archive && <li>Efter träffen kan arrangören öppna och exportera den avslutade körningen.</li>}
+            <li>{t("Speltiden följer träffens klocka. Verklig tid visas i din tidszon.")}</li>
+            <li>{archive ? t("Du kan läsa och exportera den avslutade körningen. Trafiken påverkas inte.") : t("Tidshopp ändrar aldrig ordningen i loggen. Du kan ångra det senaste hoppet när Hubben leder träffen.")}</li>
+            <li>{t("När klockan går påminner Drift om en obesvarad begäran var tredje minut i verklig tid.")}</li>
+            <li>{t("På en automatisk slutstation kan automatiken ställa undan tåget. När det sista tåget har flyttats frigörs spåret.")}</li>
+            <li>{t("Avvisade kommandon visas med skälet. De ändrar inget i trafiken.")}</li>
+            {!archive && <li>{t("Efter träffen kan arrangören öppna och exportera den avslutade körningen.")}</li>}
           </ul>
           <h2 id="log-export" tabIndex={-1}>Export</h2>
           <details>
-            <summary>CSV och JSON för hela träffen</summary>
-            <p>Alla händelser och avvisade kommandon, utan filter. Äldst först.</p>
-            <button type="button" disabled={busy || !live} onClick={() => void complete("csv")}>Hela träffen som CSV</button>
-            <button type="button" disabled={busy || !live} onClick={() => void complete("json")}>Hela träffen som JSON</button>
+            <summary>{t("CSV och JSON för hela träffen")}</summary>
+            <p>{t("Alla händelser och avvisade kommandon, utan filter. Äldst först.")}</p>
+            <button type="button" disabled={busy || !live} onClick={() => void complete("csv")}>{t("Hela träffen som CSV")}</button>
+            <button type="button" disabled={busy || !live} onClick={() => void complete("json")}>{t("Hela träffen som JSON")}</button>
           </details>
           <details>
-            <summary>PDF per driftplats</summary>
-            <p>{place ? "Bara poster registrerade på " + station + ", oavsett övriga filter." : "Välj en driftplats ovanför loggen."}</p>
-            <button type="button" disabled={busy || !live || !place} onClick={() => void complete("pdf")}>Hämta PDF</button>
+            <summary>{t("PDF per driftplats")}</summary>
+            <p>{place ? t("Bara poster registrerade på ") + station + t(", oavsett övriga filter.") : t("Välj en driftplats ovanför loggen.")}</p>
+            <button type="button" disabled={busy || !live || !place} onClick={() => void complete("pdf")}>{t("Hämta PDF")}</button>
           </details>
-          {busy && <p role="status">Skapar fil …</p>}
+          {busy && <p role="status">{t("Skapar fil …")}</p>}
           {problem && <p role="alert">{problem}</p>}
           <details>
-            <summary>Exportera urvalet</summary>
-            <p>Alla rader som matchar filtren, även de som ännu inte visas. Äldst först.</p>
-            <button id="export-csv" type="button" disabled={busy || !live || !selected.length} onClick={() => void complete("csv", true)}>Exportera CSV</button>
-            <button id="export-json" type="button" disabled={busy || !live || !selected.length} onClick={() => void complete("json", true)}>Exportera JSON</button>
+            <summary>{t("Exportera urvalet")}</summary>
+            <p>{t("Alla rader som matchar filtren, även de som ännu inte visas. Äldst först.")}</p>
+            <button id="export-csv" type="button" disabled={busy || !live || !selected.length} onClick={() => void complete("csv", true)}>{t("Exportera CSV")}</button>
+            <button id="export-json" type="button" disabled={busy || !live || !selected.length} onClick={() => void complete("json", true)}>{t("Exportera JSON")}</button>
           </details>
         </aside>
       </div>
@@ -455,7 +456,7 @@ function EventRow({ row, undo }: { row: LogEntry; undo?: LoggProps["onClock"] })
       <td>{train || "–"}</td>
       <td><span className={"log-kind " + group} data-kind={event?.kind}>{label}</span></td>
       <td>{detail}</td>
-      <td>{who}{event && undo && <button type="button" onClick={() => undo({ action: "undo_jump", jump: event.seq, speed: null, time: null, game_day: null })}>Ångra</button>}</td>
+      <td>{who}{event && undo && <button type="button" onClick={() => undo({ action: "undo_jump", jump: event.seq, speed: null, time: null, game_day: null })}>{t("Ångra")}</button>}</td>
     </tr>
   );
 }
@@ -488,28 +489,28 @@ export function TellurianLog({ entries: given, run }: { entries?: TellurianLogEn
   }, [given, run]);
   return (
     <section id="tellurian-logg" aria-labelledby="tellurian-logg-rubrik">
-      <h2 id="tellurian-logg-rubrik">Tellurian i skugga</h2>
-      <p className="liten">Det Tellurian Dispatch ändrade, nyast först. Inget av det påverkar Drift.</p>
+      <h2 id="tellurian-logg-rubrik">{t("Tellurian i skugga")}</h2>
+      <p className="liten">{t("Det Tellurian Dispatch ändrade, nyast först. Inget av det påverkar Drift.")}</p>
       <div className="ram">
         <table className="tabell">
           <thead>
             <tr>
-              <th>Tid</th>
-              <th>Hos Tellurian</th>
+              <th>{t("Tid")}</th>
+              <th>{t("Hos Tellurian")}</th>
             </tr>
           </thead>
           <tbody>
             {entries.length ? (
               entries.map((entry, index) => (
                 <tr key={index} className={entry.differs ? "skiljer" : undefined}>
-                  <td>{entry.clock ?? new Date(entry.at).toLocaleTimeString("sv-SE")}</td>
+                  <td>{entry.clock ?? new Date(entry.at).toLocaleTimeString(LOCALE)}</td>
                   <td>{entry.text}</td>
                 </tr>
               ))
             ) : (
               <tr>
                 <td colSpan={2} className="liten">
-                  Inget har ändrats hos Tellurian än.
+                  {t("Inget har ändrats hos Tellurian än.")}
                 </td>
               </tr>
             )}

@@ -5,6 +5,7 @@ import { WholeMap } from "./WholeMap";
 import { NewRoute } from "./NyStracka";
 import { LayerControls, layers, SourceDrawing, type Layer, type Mode, type View } from "./Kartlager";
 import { crossings, layout, links, sectionLabel, STEP_X, STEP_Y } from "./karta";
+import { t } from "./i18n";
 
 // Bana (S6): the map with the places and the clearance sections, with their parts under. Choose
 // a section or a place to see it beside; logged in, a section's tracks and clearance mode are
@@ -73,7 +74,7 @@ export function BanaPage({ admin: allowed, meet, draft, initialChoice = null, on
       live = false;
     };
   }, [meet, drawn, request]);
-  if (!draft) return <p className="liten">Hämtar träffen …</p>;
+  if (!draft) return <p className="liten">{t("Hämtar träffen …")}</p>;
   const pkg = draft.package;
   const recovered = admin && review?.found?.meet === meet && review.found.revision === draft.revision
     ? review.found.sections : null;
@@ -86,34 +87,34 @@ export function BanaPage({ admin: allowed, meet, draft, initialChoice = null, on
   const notice = review && (
     <p ref={reviewBox} id="bana-review" className="notis" role="alert" tabIndex={-1}>
       {review.uncertain
-        ? <b>Sparningen kunde inte bekräftas.</b>
-        : <><b>Utkastet har ändrats.</b> Ditt val sparades inte.</>}{" "}
+        ? <b>{t("Sparningen kunde inte bekräftas.")}</b>
+        : <><b>{t("Utkastet har ändrats.")}</b> {t("Ditt val sparades inte.")}</>}{" "}
       {review.unavailable
-        ? "Det gick inte att hämta det nya underlaget. Ladda om sidan innan du ändrar något."
+        ? t("Det gick inte att hämta det nya underlaget. Ladda om sidan innan du ändrar något.")
         : recovered && pkg
-          ? <>I det omlästa utkastet finns samma väg och spårval.
+          ? <>{t("I det omlästa utkastet finns samma väg och spårval.")}
               <span className="aterfunnen-vag">
                 {recovered.map(s => (
                   <button className="sekundar" type="button" key={s.id} onClick={() => showDetails("section", s.id)}>
-                    {nameOf(pkg, s.place_a)} – {nameOf(pkg, s.place_b)} · {TRACKS[s.tracks]}spår
+                    {nameOf(pkg, s.place_a)} – {nameOf(pkg, s.place_b)} · {TRACKS[s.tracks]}{t("spår")}
                   </button>
                 ))}
               </span>
             </>
           : review.uncertain
-            ? review.route ? "Kontrollera sträckorna i Bana innan du försöker igen." : "Kontrollera uppgifterna i Bana innan du försöker igen."
-            : "Granska det nya underlaget innan du väljer igen."}
+            ? review.route ? t("Kontrollera sträckorna i Bana innan du försöker igen.") : t("Kontrollera uppgifterna i Bana innan du försöker igen.")
+            : t("Granska det nya underlaget innan du väljer igen.")}
     </p>
   );
   const heading = (
     <div className="sidrubrik banrubrik">
       <div>
         <p className="overrubrik">{draft.meet.name}</p>
-        <h1>Bana</h1>
+        <h1>{t("Bana")}</h1>
       </div>
-      <span className="under">Klareringssträckor och delsträckor</span>
+      <span className="under">{t("Klareringssträckor och delsträckor")}</span>
       {stale && !review && (
-        <p className="notis" role="status">Utkastet gick inte att hämta. Ladda om sidan innan du ändrar något.</p>
+        <p className="notis" role="status">{t("Utkastet gick inte att hämta. Ladda om sidan innan du ändrar något.")}</p>
       )}
       {admin && pkg && (
         <NewRoute key={JSON.stringify([meet, draft.revision])} meet={meet} draft={draft} pkg={pkg}
@@ -123,7 +124,7 @@ export function BanaPage({ admin: allowed, meet, draft, initialChoice = null, on
             setView(current => current?.mode === "only" ? { ...current, mode: "sections" } : current);
             onDraft?.(next);
             const n = (next.added_sections?.length ?? 0) - (draft.added_sections?.length ?? 0);
-            onTell?.(plural(n, "sträcka sparad", "sträckor sparade") + " i utkastet.", true);
+            onTell?.(plural(n, t("sträcka sparad"), t("sträckor sparade")) + t(" i utkastet."), true);
           }}
           fail={(error, latest, found) => {
             if (latest) onDraft?.(latest);
@@ -148,7 +149,7 @@ export function BanaPage({ admin: allowed, meet, draft, initialChoice = null, on
         {heading}
         {notice}
         <section className="kort" id="empty">
-          <p className="liten">Lägg till underlag under Data först.</p>
+          <p className="liten">{t("Lägg till underlag under Data först.")}</p>
         </section>
       </>
     );
@@ -165,15 +166,15 @@ export function BanaPage({ admin: allowed, meet, draft, initialChoice = null, on
     const names = new Map(pkg.places.map(place => [place.id, place.name]));
     for (const [id, name] of names) labels.set(`place:${id}`, name);
     for (const item of sections) {
-      labels.set(`section:${item.id}`, `Sträcka ${names.get(item.place_a) ?? item.place_a} – ${names.get(item.place_b) ?? item.place_b}`);
+      labels.set(`section:${item.id}`, t("Sträcka {v} – {v2}", { v: names.get(item.place_a) ?? item.place_a, v2: names.get(item.place_b) ?? item.place_b }));
       for (const part of item.parts ?? []) {
-        labels.set(`part:${part.id}`, `Delsträcka ${names.get(part.from_place) ?? part.from_place} – ${names.get(part.to_place) ?? part.to_place}`);
+        labels.set(`part:${part.id}`, t("Delsträcka {v} – {v2}", { v: names.get(part.from_place) ?? part.from_place, v2: names.get(part.to_place) ?? part.to_place }));
       }
     }
   }
   const section = choice?.kind === "section" ? sections.find((item) => item.id === choice.id) : undefined;
   const place = choice?.kind === "place" ? pkg.places.find((item) => item.id === choice.id) : undefined;
-  const count = `${plural(sections.length, "sträcka", "sträckor")} · ${plural(pkg.places.length, "driftplats", "driftplatser")}`;
+  const count = `${plural(sections.length, t("sträcka"), t("sträckor"))} · ${plural(pkg.places.length, t("driftplats"), t("driftplatser"))}`;
   const options = layers(draft, pkg, cadMap, picture);
   const key = JSON.stringify([meet, drawn, draft.assembly?.source]);
   const stored = view?.key === key ? view : null;
@@ -188,7 +189,7 @@ export function BanaPage({ admin: allowed, meet, draft, initialChoice = null, on
   const only = mode === "only" ? active : undefined;
   const onCad = mode === "behind" && active?.kind === "cad";
   const fallback = active && !overlay.onPicture && !only
-    ? schematic(pkg, overlay.missing, active.kind === "cad" ? "CAD-kartan" : "banbilden") : null;
+    ? schematic(pkg, overlay.missing, active.kind === "cad" ? t("CAD-kartan") : "banbilden") : null;
   const map: MapProps = {
     pkg, choice, unsure, drawing, only,
     picture: mode === "behind" ? active?.picture : null,
@@ -231,16 +232,16 @@ export function BanaPage({ admin: allowed, meet, draft, initialChoice = null, on
       {confirmable.length > 0 && (
         <div className="notis" id="unsure">
           <p>
-            <b>{`▲ ${plural(confirmable.length, "uppgift", "uppgifter")} är ${confirmable.length === 1 ? "osäker" : "osäkra"}.`}</b>{" "}
-            {admin ? "Bekräfta dem på kartan en i taget, eller alla på en gång om banan stämmer." : "Kontrollera dem under Data, med filtret Osäker."}
+            <b>{t("▲ {plural} är {v}.", { plural: plural(confirmable.length, t("uppgift"), t("uppgifter")), v: confirmable.length === 1 ? t("osäker") : t("osäkra") })}</b>{" "}
+            {admin ? t("Bekräfta dem på kartan en i taget, eller alla på en gång om banan stämmer.") : t("Kontrollera dem under Data, med filtret Osäker.")}
           </p>
           <details>
-            <summary>Visa osäkra uppgifter</summary>
+            <summary>{t("Visa osäkra uppgifter")}</summary>
             <ul>{confirmable.map(ref => <li key={ref}>{labels.get(ref) ?? ref}</li>)}</ul>
           </details>
           {admin && (
-            <button type="button" id="confirm-all" className="sekundar" onClick={() => void saveNow(confirmable.map((ref) => ({ confirm: ref })), `${plural(confirmable.length, "uppgift", "uppgifter")} ${confirmable.length === 1 ? "bekräftad" : "bekräftade"}.`, true)}>
-              Bekräfta alla
+            <button type="button" id="confirm-all" className="sekundar" onClick={() => void saveNow(confirmable.map((ref) => ({ confirm: ref })), `${plural(confirmable.length, t("uppgift"), t("uppgifter"))} ${confirmable.length === 1 ? t("bekräftad") : t("bekräftade")}.`, true)}>
+              {t("Bekräfta alla")}
             </button>
           )}
         </div>
@@ -248,7 +249,7 @@ export function BanaPage({ admin: allowed, meet, draft, initialChoice = null, on
       <div className="bana-yta" id="map-page">
         <section className="kort karta-kort" aria-labelledby="karta-rubrik">
           <header className="kort-rubrik">
-            <h2 id="karta-rubrik">Banan</h2>
+            <h2 id="karta-rubrik">{t("Banan")}</h2>
             <span id="map-count" className="liten">{count}</span>
             <LayerControls options={options} selected={active} mode={mode} choose={choose} canOverlay={overlay.onPicture} />
             {(pkg.places.length > 0 || only) && (
@@ -257,39 +258,39 @@ export function BanaPage({ admin: allowed, meet, draft, initialChoice = null, on
             )}
           </header>
           {failed === request && <p className="kartfel" role="status">
-            Banbilden kunde inte hämtas eller har bytts ut. <button type="button" onClick={() => window.location.reload()}>Hämta Bana igen</button>
+            {t("Banbilden kunde inte hämtas eller har bytts ut.")} <button type="button" onClick={() => window.location.reload()}>{t("Hämta Bana igen")}</button>
           </p>}
           <div id="map" className="karta-yta" key={active?.kind + mode}>
             <Karta {...map} />
           </div>
           {only ? <footer className="forklaring">{only.name} · {only.title}</footer> :
           <footer className="forklaring">
-            <span>Fyrkant = driftplats med klarering</span>
-            <span>Ring = hållplats eller industri</span>
-            <span>Streckad ram = skuggbangård</span>
-            <span>Dubbla linjer = dubbelspår</span>
-            <span>Grå streckad = spår utan klarering i planen</span>
-            {confirmable.length > 0 && <span className="osaker">Gul markering = osäker uppgift</span>}
-            {pkg.places.some((item) => item.part_of) && <span id="part-legend">Prickad = del av en station, egen driftplats</span>}
+            <span>{t("Fyrkant = driftplats med klarering")}</span>
+            <span>{t("Ring = hållplats eller industri")}</span>
+            <span>{t("Streckad ram = skuggbangård")}</span>
+            <span>{t("Dubbla linjer = dubbelspår")}</span>
+            <span>{t("Grå streckad = spår utan klarering i planen")}</span>
+            {confirmable.length > 0 && <span className="osaker">{t("Gul markering = osäker uppgift")}</span>}
+            {pkg.places.some((item) => item.part_of) && <span id="part-legend">{t("Prickad = del av en station, egen driftplats")}</span>}
             {(pkg.remote_areas ?? []).map((area) => (
-              <span key={area.id} className="fjarromrade">{`Fjärrområdet ${area.name}: ${areaPlaces(area, (id) => nameOf(pkg, id))}`}</span>
+              <span key={area.id} className="fjarromrade">{t("Fjärrområdet {name}: {areaPlaces}", { name: area.name, areaPlaces: areaPlaces(area, (id) => nameOf(pkg, id)) })}</span>
             ))}
-            <span className="bla">Blå = vald</span>
+            <span className="bla">{t("Blå = vald")}</span>
             {fallback && <span id="map-fallback">{fallback}</span>}
-            {!drawn && !draft.assembly && <span>En banbild eller anläggning från CAD kan läggas till i Data.</span>}
-            {mode === "behind" && active?.kind === "picture" && <span id="picture-legend">Grått under = banbilden</span>}
-            {onCad && <span id="cad-legend">{`Kartan står där anläggningen ${draft.assembly?.name ?? ""} har driftplatserna`}</span>}
+            {!drawn && !draft.assembly && <span>{t("En banbild eller anläggning från CAD kan läggas till i Data.")}</span>}
+            {mode === "behind" && active?.kind === "picture" && <span id="picture-legend">{t("Grått under = banbilden")}</span>}
+            {onCad && <span id="cad-legend">{t("Kartan står där anläggningen {v} har driftplatserna", { v: draft.assembly?.name ?? "" })}</span>}
           </footer>}
         </section>
-        <aside ref={details} tabIndex={-1} className="kort vald" id="choice" aria-label={only ? "Underlag" : "Valt på kartan"}>
+        <aside ref={details} tabIndex={-1} className="kort vald" id="choice" aria-label={only ? t("Underlag") : t("Valt på kartan")}>
           {!review?.all && notice}
           {only ? (
             <>
               <span className="overrubrik">{only.name}</span>
               <h2>{only.title}</h2>
-              <p className="liten">{only.kind === "cad" ? "Platser och spår mellan dem i anläggningen från CAD." : "Banbilden utan planens sträckor."}</p>
-              <button type="button" onClick={() => choose("sections")}>Visa sträckorna</button>
-              <h3>Platser i underlaget</h3>
+              <p className="liten">{only.kind === "cad" ? t("Platser och spår mellan dem i anläggningen från CAD.") : t("Banbilden utan planens sträckor.")}</p>
+              <button type="button" onClick={() => choose("sections")}>{t("Visa sträckorna")}</button>
+              <h3>{t("Platser i underlaget")}</h3>
               <ul className="bildplatser">{Object.keys(only.picture?.points ?? {}).map(id =>
                 <li key={id}>{only.labels?.get(id) ?? id}</li>)}</ul>
             </>
@@ -298,7 +299,7 @@ export function BanaPage({ admin: allowed, meet, draft, initialChoice = null, on
           ) : place ? (
             <PlaceChoice admin={admin} draft={draft} pkg={pkg} place={place} facts={facts} unsure={unsure} onSave={(change, text) => void saveNow(change, text)} />
           ) : (
-            <p className="liten">Välj en sträcka eller en driftplats på kartan.</p>
+            <p className="liten">{t("Välj en sträcka eller en driftplats på kartan.")}</p>
           )}
         </aside>
       </div>
@@ -322,9 +323,9 @@ function projection(pkg: Package, positions?: NonNullable<TrackPicture["points"]
 
 function schematic(pkg: Package, missing: string[], source: string) {
   const reason = missing.length === 1 && missing[0]
-    ? `Placeringen av ${nameOf(pkg, missing[0])} på ${source} är okänd.`
-    : missing.length > 1 ? `Vi saknar placering för ${missing.length} driftplatser på ${source}.` : "Kartan behöver minst två driftplatser.";
-  return reason + " Här visas sträckorna i planen.";
+    ? t("Placeringen av {nameOf} på {source} är okänd.", { nameOf: nameOf(pkg, missing[0]), source })
+    : missing.length > 1 ? t("Vi saknar placering för {missing} driftplatser på {source}.", { missing: missing.length, source }) : t("Kartan behöver minst två driftplatser.");
+  return reason + t(" Här visas sträckorna i planen.");
 }
 
 export type MapProps = {
@@ -417,7 +418,7 @@ function PlanMap({ pkg, choice, unsure, picture = null, photo, onPhotoError, len
   }
   return (
     <div ref={host} data-scale={large} style={large === "zoom" ? { minWidth: width * 1.45, minHeight: height * 1.45 } : undefined}>
-      <svg className="karta" viewBox={`0 0 ${width} ${height}`} width={Math.round(width * scale)} height={Math.round(height * scale)} role="group" aria-label="Banan">
+      <svg className="karta" viewBox={`0 0 ${width} ${height}`} width={Math.round(width * scale)} height={Math.round(height * scale)} role="group" aria-label={t("Banan")}>
         {onPicture && picture && (
           <g className="banbild" id={large ? undefined : "picture"} aria-hidden="true">
             {picture.photo && photo && (
@@ -447,7 +448,7 @@ function PlanMap({ pkg, choice, unsure, picture = null, photo, onPhotoError, len
             const first = section && !seenSections.has(section.id);
             if (section) seenSections.add(section.id);
             const warn = first && (uncertain || section.parts?.some(part => unsure.has(`part:${part.id}`)));
-            const title = section ? `${places.get(section.place_a)?.name} – ${places.get(section.place_b)?.name}` + (lengthOf(section.id) ? ` · ${modelLength(lengthOf(section.id) ?? 0)}` : "") : "Spår utan klarering i planen";
+            const title = section ? `${places.get(section.place_a)?.name} – ${places.get(section.place_b)?.name}` + (lengthOf(section.id) ? ` · ${modelLength(lengthOf(section.id) ?? 0)}` : "") : t("Spår utan klarering i planen");
             return (
               <g
                 key={`${link.a}|${link.b}`}
@@ -456,7 +457,7 @@ function PlanMap({ pkg, choice, unsure, picture = null, photo, onPhotoError, len
                 role={first ? "button" : undefined}
                 tabIndex={first ? 0 : undefined}
                 aria-pressed={first ? chosen : undefined}
-                aria-label={first ? ["Sträcka", sectionLabel(section), title, warn && "· osäker uppgift"].filter(Boolean).join(" ") : undefined}
+                aria-label={first ? [t("Sträcka"), sectionLabel(section), title, warn && t("· osäker uppgift")].filter(Boolean).join(" ") : undefined}
                 onKeyDown={first ? (event) => {
                   if (event.key === "Enter" || event.key === " ") {
                     event.preventDefault();
@@ -518,7 +519,7 @@ function PlanMap({ pkg, choice, unsure, picture = null, photo, onPhotoError, len
               const uncertain = unsure.has(`place:${place.id}`) || uncertainPlaces.has(`place:${place.id}`);
               // Fjärrstyrd från sitt fjärrområde (FR49), or from the place an older plan named.
               const remote = remoteFrom(pkg, place, (id) => places.get(id)?.name ?? id);
-              const note = partOf(place, (id) => places.get(id)?.name ?? id) ?? (place.kind === "shadow_yard" ? "skuggbangård" : remote ? `fjärrstyrd från ${remote}` : place.kind === "unmanned" ? "obemannad" : null);
+              const note = partOf(place, (id) => places.get(id)?.name ?? id) ?? (place.kind === "shadow_yard" ? t("skuggbangård") : remote ? t("fjärrstyrd från {remote}", { remote }) : place.kind === "unmanned" ? t("obemannad") : null);
               const boxWidth = Math.max(54, place.code.length * 9 + 22);
               return (
                 <g
@@ -526,7 +527,7 @@ function PlanMap({ pkg, choice, unsure, picture = null, photo, onPhotoError, len
                   className={`plats ${place.kind}${place.part_of ? " del" : ""}${chosen ? " vald" : ""}${uncertain ? " osaker" : ""}`}
                   tabIndex={0}
                   role="button"
-                  aria-label={(place.kind === "halt" ? place.name : `${place.code} ${place.name}${note ? ` ${note}` : ""}`) + (uncertain ? " · osäker uppgift" : "")}
+                  aria-label={(place.kind === "halt" ? place.name : `${place.code} ${place.name}${note ? ` ${note}` : ""}`) + (uncertain ? t(" · osäker uppgift") : "")}
                   aria-pressed={chosen}
                   onClick={() => onSelect("place", place.id)}
                   onKeyDown={(event) => {
@@ -573,7 +574,7 @@ function Origins({ draft, facts, ref_ }: { draft: Draft; facts: Facts; ref_: str
   if (!found.length) return null;
   return (
     <div className="varifran">
-      <p className="overrubrik">Varifrån</p>
+      <p className="overrubrik">{t("Varifrån")}</p>
       <ul>
         {found.flatMap((fact) =>
           fact.origins.map((origin, index) => {
@@ -598,7 +599,7 @@ function Origins({ draft, facts, ref_ }: { draft: Draft; facts: Facts; ref_: str
 }
 
 /** What a field of a fact is about, as Varifrån says it. */
-const FIELDS: Record<string, string> = { length: "längd", modules: "moduler", phone: "telefon", tracks: "spår", station: "station" };
+const FIELDS: Record<string, string> = { length: t("längd"), modules: t("moduler"), phone: t("telefon"), tracks: t("spår"), station: "station" };
 
 type Save = (change: Changes["changes"][number] | Changes["changes"], text: string) => void;
 
@@ -607,9 +608,9 @@ function Confirm({ refs, what, onSave }: { refs: string[]; what: string; onSave:
   if (!refs.length) return null;
   return (
     <div className="bekrafta">
-      <p className="liten">{`${what} är härledd och osäker. Stämmer den med banan?`}</p>
-      <button type="button" id="confirm-choice" className="sekundar" onClick={() => onSave(refs.map((ref) => ({ confirm: ref })), `${what} är bekräftad.`)}>
-        Bekräfta
+      <p className="liten">{t("{what} är härledd och osäker. Stämmer den med banan?", { what })}</p>
+      <button type="button" id="confirm-choice" className="sekundar" onClick={() => onSave(refs.map((ref) => ({ confirm: ref })), t("{what} är bekräftad.", { what }))}>
+        {t("Bekräfta")}
       </button>
     </div>
   );
@@ -619,14 +620,14 @@ function Confirm({ refs, what, onSave }: { refs: string[]; what: string; onSave:
  * e.g. join two module ends directly. Explain only what CAD actually reported. */
 function missingLength(draft: Draft, pkg: Package, section: Section) {
   if (draft.questions?.some(q => q.cause === "cad_section" && q.refs?.includes(`section:${section.id}`))) {
-    return "Ingen sammanhängande väg genom de valda platserna i CAD. Kontrollera spåren i anläggningen.";
+    return t("Ingen sammanhängande väg genom de valda platserna i CAD. Kontrollera spåren i anläggningen.");
   }
   const mapped = draft.cad_places;
   if (mapped) {
     const missing = [section.place_a, section.place_b].filter(id => !Object.hasOwn(mapped, id));
-    if (missing.length) return `${missing.map(id => nameOf(pkg, id)).join(" och ")} saknar koppling till anläggningen.`;
+    if (missing.length) return t("{v} saknar koppling till anläggningen.", { v: missing.map(id => nameOf(pkg, id)).join(t(" och ")) });
   }
-  return "Ingen längd från CAD för sträckan.";
+  return t("Ingen längd från CAD för sträckan.");
 }
 
 function SectionChoice({ admin, draft, pkg, section, facts, unsure, onSave }: { admin: boolean; draft: Draft; pkg: Package; section: Section; facts: Facts; unsure: Set<string>; onSave: Save }) {
@@ -644,33 +645,33 @@ function SectionChoice({ admin, draft, pkg, section, facts, unsure, onSave }: { 
   return (
     <>
       <header>
-        <span className="overrubrik">Vald sträcka</span>
+        <span className="overrubrik">{t("Vald sträcka")}</span>
         {fact && <span className={`pill ${fact.certainty}`}>{CERTAINTY[fact.certainty]}</span>}
       </header>
       <h2>{sectionLabel(section) ? `${sectionLabel(section)} · ${name}` : name}</h2>
       <dl>
         <div className="par">
-          <dt>Spår</dt>
+          <dt>{t("Spår")}</dt>
           <dd>
             {admin ? (
-              <div className="segment" role="group" aria-label="Spår">
+              <div className="segment" role="group" aria-label={t("Spår")}>
                 {Object.entries(TRACKS).map(([key, text]) => (
-                  <button key={key} type="button" aria-pressed={section.tracks === key} onClick={() => section.tracks !== key && onSave({ section: section.id, tracks: key as "single" | "double" }, `${name} är ${text.toLowerCase()}spår.`)}>
+                  <button key={key} type="button" aria-pressed={section.tracks === key} onClick={() => section.tracks !== key && onSave({ section: section.id, tracks: key as "single" | "double" }, t("{name} är {v}spår.", { name, v: text.toLowerCase() }))}>
                     {text}
                   </button>
                 ))}
               </div>
             ) : (
-              `${TRACKS[section.tracks] ?? section.tracks}spår`
+              t("{v}spår", { v: TRACKS[section.tracks] ?? section.tracks })
             )}
           </dd>
         </div>
         <div className="par">
-          <dt>Klarering</dt>
+          <dt>{t("Klarering")}</dt>
           <dd>
             {admin ? (
-              <select className="cell" aria-label="Klarering" value={section.clearance_mode ?? ""} onChange={(event) => onSave({ section: section.id, clearance_mode: (event.target.value || null) as "requested" | "direct" | null }, "Klareringsläget är sparat.")}>
-                <option value="">{`${base} (träffens grundläge)`}</option>
+              <select className="cell" aria-label={t("Klarering")} value={section.clearance_mode ?? ""} onChange={(event) => onSave({ section: section.id, clearance_mode: (event.target.value || null) as "requested" | "direct" | null }, t("Klareringsläget är sparat."))}>
+                <option value="">{t("{base} (träffens grundläge)", { base })}</option>
                 {Object.entries(MODES).map(([key, label]) => (
                   <option key={key} value={key}>
                     {label}
@@ -680,57 +681,57 @@ function SectionChoice({ admin, draft, pkg, section, facts, unsure, onSave }: { 
             ) : section.clearance_mode ? (
               MODES[section.clearance_mode]
             ) : (
-              `${base} (träffens grundläge)`
+              t("{base} (träffens grundläge)", { base })
             )}
           </dd>
         </div>
         <div className="par" id="length">
-          <dt>Längd</dt>
+          <dt>{t("Längd")}</dt>
           <dd>
             {length ? (
               <>
-                <span>{`${modelLength(length.length)} i modellen · ${prototypeLength(length.prototype)} i ${draft.assembly?.scale ?? "förebilden"}`}</span>
+                <span>{t("{modelLength} i modellen · {prototypeLength} i {v}", { modelLength: modelLength(length.length), prototypeLength: prototypeLength(length.prototype), v: draft.assembly?.scale ?? t("förebilden") })}</span>
                 {lengthFact && <span className={`pill ${lengthFact.certainty}`}>{CERTAINTY[lengthFact.certainty]}</span>}
-                <span className="liten block">{`Längs spåret ur anläggningen ${draft.assembly?.name ?? ""}${length.tracks > 1 ? `, ${plural(length.tracks, "spår", "spår")} bredvid varandra` : ""}.`}</span>
+                <span className="liten block">{t("Längs spåret ur anläggningen {v}{v2}.", { v: draft.assembly?.name ?? "", v2: length.tracks > 1 ? t(", {plural} bredvid varandra", { plural: plural(length.tracks, t("spår"), t("spår")) }) : "" })}</span>
               </>
             ) : draft.assembly ? (
               <span className="liten">{missingLength(draft, pkg, section)}</span>
             ) : (
-              <span className="liten">Lägg till anläggningen från CAD under Data för exakta längder.</span>
+              <span className="liten">{t("Lägg till anläggningen från CAD under Data för exakta längder.")}</span>
             )}
           </dd>
         </div>
         <div className="par">
-          <dt>Delsträckor</dt>
+          <dt>{t("Delsträckor")}</dt>
           <dd>{parts.map((part) => `${nameOf(pkg, part.from_place)} – ${nameOf(pkg, part.to_place)}`).join(" · ")}</dd>
         </div>
         <div className="par">
-          <dt>Driftplatser emellan</dt>
-          <dd>{between.join(", ") || "Inga"}</dd>
+          <dt>{t("Driftplatser emellan")}</dt>
+          <dd>{between.join(", ") || t("Inga")}</dd>
         </div>
         <div className="par">
-          <dt>Sidor och utfarter</dt>
+          <dt>{t("Sidor och utfarter")}</dt>
           <dd id="section-exits">
             {[section.place_a, section.place_b].map((id, index) => {
               const station = pkg.places.find(item => item.id === id)?.station;
               const exit = mappedExit(station, section);
               const side = (index === 0 ? section.side_at_a : section.side_at_b) ?? exit?.side;
-              const label = side === "left" ? "vänster" : side === "right" ? "höger" : "sida saknas";
+              const label = side === "left" ? t("vänster") : side === "right" ? t("höger") : t("sida saknas");
               return (
                 <div key={id}>
-                  {nameOf(pkg, id)} · {label} · {exit ? exit.name ?? exit.id : "utfart saknas"}
+                  {nameOf(pkg, id)} · {label} · {exit ? exit.name ?? exit.id : t("utfart saknas")}
                 </div>
               );
             })}
           </dd>
         </div>
       </dl>
-      {admin && <Confirm refs={[...unsure].filter((ref) => ref === `section:${section.id}` || parts.some(part => ref === `part:${part.id}`))} what="Sträckan" onSave={onSave} />}
+      {admin && <Confirm refs={[...unsure].filter((ref) => ref === `section:${section.id}` || parts.some(part => ref === `part:${part.id}`))} what={t("Sträckan")} onSave={onSave} />}
       {admin && lengthFact?.certainty === "likely" && (
         <div className="bekrafta">
-          <p className="liten">Längden kommer ur anläggningen i CAD. Stämmer den med banan på träffen?</p>
-          <button type="button" id="confirm-length" className="sekundar" onClick={() => onSave({ confirm: lengthFact.ref }, "Längden är bekräftad.")}>
-            Bekräfta längden
+          <p className="liten">{t("Längden kommer ur anläggningen i CAD. Stämmer den med banan på träffen?")}</p>
+          <button type="button" id="confirm-length" className="sekundar" onClick={() => onSave({ confirm: lengthFact.ref }, t("Längden är bekräftad."))}>
+            {t("Bekräfta längden")}
           </button>
         </div>
       )}
@@ -745,35 +746,35 @@ function PlaceChoice({ admin, draft, pkg, place, facts, unsure, onSave }: { admi
   return (
     <>
       <header>
-        <span className="overrubrik">Vald driftplats</span>
+        <span className="overrubrik">{t("Vald driftplats")}</span>
         {fact && <span className={`pill ${fact.certainty}`}>{CERTAINTY[fact.certainty]}</span>}
       </header>
       <h2>{`${place.code} · ${place.name}`}</h2>
       <dl>
         <div className="par">
-          <dt>Platstyp</dt>
-          <dd>{(KINDS[place.kind] ?? place.kind) + (remoteFrom(pkg, place, (id) => nameOf(pkg, id)) ? `, från ${remoteFrom(pkg, place, (id) => nameOf(pkg, id))}` : "")}</dd>
+          <dt>{t("Platstyp")}</dt>
+          <dd>{(KINDS[place.kind] ?? place.kind) + (remoteFrom(pkg, place, (id) => nameOf(pkg, id)) ? t(", från {remoteFrom}", { remoteFrom: remoteFrom(pkg, place, (id) => nameOf(pkg, id)) ?? "" }) : "")}</dd>
         </div>
         {place.part_of && (
           <div className="par">
-            <dt>Del av</dt>
-            <dd>{`${nameOf(pkg, place.part_of)}, egen driftplats som bemannas för sig`}</dd>
+            <dt>{t("Del av")}</dt>
+            <dd>{t("{nameOf}, egen driftplats som bemannas för sig", { nameOf: nameOf(pkg, place.part_of) })}</dd>
           </div>
         )}
         <div className="par">
-          <dt>Telefon</dt>
+          <dt>{t("Telefon")}</dt>
           <dd>{place.phone ?? "–"}</dd>
         </div>
         <div className="par">
-          <dt>Spår</dt>
+          <dt>{t("Spår")}</dt>
           <dd>{(place.tracks ?? []).map((track) => track.name).join(" ") || "–"}</dd>
         </div>
         <div className="par">
-          <dt>Sträckor</dt>
-          <dd>{sections.map((section) => `${nameOf(pkg, section.place_a)} – ${nameOf(pkg, section.place_b)}`).join(" · ") || "Inga"}</dd>
+          <dt>{t("Sträckor")}</dt>
+          <dd>{sections.map((section) => `${nameOf(pkg, section.place_a)} – ${nameOf(pkg, section.place_b)}`).join(" · ") || t("Inga")}</dd>
         </div>
       </dl>
-      {admin && <Confirm refs={[...unsure].filter((ref) => ref === `place:${place.id}` || ref.startsWith(`place:${place.id}.`))} what="Platsen" onSave={onSave} />}
+      {admin && <Confirm refs={[...unsure].filter((ref) => ref === `place:${place.id}` || ref.startsWith(`place:${place.id}.`))} what={t("Platsen")} onSave={onSave} />}
       <Origins draft={draft} facts={facts} ref_={`place:${place.id}`} />
     </>
   );

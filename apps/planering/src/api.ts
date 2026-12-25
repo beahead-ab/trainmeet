@@ -2,6 +2,7 @@
 // (contracts/planning.py). Everyone may look; what changes something needs the login.
 import { call, hub, Problem, type MeetSummary } from "@trainmeet/hubben";
 import type { components } from "../../../contracts/types";
+import { t } from "./i18n";
 
 type Schemas = components["schemas"];
 export type { MeetSummary };
@@ -50,7 +51,7 @@ export type ClockStamp = NonNullable<ClockStamps["faces"]>[number];
 
 async function fileCall<T>(url: string, file: File | null, failed: string): Promise<T> {
   const response = await fetch(url, { method: "POST", body: file, credentials: "same-origin" }).catch(() => null);
-  if (!response) throw new Problem("Kontakten med Hubben bröts. Försök igen.", 0);
+  if (!response) throw new Problem(t("Kontakten med Hubben bröts. Försök igen."), 0);
   const answer: unknown = await response.json().catch(() => ({}));
   if (!response.ok) {
     const said = (answer as { detail?: unknown } | null)?.detail;
@@ -69,7 +70,7 @@ async function checkedDraft(id: string | null, answer: Promise<Draft>): Promise<
   const draft = await answer;
   if (!hasIdentity(draft?.meet) || (id !== null && draft.meet.id !== id) ||
     !Number.isSafeInteger(draft.revision) || (draft.revision ?? -1) < 0) {
-    throw new Problem("Hubben skickade ett ofullständigt utkast. Läs in det igen innan du gör fler ändringar.", 502);
+    throw new Problem(t("Hubben skickade ett ofullständigt utkast. Läs in det igen innan du gör fler ändringar."), 502);
   }
   return draft;
 }
@@ -89,7 +90,7 @@ async function confirmedVersion(id: string, answer: Promise<Version>, withdrawal
   if (!isVersion(id, version) || (withdrawal === undefined
     ? version.withdrawn != null
     : version.number !== withdrawal || !version.withdrawn)) {
-    throw new Problem("Svaret från Hubben var ofullständigt. Kontrollera historiken i Versioner.", 502);
+    throw new Problem(t("Svaret från Hubben var ofullständigt. Kontrollera historiken i Versioner."), 502);
   }
   return version;
 }
@@ -110,7 +111,7 @@ function comparison(answer: ImportPreview, fromCad = false): ImportPreview {
     (review != null && (!count(review.revision) || !named(review.fingerprint) || !/^[0-9a-f]{64}$/.test(review.fingerprint))) ||
     (fromCad && (source.kind !== "cad_assembly" || !cad || !named(cad.name) || !count(cad.revision) ||
       !cad.revision || !Array.isArray(cad.modules)))) {
-    throw new Problem("Hubben skickade en ofullständig jämförelse. Läs in underlaget igen.", 502);
+    throw new Problem(t("Hubben skickade en ofullständig jämförelse. Läs in underlaget igen."), 502);
   }
   return answer;
 }
@@ -120,7 +121,7 @@ function comparison(answer: ImportPreview, fromCad = false): ImportPreview {
 function transcription(answer: AiPages, headers: Headers, format: AiPages["format"], rewrite?: number[]): AiPages {
   const quote = headers.get("X-TrainMeet-Quote");
   if (!quote || headers.get("X-TrainMeet-Quote-For") !== format) {
-    throw new Problem("Hubben behöver uppdateras för att kunna bekräfta priset. Ingen avskrift beställdes.", 409);
+    throw new Problem(t("Hubben behöver uppdateras för att kunna bekräfta priset. Ingen avskrift beställdes."), 409);
   }
   const pageCount = headers.has("X-TrainMeet-Page-Count") ? Number(headers.get("X-TrainMeet-Page-Count")) : undefined;
   const expired = headers.get("X-TrainMeet-Expired")?.split(",").map(Number);
@@ -132,7 +133,7 @@ function transcription(answer: AiPages, headers: Headers, format: AiPages["forma
     (model != null && !named(model)) ||
     (offer != null && (!count(offer.price) || !count(offer.available) || !named(offer.payer) ||
       !named(offer.where) || (offer.own_ai != null && !named(offer.own_ai))))) {
-    throw new Problem("Prisbeskedet är ofullständigt. Kontrollera villkoren igen innan du väljer avskrift.", 502);
+    throw new Problem(t("Prisbeskedet är ofullständigt. Kontrollera villkoren igen innan du väljer avskrift."), 502);
   }
   return { ...answer, format, quote, pageCount, expired, rewrite };
 }
@@ -143,7 +144,7 @@ export const originalUrl = (id: string, duty: string) => `${meet(id)}/duties/${e
 
 export const planning = {
   original: (id: string, duty: string, revision: number, file: File | null) =>
-    checkedDraft(id, fileCall<Draft>(`${originalUrl(id, duty)}?revision=${revision}${file ? "" : "&remove=true"}`, file, "Originalet kunde inte sparas.")),
+    checkedDraft(id, fileCall<Draft>(`${originalUrl(id, duty)}?revision=${revision}${file ? "" : "&remove=true"}`, file, t("Originalet kunde inte sparas."))),
   meets: hub.meets,
   create: (fresh: NewMeet) => checkedDraft(null, call<Draft>(MEETS, fresh)),
   /** Ny träff for someone logged in with TrainMeet ID: the meets in ID they plan (ID10). */
@@ -152,7 +153,7 @@ export const planning = {
     if (!Array.isArray(choices) || choices.some(choice => !hasIdentity(choice) ||
       typeof choice.club_name !== "string" || typeof choice.starts_on !== "string" || typeof choice.ends_on !== "string" ||
       (choice.hub_meet !== null && (typeof choice.hub_meet !== "string" || !choice.hub_meet)))) {
-      throw new Problem("Hubben skickade en ofullständig lista över träffarna i ID.", 502);
+      throw new Problem(t("Hubben skickade en ofullständig lista över träffarna i ID."), 502);
     }
     return choices;
   },
@@ -162,7 +163,7 @@ export const planning = {
   versions: async (id: string, signal?: AbortSignal, report = false) => {
     const listed = await call<Version[]>(`${meet(id)}/versions${report ? "?report=true" : ""}`, undefined, {}, undefined, signal);
     if (!Array.isArray(listed) || !listed.every(version => isVersion(id, version))) {
-      throw new Problem("Hubben skickade en ofullständig versionslista.", 502);
+      throw new Problem(t("Hubben skickade en ofullständig versionslista."), 502);
     }
     return listed;
   },
@@ -190,11 +191,11 @@ export const planning = {
   paperReading: (id: string) => call<PaperReadingSettings>(`${meet(id)}/paper-reading`),
   choosePaperReading: (id: string, payer: PaperReadingPayer) => call<PaperReadingSettings>(`${meet(id)}/paper-reading`, { payer }),
   /** Egna urtavlor (F13): what the file holds, without saving it. */
-  checkClock: async (id: string, file: File): Promise<ClockCheck> => fileCall<ClockCheck>(`${meet(id)}/clock-faces/check?name=${encodeURIComponent(file.name)}`, file, "Klockpaketet gick inte att läsa."),
+  checkClock: async (id: string, file: File): Promise<ClockCheck> => fileCall<ClockCheck>(`${meet(id)}/clock-faces/check?name=${encodeURIComponent(file.name)}`, file, t("Klockpaketet gick inte att läsa.")),
   /** The approved faces, with the right to use them confirmed. */
   uploadClock: async (id: string, file: File, approved: string[], review: ClockCheck): Promise<Draft> => {
     const query = approved.map((face) => `approved=${encodeURIComponent(face)}`).join("&");
-    return checkedDraft(id, fileCall<Draft>(`${meet(id)}/clock-faces?name=${encodeURIComponent(file.name)}&revision=${review.revision}&fingerprint=${encodeURIComponent(review.fingerprint)}&rights=true&${query}`, file, "Klockpaketet gick inte att lägga in."));
+    return checkedDraft(id, fileCall<Draft>(`${meet(id)}/clock-faces?name=${encodeURIComponent(file.name)}&revision=${review.revision}&fingerprint=${encodeURIComponent(review.fingerprint)}&rights=true&${query}`, file, t("Klockpaketet gick inte att lägga in.")));
   },
   clockFaces: (id: string) => call<ClockStamps>(`${meet(id)}/clock-faces`),
   previewClock: (id: string, face: string, revision: number, signal: AbortSignal) =>
@@ -203,7 +204,7 @@ export const planning = {
   clockStyle: (id: string, style: string, revision: number) => checkedDraft(id, call<Draft>(`${meet(id)}/clock-style`, { style, revision })),
   /** Förarna (PLAN-40): the general instructions as PDF, its bytes in the body. */
   instructionsPdf: (id: string, revision: number, file: File) =>
-    checkedDraft(id, fileCall<Draft>(`${meet(id)}/instructions.pdf?name=${encodeURIComponent(file.name)}&revision=${revision}`, file, "PDF:en gick inte att lägga in.")),
+    checkedDraft(id, fileCall<Draft>(`${meet(id)}/instructions.pdf?name=${encodeURIComponent(file.name)}&revision=${revision}`, file, t("PDF:en gick inte att lägga in."))),
   answer: (id: string, given: Answer) => checkedDraft(id, call<Draft>(`${meet(id)}/answers`, given)),
   stationProposals: (id: string) => call<StationProposal[]>(`${meet(id)}/station-proposals`),
   takeStation: (id: string, proposal: string, revision: number) =>
@@ -233,11 +234,11 @@ export const planning = {
       body: file,
       credentials: "same-origin",
     }).catch(() => null);
-    if (!response) throw new Problem("Kontakten med Hubben bröts. Försök igen.", 0);
+    if (!response) throw new Problem(t("Kontakten med Hubben bröts. Försök igen."), 0);
     const answer: unknown = await response.json().catch(() => ({}));
     if (!response.ok) {
       const said = (answer as { detail?: unknown } | null)?.detail;
-      throw new Problem(typeof said === "string" ? said : "Filen gick inte att läsa.", response.status);
+      throw new Problem(typeof said === "string" ? said : t("Filen gick inte att läsa."), response.status);
     }
     if (response.status === 202) {
       const format = transcribe ?? quoteFor ?? "lists";
@@ -261,7 +262,7 @@ export async function reviewConflict(error: unknown, meet: string, show: (fresh:
     try {
       show(await planning.draft(meet));
     } catch {
-      return new Problem("Utkastet har ändrats. Det gick inte att läsa in det nya underlaget. Ladda om sidan.", 412);
+      return new Problem(t("Utkastet har ändrats. Det gick inte att läsa in det nya underlaget. Ladda om sidan."), 412);
     }
   }
   return error;

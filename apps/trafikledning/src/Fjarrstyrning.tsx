@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import type { Automation, AutomationPlace, ChangePlace, Client, Now } from "./api";
 import { byStation, LEFT_BY, MODES, partText, stationOf } from "./drift";
 import { PlaceActions } from "./PlaceActions";
+import { t } from "./i18n";
 
 // An application, an approved key and actual control are three different things.
 // Show each station only once, even if several panels can receive it. A neighbour
@@ -31,22 +32,22 @@ function Operator({ place, name }: { place: AutomationPlace; name: (id: string) 
   const { mode, operator, controller, offered_to, left_by, back_to, takes_over_in } = place;
   if (mode === "automatic") return (
     <>
-      Automatiken
+      {t("Automatiken")}
       {left_by && <span className="liten">{LEFT_BY[left_by]}</span>}
-      {back_to && <span className="liten">Tidigare {name(back_to)}</span>}
+      {back_to && <span className="liten">{t("Tidigare {name}", { name: name(back_to) })}</span>}
     </>
   );
   if (mode === "no_contact") return (
     <>
-      {controller ? `Fjärrstyrning hos ${name(controller)}` : "Ingen just nu"}
-      {takes_over_in != null && <span className="liten">Automatiken tar över om {Math.ceil(takes_over_in / 60)} min</span>}
+      {controller ? t("Fjärrstyrning hos {name}", { name: name(controller) }) : t("Ingen just nu")}
+      {takes_over_in != null && <span className="liten">{t("Automatiken tar över om {v} min", { v: Math.ceil(takes_over_in / 60) })}</span>}
     </>
   );
   if (controller) return <>{name(controller)}</>;
   return (
     <>
-      {operator ? name(operator) : "På stationen"}
-      {offered_to && <span className="liten">Erbjuden till {name(offered_to)}</span>}
+      {operator ? name(operator) : t("På stationen")}
+      {offered_to && <span className="liten">{t("Erbjuden till {name}", { name: name(offered_to) })}</span>}
     </>
   );
 }
@@ -61,7 +62,7 @@ export function Fjarrstyrning({ now, stations, hasPanel, clients, onPlace }: {
   onPlace?: StationAction | undefined;
 }) {
   const known = new Map(clients.map(client => [client.client_id, client]));
-  const name = (id: string) => known.get(id)?.name ?? "Okänd klient";
+  const name = (id: string) => known.get(id)?.name ?? t("Okänd klient");
   const connected = (id: string) => {
     const client = known.get(id);
     return client?.status === "approved" && client.in_contact !== false;
@@ -85,15 +86,15 @@ export function Fjarrstyrning({ now, stations, hasPanel, clients, onPlace }: {
   const edit = !!onPlace && !now.locked && !now.leader;
   return (
     <section className="fjarromrade" aria-labelledby="fjarr-rubrik">
-      <h2 id="fjarr-rubrik" tabIndex={-1}>{hasPanel ? "Stationerna i fjärrområdet" : "Fjärrstyrning mellan stationer"}</h2>
+      <h2 id="fjarr-rubrik" tabIndex={-1}>{hasPanel ? t("Stationerna i fjärrområdet") : t("Fjärrstyrning mellan stationer")}</h2>
       <div className="fjarrlista">
         <table aria-labelledby="fjarr-rubrik">
           <thead>
             <tr>
               <th scope="col">Station</th>
-              <th scope="col">Driftform</th>
-              <th scope="col">Styrs av</th>
-              {edit && <th scope="col">Trafikledningen kan</th>}
+              <th scope="col">{t("Driftform")}</th>
+              <th scope="col">{t("Styrs av")}</th>
+              {edit && <th scope="col">{t("Trafikledningen kan")}</th>}
             </tr>
           </thead>
           <tbody>
@@ -118,8 +119,8 @@ export function Fjarrstyrning({ now, stations, hasPanel, clients, onPlace }: {
         </table>
       </div>
       <p className="liten">
-        {edit ? "Ta över lämnar stationen till automatiken. Lämna tillbaka ger den till den som fjärrstyrde den."
-          : now.leader ? "Den här hubben följer träffen." : now.locked ? "Körningen är låst." : "Väntar på aktuellt läge."}
+        {edit ? t("Ta över lämnar stationen till automatiken. Lämna tillbaka ger den till den som fjärrstyrde den.")
+          : now.leader ? t("Den här hubben följer träffen.") : now.locked ? t("Körningen är låst.") : t("Väntar på aktuellt läge.")}
       </p>
     </section>
   );
