@@ -1,7 +1,7 @@
 import { Banoversikt, useDriverIcons, BanaSvep, reminderMinutes, summary, trafficOf, type Leg, type Package as HubPackage, type Traffic } from "@trainmeet/hubben";
 import { useNarrow } from "./useNarrow";
 import type { Package, ScreenPicture } from "./api";
-import { clockText, type ClockReading } from "./Klocka";
+import { clockText, WaitingForPackage, type ClockReading } from "./Klocka";
 
 // Skärm · Banöversikt (SKARM-21, H47): the meet and what is on the line, the clock top right,
 // the line drawn from the package, and below it the trains on the line, cleared and not gone,
@@ -68,11 +68,12 @@ function Group({ title, legs, line, note, state, columns = 1, scroll }: TrainLis
   );
 }
 
-export function BanaView({ picture, pkg, fetchedAt, now, notice }: ClockReading & { pkg: Package | null }) {
+export function BanaView(props: ClockReading & { pkg: Package | null }) {
+  const { picture, pkg, fetchedAt, now, notice } = props;
   const swipe = useNarrow();
   const seen = picture.now as Now | null | undefined;
   const drivers = useDriverIcons(pkg && !notice ? seen?.switch_revision : null);
-  if (!seen || !pkg) return <p className="laddar" role="status">{notice ?? "Hämtar banan …"}</p>;
+  if (!seen || !pkg) return <WaitingForPackage {...props}>Hämtar banan …</WaitingForPackage>;
   const hub = pkg as unknown as HubPackage;
   const traffic: Traffic = trafficOf(hub, seen);
   const names = new Map(pkg.places.map((place) => [place.id, place.name]));

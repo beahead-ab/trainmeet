@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
-import { outputJoinFrom, type Package, type ScreenPicture } from "./api";
+import { describe, expect, it, vi } from "vitest";
+import { join, joinOutput, outputJoinFrom, type Package, type ScreenPicture } from "./api";
 import { clockText, outputName, RefreshGenerations, Screen } from "./App";
 import { Skarmlas } from "./Las";
 import { clockSeconds, handAngles, hands, minuteBounce, type ClockFace } from "./Klocka";
@@ -268,6 +268,32 @@ describe("a meet screen (SKARM-14)", () => {
 });
 
 describe("screen polling (SKARM-01, SKARM-02, SKARM-09, SKARM-15)", () => {
+  it("keeps the meet's clock visible while waiting for the correct map, including a lost leader", () => {
+    for (const view of ["tracks", "graph", "overview"] as const) {
+      const current = picture({ view, package: "new", meet: "Nya träffen" });
+      const show = (shown: ScreenPicture, offline = false) => renderToStaticMarkup(
+        <Screen picture={shown} fetchedAt={0} now={30000} offline={offline} message="" code="" />,
+      );
+      const live = show(current);
+      expect(live).toContain("Nya träffen");
+      expect(live).toContain("Hämtar");
+      expect(live).toContain(">06:02<");
+      expect(live).toContain("Klockan går");
+      const paused = show({ ...current, clock: { ...current.clock, running: false } });
+      expect(paused).toContain("Klockan står still");
+      expect(paused).toContain(">06:00<");
+      const silent = show({ ...current, leader_silent: true });
+      expect(silent).toContain("Inga nya besked");
+      const lost = show(current, true);
+      expect(lost).toContain("Kontakt saknas");
+      for (const last of [silent, lost]) {
+        expect(last).toContain("Senast");
+        expect(last).toContain(">06:00<");
+        expect(last).not.toMatch(/06:02|Klockan går|Klockan står still|Hämtar/);
+      }
+    }
+  });
+
   it("keeps the last reading through either break without changing the running clock", () => {
     const last = picture({ view: "clock_digital" });
     const show = (shown: ScreenPicture, offline = false) => renderToStaticMarkup(
@@ -288,6 +314,62 @@ describe("screen polling (SKARM-01, SKARM-02, SKARM-09, SKARM-15)", () => {
     const stopped = { ...last, clock: { ...last.clock, running: false }, stop_reason: "Lunch" };
     expect(show(stopped, true)).not.toMatch(/Lunch|Klockan står still/);
     expect(show(stopped)).toContain("Lunch");
+  });
+
+  it("treats a lost or unusable registration reply differently from a rejected code", async () => {
+    const signal = new AbortController().signal;
+    const login = { name: "Torget", code: "123456" };
+    const reply = vi.fn<typeof fetch>();
+    vi.stubGlobal("fetch", reply);
+    try {
+      for (const body of ["{", "null", "{}", '{"session_key":42}', '{"session_key":" "}']) {
+        reply.mockImplementation(async () => new Response(body, { status: 201 }));
+        expect(await join(login, signal)).toBeNull();
+        expect(await joinOutput(2, signal)).toEqual({ retry: "Hubben svarar inte." });
+      }
+      reply.mockResolvedValueOnce(new Response("", { status: 502 }));
+      expect(await join(login, signal)).toBeNull();
+      reply.mockResolvedValueOnce(Response.json({ detail: "Koden finns inte." }, { status: 404 }));
+      expect(await join(login, signal)).toEqual({ problem: "Koden finns inte." });
+      reply.mockResolvedValueOnce(new Response("", { status: 403 }));
+      expect(await joinOutput(1, signal)).toEqual({ form: true });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("releases a stalled map or image decode, giving each layer four intervals", async () => {
+    vi.useFakeTimers();
+    try {
+      const loads = new RefreshGenerations();
+      const current = loads.start();
+      const slowLayer = () => loads.read(() => new Promise<string>(resolve => setTimeout(() => resolve("dial"), 6500)));
+      const dial = slowLayer();
+      await vi.advanceTimersByTimeAsync(6500);
+      expect(await dial).toBe("dial");
+      const minute = slowLayer();
+      await vi.advanceTimersByTimeAsync(6500);
+      expect(await minute).toBe("dial");
+      const abort = vi.fn();
+      const stuck = loads.read(signal => {
+        signal.addEventListener("abort", abort);
+        return new Promise<string>(() => {});
+      });
+      await vi.advanceTimersByTimeAsync(7999);
+      expect(abort).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(abort).toHaveBeenCalledOnce();
+      expect(await stuck).toBeNull();
+      expect(current()).toBe(true);
+      const old = loads.read(() => new Promise<string>(() => {}));
+      loads.start();
+      expect(await old).toBeNull();
+      expect(current()).toBe(false);
+      expect(await loads.read(async () => "new map")).toBe("new map");
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("ignores delayed A after newer B and invalidates B on disconnect", async () => {
