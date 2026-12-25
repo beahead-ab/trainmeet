@@ -428,6 +428,9 @@ describe("Hjälp och fel and the app switcher (KONTO-06, KONTO-38)", () => {
     expect(html).toContain('for="hjalp-text"');
     expect(html).toContain("Bra att veta");
     expect(html).toContain("säg till trafikledningen först");
+    // How long a sign-in and a withdrawn role last on a Pi without internet (KONTO-37).
+    expect(html).toContain("gäller inloggningen i 30 dagar");
+    expect(html).toContain("En roll som tas bort i TrainMeet ID gäller där tills dess, eller tills Pi:n får internet.");
   });
 
   it("reads the app from the link, and never an app that does not exist", () => {

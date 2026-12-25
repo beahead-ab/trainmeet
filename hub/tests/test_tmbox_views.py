@@ -446,8 +446,19 @@ def test_a_20x4_waiting_for_a_place_says_so_on_four_rows(lab: Lab) -> None:
     lab.boxes["new"] = box
     frame = lab.view().frame(box)
     assert (frame["rows"], frame["cols"]) == (4, 20)
-    assert frame["lines"] == [idle("VÄNTAR PÅ"), idle("TILLDELNING"), BLANK, BLANK]
+    assert frame["lines"] == [idle("VÄNTAR PÅ"), idle("TILLDELNING"), BLANK, idle("Box 7")]
     Frame.model_validate(frame)
+
+
+def test_a_waiting_name_the_box_cannot_draw_whole_is_left_to_klienter(lab: Lab) -> None:
+    """A code is never cut (BOX-04): then the picture only says what it waits for."""
+    for name in ("Kraków vid fönstret", "Boxen i hörnet vid kaffet"):
+        small = Box(client_id="box-new", name=name)
+        lab.boxes["new"] = small
+        assert lab.view().frame(small)["lines"] == [idle("VÄNTAR PÅ", 16), idle("TILLDELNING", 16)]
+        tall_box = Box(client_id="box-new", name=name, rows=4, cols=20)
+        lab.boxes["new"] = tall_box
+        assert lab.view().frame(tall_box)["lines"][3] == BLANK
 
 
 # --- The five languages (Q7) -------------------------------------------------------------
@@ -514,5 +525,5 @@ def test_the_waiting_box_speaks_its_language(lab: Lab) -> None:
     box = Box(client_id="box-new", name="Box 7", language="de")
     lab.boxes["new"] = box
     frame = lab.view().frame(box)
-    assert frame["lines"] == [idle("WARTE AUF", 16), idle("ZUWEISUNG", 16)]
+    assert frame["lines"] == [idle("BOX ZUORDNEN", 16), idle("Box 7", 16)]
     assert frame["status"].startswith("Box 7 wartet")

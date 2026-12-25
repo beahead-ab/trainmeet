@@ -553,6 +553,7 @@ function HelpView({ t, email, search, version, send }: { t: T; email: string; se
         <h2 id="bra-att-veta">{t("helpGood")}</h2>
         <p>{t("helpMeet")}</p>
         <p>{t("helpWho")}</p>
+        <p>{t("helpTicket")}</p>
       </section>
     </div>
   );
