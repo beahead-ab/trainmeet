@@ -114,14 +114,14 @@ def test_without_an_answer_the_contact_is_lost_after_15_seconds(
     clock[0] += timedelta(seconds=16)
     seen = h.round()
     assert seen.tellurian is not None and seen.tellurian.contact == "lost"
-    assert seen.tellurian.problem == "Tellurian Dispatch svarar inte på adressen."
+    assert seen.tellurian.problem == "Den andra trafikledningen svarar inte på adressen."
 
 
 def test_a_tellurian_that_does_not_answer_is_not_saved(h: Hub) -> None:
     refused = h.save(mode="shadow", address="http://127.0.0.1:9", test_instance=True)
     assert (refused.status_code, refused.json()["detail"]) == (
         422,
-        "Tellurian Dispatch svarar inte på adressen.",
+        "Den andra trafikledningen svarar inte på adressen.",
     )
     assert h.client.get(SETTINGS).json()["mode"] == "off"
 

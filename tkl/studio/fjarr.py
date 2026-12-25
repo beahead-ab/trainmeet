@@ -42,13 +42,22 @@ a station (RS13).
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from functools import lru_cache
 from itertools import pairwise
 from typing import Final
 
 from contracts.common import Side
-from contracts.station_model import PanelFunctionType, StationModel
+from contracts.station import OverviewGap
+from contracts.station_model import (
+    PanelFunctionType,
+    Position,
+    StationModel,
+    Switch,
+    SwitchControl,
+    SwitchType,
+)
 from contracts.station_outside import (
     Automat,
     AutomatKind,
@@ -59,12 +68,13 @@ from contracts.station_outside import (
     OverviewTrack,
     RemoteRoute,
     RouteDirection,
+    StationOutside,
 )
 from contracts.tkl import Panel, TklAutomatSpec, TklFjarrChoice, TklRemoteCandidate
 from tkl.stallverk.plant import MAINS, Chain, Plant, Way
 from tkl.standard import PointKind, RouteKind
 from tkl.standard.outside import OutsideError, Remote, _ids, outside_id, panel_of
-from tkl.studio.overview import Run, draw
+from tkl.studio.overview import Drawing, Point, Run, Stretch, draw
 
 MOST_PARTS: Final = 4
 """How many routes a remote route may be laid through: in or out over the signals between."""
@@ -486,6 +496,99 @@ def _laid_runs(candidate: Candidate, runs: dict[str, list[Run]]) -> list[tuple[R
 
 def overview_of(plant: Plant, panel: Panel, routes: Sequence[Candidate]) -> OverviewDrawing:
     """The overview of the catalogue's routes (FR31, FR48), on its own grid."""
+    return _overview(plant, panel, routes)[0]
+
+
+@dataclass(frozen=True)
+class _Leg:
+    """Station private. A switch setting that leaves a gap at the end of one public stroke."""
+
+    part: str
+    position: Position
+    stroke: str
+    end: Side
+
+
+def _legs(plant: Plant, drawing: Drawing, ids: dict[int, str]) -> tuple[_Leg, ...]:
+    """Only unambiguous three-way junctions left in the compact drawing (FR31, FR36).
+
+    A line in Studio can have been moved or combined with its neighbour. Match the three
+    incident pieces, never coordinates in the original panel. A crossing is not a switch.
+    """
+    # Two facing switches may share a trunk. Keep both and match the legs at each end.
+    forks: dict[str, list[Switch]] = {}
+    for switch in plant.model.switches:
+        if (
+            switch.type in (SwitchType.ORDINARY, SwitchType.Y)
+            and switch.control == SwitchControl.TKL
+            and switch.trunk
+        ):
+            forks.setdefault(switch.trunk, []).append(switch)
+    found: dict[str, list[_Leg]] = {}
+    junctions: dict[Point, list[Stretch]] = {}
+    for stroke in drawing.stretches:
+        for tip in stroke.ends:
+            junctions.setdefault(tip, []).append(stroke)
+    for point, here in junctions.items():
+        if len(here) != 3:
+            continue
+        by_piece = {piece: stroke for stroke in here for piece, _ in stroke.runs}
+        for trunk in sorted(by_piece.keys() & forks.keys()):
+            for switch in forks[trunk]:
+                if switch.straight not in by_piece or switch.diverging not in by_piece:
+                    continue
+                straight = by_piece[switch.straight]
+                diverging = by_piece[switch.diverging]
+                if len({by_piece[trunk], straight, diverging}) != 3:
+                    continue
+                for off, position in ((straight, Position.MINUS), (diverging, Position.PLUS)):
+                    end = Side.LEFT if off.left is point else Side.RIGHT
+                    found.setdefault(switch.number, []).append(
+                        _Leg(switch.number, position, ids[id(off)], end)
+                    )
+    return tuple(leg for pair in found.values() if len(pair) == 2 for leg in pair)
+
+
+@lru_cache(maxsize=8)
+def _project(
+    plant: Plant, chosen: tuple[str, ...]
+) -> tuple[OverviewDrawing, tuple[_Leg, ...]] | None:
+    """Make the correspondence once per model and catalogue, outside the write transaction."""
+    known = {candidate.id: candidate for candidate in candidates(plant)}
+    if any(key not in known for key in chosen):
+        return None
+    panel = _panel(plant.model)
+    return _overview(plant, panel, [known[key] for key in chosen]) if panel else None
+
+
+def overview_legs(plant: Plant, outside: StationOutside) -> tuple[_Leg, ...]:
+    """The connected outside, not an unshared revision of the same model, owns the stroke ids."""
+    if outside.overview is None or not outside.remote_routes:
+        return ()
+    built = _project(plant, tuple(r.id for r in outside.remote_routes))
+    if built is None or built[0] != outside.overview:
+        return ()
+    return built[1]
+
+
+def overview_gaps(
+    legs: Sequence[_Leg], positions: Mapping[str, Position | None]
+) -> dict[str, OverviewGap]:
+    """What goes over route.state: public stroke ids and their ends only. Never infer a lie
+    from a request, a locked route, or missing feedback."""
+    gaps: dict[str, OverviewGap] = {}
+    for leg in legs:
+        if positions.get(leg.part) != leg.position:
+            continue
+        end: OverviewGap = "left" if leg.end == Side.LEFT else "right"
+        previous = gaps.get(leg.stroke)
+        gaps[leg.stroke] = "both" if previous and previous != end else end
+    return gaps
+
+
+def _overview(
+    plant: Plant, panel: Panel, routes: Sequence[Candidate]
+) -> tuple[OverviewDrawing, tuple[_Leg, ...]]:
     pieces: list[str] = []
     for candidate in routes:
         for way in candidate.chain:
@@ -513,7 +616,7 @@ def overview_of(plant: Plant, panel: Panel, routes: Sequence[Candidate]) -> Over
         [*((x, y) for _, x, y, _ in signals), *exits.values()],
     )
     if not drawing.points:
-        return OverviewDrawing(columns=1, rows=1)
+        return OverviewDrawing(columns=1, rows=1), ()
     tracks: list[OverviewTrack] = []
     links: list[OverviewLink] = []
     ids: dict[int, str] = {}
@@ -554,7 +657,7 @@ def overview_of(plant: Plant, panel: Panel, routes: Sequence[Candidate]) -> Over
         orders[route] = list(dict.fromkeys(found))
     at_signals = drawing.stands[: len(signals)]
     at_exits = drawing.stands[len(signals) :]
-    return OverviewDrawing(
+    overview = OverviewDrawing(
         columns=max(1, drawing.columns),
         rows=drawing.rows,
         tracks=tracks,
@@ -569,6 +672,7 @@ def overview_of(plant: Plant, panel: Panel, routes: Sequence[Candidate]) -> Over
         ],
         routes=orders,
     )
+    return overview, _legs(plant, drawing, ids)
 
 
 def _has_platform(

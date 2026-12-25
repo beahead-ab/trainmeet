@@ -10,7 +10,7 @@ import { t } from "./i18n";
 // left and the day scrolls sideways; drag it with the mouse. Print as PDF on A3, the whole day.
 
 const ZOOM = [1, 2, 3, 4, 6, 7, 8];
-const findingNames = new Map([
+const findingNames = () => new Map([
   ["single_track_conflict", t("Möte på enkelspår")],
   ["track_conflict", t("Två tåg på samma spår")],
   ["close_following", t("Tågen följer tätt")],
@@ -656,7 +656,7 @@ export function GrafPage({ draft, findings, lineVisits, revision, findingId }: G
             ) : marks.length ? (
               marks.map((mark) => {
                 const finding = findings[mark.number - 1];
-                const title = findingNames.get(finding?.code ?? "");
+                const title = findingNames().get(finding?.code ?? "");
                 const minute = mark.minute;
                 return (
                   <li key={mark.number} className={onLine(mark, line) ? undefined : "annan"}>

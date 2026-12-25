@@ -11,6 +11,8 @@ export async function testJag(browser, origin) {
     page.setDefaultTimeout(12000);
     page.on("pageerror", error => errors.push(error.name));
     const changes = [];
+    const saved = Promise.withResolvers();
+    let reads = 0;
     let confirmed = null;
     let offline = false;
     page.on("request", request => {
@@ -20,13 +22,17 @@ export async function testJag(browser, origin) {
     await page.route("**/api/drift/1/drivers/me", async route => {
       const req = route.request();
       const me = await page.evaluate(() => window.lok.state.me);
-      if (req.method() === "GET") return offline
-        ? route.fulfill({ status: 200, body: '{"driver":' })
-        : route.fulfill({ json: confirmed ?? me });
+      if (req.method() === "GET") {
+        reads++;
+        return offline
+          ? route.fulfill({ status: 200, body: '{"driver":' })
+          : route.fulfill({ json: confirmed ?? me });
+      }
       changes.push([req.headers()["x-trainmeet-assignment"], req.postDataJSON()]);
       if (changes.length === 1) return route.fulfill({ status: 503, json: { detail: "Avbrott" } });
       if (changes.length === 4) {
         confirmed = { ...me, ...req.postDataJSON() };
+        await saved.promise;
         offline = true;
         return route.fulfill({ status: 200, headers: { "X-TrainMeet-Assignment": "kim-20" }, body: '{"driver":' });
       }
@@ -84,13 +90,22 @@ export async function testJag(browser, origin) {
     await shot("fokus");
 
     const show = page.getByRole("switch", { name: "Visa mig på kartorna" });
+    const inView = async control => assert.ok(await control.evaluate(el => {
+      const box = el.getBoundingClientRect();
+      const top = document.querySelector(".tm-sidhuvud").getBoundingClientRect().bottom;
+      const menu = document.querySelector(".tm-bottenmeny")?.getBoundingClientRect();
+      return document.activeElement === el && box.top >= top + 2 && box.bottom + 2 <= (menu?.height ? menu.top : innerHeight);
+    }), "Kartvalet ska ha synligt tangentbordsfokus");
     assert.equal(await show.isChecked(), false);
+    await show.evaluate(el => el.scrollIntoView({ block: "center" }));
     await show.press("Space");
     await page.getByText("Nu visas kartvalet som Hubben senast bekräftade.").waitFor();
+    await inView(show);
     assert.equal(await show.isChecked(), false);
     await show.press("Space");
     await page.waitForFunction(() => window.lok.state.me.show_on_map);
     assert.equal(await show.isChecked(), true);
+    await inView(show);
     await shot("kartval");
     await show.press("Space");
     await page.waitForFunction(() => !window.lok.state.me.show_on_map);
@@ -98,18 +113,48 @@ export async function testJag(browser, origin) {
 
     // A broken success and an unreadable GET must not report a false "off".
     await show.press("Space");
+    try {
+      await page.waitForFunction(() => window.lok.state.busy);
+      await inView(show);
+      assert.equal(await show.isDisabled(), true);
+      await page.keyboard.press("Space");
+      assert.equal(await show.isChecked(), false);
+    } finally {
+      saved.resolve();
+    }
     const check = page.getByRole("button", { name: "Hämta kartvalet" });
     await check.waitFor();
+    await page.waitForFunction(() => !window.lok.state.busy);
+    await inView(check);
     assert.equal(await show.count(), 0);
     await page.getByRole("alert").filter({ hasText: "Din ikon kan synas" }).waitFor();
     await shot("okant-kartval");
+    // A second broken read must leave the same button ready for Enter.
+    const before = reads;
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => !window.lok.state.busy);
+    assert.equal(reads, before + 1);
+    await inView(check);
     offline = false;
-    await check.press("Enter");
+    await page.keyboard.press("Enter");
     await show.waitFor();
+    await inView(show);
     assert.equal(await show.isChecked(), true);
+    assert.equal(reads, before + 2);
     assert.equal(changes.length, 4);
     assert.deepEqual(changes[3], ["kim-20", { show_on_map: true }]);
     await page.getByText("Nu visas kartvalet som Hubben senast bekräftade.").waitFor();
+
+    // A reply after Tab should leave the next switch visible and focused.
+    await page.keyboard.press("Tab");
+    const reminder = page.locator(".lok-vaxel input:not([aria-describedby])").first();
+    await reminder.evaluate(el => el.scrollIntoView({ block: "center" }));
+    await inView(reminder);
+    for (const mapFeedback of ["unknown", "reread"]) {
+      await page.evaluate(mapFeedback => window.lok.set({ mapFeedback }), mapFeedback);
+      await (mapFeedback === "unknown" ? check : show).waitFor();
+      await inView(reminder);
+    }
 
     // When another driver arrives on this same screen, discard the edit.
     await rename.press("Enter");

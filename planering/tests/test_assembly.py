@@ -4,13 +4,16 @@ differ, the map, and the assembly as the package's attachment for the Pi (CAD-12
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from itertools import pairwise
 from pathlib import Path
+from typing import Any
 from uuid import UUID
 
 import pytest
 
+import planering.store
 from contracts.meet import (
     Clock,
     MapPoint,
@@ -30,6 +33,7 @@ from contracts.planning import (
     AssemblyThrough,
     Certainty,
     ConfirmChange,
+    Draft,
     Fact,
     ImportReport,
     ImportResult,
@@ -457,6 +461,45 @@ def test_a_section_the_assembly_has_no_tracks_for_is_a_question(planning: Planni
     assert [a.value for a in question.alternatives] == [assembly.PLAN]
     assert "s2" not in {length.section for length in draft.lengths}
     assert draft.package is not None and len(draft.package.sections) == 3  # the plan's stays
+
+
+@pytest.mark.parametrize("cad", [False, True])
+def test_a_different_result_needs_a_new_review_even_on_the_same_revision(
+    planning: Planning, monkeypatch: pytest.MonkeyPatch, cad: bool
+) -> None:
+    meet = planned(planning)
+    before = planning.draft(meet)
+    sources = planning.sources(meet)
+    if cad:
+        src = cad_source()
+        preview = planning.stage_assembly(meet, src, b"new", layout(), revision=before.revision)
+    else:
+        src = json_source("b")
+        preview = planning.preview(
+            meet, src, b"new", json_result(src), {"page": ("old", "new")}, revision=before.revision
+        )
+    assert preview.sections.removed == 0
+
+    # A different Hubb release replays the planner's changes differently on the same input.
+    replay = planering.store._replay
+
+    def loses_section(draft: Draft, answers: Mapping[str, str], **options: Any) -> Draft:
+        fresh = replay(draft, answers, **options)
+        assert fresh.package is not None
+        shorter = fresh.package.model_copy(update={"sections": fresh.package.sections[:-1]})
+        return fresh.model_copy(update={"package": shorter})
+
+    with monkeypatch.context() as patch:
+        patch.setattr(planering.store, "_replay", loses_section)
+        with pytest.raises(PlanningError, match="väntar inte"):
+            Planning(planning.path).apply(meet, src.id, preview.review)
+    assert planning.draft(meet) == before
+    assert planning.sources(meet) == sources
+    assert planning.chosen_transcript("old") == "old"
+    saved = Planning(planning.path).apply(meet, src.id, preview.review)
+    assert saved.package is not None and len(saved.package.sections) == 3
+    assert saved.revision == before.revision + 1
+    assert planning.chosen_transcript("old") == ("old" if cad else "new")
 
 
 def test_the_same_assembly_again_changes_nothing_and_a_new_one_takes_its_place(

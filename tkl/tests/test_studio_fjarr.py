@@ -11,18 +11,20 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from contracts.station_model import StationModel, to_json
+from contracts.station_model import Position, StationModel, SwitchControl, to_json
 from contracts.station_outside import (
     AutomatKind,
     OverviewDrawing,
     RouteDirection,
     StationOutside,
 )
-from contracts.tkl import TklAutomatSpec, TklFjarrChoice, TklFjarrStudio
+from contracts.tkl import TklAutomatSpec, TklFieldMode, TklFjarrChoice, TklFjarrStudio
+from tkl.loconet.objects import SwitchReported
 from tkl.stallverk import Interlocking, plant_of
 from tkl.stallverk.plant import MAINS
 from tkl.standard import RouteKind, outside_of
 from tkl.standard.outside import Remote
+from tkl.station_remote import known_positions
 from tkl.studio import fjarr
 from tkl.tests.test_app import API, set_up, tkl
 from tkl.tests.test_app_stallverk import model as made_up
@@ -328,3 +330,55 @@ def test_provbanan_draws_its_remote_station_as_the_model_does() -> None:
     unnamed = [{**d, "exits": [{**e, "exit": ""} for e in d["exits"]]} for d in drawings]
     here = outside["overview"]
     assert {**here, "exits": [{**e, "exit": ""} for e in here["exits"]]} in unnamed
+
+
+@pytest.mark.parametrize("station", STATIONS)
+def test_overview_positions_only_use_the_public_drawing(station: str) -> None:
+    """FR48, TKL7: all ordinary forks with three visible legs, also two sharing a trunk.
+    Gaps are pairs of public stroke and end. No address or switch number leaves the station."""
+    model = reference(station)
+    plant = plant_of(model)
+    routes = fjarr.candidates(plant)
+    remote = fjarr.remote_of(plant, TklFjarrChoice(routes=[c.id for c in routes]))
+    outside = outside_of(model, model.station_id, model.name, remote=remote)
+    overview = outside.overview
+    assert overview is not None
+    legs = fjarr.overview_legs(plant, outside)
+    reached = {p for route in routes for way in route.chain for p in way.pieces}
+    reached.update(p for route in routes for p in plant.exits[route.exit].pieces)
+    visible = {
+        switch.number
+        for switch in model.switches
+        if switch.control == SwitchControl.TKL
+        and switch.trunk in reached
+        and switch.straight in reached
+        and switch.diverging in reached
+    }
+    assert {leg.part for leg in legs} == visible
+    public = {t.id for t in overview.tracks} | {link.id for link in overview.links}
+    assert fjarr.overview_gaps(legs, {}) == {}
+    for part in visible:
+        straight = fjarr.overview_gaps(legs, {part: Position.PLUS})
+        diverging = fjarr.overview_gaps(legs, {part: Position.MINUS})
+        assert len(straight) == len(diverging) == 1
+        assert straight != diverging and set(straight | diverging) <= public
+        assert fjarr.overview_gaps(legs, {part: None}) == {}
+    # Do not project a newly edited panel onto an older outside with different geometry.
+    other = overview.model_copy(update={"columns": overview.columns + 1})
+    assert not fjarr.overview_legs(plant, outside.model_copy(update={"overview": other}))
+    assert not fjarr.overview_legs(plant, outside.model_copy(update={"overview": None}))
+
+
+def test_a_level_three_station_only_shows_confirmed_switches_on_the_overview() -> None:
+    it = Interlocking(plant_of(made_up().model_copy(update={"level": 3})))
+    part = next(iter(it.positions))
+    assert not known_positions(it)
+    assert it.field_connect(TklFieldMode.PRETEND).accepted
+    assert known_positions(it)[part] is None
+    reported = Position.MINUS if it.positions[part] == Position.PLUS else Position.PLUS
+    it.field_reports([SwitchReported(part, reported)])
+    assert known_positions(it)[part] == reported
+    it.field_reports([SwitchReported(part, None)])
+    assert known_positions(it)[part] is None
+    it.field_connect(None)
+    assert not known_positions(it)

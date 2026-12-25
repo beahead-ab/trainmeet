@@ -3373,6 +3373,38 @@
         ]
       }
     },
+    "/api/hub/language": {
+      "post": {
+        "operationId": "setHubLanguage",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.hub-1.info"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/trainmeet.hub-1.language"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "clientKey": []
+          }
+        ]
+      }
+    },
     "/api/hub/pin": {
       "post": {
         "operationId": "changePin",
@@ -11026,6 +11058,21 @@
             "title": "Locked",
             "type": "array"
           },
+          "gaps": {
+            "description": "Glipa i en spårbit eller ett streck i utsidans översikt, till vänster, höger eller på båda sidor. Inga växelnummer eller adresser. Tomt utan kända lägen.",
+            "patternProperties": {
+              "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$": {
+                "enum": [
+                  "left",
+                  "right",
+                  "both"
+                ],
+                "type": "string"
+              }
+            },
+            "title": "Gaps",
+            "type": "object"
+          },
           "automats": {
             "items": {
               "$ref": "#/components/schemas/trainmeet.station-1.command.AutomatOn"
@@ -13227,6 +13274,21 @@
             },
             "title": "Locked",
             "type": "array"
+          },
+          "gaps": {
+            "description": "Glipa i en spårbit eller ett streck i utsidans översikt, till vänster, höger eller på båda sidor. Inga växelnummer eller adresser. Tomt utan kända lägen.",
+            "patternProperties": {
+              "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$": {
+                "enum": [
+                  "left",
+                  "right",
+                  "both"
+                ],
+                "type": "string"
+              }
+            },
+            "title": "Gaps",
+            "type": "object"
           },
           "automats": {
             "items": {
@@ -15689,6 +15751,21 @@
             "title": "Locked",
             "type": "array"
           },
+          "gaps": {
+            "description": "Glipa i en spårbit eller ett streck i utsidans översikt, till vänster, höger eller på båda sidor. Inga växelnummer eller adresser. Tomt utan kända lägen.",
+            "patternProperties": {
+              "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$": {
+                "enum": [
+                  "left",
+                  "right",
+                  "both"
+                ],
+                "type": "string"
+              }
+            },
+            "title": "Gaps",
+            "type": "object"
+          },
           "automats": {
             "items": {
               "$ref": "#/components/schemas/trainmeet.station-1.snapshot.AutomatOn"
@@ -17858,6 +17935,21 @@
             },
             "title": "Locked",
             "type": "array"
+          },
+          "gaps": {
+            "description": "Glipa i en spårbit eller ett streck i utsidans översikt, till vänster, höger eller på båda sidor. Inga växelnummer eller adresser. Tomt utan kända lägen.",
+            "patternProperties": {
+              "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$": {
+                "enum": [
+                  "left",
+                  "right",
+                  "both"
+                ],
+                "type": "string"
+              }
+            },
+            "title": "Gaps",
+            "type": "object"
           },
           "automats": {
             "items": {
@@ -27151,6 +27243,21 @@
             },
             "title": "Locked",
             "type": "array"
+          },
+          "gaps": {
+            "description": "Glipa i en spårbit eller ett streck i utsidans översikt, till vänster, höger eller på båda sidor. Inga växelnummer eller adresser. Tomt utan kända lägen.",
+            "patternProperties": {
+              "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$": {
+                "enum": [
+                  "left",
+                  "right",
+                  "both"
+                ],
+                "type": "string"
+              }
+            },
+            "title": "Gaps",
+            "type": "object"
           },
           "automats": {
             "items": {
@@ -45500,6 +45607,22 @@
             "title": "Name",
             "type": "string"
           },
+          "default_language": {
+            "anyOf": [
+              {
+                "enum": [
+                  "sv",
+                  "en"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Hubbens grundspråk, om ett har valts. Annars används webbläsarens språk.",
+            "title": "Default Language"
+          },
           "set_up": {
             "description": "Har hubben fått namn och PIN vid första start?",
             "title": "Set Up",
@@ -45702,6 +45825,32 @@
           "name"
         ],
         "title": "Rename",
+        "type": "object"
+      },
+      "trainmeet.hub-1.language": {
+        "additionalProperties": false,
+        "description": "Grundspråk på den här hubben (SYNK-07, ST10). Tomt värde återgår till webbläsarens språk.",
+        "properties": {
+          "language": {
+            "anyOf": [
+              {
+                "enum": [
+                  "sv",
+                  "en"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          }
+        },
+        "required": [
+          "language"
+        ],
+        "title": "LanguageChange",
         "type": "object"
       },
       "trainmeet.hub-1.pin-change": {
@@ -70796,6 +70945,21 @@
             },
             "title": "Locked",
             "type": "array"
+          },
+          "gaps": {
+            "description": "Glipa i en spårbit eller ett streck i utsidans översikt, till vänster, höger eller på båda sidor. Inga växelnummer eller adresser. Tomt utan kända lägen.",
+            "patternProperties": {
+              "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$": {
+                "enum": [
+                  "left",
+                  "right",
+                  "both"
+                ],
+                "type": "string"
+              }
+            },
+            "title": "Gaps",
+            "type": "object"
           },
           "automats": {
             "items": {

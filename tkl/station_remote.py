@@ -44,14 +44,14 @@ from __future__ import annotations
 
 import logging
 import threading
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Final
 from uuid import uuid4
 
 from contracts import station
 from contracts.reasons import Reason
-from contracts.station_model import StationModel
+from contracts.station_model import Position, StationModel
 from contracts.station_outside import RemoteRoute, RouteDirection, StationOutside
 from contracts.tkl import TklAutomatSpec, TklFjarrChoice, TklInterlocking, TklReport
 from tkl.hub_client import HubClient, HubError, Unreachable
@@ -59,7 +59,7 @@ from tkl.stallverk import Interlocking, load, plant_of
 from tkl.stallverk import automats as automat
 from tkl.stallverk.interlocking import Order
 from tkl.store import Connection, TklStore
-from tkl.studio.fjarr import automats_of
+from tkl.studio.fjarr import automats_of, overview_gaps, overview_legs
 from tkl.track_links import outside_track
 
 STEP_SECONDS: Final = 2.0
@@ -98,6 +98,13 @@ class Looked:
     """The controller's answers to the parts and the list done now, by Hubben's seq (FR50)."""
     notes: dict[str, str] = field(default_factory=dict)
     """Why an approval could not be laid yet, by the request it was for (FR50)."""
+
+
+def known_positions(it: Interlocking) -> Mapping[str, Position | None]:
+    """FR48. Never use an order as position feedback at level 3."""
+    if it.level == 3:
+        return it.field.switches if it.field else {}
+    return it.positions
 
 
 def setup_of(store: TklStore, found: str, made: Connection, model: StationModel) -> Setup | None:
@@ -335,6 +342,7 @@ class StationRemote:
         except (Unreachable, HubError):
             return None
         plant = plant_of(model)
+        legs = overview_legs(plant, setup.outside)
         pending = {a.seq for a in snapshot.remote.part_answers}
         pending |= {a.seq for a in snapshot.remote.ready_asks}
         pending |= {a.seq for a in snapshot.remote.ring_answers}
@@ -349,6 +357,8 @@ class StationRemote:
             it = load(plant, revision, body)
             looked = look(it, snapshot, setup, done)
             state = automat.route_state(it, setup.catalogue, setup.specs)
+            if legs:
+                state = state.model_copy(update={"gaps": overview_gaps(legs, known_positions(it))})
             orders = it.take_orders()
             kept = it.view() if it.revision != revision else None
             return kept, (looked, state, orders)

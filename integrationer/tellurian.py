@@ -575,12 +575,12 @@ _DRIFT_WORDS: Final = {
     "departed": "avgått",
 }
 PROBLEMS: Final = {
-    "unreachable": "Tellurian Dispatch svarar inte på adressen.",
-    "timeout": "Tellurian Dispatch svarade inte i tid.",
-    "redirect": "Tellurian Dispatch skickade vidare till en annan adress. Det följs inte.",
-    "too_large": "Svaret från Tellurian Dispatch var för stort.",
-    "bad_json": "Svaret från Tellurian Dispatch gick inte att läsa.",
-    "bad_shape": "Svaret från Tellurian Dispatch hade oväntad form.",
+    "unreachable": "Den andra trafikledningen svarar inte på adressen.",
+    "timeout": "Den andra trafikledningen svarade inte i tid.",
+    "redirect": "Den andra trafikledningen skickade vidare till en annan adress. Det följs inte.",
+    "too_large": "Svaret från den andra trafikledningen var för stort.",
+    "bad_json": "Svaret från den andra trafikledningen gick inte att läsa.",
+    "bad_shape": "Svaret från den andra trafikledningen hade oväntad form.",
     "address_not_local": "Namnet pekar inte på en lokal adress på träffens nät.",
 }
 
@@ -593,8 +593,8 @@ def problem_text(code: str) -> str:
         return PROBLEMS[code]
     status = code.removeprefix("http_")
     if status != code and status.isascii() and status.isdigit():
-        return f"Tellurian Dispatch svarade med fel (HTTP {status})."
-    return "Tellurian Dispatch gick inte att läsa."
+        return f"Den andra trafikledningen svarade med fel (HTTP {status})."
+    return "Den andra trafikledningen gick inte att läsa."
 
 
 def _open_in_drift(clearance: Clearance | None) -> str | None:
@@ -717,7 +717,9 @@ def shadow(
             elif train == "missing":
                 drift_word = "tåget finns inte"
             if differs:
-                note = f"Tellurian: {_TELLURIAN_WORDS[section.state]}, Drift: {drift_word}."
+                note = (
+                    f"Annan trafikledning: {_TELLURIAN_WORDS[section.state]}, Drift: {drift_word}."
+                )
         return TellurianSection(
             from_code=section.from_code,
             to_code=section.to_code,

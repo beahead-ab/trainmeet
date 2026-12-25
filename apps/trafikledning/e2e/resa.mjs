@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
+import { machineLanguage } from "./grundsprak.mjs";
 import { versionChange } from "./resa-version.mjs";
 import { allChanges } from "./resa-andringar.mjs";
 import { failureNotice } from "./resa-fel.mjs";
@@ -39,6 +40,7 @@ async function exercise() {
     return r.json();
   };
   await post("/api/hub/login", { data: { pin: process.env.PROV_PIN } });
+  await machineLanguage(browser, baseURL, office);
   const before = await get(api + "/now");
   assert.equal(before.meet_id, "provbanan");
   stage("Läs och publicera planen");

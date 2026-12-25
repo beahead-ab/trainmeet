@@ -9,7 +9,7 @@ import { TraffarVy, wayOf } from "./Installningar";
 import { copySaid, DinaStationerVy, Inloggning, KontoradVy, LOGIN } from "./Konto";
 import { stationPage, StationskortVy } from "./Stationskort";
 import { leaveQuestion } from "./arbetskopia";
-import { PROV_SAID, ProvChip, ProvRad } from "./Provmarkering";
+import { trialDescription, ProvChip, ProvRad } from "./Provmarkering";
 
 /** The elements of a view's own tree; nested components are left as they are. */
 function elements(node: ReactNode): ReactElement<Record<string, unknown>>[] {
@@ -285,7 +285,7 @@ describe("The meets through the relay, and PROV (TKLMOLN-03, TKLMOLN-11)", () =>
     const chip = renderToStaticMarkup(<ProvChip />);
     expect(chip).toContain('class="tm-chip prov"');
     expect(chip).toContain(">PROV<");
-    expect(chip).toContain(`title="${PROV_SAID}"`);
+    expect(chip).toContain(`title="${trialDescription()}"`);
     const row = renderToStaticMarkup(<ProvRad hub="Molnet" />);
     expect(row).toContain('<span class="prov-markering">PROV</span>');
     expect(row).toContain("Provkörning i Provbanan på Molnet, skild från den riktiga träffen.");

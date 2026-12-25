@@ -39,8 +39,8 @@ export type BridgeApi = {
 };
 
 export const TKL = "/api/tkl/1";
-export const OWNED = t("Decket sköts av TKL över USB.");
-export const NOT_HERE = t("Ett riktigt Stream Deck kopplas in i Chrome eller Edge. Den här webbläsaren kan inte prata med USB-enheter (WebHID); decket på skärmen fungerar ändå.");
+export const usbConnection = () => t("Decket sköts av TKL över USB.");
+export const browserSupport = () => t("Ett riktigt Stream Deck kopplas in i Chrome eller Edge. Den här webbläsaren kan inte prata med USB-enheter (WebHID); decket på skärmen fungerar ändå.");
 const SWIPE = 40;
 const BLINK = 500;
 const TICK = 100;
@@ -475,7 +475,7 @@ export async function connect(decks: HidDeck[], api: BridgeApi, onChange: (bridg
     try {
       const how = await bridge.start();
       if (how === "owned") {
-        said.push(`${bridge.name}: ${OWNED}`);
+        said.push(`${bridge.name}: ${usbConnection()}`);
         continue;
       }
       released.delete(bridge.serial);

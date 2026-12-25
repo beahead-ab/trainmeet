@@ -15,7 +15,7 @@ import { decimal, t } from "./i18n";
 
 export type Tool = "paint" | "erase" | "fill";
 
-export const TOOLS: [Tool, string, string][] = [
+export const landscapeTools = (): [Tool, string, string][] => [
   ["paint", t("Måla"), t("Måla en yta med penseln")],
   ["erase", t("Sudda"), t("Sudda bort en yta, till exempel en skugga som blivit en buske")],
   ["fill", t("Fyll"), t("Fyll en sammanhängande yta")],
@@ -365,7 +365,7 @@ export function LandskapView(props: ViewProps) {
     <section className={editable ? "cad-landskap" : "cad-landskap las"} aria-label={t("Landskapet")}>
       {editable ? (
         <div className="cad-verktyg" role="toolbar" aria-label={t("Verktyg för landskapet")}>
-          {TOOLS.map(([key, label, title]) => (
+          {landscapeTools().map(([key, label, title]) => (
             <button key={key} type="button" aria-pressed={tool === key} title={title} onClick={() => props.onTool?.(key)}>
               {label}
             </button>

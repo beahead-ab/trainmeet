@@ -4,12 +4,12 @@
 
 import { t } from "./i18n";
 
-export const PROV_SAID = t("Provkörning i Provbanan, skild från den riktiga träffen. Inget här går till träffen.");
+export const trialDescription = () => t("Provkörning i Provbanan, skild från den riktiga träffen. Inget här går till träffen.");
 
 /** PROV in the header, beside the hub's chip. */
 export function ProvChip() {
   return (
-    <span className="tm-chip prov" title={PROV_SAID} aria-label={t("Provkörning")}>
+    <span className="tm-chip prov" title={trialDescription()} aria-label={t("Provkörning")}>
       {t("PROV")}
     </span>
   );

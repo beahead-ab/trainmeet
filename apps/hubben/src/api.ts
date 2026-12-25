@@ -4,7 +4,7 @@
 // pages never see; without it a page only looks (S1).
 import type { components } from "../../../contracts/types";
 import { LANGUAGE, languageHeaders, t } from "./i18n";
-import { WEEKDAYS } from "./traff";
+import { weekdayLabels } from "./traff";
 
 type Schemas = components["schemas"];
 export type HubInfo = Schemas["trainmeet.hub-1.info"];
@@ -101,7 +101,7 @@ function validSummary(row: MeetSummary) {
     && Array.isArray(versions) && versions.every(v => Number.isSafeInteger(v?.number) && v.number > 0
       && typeof v.published === "string" && Number.isFinite(Date.parse(v.published)))
     && !!start_days && typeof start_days === "object" && !Array.isArray(start_days)
-    && Object.values(start_days).every(day => WEEKDAYS.some(([key]) => day === key));
+    && Object.values(start_days).every(day => weekdayLabels().some(([key]) => day === key));
 }
 
 async function meetNetwork(change?: Partial<MeetWifiChange>): Promise<MeetWifi> {
@@ -134,6 +134,8 @@ export const hub = {
   logInAgain: () => call<unknown>("/api/hub/id/again", {}, {}, changedLogin),
   // På den här hubben (SYNK-07): the hub's name, and a new PIN with the current one first.
   rename: (name: string) => call<HubInfo>("/api/hub/name", { name }),
+  defaultLanguage: (language: Schemas["trainmeet.hub-1.language"]["language"]) =>
+    call<HubInfo>("/api/hub/language", { language }),
   changePin: (pin: string, newPin: string) => call<unknown>("/api/hub/pin", { pin, new_pin: newPin }),
   /** Logga ut; after a login with ID the browser goes to ID to log out there too (KONTO-01). */
   logOut: () => call<LoggedOut>("/api/hub/logout", {}, {}, changedLogin),

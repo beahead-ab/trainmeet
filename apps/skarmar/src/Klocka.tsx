@@ -11,13 +11,13 @@ export { handAngles, type HandMotion } from "@trainmeet/hubben";
 // and the hands turn about the centre, in light and in dark (F13, ärende 64).
 
 const DAYS: Record<ScreenPicture["traffic_day"], string> = {
-  mon: t("Måndag"),
-  tue: t("Tisdag"),
-  wed: t("Onsdag"),
-  thu: t("Torsdag"),
-  fri: t("Fredag"),
-  sat: t("Lördag"),
-  sun: t("Söndag"),
+  get mon() { return t("Måndag"); },
+  get tue() { return t("Tisdag"); },
+  get wed() { return t("Onsdag"); },
+  get thu() { return t("Torsdag"); },
+  get fri() { return t("Fredag"); },
+  get sat() { return t("Lördag"); },
+  get sun() { return t("Söndag"); },
 };
 
 /** Drift's game day may continue past midnight until Starta ny dag (F7). */

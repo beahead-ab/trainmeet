@@ -122,6 +122,17 @@ describe("TMBox web (BOXWEB-01, BOXWEB-10)", () => {
     expect(html).not.toContain("Väntar på station");
   });
 
+  it("keeps every LCD cell including trailing spaces and the arrows (BOXWEB-13)", () => {
+    for (const [rows, cols] of [[2, 16], [4, 20]] as const) {
+      const lines = [" Ån → 34", "56 ← Öa", "Ää ö", "B: Åter"].slice(0, rows).map(text => text.padEnd(cols));
+      const picture = { ...frame, rows, cols, lines: lines.map(text => text.normalize("NFD")) };
+      const html = render({ session, frame: picture });
+      const cells = [...html.matchAll(/<span class="lcd-cell"[^>]*>([^<]*)<\/span>/g)].map(cell => cell[1]);
+      expect(cells).toEqual([...lines.join("")]);
+      expect((html.match(/class="lcd-row"/g) ?? []).length).toBe(rows);
+    }
+  });
+
   it("is built as the old web box: tmbox-case > lcd-frame > lcd, and 16 keys with A–D as function keys", () => {
     const html = render({ session, frame });
     expect(html).toContain('<div class="tmbox-case"><div class="lcd-frame"><div id="lcd" class="lcd" role="img"');

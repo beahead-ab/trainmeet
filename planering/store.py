@@ -487,8 +487,9 @@ class Planning:
                         for page, (basis, work) in pages.items()
                     ),
                 )
-            review = _stage(db, draft, source, body, result)
-            return compare.preview(draft, _laid_in(draft, source, result), source, result, review)
+            fresh = _laid_in(draft, source, result)
+            review = _stage(db, draft, source, body, result, fresh)
+            return compare.preview(draft, fresh, source, result, review)
 
     def stage_station(
         self,
@@ -513,7 +514,7 @@ class Planning:
                 )
             report = ImportReport(source=source.id, level=draft.report.level if draft.report else 4)
             result = ImportResult(package=draft.package, report=report)
-            return _stage(db, draft, source, body, result)
+            return _stage(db, draft, source, body, result, None)
 
     def stage_assembly(
         self,
@@ -537,11 +538,8 @@ class Planning:
                     "Lägg till planeringsfilen eller stationslistorna först. Anläggningen ger "
                     "längder och platser till deras sträckor och driftplatser."
                 )
-            before = draft.assembly
-            same = before is not None and any(
-                s.id == before.source and s.sha256 == source.sha256 for s in draft.sources
-            )
-            fresh = draft if same else _with_assembly(draft, source, layout)
+            fresh = _with_assembly(draft, source, layout)
+            same = fresh is draft
             given = len(fresh.lengths)
             matched = sum(1 for f in fresh.facts if f.ref.endswith(".modules"))
             notes = [
@@ -557,7 +555,7 @@ class Planning:
             level = max([s.level for s in draft.sources] or [source.level])
             report = ImportReport(source=source.id, level=level, notes=notes)
             result = ImportResult(package=draft.package, report=report)
-            review = _stage(db, draft, source, body, result, layout)
+            review = _stage(db, draft, source, body, result, fresh, layout)
             preview = compare.preview(draft, fresh, source, result, review)
             return preview.model_copy(update={"lengths": 0 if same else given})
 
@@ -585,27 +583,39 @@ class Planning:
             if row is None:
                 raise PlanningError("Underlaget väntar inte längre. Lägg till det igen.")
             source = Source.model_validate_json(row[0])
-            expected = _source_review(meet_id, draft.revision, row[0], row[2], row[3] or "")
-            if source.id != source_id or review.fingerprint != expected.fingerprint:
+            if source.id != source_id:
+                raise PlanningError("Underlaget väntar inte längre. Lägg till det igen.")
+            if source.kind == SourceKind.STATION_OUTSIDE:
+                fresh = None  # The station review only presents the outside.
+            elif source.kind == SourceKind.CAD_ASSEMBLY:
+                if row[3] is None:
+                    raise PlanningError("Anläggningen väntar inte längre. Lägg till den igen.")
+                fresh = _with_assembly(draft, source, AssemblyLayout.model_validate_json(row[3]))
+            else:
+                fresh = _laid_in(draft, source, ImportResult.model_validate_json(row[2]))
+            expected = _source_review(draft, row[0], row[2], row[3] or "", fresh)
+            if review.fingerprint != expected.fingerprint:
                 raise PlanningError("Underlaget väntar inte längre. Lägg till det igen.")
             db.execute("DELETE FROM pending WHERE meet_id=?", (meet_id,))
-            if source.kind == SourceKind.STATION_OUTSIDE:
+            if fresh is None:
                 return self._add_station(db, meet_id, source, bytes(row[1]))
             if source.kind == SourceKind.CAD_ASSEMBLY:
                 db.execute("DELETE FROM pending_assembly WHERE meet_id=?", (meet_id,))
-                if row[3] is None:
-                    raise PlanningError("Anläggningen väntar inte längre. Lägg till den igen.")
-                layout = AssemblyLayout.model_validate_json(row[3])
-                return self._add_assembly(db, meet_id, source, bytes(row[1]), layout)
-            result = ImportResult.model_validate_json(row[2])
-            # Only applying a reviewed preview makes an explicit new transcription
-            # the default for later imports. Previewing it never changes the draft.
-            db.execute(
-                "INSERT OR REPLACE INTO transcript_choice SELECT basis, work FROM transcript_page "
-                "WHERE meet_id=? AND source_id=?",
-                (meet_id, source_id),
-            )
-            return self._add(db, meet_id, source, bytes(row[1]), result)
+                if fresh is draft:
+                    return draft
+                # CAD-12: the assembly goes with the version to the Pi as an attachment.
+                db.execute(
+                    "INSERT OR IGNORE INTO attachment_file VALUES (?, ?, ?, ?)",
+                    (source.sha256, assembly.MEDIA_TYPE, row[1], datetime.now(UTC).timestamp()),
+                )
+            else:
+                # Only a reviewed import can make a new transcription the default.
+                db.execute(
+                    "INSERT OR REPLACE INTO transcript_choice "
+                    "SELECT basis, work FROM transcript_page WHERE meet_id=? AND source_id=?",
+                    (meet_id, source_id),
+                )
+            return self._add(db, draft, source, bytes(row[1]), fresh)
 
     def _add_station(
         self, db: sqlite3.Connection, meet_id: str, source: Source, body: bytes
@@ -646,56 +656,28 @@ class Planning:
             update={"stations": [*stations, kept], "sources": [*sources, source]}
         )
 
-    def _add_assembly(
-        self,
-        db: sqlite3.Connection,
-        meet_id: str,
-        source: Source,
-        body: bytes,
-        layout: AssemblyLayout,
-    ) -> Draft:
-        """CAD:s anläggning among the sources (CAD-11): kept as it came, also beside the package
-        as its attachment, so that it goes with the versions to the Pi (CAD-12). The same
-        assembly again changes nothing; a new one takes the place of the one before."""
-        draft = self._draft(db, meet_id)
-        before = draft.assembly
-        if before is not None and any(
-            s.id == before.source and s.sha256 == source.sha256 for s in draft.sources
-        ):
-            return draft
-        for old in [s for s in draft.sources if s.kind == SourceKind.CAD_ASSEMBLY]:
-            db.execute("DELETE FROM source_file WHERE meet_id=? AND source_id=?", (meet_id, old.id))
-        db.execute(
-            "INSERT OR REPLACE INTO source_file VALUES (?, ?, ?)", (meet_id, source.id, body)
-        )
-        db.execute(
-            "INSERT OR IGNORE INTO attachment_file VALUES (?, ?, ?, ?)",
-            (source.sha256, assembly.MEDIA_TYPE, body, datetime.now(UTC).timestamp()),
-        )
-        return self._save(db, _with_assembly(draft, source, layout))
-
     def add_source(self, meet_id: str, source: Source, body: bytes, result: ImportResult) -> Draft:
         """A source read by Integrationer comes into the draft at once."""
         with self._transaction() as db:
-            return self._add(db, meet_id, source, body, result)
+            draft = self._draft(db, meet_id)
+            return self._add(db, draft, source, body, _laid_in(draft, source, result))
 
     def _add(
         self,
         db: sqlite3.Connection,
-        meet_id: str,
+        draft: Draft,
         source: Source,
         body: bytes,
-        result: ImportResult,
+        fresh: Draft,
     ) -> Draft:
-        """A new planning file takes the place of the one before; the planner's changes and
-        answers stay (principle 7)."""
-        draft = self._draft(db, meet_id)
+        """Replace the old source and save the exact draft used in the comparison."""
+        meet_id = draft.meet.id
         for old in [s for s in draft.sources if s.kind == source.kind]:
             db.execute("DELETE FROM source_file WHERE meet_id=? AND source_id=?", (meet_id, old.id))
         db.execute(
             "INSERT OR REPLACE INTO source_file VALUES (?, ?, ?)", (meet_id, source.id, body)
         )
-        return self._save(db, _laid_in(draft, source, result))
+        return self._save(db, fresh)
 
     def add_sections(
         self,
@@ -1375,16 +1357,21 @@ class Planning:
         return saved
 
 
-def _source_review(meet: str, revision: int, source: str, result: str, layout: str) -> SourceReview:
-    """Bind the comparison to this meet and the exact records waiting in SQLite.
+def _source_review(
+    draft: Draft, source: str, result: str, layout: str, fresh: Draft | None
+) -> SourceReview:
+    """Bind the comparison to the pending records and the result after replaying local edits.
+    A new Hubb release can replay the same records differently at the same revision.
     A file's id alone can be reused by a new read. JSON contains no literal NULs.
     This is an equality check, not an access credential.
     """
     digest = hashlib.sha256()
-    for part in (meet, str(revision), source, result, layout):
+    for part in (draft.meet.id, str(draft.revision), source, result, layout):
         digest.update(part.encode())
         digest.update(b"\0")
-    return SourceReview(revision=revision, fingerprint=digest.hexdigest())
+    if fresh is not None:
+        digest.update(canonical_json(fresh.model_dump(mode="json")))
+    return SourceReview(revision=draft.revision, fingerprint=digest.hexdigest())
 
 
 def _stage(
@@ -1393,6 +1380,7 @@ def _stage(
     source: Source,
     body: bytes,
     result: ImportResult,
+    fresh: Draft | None,
     layout: AssemblyLayout | None = None,
 ) -> SourceReview:
     meet = draft.meet.id
@@ -1402,7 +1390,7 @@ def _stage(
     db.execute("DELETE FROM pending_assembly WHERE meet_id=?", (meet,))
     if drawing:
         db.execute("INSERT INTO pending_assembly VALUES (?, ?)", (meet, drawing))
-    return _source_review(meet, draft.revision, raw, parsed, drawing)
+    return _source_review(draft, raw, parsed, drawing, fresh)
 
 
 def _reviewed(draft: Draft, revision: int) -> None:
@@ -1750,6 +1738,9 @@ def _laid_in(draft: Draft, source: Source, result: ImportResult) -> Draft:
         let_stand=draft.let_stand,
         stations=draft.stations,
         assembly=draft.assembly,
+        # A newer Hubb may have added fields to this draft before handover (ST21).
+        # Keep them when replacing the imported plan, just as on an ordinary edit.
+        **(draft.model_extra or {}),
     )
     changed = _lay_taken(_replay(fresh, answers, previous=draft, replacing=draft.package))
     # Keep originals only across an identical duty and its exact referenced trains.
@@ -1781,6 +1772,11 @@ def _laid_in(draft: Draft, source: Source, result: ImportResult) -> Draft:
 
 def _with_assembly(draft: Draft, source: Source, layout: AssemblyLayout) -> Draft:
     """The draft with CAD's assembly as its source, in place of any before (CAD-11)."""
+    before = draft.assembly
+    if before is not None and any(
+        s.id == before.source and s.sha256 == source.sha256 for s in draft.sources
+    ):
+        return draft
     sources = [s for s in draft.sources if s.kind != SourceKind.CAD_ASSEMBLY] + [source]
     answers = {q.id: q.answer for q in draft.questions if q.answer is not None}
     updated = draft.model_copy(

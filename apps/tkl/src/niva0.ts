@@ -5,8 +5,11 @@
 import type { Action, CallHere, Clearance, DriverMessage, Neighbour, Outside, SectionHere, Snapshot, TrainOnSection } from "./api";
 import { t } from "./i18n";
 
-export const SIDE: Record<string, string> = { left: t("Väster"), right: t("Öster") };
-export const TRACKS: Record<string, string> = { single: t("enkelspår"), double: t("dubbelspår") };
+export const SIDE: Record<string, string> = { get left() { return t("Väster"); }, get right() { return t("Öster"); } };
+export const TRACKS: Record<string, string> = {
+  get single() { return t("enkelspår"); },
+  get double() { return t("dubbelspår"); },
+};
 
 /** Only for the station's display. Commands and the wiring question need the exit id. */
 export function exitLabel(outside: Outside | null, id: string): string {
@@ -46,10 +49,10 @@ export function nameOf(snapshot: Snapshot, place: string | null | undefined): st
 
 /** Förarnas meddelanden (KLAR-27, LF10), in the words of the driver's app and Drift's Förare. */
 export const DRIVER: Record<DriverMessage["kind"], string> = {
-  delayed: t("Försenad"),
-  stopped_on_line: t("Står på linjen"),
-  needs_help: t("Behöver hjälp"),
-  engine_trouble: t("Loket krånglar"),
+  get delayed() { return t("Försenad"); },
+  get stopped_on_line() { return t("Står på linjen"); },
+  get needs_help() { return t("Behöver hjälp"); },
+  get engine_trouble() { return t("Loket krånglar"); },
 };
 
 /** The driver's latest word about a train here, on its way here or just left. Drift sends only
