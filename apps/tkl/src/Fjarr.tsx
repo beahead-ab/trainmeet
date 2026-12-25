@@ -241,7 +241,12 @@ export function FjarrApp({ state, path, navigate, onLocked }: { state: State; pa
 
 // --- Inställningar: Anslutning as a remote interlocking, and the PIN ---------------------------
 
-const STATUS: Record<string, string> = { waiting: t("Väntar"), approved: t("Godkänd"), refused: t("Nekad"), revoked: t("Återkallad") };
+const STATUS: Record<string, string> = {
+  get waiting() { return t("Väntar"); },
+  get approved() { return t("Godkänd"); },
+  get refused() { return t("Nekad"); },
+  get revoked() { return t("Återkallad"); },
+};
 
 export function FjarrInstallningar({ state, connection, onConnection }: { state: State; connection: Connection | null; onConnection: (c: Connection) => void }) {
   const cloud = state.mode === "cloud";

@@ -11,7 +11,7 @@ import { SIDE } from "./niva0";
 import { Levels, PlanWays } from "./LaggTillPlan";
 import { LOCALE, t } from "./i18n";
 
-export const FROM_MODEL = t("Utsidan räknas fram ur stationens spårplan: stationsspåren och linjeutfarterna i stationsmodellen. Ändra dem i modellen, eller ta bort modellen i Spårplan för att skriva listan själv.");
+export const modelDescription = () => t("Utsidan räknas fram ur stationens spårplan: stationsspåren och linjeutfarterna i stationsmodellen. Ändra dem i modellen, eller ta bort modellen i Spårplan för att skriva listan själv.");
 
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$/;
 
@@ -55,8 +55,8 @@ type StudioProps = {
   onDirty?: (dirty: boolean) => void;
   navigate?: (to: string) => void;
 };
-const REVIEW = t("Utsidan eller stationspaketet har ändrats. Granska Utsidan och välj igen.");
-const UNCERTAIN = t("Svaret uteblev. Granska Utsidan och senaste versionen innan du väljer igen.");
+const reviewMessage = () => t("Utsidan eller stationspaketet har ändrats. Granska Utsidan och välj igen.");
+const missingReply = () => t("Svaret uteblev. Granska Utsidan och senaste versionen innan du väljer igen.");
 
 /** Entering the page always reads a fresh pair of draft and revision. Only
  * the active page may update the shared copy used by the interlocking. */
@@ -122,7 +122,7 @@ export function Studio({ initial, onChanged, onLocked, onDirty, navigate }: Stud
         // Do not resend the operation. Keep the owner's text for comparison
         // even if the new outside is read-only or the read itself fails.
         if (draft) setCopy(draft);
-        await load(error.status === 412 ? REVIEW : UNCERTAIN);
+        await load(error.status === 412 ? reviewMessage() : missingReply());
       } else {
         setMessage(error instanceof Error ? error.message : t("Det gick inte att spara."));
       }
@@ -214,7 +214,7 @@ function Derived({ studio, onVersion }: { studio: StudioData; onVersion: () => v
     <div className="studio har-modell">
       <div className="sidrubrik">
         <h1>{t("{name} – utsidan ur spårplanen", { name: outside.name })}</h1>
-        <p className="liten">{FROM_MODEL}</p>
+        <p className="liten">{modelDescription()}</p>
       </div>
       <section className="ruta">
         <h2>{t("Spår")}</h2>

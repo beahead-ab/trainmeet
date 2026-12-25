@@ -160,7 +160,7 @@ const panelText: Say = (key, vars) => text(LANGUAGE, key, vars);
 const storage = (): Storage | null => (typeof localStorage === "undefined" ? null : localStorage);
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const nowText = () => new Date().toLocaleTimeString(LOCALE);
-const SIDES: [PartSide, string][] = [
+const sideLabels = (): [PartSide, string][] => [
   ["left", t("Vänster")],
   ["right", t("Höger")],
 ];
@@ -465,7 +465,7 @@ export function DelKnappar(props: KnapparProps) {
   return (
     <div className="del-knappar">
       <div className="del-ande" role="group" aria-label={t("Ände")}>
-        {SIDES.map(([id, name]) => (
+        {sideLabels().map(([id, name]) => (
           <button key={id} type="button" aria-pressed={side === id} onClick={() => props.onSide(id)}>
             {name}
           </button>

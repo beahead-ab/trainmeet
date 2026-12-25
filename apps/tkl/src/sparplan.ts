@@ -89,15 +89,15 @@ export function round(value: number): number {
 }
 
 export const SIGNAL_NAMES: Record<string, string> = {
-  hsi: t("huvudsignal"),
-  hdvsi: t("huvuddvärgsignal"),
-  dvsi: t("dvärgsignal"),
-  fsi: t("försignal"),
-  stop_lamp: t("slutpunktsstopplykta"),
+  get hsi() { return t("huvudsignal"); },
+  get hdvsi() { return t("huvuddvärgsignal"); },
+  get dvsi() { return t("dvärgsignal"); },
+  get fsi() { return t("försignal"); },
+  get stop_lamp() { return t("slutpunktsstopplykta"); },
 };
 
 export const LEVELS: Record<number, string> = {
-  1: t("Nivå 1 · spårplan"),
-  2: t("Nivå 2 · signaler och spårledningar"),
-  3: t("Nivå 3 · LocoNet"),
+  get 1() { return t("Nivå 1 · spårplan"); },
+  get 2() { return t("Nivå 2 · signaler och spårledningar"); },
+  get 3() { return t("Nivå 3 · LocoNet"); },
 };

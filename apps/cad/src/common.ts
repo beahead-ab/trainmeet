@@ -60,14 +60,14 @@ export const NORM_NAMES: Record<string, string> = {
   fremo_n: "FREMO N",
   mmm: "MMM",
   usms: "USMS",
-  club: t("Klubbens egen"),
+  get club() { return t("Klubbens egen"); },
   fremo_spur_0: "FREMO Spur 0",
 };
 
 export const VISIBILITY: Record<Visibility, string> = {
-  me: t("Bara jag"),
-  club: t("Min klubb"),
-  all: t("Alla i TrainMeet"),
+  get me() { return t("Bara jag"); },
+  get club() { return t("Min klubb"); },
+  get all() { return t("Alla i TrainMeet"); },
 };
 
 export function count(n: number, one: string, many: string): string {

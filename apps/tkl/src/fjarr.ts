@@ -41,27 +41,27 @@ export const COLOURS = {
 } as const;
 
 export const MODE_TEXT: Record<PlaceMode, string> = {
-  manned: t("bemannad"),
-  offered: t("erbjuden"),
-  remote: t("fjärrstyrd"),
-  no_contact: t("kontakt saknas"),
-  automatic: t("automatik"),
+  get manned() { return t("bemannad"); },
+  get offered() { return t("erbjuden"); },
+  get remote() { return t("fjärrstyrd"); },
+  get no_contact() { return t("kontakt saknas"); },
+  get automatic() { return t("automatik"); },
 };
 
 /** What the station's interlocking, or Hubben, says when it says no, as TEXT_SV has it. */
 export const REASONS: Record<string, string> = {
-  conflicting_route: t("En fientlig väg är lagd."),
-  switch_not_in_control: t("Växlarna ligger inte i kontroll."),
-  area_released: t("Området är lokalt frigivet."),
-  track_occupied: t("Spåret är upptaget av ett annat tåg."),
-  station_not_answering: t("Stationens ställverk svarar inte."),
-  not_controller: t("Du styr inte driftplatsen."),
-  not_in_catalog: t("Tågvägen finns inte i stationens fjärrkatalog."),
-  route_already_requested: t("Tågvägen är redan begärd."),
-  part_not_ringing: t("Delen ringer inte."),
-  route_not_pending: t("Begäran om tågvägen finns inte, eller gäller inte längre."),
-  offer_not_pending: t("Erbjudandet gäller inte längre."),
-  no_contact: t("Kontakten med den som fjärrstyr saknades. Inga nya tågvägar gick under tiden. Läs om läget och försök igen."),
+  get conflicting_route() { return t("En fientlig väg är lagd."); },
+  get switch_not_in_control() { return t("Växlarna ligger inte i kontroll."); },
+  get area_released() { return t("Området är lokalt frigivet."); },
+  get track_occupied() { return t("Spåret är upptaget av ett annat tåg."); },
+  get station_not_answering() { return t("Stationens ställverk svarar inte."); },
+  get not_controller() { return t("Du styr inte driftplatsen."); },
+  get not_in_catalog() { return t("Tågvägen finns inte i stationens fjärrkatalog."); },
+  get route_already_requested() { return t("Tågvägen är redan begärd."); },
+  get part_not_ringing() { return t("Delen ringer inte."); },
+  get route_not_pending() { return t("Begäran om tågvägen finns inte, eller gäller inte längre."); },
+  get offer_not_pending() { return t("Erbjudandet gäller inte längre."); },
+  get no_contact() { return t("Kontakten med den som fjärrstyr saknades. Inga nya tågvägar gick under tiden. Läs om läget och försök igen."); },
 };
 
 export const reasonText = (reason: string | null | undefined): string => (reason ? (REASONS[reason] ?? reason) : t("Nej."));

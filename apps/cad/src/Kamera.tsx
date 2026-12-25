@@ -92,7 +92,7 @@ function asFile(blob: Blob, n: number): File {
   return new File([blob], `foto-${n}.${png ? "png" : "jpg"}`, { type: png ? "image/png" : "image/jpeg" });
 }
 
-const LIGHTS: [keyof Lights, string][] = [
+const lightLabels = (): [keyof Lights, string][] => [
   ["ram", t("Ram")],
   ["vinkel", t("Vinkel")],
   ["skarpa", t("Skärpa")],
@@ -109,7 +109,7 @@ export type CameraView = { quad: Quad | null; verdict: Verdict; width: number; h
 export function LightRow({ lights }: { lights: Lights }) {
   return (
     <ul className="mob-lampor" aria-label={t("Fotohjälpen")}>
-      {LIGHTS.map(([key, label]) => (
+      {lightLabels().map(([key, label]) => (
         <li key={key} className={lights[key]} data-lampa={key}>
           <span aria-hidden="true">{MARK[lights[key]]}</span> {label}
           <span className="cad-dold">{lights[key] === "ok" ? t(": grönt") : lights[key] === "warn" ? t(": inte än") : t(": okänt")}</span>

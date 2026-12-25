@@ -11,14 +11,14 @@ import { ownerChoices, SKIN_NAMES, skinOf, type MenuTheme, type SkinId } from ".
 import type { Screens } from "./useScreens";
 import { LANGUAGE, t } from "./i18n";
 
-const skins: [SkinId, string][] = [
+const skinLabels = (): [SkinId, string][] => [
   ["59", t("SJ:s signalställverk modell 59.")],
   ["85", t("Följer TDOK 2014:0693. Referensställverken öppnas i 85.")],
   ["95", t("Följer TDOK 2021:0552.")],
   ["manover", t("Ägarens panel med egna etiketter och val av vad som visas.")],
   ["foto", t("Räls och landskap från stationens geometri i CAD.")],
 ];
-const themes: [MenuTheme, string][] = [["system", t("Följ datorn")], ["light", t("Ljust")], ["dark", t("Mörkt")]];
+const themeLabels = (): [MenuTheme, string][] => [["system", t("Följ datorn")], ["light", t("Ljust")], ["dark", t("Mörkt")]];
 const say: Say = (key, vars) => text(LANGUAGE, key, vars);
 type Sample = { plan: TrackPlan; state: Interlocking | null; owner: Manover | null };
 
@@ -170,7 +170,7 @@ export function Utseende({ screens, level, onPlan }: Props) {
             {all ? <p>{t("Skal för öppna skärmar med spårplan på den här stationen. Skärm {v}.", { v: plans.join(", ") })}</p> :
               !plans.includes(current) ? <p>{t("Du ser skalet nästa gång den här skärmen visar spårplanen.")}</p> : null}
             <div className="skalprov" role="radiogroup" aria-labelledby="skaltitel">
-              {skins.map(([id, description]) => (
+              {skinLabels().map(([id, description]) => (
                 <div className="skalprov-kort" key={id} data-selected={skin === id}>
                   <div className="skalprov-bild" aria-hidden="true" inert>
                     <Miniature id={id} sample={sample} />
@@ -201,7 +201,7 @@ export function Utseende({ screens, level, onPlan }: Props) {
           <p>{t("Gäller Studio, Inställningar och nederraden på skärm {current}. Skalen har egna färger.", { current })}</p>
         </div>
         <div className="utseende-val" role="group" aria-labelledby="tematitel">
-          {themes.map(([id, name]) => (
+          {themeLabels().map(([id, name]) => (
             <button type="button" key={id} aria-pressed={theme === id} disabled={!!changed} onClick={() => choose({ theme: id })}>{name}</button>
           ))}
         </div>

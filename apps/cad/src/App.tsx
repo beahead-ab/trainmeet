@@ -49,7 +49,7 @@ import { NewModulePage } from "./NewModule";
 import { ProfilesPage } from "./Profiles";
 import { Ritningen } from "./Ritningen";
 import { drawingPath, isMobilePath, modulePath, PATHS, photoPath, routeFor, tabOf, type Route } from "./routes";
-import { LanguageButton, t } from "./i18n";
+import { LanguageButton, t, useLanguage } from "./i18n";
 
 const PRODUCTS: Record<AppKey, string> = { hub: "HUB", tkl: "TKL", cad: "CAD", catalog: "CATALOG", driver: "LOKFÖRAREN", id: "ID" };
 
@@ -512,6 +512,7 @@ function message(failure: unknown): string {
 
 /** The app: the phone's own pages under /m (#90), or the module library. */
 export function App() {
+  useLanguage();
   const [phone] = useState(() => isMobilePath(window.location.pathname));
   return phone ? <MobileApp /> : <LibraryApp />;
 }
