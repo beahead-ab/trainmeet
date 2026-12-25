@@ -180,6 +180,8 @@ export const nb: Text = {
   clearRejected: (from: string, to: string) => `Togekspeditøren i ${from} fikk avslag for strekningen til ${to}. Vent på ny beskjed.`,
   clearTrack: (place: string, train: string, track: string) => `Togekspeditøren i ${place} tar inn ${train} på spor ${track}.`,
   departureNote: "Bare togekspeditøren eller signalet kan gi avgang. Appen viser bare informasjon.",
+  exitSignal: (aspect: "stop" | "proceed" | "unknown") =>
+    `Utfartssignalet viser ${aspect === "proceed" ? "kjør" : aspect === "stop" ? "stopp" : "ukjent"}.`,
   changed: "Endret",
   changedAt: (time: string) => `Kjøreplanen ble endret kl. ${time}. Endringene er markert.`,
   previousValue: (current: string, previous: string) => `${current} (tidligere ${previous})`,
