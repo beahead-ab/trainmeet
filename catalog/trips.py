@@ -31,11 +31,13 @@ from psycopg import Connection
 from psycopg.rows import DictRow
 
 from catalog.db import Database
+from catalog.evn import vehicle_name
 from catalog.fleet import Fleet, Refused, not_found
 from catalog.tags import normalize
 from contracts.catalog import (
     NewTrip,
     ProblemCode,
+    SpotChange,
     TapOutcome,
     Tick,
     TickBy,
@@ -109,7 +111,7 @@ def _summary(row: DictRow) -> TripSummary:
 
 
 def _title(vehicle: DictRow) -> str | None:
-    return f"{vehicle['litt']} {vehicle['number']}".strip() or None
+    return vehicle_name(vehicle["litt"], vehicle["number"]) or None
 
 
 class Trips:
@@ -161,10 +163,10 @@ class Trips:
         vehicles = self.fleet.read_many(conn, owner, [r["vehicle_id"] for r in listed])
         ticks: dict[UUID, list[Tick]] = {}
         for tick in conn.execute(
-            "SELECT vehicle_id, step, at, by FROM meet_tick WHERE meet_id = %s", (meet,)
+            "SELECT vehicle_id, step, at, by, spot FROM meet_tick WHERE meet_id = %s", (meet,)
         ).fetchall():
             ticks.setdefault(tick["vehicle_id"], []).append(
-                Tick(step=tick["step"], at=tick["at"], by=tick["by"])
+                Tick(step=tick["step"], at=tick["at"], by=tick["by"], spot=tick["spot"])
             )
         rows: list[TripRow] = []
         for item in listed:
@@ -354,6 +356,20 @@ class Trips:
             if listed is None:
                 raise Refused(404, ProblemCode.NOT_FOUND, "Fordonet står inte på packlistan.")
             self._change(conn, row, vehicle, change.step, change.ticked, TickBy.PRESS)
+            return self._read(conn, owner, meet)
+
+    def spot(self, owner: UUID, meet: UUID, change: SpotChange) -> Trip:
+        """Where a vehicle ticked in at the meet stands, in the owner's words. It goes with the
+        tick, so it is gone when the tick is."""
+        with self.db.owner_transaction(owner) as conn:
+            self._open(conn, owner, meet)
+            stands = conn.execute(
+                "UPDATE meet_tick SET spot = %s WHERE meet_id = %s AND vehicle_id = %s "
+                "AND step = 'arrive'",
+                (change.spot, meet, change.vehicle),
+            )
+            if stands.rowcount == 0:
+                raise Refused(404, ProblemCode.NOT_FOUND, "Fordonet är inte bockat i På plats.")
             return self._read(conn, owner, meet)
 
     def tap(self, owner: UUID, meet: UUID, tap: TripTap) -> TripTapped:

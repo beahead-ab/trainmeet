@@ -68,6 +68,7 @@ function draft(n: number, change: Partial<BatchCard> = {}): BatchCard {
     vehicle: null,
     attempts: 0,
     prototype: null,
+    trip: null,
     ...change,
   };
 }
@@ -136,10 +137,10 @@ describe("Lägg till flera on the vehicles page (CAT-147, CAT-153)", () => {
     renderToStaticMarkup(<VehiclesView ctx={c} account={account} list={list} q="" state={null} group="all" selected={new Map()} error={null} batches={batches} />);
 
   it("is beside Lägg till med foto for the owner, and Lämna foton till ägaren for an editor", () => {
-    expect(vehicles(ctx())).toContain('<a class="tm-knapp" href="/fordon/nytt/flera">Lägg till flera</a>');
+    expect(vehicles(ctx())).toContain('<a href="/fordon/nytt/flera">Lägg till flera</a>');
     expect(vehicles(ctx())).toContain('href="/fordon/nytt/foto">Lägg till med foto</a>');
     const theirs = vehicles(editor);
-    expect(theirs).toContain('<a class="tm-knapp" href="/fordon/nytt/flera">Lämna foton till ägaren</a>');
+    expect(theirs).toContain('<a href="/fordon/nytt/flera">Lämna foton till ägaren</a>');
     expect(theirs).not.toContain("Lägg till flera");
     expect(vehicles(viewer)).not.toContain("/fordon/nytt/flera");
     // The address itself tells someone who only looks so.

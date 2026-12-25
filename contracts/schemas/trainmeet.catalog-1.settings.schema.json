@@ -3,12 +3,26 @@
   "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.catalog-1.settings.schema.json",
   "title": "trainmeet.catalog-1.settings",
   "additionalProperties": true,
-  "description": "Visa mitt namn när någon blippar mina fordon: off from the start (CAT-101).",
+  "description": "The owner's own settings, on Platser. Visa mitt namn när någon blippar mina fordon is\noff from the start (CAT-101).",
   "properties": {
     "show_name": {
       "default": false,
       "title": "Show Name",
       "type": "boolean"
+    },
+    "default_scale": {
+      "default": "",
+      "description": "The scale a new vehicle starts with. Empty: none.",
+      "maxLength": 12,
+      "title": "Default Scale",
+      "type": "string"
+    },
+    "label_mark": {
+      "default": "",
+      "description": "The owner's mark under the number on the QR label, such as KE · Västby MJK.",
+      "maxLength": 40,
+      "title": "Label Mark",
+      "type": "string"
     }
   },
   "type": "object"

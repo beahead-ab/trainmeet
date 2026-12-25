@@ -77,7 +77,7 @@ function revision(change: Partial<PrototypeRevision> = {}): PrototypeRevision {
 }
 
 function list(prototypes: Prototype[], change: Partial<PrototypeList> = {}): PrototypeList {
-  return { prototypes, reviewer: false, to_review: 0, license: "CC BY-SA 4.0", license_url: "https://creativecommons.org/licenses/by-sa/4.0/", ...change };
+  return { prototypes, counts: {}, reviewer: false, to_review: 0, license: "CC BY-SA 4.0", license_url: "https://creativecommons.org/licenses/by-sa/4.0/", ...change };
 }
 
 function linked(change: Partial<VehiclePrototype> = {}): VehiclePrototype {
@@ -122,6 +122,7 @@ function vehicle(change: Partial<Vehicle> = {}): Vehicle {
     tagged: false,
     picture: null,
     prototype: linked(),
+    trip: null,
     created_at: NOW,
     updated_at: NOW,
     ...change,
@@ -134,7 +135,8 @@ describe("the prototype catalog (CAT-173, CAT-213)", () => {
     const html = renderToStaticMarkup(<PrototypesView ctx={ctx()} list={list([prototype({ waiting: 1 }), zans])} mine={[]} q="" group="all" error={null} />);
     expect(html).toContain("Förebildskatalogen");
     expect(html).toContain('href="/forebilder/7c9e6679-7425-40de-944b-e07fc1f90ae7"');
-    expect(html).toContain("Hbis · SJ · Godsvagn");
+    // The litt is the name already, so it is not said again under it.
+    expect(html).toContain('<span class="cat-under">SJ · Godsvagn</span>');
     expect(html).toContain("Täckt godsvagn med skjutväggar");
     expect(html).toContain("100 km/h · 2 axlar");
     expect(html).toContain("4 fordon");
@@ -150,6 +152,13 @@ describe("the prototype catalog (CAT-173, CAT-213)", () => {
     expect(html).not.toContain("Att granska");
   });
 
+  it("says how many of each kind the search finds, and what to do when the type is missing", () => {
+    const counts = { freight_wagon: 4, passenger_coach: 1, locomotive: 1, multiple_unit: 2 };
+    const html = renderToStaticMarkup(<PrototypesView ctx={ctx()} list={list([prototype()], { counts })} mine={[]} q="" group="all" error={null} />);
+    for (const [label, n] of [["Alla", 8], ["Lok", 3], ["Personvagnar", 1], ["Godsvagnar", 4]]) expect(html).toContain(`>${label} <span class="cat-antal">${n}</span></button>`);
+    expect(html).toContain("Hittar du inte din typ söker AI:n fram uppgifterna, och du skickar dem till granskning.");
+  });
+
   it("shows the review queue's button only to a reviewer, and one's own proposals with the answer", () => {
     const answered = revision({ status: "rejected", mine: true, comment: "Källan räcker inte." });
     const html = renderToStaticMarkup(<PrototypesView ctx={ctx()} list={list([], { reviewer: true, to_review: 2 })} mine={[answered]} q="" group="wagons" error={null} />);
@@ -158,7 +167,7 @@ describe("the prototype catalog (CAT-173, CAT-213)", () => {
     expect(html).toContain("Avslagen");
     expect(html).toContain("«Källan räcker inte.»");
     expect(html).toContain("Ingen förebild passar sökningen.");
-    expect(html).toMatch(/aria-pressed="true"[^>]*>Godsvagnar</);
+    expect(html).toMatch(/aria-pressed="true"[^>]*>Godsvagnar /);
   });
 
   it("is in English too, and sums the type data in short", () => {
@@ -239,8 +248,13 @@ describe("the prototype on the vehicle card (CAT-160, CAT-161, CAT-162)", () => 
 
   it("shows the type data as a block of its own, the owner's own value marked", () => {
     const html = block();
-    expect(html).toContain("Förebild · Hbis");
-    expect(html).toContain("Version 1 · Sverige");
+    expect(html).toMatch(/<h2 id="[^"]*">Förebilden<\/h2><span class="cat-pill cat-pill-forebild-reviewed">Granskad<\/span>/);
+    expect(html).toContain('<th scope="row">Typ</th><td>Hbis, täckt godsvagn med skjutväggar</td>');
+    expect(html).toContain('<th scope="row">Hastighet</th><td>90 km/h</td>');
+    expect(html).toContain('<th scope="row">Axlar</th><td>2</td>');
+    expect(html).toContain("<summary>Alla typuppgifter · ett eget värde</summary>");
+    expect(html.indexOf("Ny version finns")).toBeLessThan(html.indexOf("<summary>"));
+    expect(html.indexOf("Version 1 · Sverige")).toBeGreaterThan(html.indexOf("<summary>"));
     expect(html).toMatch(/<tr class="cat-egen"><th scope="row">Största hastighet<\/th><td>90 km\/h<\/td>/);
     expect(html).toContain("Avvikelse");
     expect(html).toContain("Förebilden: 100 km/h");
@@ -262,6 +276,7 @@ describe("the prototype on the vehicle card (CAT-160, CAT-161, CAT-162)", () => 
     expect(looked).not.toContain("Koppla bort");
     const current = block({ prototype: linked({ newer: false, latest: 1, overrides: {}, fields: HBIS_FIELDS }) });
     expect(current).not.toContain("Ny version finns");
+    expect(current).toContain("<summary>Alla typuppgifter</summary>");
     expect(current).not.toContain("Avvikelse");
   });
 

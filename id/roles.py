@@ -34,6 +34,7 @@ from contracts.id import (
     Account,
     Club,
     ClubBrief,
+    Clubmate,
     ClubPage,
     ClubRole,
     FleetAccess,
@@ -153,6 +154,26 @@ class Roles:
             if row["id"] not in found:  # admin before member
                 found[row["id"]] = Club(id=row["id"], name=row["name"], role=ClubRole(row["role"]))
         return list(found.values())
+
+    def clubmates_for(self, person: UUID) -> list[Clubmate]:
+        """The others in the person's clubs, by name, each with the first club they share."""
+        with self.db.transaction() as conn:
+            rows = conn.execute(
+                "SELECT DISTINCT ON (them.person_id) them.person_id, person.name, "
+                "club.name AS club FROM role_grant mine "
+                "JOIN role_grant them ON them.resource_kind = 'club' "
+                "AND them.resource_id = mine.resource_id "
+                "AND them.role IN ('admin', 'member') AND them.person_id <> mine.person_id "
+                "JOIN club ON club.id::text = mine.resource_id "
+                "JOIN person ON person.id = them.person_id "
+                "WHERE mine.resource_kind = 'club' AND mine.role IN ('admin', 'member') "
+                "AND mine.person_id = %s ORDER BY them.person_id, lower(club.name)",
+                (person,),
+            ).fetchall()
+        return [
+            Clubmate(name=row["name"], club=row["club"])
+            for row in sorted(rows, key=lambda r: (str(r["name"]).lower(), str(r["club"]).lower()))
+        ]
 
     def create_club(self, asker: Asker, name: str) -> Club:
         club = uuid.uuid4()

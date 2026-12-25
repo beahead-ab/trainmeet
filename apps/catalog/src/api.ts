@@ -14,6 +14,9 @@ export type VehicleChange = Schemas["trainmeet.catalog-1.vehicle-change"];
 export type VehicleList = Schemas["trainmeet.catalog-1.vehicle-list"];
 export type VehicleEvent = Schemas["trainmeet.catalog-1.vehicle-event"];
 export type Place = Schemas["trainmeet.catalog-1.place"];
+export type OwnerSettings = Schemas["trainmeet.catalog-1.settings"];
+export type Clubmate = Schemas["trainmeet.catalog-1.clubmate"];
+export type SpotChange = Schemas["trainmeet.catalog-1.spot-change"];
 export type Lend = Schemas["trainmeet.catalog-1.lend"];
 /** Överlåtelse (CAT-216): the offer, what the owner sees, and what the new owner is shown. */
 export type TransferRequest = Schemas["trainmeet.catalog-1.transfer-request"];
@@ -320,8 +323,11 @@ export const api = {
   stopWaiting: () => call<PendingState>("DELETE", inFleet(`${T}/pending`)),
   tell: (uid: string, text: string) => call<{ told: true }>("POST", `${tagPath(uid)}/notice`, { text }),
   clearNotice: (vehicle: string, notice: string) => call<{ id: string }>("DELETE", inFleet(`${V}/${vehicle}/notices/${notice}`)),
-  settings: () => call<{ show_name: boolean }>("GET", "/api/catalog/1/settings"),
-  changeSettings: (show_name: boolean) => call<{ show_name: boolean }>("PUT", "/api/catalog/1/settings", { show_name }),
+  /** The person's own settings, also when they work in another fleet. */
+  settings: () => call<OwnerSettings>("GET", "/api/catalog/1/settings"),
+  changeSettings: (settings: OwnerSettings) => call<OwnerSettings>("PUT", "/api/catalog/1/settings", settings),
+  /** The people in the person's clubs, from TrainMeet ID (CAT-74): name and club, nothing more. */
+  clubmates: () => call<Clubmate[]>("GET", "/api/catalog/1/clubmates"),
   /** The vehicle's pictures in order (CAT-05). The addresses expire (CAT-130): read them again after a change. */
   pictures: (vehicle: string) => call<Picture[]>("GET", inFleet(picturesPath(vehicle))),
   addPicture: (vehicle: string, file: Blob, keepOriginal: boolean, background: PictureBackground, onSent?: (part: number) => void) =>
@@ -342,6 +348,8 @@ export const api = {
   tick: (id: string, vehicle: string, step: TripStep, ticked: boolean) => call<Trip>("POST", inFleet(`${M}/${id}/ticks`), { vehicle, step, ticked }),
   /** A tag tapped in the step; with add, the vehicle goes on the list first (CAT-181). */
   tapInTrip: (id: string, uid: string, step: TripStep, add = false) => call<TripTapped>("POST", inFleet(`${M}/${id}/tap`), { uid, step, add }),
+  /** Where the vehicle stands at the meet, in the owner's own words (På plats). */
+  spot: (id: string, vehicle: string, spot: string) => call<Trip>("POST", inFleet(`${M}/${id}/spot`), { vehicle, spot } satisfies SpotChange),
   archiveTrip: (id: string) => call<Trip>("POST", inFleet(`${M}/${id}/archive`)),
   /** What a reading sends and to whom, the price and the balance (CAT-142, CAT-19). */
   readingConsent: () => call<ReadingConsent>("GET", inFleet(`${R}/consent`)),
