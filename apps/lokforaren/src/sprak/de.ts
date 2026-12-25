@@ -295,6 +295,8 @@ export const de: Text = {
   perPage: (perPage: number) => `${perPage} Tokens pro Seite`,
   paidBy: { meet: "Tokens des Treffens", driver: "Deine eigenen Tokens", hub: "Eigene KI des Hubs" },
   ownAi: "Die eigene KI des Hubs liest ohne Tokens.",
+  readByClaude: "Die Fotos liest Claude bei Anthropic, außerhalb der EU.",
+  readByAccount: (model: string) => `Die Fotos liest die eigene KI des Kontos (${model}), ohne Tokens.`,
   payer: (who: string) => `Abrechnung über ${who}`,
   left: (count: number) => `${count} Tokens übrig`,
   compareFront: "Vorderseite vergleichen",

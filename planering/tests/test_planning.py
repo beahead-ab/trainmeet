@@ -28,6 +28,7 @@ from contracts.planning import (
     Fact,
     ImportReport,
     ImportResult,
+    ListedCall,
     NewMeet,
     Origin,
     PlaceChange,
@@ -385,6 +386,58 @@ def test_an_answer_becomes_the_rule(planning: Planning) -> None:
     again = planning.add_source(meet.id, source(digest="b"), b"2", result(source(digest="b")))
     assert again.questions[0].answer == "goods", "the answer stays when the file is read again"
     assert planning.meets()[0].questions == 0
+
+
+def test_the_answer_between_two_lists_becomes_the_visit(planning: Planning) -> None:
+    """IMPORT-16: the chosen list's times and track stand in the draft, and stay chosen when the
+    file is read again. A change of the planner's own counts over the answer."""
+    meet = planning.create(NewMeet(name="Grimslöv")).meet
+    src = source()
+    given = result(src)
+    call = given.package.trains[0].calls[0]
+    asked = Question(
+        id=f"list-{call.id}",
+        cause="list_row",
+        message="Listorna för Grimslöv säger olika om tåg 1. Vilken gäller?",
+        refs=[f"call:{call.id}"],
+        alternatives=[
+            Alternative(value="Spår 1", label="Spår 1", gives=ListedCall(track="1")),
+            Alternative(
+                value="Spår 2, avgång 05:58",
+                label="Spår 2, avgång 05:58",
+                origins=[Origin(source=src.id, at="Grimslöv.odt, rad 4")],
+                gives=ListedCall(track="2", departure="05:58"),
+            ),
+        ],
+    )
+    given = given.model_copy(update={"questions": [*given.questions, asked]})
+    planning.add_source(meet.id, src, b"1", given)
+
+    def visit(draft: Draft) -> tuple[str | None, str | None]:
+        assert draft.package is not None
+        found = draft.package.trains[0].calls[0]
+        return found.track, found.departure
+
+    assert visit(planning.draft(meet.id)) == (call.track, call.departure)
+    draft = planning.answer(
+        meet.id,
+        Answer(
+            revision=planning.draft(meet.id).revision,
+            question=asked.id,
+            value="Spår 2, avgång 05:58",
+        ),
+    )
+    assert visit(draft) == ("2", "05:58")
+    fact = next(f for f in draft.facts if f.ref == f"call:{call.id}")
+    assert fact.certainty == Certainty.CONFIRMED
+    assert [o.source for o in fact.origins] == [src.id, "planner"]
+    newer = source(digest="b")
+    again = planning.add_source(
+        meet.id, newer, b"2", given.model_copy(update={"report": result(newer).report})
+    )
+    assert visit(again) == ("2", "05:58")
+    changed = planning.change(meet.id, CallChange(call=call.id, field="departure", value="06:01"))
+    assert visit(changed) == ("2", "06:01")
 
 
 def test_the_draft_is_frozen_for_the_next_version(planning: Planning) -> None:

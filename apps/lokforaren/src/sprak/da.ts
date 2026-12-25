@@ -295,6 +295,8 @@ export const da: Text = {
   perPage: (perPage: number) => `${perPage} tokens pr. side`,
   paidBy: { meet: "Træffets tokens", driver: "Dine egne tokens", hub: "Hubbens egen AI" },
   ownAi: "Hubbens egen AI læser uden tokens.",
+  readByClaude: "Billederne læses af Claude hos Anthropic, uden for EU.",
+  readByAccount: (model: string) => `Billederne læses af kontoens egen AI (${model}) uden tokens.`,
   payer: (who: string) => `Betales af ${who}`,
   left: (count: number) => `${count} tokens tilbage`,
   compareFront: "Sammenlign forsiden",

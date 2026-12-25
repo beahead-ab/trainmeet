@@ -211,6 +211,7 @@ def test_the_price_is_told_first_and_the_driver_pays_with_their_own(cloud: Cloud
         "Provare Ett",
     )
     assert price.available == 100
+    assert price.own_ai is None, "TrainMeets AI reads: the app says where the photos go (TOKEN-31)"
     assert pretend.reserved == [], "the price is told before anything is reserved"
     read = me.post(API + "/paper", params={"price": 24}, files=form(page(), page("4522")))
     assert read.status_code == 201, read.text
@@ -276,6 +277,17 @@ def test_the_meets_tokens_pay_and_the_driver_needs_no_account(cloud: Cloud) -> N
     assert (reserved["owner"], reserved["amount"]) == ({"kind": "club", "id": str(CLUB)}, 12)
     assert reserved["person"] == pretend.subject, "the planner who chose it, for the club"
     assert pretend.draws == [12]
+
+
+def test_the_price_says_when_the_payers_own_ai_reads(cloud: Cloud) -> None:
+    """TOKEN-31: the driver is told who reads the photos before they are sent."""
+    assert cloud.person.post(
+        f"{PLAN}/meets/{cloud.meet}/paper-reading", json={"payer": "meet"}
+    ).is_success
+    cloud.pretend.own_ai = "min-modell"
+    bo = cloud.phone("Bo")
+    price = contract.PaperPrice.model_validate(bo.get(API + "/paper/price?pages=1").json())
+    assert (price.price, price.paid_by, price.own_ai) == (0, "meet", "min-modell")
 
 
 def test_no_reading_on_a_different_balance_even_at_the_same_price(cloud: Cloud) -> None:

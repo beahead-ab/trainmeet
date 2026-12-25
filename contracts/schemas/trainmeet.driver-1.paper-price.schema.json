@@ -88,6 +88,21 @@
       "description": "Saldot som är kvar.",
       "title": "Available"
     },
+    "own_ai": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Modellen i betalarens egen AI, som då läser fotona. Annars, när inte hubbens egen AI läser, är det TrainMeets AI: Claude hos Anthropic, utanför EU (TOKEN-31).",
+      "title": "Own Ai"
+    },
     "ready": {
       "description": "Går att läsa nu.",
       "title": "Ready",
