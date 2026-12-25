@@ -36,6 +36,7 @@
 import { chromium } from "playwright-core";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { engelska } from "./engelska.mjs";
 
 const HUB = (process.env.PROV_HUBB ?? "http://127.0.0.1:8080").replace(/\/+$/, "");
 const TKL = (process.env.PROV_TKL ?? "http://127.0.0.1:8090").replace(/\/+$/, "");
@@ -59,7 +60,7 @@ async function screenshot(page, name) {
 
 /** Provbanan in the hub, as a browser has it: the run and its code for clients over the internet. */
 async function provbanan(browser) {
-  const context = await browser.newContext();
+  const context = await browser.newContext({ locale: "sv-SE" });
   const hub = context.request;
   const started = await hub.post(`${HUB}/api/provbanan/start`, { data: { version: 1 } });
   check(started.ok(), `Provbanan startade inte (${started.status()}).`);
@@ -799,6 +800,7 @@ try {
 
   // Delställverk (#87): ärendets prov på Charlottendal, med Rangerbangården i en egen profil.
   await rangerbangarden(browser, page);
+  await engelska(page.context(), { base: TKL, screenshot, name: "stallverket", paths: ["/", "/?skarm=2", "/studio/koppla-in", "/studio/prova", "/studio/installningar/stream-deck", "/installningar"] });
   check(!errors.length, `Fel i sidan: ${errors.join("; ")}`);
   console.log(`Prova i TKL: ${tried} vägar gick igenom, Klart.`);
   console.log(`Fjärrstyrning: ${catalogue} tågvägar i Studios fjärrkatalog; stationen erbjöds fjärrställverket och erbjudandet togs tillbaka.`);

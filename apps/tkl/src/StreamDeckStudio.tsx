@@ -88,6 +88,7 @@ import {
   type Tab,
 } from "./streamdeck";
 import "./streamdeck.css";
+import { t } from "./i18n";
 
 const KEY = 64;
 const POLL_MS = 400;
@@ -95,9 +96,9 @@ const DECKS_MS = 3000;
 const SHOWN_PROBLEMS = 20;
 
 export const TABS: [Tab, string][] = [
-  ["sidor", "Sidor"],
-  ["deck", "Deck"],
-  ["prova", "Prova"],
+  ["sidor", t("Sidor")],
+  ["deck", t("Deck")],
+  ["prova", t("Prova")],
 ];
 
 const message = (error: unknown, fallback: string) => (error instanceof Error ? error.message : fallback);
@@ -158,24 +159,24 @@ export function SidorView(props: SidorProps) {
       <div className="sds-val">
         {(studio.roles ?? []).length > 1 ? (
           <>
-            <span className="sds-etikett">Roll</span>
+            <span className="sds-etikett">{t("Roll")}</span>
             <RoleChoice roles={studio.roles ?? []} part={studio.part ?? null} onRole={props.onRole} />
           </>
         ) : null}
-        <span className="sds-etikett">Storlek</span>
-        <div className="sds-segment" role="group" aria-label="Storlek">
+        <span className="sds-etikett">{t("Storlek")}</span>
+        <div className="sds-segment" role="group" aria-label={t("Storlek")}>
           {(studio.sizes ?? []).map((s) => (
-            <button key={s.size} type="button" aria-pressed={s.size === studio.size} onClick={() => props.onSize(s.size)} title={s.decks ? `${s.decks} deck här` : undefined}>
+            <button key={s.size} type="button" aria-pressed={s.size === studio.size} onClick={() => props.onSize(s.size)} title={s.decks ? t("{decks} deck här", { decks: s.decks }) : undefined}>
               {s.name}
-              {s.deviations ? <span className="sds-prick" aria-hidden="true" title={`${s.deviations} egna ändringar`} /> : null}
-              {s.to_check || s.problems ? <span className="sds-varning-prick" aria-hidden="true" title={`${(s.to_check ?? 0) + (s.problems ?? 0)} att kolla`} /> : null}
+              {s.deviations ? <span className="sds-prick" aria-hidden="true" title={t("{deviations} egna ändringar", { deviations: s.deviations })} /> : null}
+              {s.to_check || s.problems ? <span className="sds-varning-prick" aria-hidden="true" title={t("{v} att kolla", { v: (s.to_check ?? 0) + (s.problems ?? 0) })} /> : null}
             </button>
           ))}
         </div>
         {!pedal ? (
           <>
-            <span className="sds-etikett">Läge</span>
-            <div className="sds-segment" role="group" aria-label="Läge">
+            <span className="sds-etikett">{t("Läge")}</span>
+            <div className="sds-segment" role="group" aria-label={t("Läge")}>
               {(profile.modes ?? []).map((m) => (
                 <button key={m} type="button" aria-pressed={m === props.mode} onClick={() => props.onMode(m)}>
                   {MODE_NAMES[m]}
@@ -192,7 +193,7 @@ export function SidorView(props: SidorProps) {
 }
 
 /** Roll (#87 del d): the tågklarerare's deck, or a part's, the shunter's deck Bangård. */
-export function RoleChoice({ roles, part, onRole, label = "Roll" }: { roles: DeckRole[]; part: string | null; onRole?: (part: string | null) => void; label?: string }) {
+export function RoleChoice({ roles, part, onRole, label = t("Roll") }: { roles: DeckRole[]; part: string | null; onRole?: (part: string | null) => void; label?: string }) {
   return (
     <div className="sds-segment" role="group" aria-label={label}>
       {roles.map((r) => (
@@ -210,10 +211,10 @@ function PagesView(props: SidorProps) {
   return (
     <div className="sds-tre">
       <Knappar {...props} />
-      <section className="sds-mitt ruta" aria-label="Decket">
+      <section className="sds-mitt ruta" aria-label={t("Decket")}>
         <PageTabs {...props} />
         <Miniature {...props} />
-        {shownPage ? <DeckEditor {...props} /> : <p className="tom">Läget har inga sidor i den här storleken.</p>}
+        {shownPage ? <DeckEditor {...props} /> : <p className="tom">{t("Läget har inga sidor i den här storleken.")}</p>}
         {shownPage ? <p className="liten sds-fast">{fixedText(studio)}</p> : null}
         <Checks {...props} />
       </section>
@@ -224,10 +225,10 @@ function PagesView(props: SidorProps) {
 
 function fixedText(studio: DeckStudio): string {
   const style = studio.profile.style;
-  if (style === "next") return "Sista knappen är fast: ▶ och håll in för Läge.";
-  if (style === "last") return "Sista knappen är fast: Läge.";
-  if (style === "column") return "Högra kolumnen är fast: samma knappar på alla sidor.";
-  return "Nedersta raden är fast: samma knappar på alla sidor.";
+  if (style === "next") return t("Sista knappen är fast: ▶ och håll in för Läge.");
+  if (style === "last") return t("Sista knappen är fast: Läge.");
+  if (style === "column") return t("Högra kolumnen är fast: samma knappar på alla sidor.");
+  return t("Nedersta raden är fast: samma knappar på alla sidor.");
 }
 
 function PageTabs(props: SidorProps) {
@@ -237,12 +238,12 @@ function PageTabs(props: SidorProps) {
   const listed = !!current && (current.listed ?? true) && current.kind !== "del";
   return (
     <div className="sds-flikar">
-      <div className="sds-sidflikar" role="tablist" aria-label="Sidorna">
+      <div className="sds-sidflikar" role="tablist" aria-label={t("Sidorna")}>
         {pagesOf(studio, mode).map((i) => {
           const p = pages[i] as DeckPage;
           const changed = studio.pages?.[i]?.changed;
           return (
-            <button key={i} type="button" role="tab" aria-selected={i === page} className={(p.listed ?? true) ? "" : "del"} data-changed={changed ? "ja" : undefined} title={changed ? "Sidan har egna ändringar" : undefined} onClick={() => props.onPage(i)}>
+            <button key={i} type="button" role="tab" aria-selected={i === page} className={(p.listed ?? true) ? "" : "del"} data-changed={changed ? "ja" : undefined} title={changed ? t("Sidan har egna ändringar") : undefined} onClick={() => props.onPage(i)}>
               {p.name}
               {changed ? <span className="sds-prick" aria-hidden="true" /> : null}
             </button>
@@ -250,18 +251,18 @@ function PageTabs(props: SidorProps) {
         })}
       </div>
       <div className="sds-sidval">
-        <input aria-label="Ny sida, namn" placeholder="Ny sida" value={props.newPage} maxLength={40} onChange={(e) => props.onNewPage(e.target.value)} />
+        <input aria-label={t("Ny sida, namn")} placeholder={t("Ny sida")} value={props.newPage} maxLength={40} onChange={(e) => props.onNewPage(e.target.value)} />
         <button type="button" disabled={!props.newPage.trim() || props.busy} onClick={props.onAddPage}>
-          + Sida
+          {t("+ Sida")}
         </button>
-        <button type="button" disabled={!listed || props.busy} onClick={() => props.onMovePage(-1)} aria-label="Flytta sidan bakåt">
+        <button type="button" disabled={!listed || props.busy} onClick={() => props.onMovePage(-1)} aria-label={t("Flytta sidan bakåt")}>
           ◀
         </button>
-        <button type="button" disabled={!listed || props.busy} onClick={() => props.onMovePage(1)} aria-label="Flytta sidan framåt">
+        <button type="button" disabled={!listed || props.busy} onClick={() => props.onMovePage(1)} aria-label={t("Flytta sidan framåt")}>
           ▶
         </button>
         <button type="button" className="lank" disabled={!listed || props.busy} onClick={props.onRemovePage}>
-          Ta bort sidan
+          {t("Ta bort sidan")}
         </button>
       </div>
     </div>
@@ -271,14 +272,14 @@ function PageTabs(props: SidorProps) {
 /** The miniature of the track plan (SD42): the chosen key's route, and a start and a goal
  * clicked there make a snabbväg. */
 function Miniature({ panel, lit, start, onSignal, studio, page, chosen }: SidorProps) {
-  if (!panel) return <p className="liten">Spårplanen kommer …</p>;
+  if (!panel) return <p className="liten">{t("Spårplanen kommer …")}</p>;
   const key = chosen !== null ? studio.profile.pages?.[page]?.keys[chosen] : null;
-  const words = key?.route ? `Knappen lägger ${key.route.kind === "train" ? "tågvägen" : "växlingsvägen"} ${key.route.start} → ${key.route.end}.` : lit ? `Vägen ${lit.start} → ${lit.end}.` : "";
+  const words = key?.route ? t("Knappen lägger {v} {start} → {end}.", { v: key.route.kind === "train" ? t("tågvägen") : t("växlingsvägen"), start: key.route.start, end: key.route.end }) : lit ? t("Vägen {start} → {end}.", { start: lit.start, end: lit.end }) : "";
   return (
     <div className="sds-miniatyr">
       <PanelView panel={panel} form="schematic" route={lit} onSignal={onSignal} marked={start ? [start] : []} />
       <p className="liten">
-        {words} {start ? `Start ${start}: klicka målet.` : "Klicka start och mål i bilden för att göra en ny knapp."}
+        {words} {start ? t("Start {start}: klicka målet.", { start }) : t("Klicka start och mål i bilden för att göra en ny knapp.")}
       </p>
     </div>
   );
@@ -309,11 +310,11 @@ function DeckEditor({ studio, page, chosen, listed, onChoose, onDrop, ...rest }:
   const size = keySize(columns);
   return (
     <div className="sds-deck" data-size={studio.size}>
-      <div className="sds-grid" style={{ gridTemplateColumns: `repeat(${columns}, ${size}px)` }} role="group" aria-label="Knapparna på sidan">
+      <div className="sds-grid" style={{ gridTemplateColumns: `repeat(${columns}, ${size}px)` }} role="group" aria-label={t("Knapparna på sidan")}>
         {faces.map((face, i) => {
           const key = keys[i];
           const isFixed = fixed.includes(i);
-          const label = key ? face.label || face.text || TYPE_NAMES[key.type] : listed !== null ? "Släpp här" : `Tom knapp ${i + 1}`;
+          const label = key ? face.label || face.text || TYPE_NAMES[key.type] : listed !== null ? t("Släpp här") : t("Tom knapp {v}", { v: i + 1 });
           return (
             <button
               key={i}
@@ -339,12 +340,12 @@ function DeckEditor({ studio, page, chosen, listed, onChoose, onDrop, ...rest }:
                 else onChoose(key ? i : null);
               }}
             >
-              {key ? <DeckKeyFace face={face} now={0} plan={null} size={size - 4} /> : <span className="sds-tom">{listed !== null && !isFixed ? "Släpp här" : ""}</span>}
+              {key ? <DeckKeyFace face={face} now={0} plan={null} size={size - 4} /> : <span className="sds-tom">{listed !== null && !isFixed ? t("Släpp här") : ""}</span>}
             </button>
           );
         })}
       </div>
-      {rest.busy ? <p className="liten">Räknar …</p> : null}
+      {rest.busy ? <p className="liten">{t("Räknar …")}</p> : null}
     </div>
   );
 }
@@ -353,10 +354,10 @@ function Knappar({ studio, filter, listed, onFilter, onChooseButton }: SidorProp
   const wanted = filter.trim().toLowerCase();
   const buttons = studio.buttons ?? [];
   return (
-    <section className="sds-knappar ruta" aria-label="Knappar">
-      <h2>Knappar</h2>
-      <input aria-label="Sök bland stationens vägar och funktioner" placeholder="21, spår 3, lös ut" value={filter} onChange={(e) => onFilter(e.target.value)} />
-      <p className="liten">Dra en knapp till decket, eller välj den och klicka en ruta.</p>
+    <section className="sds-knappar ruta" aria-label={t("Knappar")}>
+      <h2>{t("Knappar")}</h2>
+      <input aria-label={t("Sök bland stationens vägar och funktioner")} placeholder={t("21, spår 3, lös ut")} value={filter} onChange={(e) => onFilter(e.target.value)} />
+      <p className="liten">{t("Dra en knapp till decket, eller välj den och klicka en ruta.")}</p>
       {GROUPS.map(([group, title]) => {
         const rows = buttons.map((b, i) => [b, i] as const).filter(([b]) => b.group === group && (!wanted || `${b.text} ${b.where}`.toLowerCase().includes(wanted)));
         if (!rows.length) return null;
@@ -380,7 +381,7 @@ function Knappar({ studio, filter, listed, onFilter, onChooseButton }: SidorProp
                       ⠿
                     </span>
                     <span className="sds-radtext">{b.text}</span>
-                    <span className="liten sds-var">{b.missing ? "nås inte" : b.where}</span>
+                    <span className="liten sds-var">{b.missing ? t("nås inte") : b.where}</span>
                   </button>
                 </li>
               ))}
@@ -398,9 +399,9 @@ function Properties({ studio, page, chosen, busy, onEdit, onRemove }: SidorProps
   const fixed = chosen !== null && (studio.profile.fixed ?? []).includes(chosen);
   if (!key || chosen === null) {
     return (
-      <section className="sds-knappen ruta" aria-label="Knappen">
-        <h2>Knappen</h2>
-        <p className="liten">Välj en knapp på decket för att se och ändra den.</p>
+      <section className="sds-knappen ruta" aria-label={t("Knappen")}>
+        <h2>{t("Knappen")}</h2>
+        <p className="liten">{t("Välj en knapp på decket för att se och ändra den.")}</p>
       </section>
     );
   }
@@ -413,7 +414,7 @@ function Properties({ studio, page, chosen, busy, onEdit, onRemove }: SidorProps
       {title}
       {allowed ? (
         <select aria-label={title} value={value ?? ""} disabled={busy} onChange={(e) => onEdit({ [field]: e.target.value || null })}>
-          <option value="">{`Som katalogen: ${fallback ?? ""}`}</option>
+          <option value="">{t("Som katalogen: {v}", { v: fallback ?? "" })}</option>
           {allowed.map((a) => (
             <option key={a} value={a}>
               {ACTION_NAMES[a]}
@@ -421,49 +422,49 @@ function Properties({ studio, page, chosen, busy, onEdit, onRemove }: SidorProps
           ))}
         </select>
       ) : (
-        <span className="liten">{fixed ? "Låst: den fasta raden är densamma på alla sidor (SD27)." : `Låst: ${TYPE_NAMES[key.type].toLowerCase()} gör det katalogen säger, lika på alla stationer (SD3).`}</span>
+        <span className="liten">{fixed ? t("Låst: den fasta raden är densamma på alla sidor (SD27).") : t("Låst: {v} gör det katalogen säger, lika på alla stationer (SD3).", { v: TYPE_NAMES[key.type].toLowerCase() })}</span>
       )}
     </label>
   );
   return (
-    <section className="sds-knappen ruta" aria-label="Knappen">
-      <h2>Knappen</h2>
+    <section className="sds-knappen ruta" aria-label={t("Knappen")}>
+      <h2>{t("Knappen")}</h2>
       <dl>
-        <dt>Typ</dt>
+        <dt>{t("Typ")}</dt>
         <dd>{TYPE_NAMES[key.type]}</dd>
-        <dt>Gör</dt>
+        <dt>{t("Gör")}</dt>
         <dd>{keyWords(key)}</dd>
       </dl>
-      <p className="liten">Färgerna och symbolerna följer standarden och går inte att ändra (SD3).</p>
+      <p className="liten">{t("Färgerna och symbolerna följer standarden och går inte att ändra (SD3).")}</p>
       <div className="sds-text">
         <label>
           Text
           <input key={`t-${keyId(key)}-${key.text ?? ""}`} aria-label="Text" defaultValue={key.text ?? ""} maxLength={60} disabled={locked} onBlur={(e) => e.target.value !== (key.text ?? "") && onEdit({ text: e.target.value })} />
         </label>
         <label>
-          Undertext
-          <input key={`u-${keyId(key)}-${key.under ?? ""}`} aria-label="Undertext" defaultValue={key.under ?? ""} maxLength={60} disabled={locked} onBlur={(e) => e.target.value !== (key.under ?? "") && onEdit({ under: e.target.value })} />
+          {t("Undertext")}
+          <input key={`u-${keyId(key)}-${key.under ?? ""}`} aria-label={t("Undertext")} defaultValue={key.under ?? ""} maxLength={60} disabled={locked} onBlur={(e) => e.target.value !== (key.under ?? "") && onEdit({ under: e.target.value })} />
         </label>
       </div>
-      {choice("Tryck", key.press, press, gesture?.[0], "press")}
-      {choice("Håll in", key.hold, hold, gesture?.[1], "hold")}
+      {choice(t("Tryck"), key.press, press, gesture?.[0], "press")}
+      {choice(t("Håll in"), key.hold, hold, gesture?.[1], "hold")}
       {key.type === "route" ? (
         <>
           <label className="kryss">
-            <input type="checkbox" checked={key.number !== false} disabled={locked} onChange={(e) => onEdit({ number: e.target.checked })} /> Visa tågnumret på målspåret
+            <input type="checkbox" checked={key.number !== false} disabled={locked} onChange={(e) => onEdit({ number: e.target.checked })} /> {t("Visa tågnumret på målspåret")}
           </label>
           <label className="kryss">
-            <input type="checkbox" checked={key.dim !== false} disabled={locked} onChange={(e) => onEdit({ dim: e.target.checked })} /> Tona ned när vägen är hindrad
+            <input type="checkbox" checked={key.dim !== false} disabled={locked} onChange={(e) => onEdit({ dim: e.target.checked })} /> {t("Tona ned när vägen är hindrad")}
           </label>
         </>
       ) : null}
       <label className="kryss">
-        <input type="checkbox" checked={!!key.confirm} disabled={locked} onChange={(e) => onEdit({ confirm: e.target.checked })} /> Fråga en gång till före trycket
+        <input type="checkbox" checked={!!key.confirm} disabled={locked} onChange={(e) => onEdit({ confirm: e.target.checked })} /> {t("Fråga en gång till före trycket")}
       </label>
       <button type="button" disabled={fixed || busy} onClick={onRemove}>
-        Ta bort från sidan
+        {t("Ta bort från sidan")}
       </button>
-      {fixed ? <p className="liten">Den fasta raden är densamma på alla sidor (SD27).</p> : null}
+      {fixed ? <p className="liten">{t("Den fasta raden är densamma på alla sidor (SD27).")}</p> : null}
     </section>
   );
 }
@@ -478,24 +479,24 @@ function Checks({ studio, onGo, onProblem, onForgetChange }: SidorProps) {
       <div className="sds-chips">
         <span className={`tm-chip ${checked.ok ? "gron" : "rod"}`}>{checked.text}</span>
         <span className="tm-chip gul">{changesText((studio.deviations ?? []).length)}</span>
-        {toCheck.length ? <span className="tm-chip gul">{toCheck.length} att kolla</span> : null}
+        {toCheck.length ? <span className="tm-chip gul">{t("{toCheck} att kolla", { toCheck: toCheck.length })}</span> : null}
       </div>
       {toCheck.length ? (
-        <ul className="sds-attkolla" aria-label="Att kolla">
+        <ul className="sds-attkolla" aria-label={t("Att kolla")}>
           {toCheck.map((c) => {
             const where = whereToCheck(studio.profile, c);
             return (
               <li key={c.deviation} className="varning">
                 <span>
-                  <b>Att kolla.</b> {c.text}
+                  <b>{t("Att kolla.")}</b> {c.text}
                 </span>
                 {where ? (
                   <button type="button" className="lank" onClick={() => onGo(where.page, where.cell)}>
-                    Visa
+                    {t("Visa")}
                   </button>
                 ) : null}
                 <button type="button" onClick={() => onForgetChange(c.deviation)}>
-                  Ta bort ändringen
+                  {t("Ta bort ändringen")}
                 </button>
               </li>
             );
@@ -503,7 +504,7 @@ function Checks({ studio, onGo, onProblem, onForgetChange }: SidorProps) {
         </ul>
       ) : null}
       {problems.length ? (
-        <ul className="sds-problem" aria-label="Kontrollerna">
+        <ul className="sds-problem" aria-label={t("Kontrollerna")}>
           {problems.slice(0, SHOWN_PROBLEMS).map((p, i) => (
             <li key={i}>
               <button type="button" className="lank" onClick={() => onProblem(p)}>
@@ -511,7 +512,7 @@ function Checks({ studio, onGo, onProblem, onForgetChange }: SidorProps) {
               </button>
             </li>
           ))}
-          {problems.length > SHOWN_PROBLEMS ? <li className="liten">och {problems.length - SHOWN_PROBLEMS} till</li> : null}
+          {problems.length > SHOWN_PROBLEMS ? <li className="liten">{t("och {v} till", { v: problems.length - SHOWN_PROBLEMS })}</li> : null}
         </ul>
       ) : null}
     </div>
@@ -525,10 +526,10 @@ function Footer(props: SidorProps & { pedal: boolean }) {
       {!props.pedal ? (
         <>
           <button type="button" disabled={busy} onClick={props.onResetPage}>
-            Återställ sidan
+            {t("Återställ sidan")}
           </button>
           <span className="sds-foresla">
-            Föreslå sidan:
+            {t("Föreslå sidan:")}
             {SUGGESTIONS.map(([rule, name]) => (
               <button key={rule} type="button" disabled={busy} onClick={() => props.onSuggest(rule)}>
                 {name}
@@ -538,7 +539,7 @@ function Footer(props: SidorProps & { pedal: boolean }) {
         </>
       ) : null}
       <button type="button" className="lank" disabled={busy || !(studio.deviations ?? []).length} onClick={props.onResetSize}>
-        Återställ hela storleken
+        {t("Återställ hela storleken")}
       </button>
       <span className="tm-fyll" />
       {props.said ? (
@@ -548,11 +549,11 @@ function Footer(props: SidorProps & { pedal: boolean }) {
       ) : null}
       {!studio.saved ? (
         <button type="button" className="lank" disabled={busy} onClick={props.onUndo}>
-          Ångra
+          {t("Ångra")}
         </button>
       ) : null}
       <button type="button" className="primar" disabled={busy || !!studio.saved} onClick={props.onSave}>
-        Spara
+        {t("Spara")}
       </button>
       {props.problems.length ? (
         <ul className="problem">
@@ -572,16 +573,16 @@ function PedalView({ studio, busy, onPedal }: SidorProps) {
   const routes = buttons.filter((b) => b.key.type === "route");
   const panels = buttons.filter((b) => b.key.type === "panel");
   return (
-    <section className="ruta sds-pedal" aria-label="Pedalerna">
-      <h2>Pedalerna</h2>
-      <p className="liten">Pedalen har ingen skärm och inget förval: den gör ingenting förrän en funktion är vald. Lös ut alla, Noll och Nödutlösning går inte att lägga på en pedal (SD55).</p>
+    <section className="ruta sds-pedal" aria-label={t("Pedalerna")}>
+      <h2>{t("Pedalerna")}</h2>
+      <p className="liten">{t("Pedalen har ingen skärm och inget förval: den gör ingenting förrän en funktion är vald. Lös ut alla, Noll och Nödutlösning går inte att lägga på en pedal (SD55).")}</p>
       <div className="sds-pedaler">
         {pedals.map((key, i) => (
           <label key={i}>
-            {["Vänster", "Mitten", "Höger"][i] ?? `Pedal ${i + 1}`}
+            {[t("Vänster"), t("Mitten"), t("Höger")][i] ?? `Pedal ${i + 1}`}
             <select aria-label={`Pedal ${i + 1}`} value={pedalValue(key)} disabled={busy} onChange={(e) => onPedal(i, e.target.value)}>
-              <option value="">Ingenting</option>
-              <optgroup label="Funktioner">
+              <option value="">{t("Ingenting")}</option>
+              <optgroup label={t("Funktioner")}>
                 {PEDAL_ACTIONS.filter((a) => !NOT_ON_A_PEDAL.includes(a)).map((a) => (
                   <option key={a} value={`action:${a}`}>
                     {ACTION_NAMES[a]}
@@ -593,7 +594,7 @@ function PedalView({ studio, busy, onPedal }: SidorProps) {
                   </option>
                 ))}
               </optgroup>
-              <optgroup label="Snabbvägar">
+              <optgroup label={t("Snabbvägar")}>
                 {routes.map((b) => (
                   <option key={pedalValue(b.key)} value={pedalValue(b.key)}>
                     {b.text}
@@ -634,20 +635,20 @@ export function DeckTab(props: DeckTabProps) {
   const deck = listed.find((d) => d.serial === chosen) ?? null;
   return (
     <div className="sds-decktab">
-      <section className="ruta sds-decklista" aria-label="Deck på den här datorn">
+      <section className="ruta sds-decklista" aria-label={t("Deck på den här datorn")}>
         <div className="rad">
           <div>
-            <h2>Deck på den här datorn</h2>
-            <p className="liten">Gäller den här datorn. Ett deck känns igen på sitt serienummer (SD35).</p>
+            <h2>{t("Deck på den här datorn")}</h2>
+            <p className="liten">{t("Gäller den här datorn. Ett deck känns igen på sitt serienummer (SD35).")}</p>
           </div>
           <span className="tm-fyll" />
           {props.hid ? (
             <button type="button" className="primar" onClick={props.onConnect}>
-              Koppla in ett deck
+              {t("Koppla in ett deck")}
             </button>
           ) : null}
         </div>
-        {decks?.usb ? <p className="liten">TKL sköter deck över USB på den här datorn. Ett deck som sitter i USB kopplas in av sig självt.</p> : null}
+        {decks?.usb ? <p className="liten">{t("TKL sköter deck över USB på den här datorn. Ett deck som sitter i USB kopplas in av sig självt.")}</p> : null}
         {decks?.usb_problem ? <p className="fel-text liten">{decks.usb_problem}</p> : null}
         {!props.hid && !decks?.usb ? <p className="liten">{NOT_HERE}</p> : null}
         {props.said.map((line, i) => (
@@ -656,16 +657,16 @@ export function DeckTab(props: DeckTabProps) {
           </p>
         ))}
         {decks === null ? (
-          <p className="tom">Hämtar decken …</p>
+          <p className="tom">{t("Hämtar decken …")}</p>
         ) : listed.length ? (
           <table className="sds-tabell">
             <thead>
               <tr>
-                <th>Namn</th>
-                <th>Modell</th>
-                <th>Serienummer</th>
+                <th>{t("Namn")}</th>
+                <th>{t("Modell")}</th>
+                <th>{t("Serienummer")}</th>
                 <th>Status</th>
-                <th>Hitta</th>
+                <th>{t("Hitta")}</th>
               </tr>
             </thead>
             <tbody>
@@ -683,11 +684,11 @@ export function DeckTab(props: DeckTabProps) {
                     <td>
                       <span className={`tm-chip ${how.on ? "gron" : "gul"}`}>{how.text}</span>{" "}
                       {d.connection === "usb" ? <span className="liten">{OWNED}</span> : null}
-                      {!d.tried ? <span className="tm-chip gul">Inte provad</span> : null}
+                      {!d.tried ? <span className="tm-chip gul">{t("Inte provad")}</span> : null}
                     </td>
                     <td>
                       <button type="button" disabled={!d.connection || props.busy} onClick={() => props.onBlink(d.serial)}>
-                        {d.blinking ? "Blinkar …" : "Blinka"}
+                        {d.blinking ? t("Blinkar …") : t("Blinka")}
                       </button>
                     </td>
                   </tr>
@@ -696,9 +697,9 @@ export function DeckTab(props: DeckTabProps) {
             </tbody>
           </table>
         ) : (
-          <p className="tom">Inga deck än. Öppna Stream Deck i Ställverket, eller koppla in ett.</p>
+          <p className="tom">{t("Inga deck än. Öppna Stream Deck i Ställverket, eller koppla in ett.")}</p>
         )}
-        <p className="liten">Deck på samma arbetsplats delar vald start: tryck start på ett deck och mål på ett annat (SD36).</p>
+        <p className="liten">{t("Deck på samma arbetsplats delar vald start: tryck start på ett deck och mål på ett annat (SD36).")}</p>
       </section>
       {deck ? <DeckSettingsView {...props} deck={deck} /> : null}
     </div>
@@ -710,20 +711,20 @@ function DeckSettingsView({ deck, decks, pages, busy, onChange, onForget }: Deck
   const roles = decks?.roles ?? [];
   const set = (change: Partial<DeckChange>) => onChange(deck.serial, change);
   return (
-    <section className="ruta sds-deckval" aria-label={`Decket ${deckName(deck)}`}>
+    <section className="ruta sds-deckval" aria-label={t("Decket {deckName}", { deckName: deckName(deck) })}>
       <h2>{deckName(deck)}</h2>
       <p className="liten">
         {deck.name} · {deck.serial}
-        {deck.tried ? "" : " · Inte provad med ett riktigt deck (SD58)"}
+        {deck.tried ? "" : t(" · Inte provad med ett riktigt deck (SD58)")}
       </p>
       <label>
-        Namn
-        <input key={`n-${deck.serial}-${s?.name ?? ""}`} aria-label="Namn" defaultValue={s?.name ?? ""} maxLength={40} disabled={busy} onBlur={(e) => e.target.value !== (s?.name ?? "") && set({ name: e.target.value })} />
+        {t("Namn")}
+        <input key={`n-${deck.serial}-${s?.name ?? ""}`} aria-label={t("Namn")} defaultValue={s?.name ?? ""} maxLength={40} disabled={busy} onBlur={(e) => e.target.value !== (s?.name ?? "") && set({ name: e.target.value })} />
       </label>
       {roles.length > 1 ? (
         <label>
-          Roll
-          <select aria-label="Roll" value={s?.role ?? ""} disabled={busy} onChange={(e) => set({ role: e.target.value })}>
+          {t("Roll")}
+          <select aria-label={t("Roll")} value={s?.role ?? ""} disabled={busy} onChange={(e) => set({ role: e.target.value })}>
             {roles.map((r) => (
               <option key={r.part ?? ""} value={r.part ?? ""}>
                 {r.name}
@@ -733,17 +734,17 @@ function DeckSettingsView({ deck, decks, pages, busy, onChange, onForget }: Deck
         </label>
       ) : null}
       {s?.role === REMOTE_ROLE ? (
-        <p className="liten">Decket öppnar i Fjärr, fjärrtågklarerarens deck: en sida per station TKL fjärrstyr, räknad ur stationernas fjärrkataloger. En tågväg blinkar tills trycket upprepas (SD37).</p>
+        <p className="liten">{t("Decket öppnar i Fjärr, fjärrtågklarerarens deck: en sida per station TKL fjärrstyr, räknad ur stationernas fjärrkataloger. En tågväg blinkar tills trycket upprepas (SD37).")}</p>
       ) : s?.role ? (
-        <p className="liten">Decket öppnar i Bangård, rangerarens deck, och når bara delens lägen (#87).</p>
+        <p className="liten">{t("Decket öppnar i Bangård, rangerarens deck, och når bara delens lägen (#87).")}</p>
       ) : null}
       <label>
-        Ljusstyrka
-        <input type="range" aria-label="Ljusstyrka" min={0} max={100} step={5} value={s?.brightness ?? 70} disabled={busy} onChange={(e) => set({ brightness: Number(e.target.value) })} />
+        {t("Ljusstyrka")}
+        <input type="range" aria-label={t("Ljusstyrka")} min={0} max={100} step={5} value={s?.brightness ?? 70} disabled={busy} onChange={(e) => set({ brightness: Number(e.target.value) })} />
       </label>
       <label>
-        Håll in räknas efter
-        <select aria-label="Hålltid" value={s?.hold ?? "normal"} disabled={busy} onChange={(e) => set({ hold: e.target.value as DeckChange["hold"] })}>
+        {t("Håll in räknas efter")}
+        <select aria-label={t("Hålltid")} value={s?.hold ?? "normal"} disabled={busy} onChange={(e) => set({ hold: e.target.value as DeckChange["hold"] })}>
           {HOLDS.map(([value, name]) => (
             <option key={value} value={value}>
               {name}
@@ -752,8 +753,8 @@ function DeckSettingsView({ deck, decks, pages, busy, onChange, onForget }: Deck
         </select>
       </label>
       <label>
-        Släck decket
-        <select aria-label="Släckning" value={s?.sleep ?? 0} disabled={busy} onChange={(e) => set({ sleep: Number(e.target.value) })}>
+        {t("Släck decket")}
+        <select aria-label={t("Släckning")} value={s?.sleep ?? 0} disabled={busy} onChange={(e) => set({ sleep: Number(e.target.value) })}>
           {SLEEPS.map(([value, name]) => (
             <option key={value} value={value}>
               {name}
@@ -762,13 +763,13 @@ function DeckSettingsView({ deck, decks, pages, busy, onChange, onForget }: Deck
         </select>
       </label>
       <label className="kryss">
-        <input type="checkbox" checked={s?.lock_key ?? true} disabled={busy} onChange={(e) => set({ lock_key: e.target.checked })} /> Lås (Fika) på sidan Läge
+        <input type="checkbox" checked={s?.lock_key ?? true} disabled={busy} onChange={(e) => set({ lock_key: e.target.checked })} /> {t("Lås (Fika) på sidan Läge")}
       </label>
-      <p className="liten">Decket låses alltid när TKL låses och visar då bara klockan (SD30).</p>
+      <p className="liten">{t("Decket låses alltid när TKL låses och visar då bara klockan (SD30).")}</p>
       <label>
-        Öppnar på sidan
-        <select aria-label="Startsida" value={s?.opens_on ?? ""} disabled={busy} onChange={(e) => set({ opens_on: e.target.value })}>
-          <option value="">Lägets första sida</option>
+        {t("Öppnar på sidan")}
+        <select aria-label={t("Startsida")} value={s?.opens_on ?? ""} disabled={busy} onChange={(e) => set({ opens_on: e.target.value })}>
+          <option value="">{t("Lägets första sida")}</option>
           {pages.map((name) => (
             <option key={name} value={name}>
               {name}
@@ -777,12 +778,12 @@ function DeckSettingsView({ deck, decks, pages, busy, onChange, onForget }: Deck
         </select>
       </label>
       <label>
-        Arbetsplats
-        <input key={`w-${deck.serial}-${s?.workplace ?? "1"}`} aria-label="Arbetsplats" defaultValue={s?.workplace ?? "1"} maxLength={40} disabled={busy} onBlur={(e) => e.target.value.trim() && e.target.value !== (s?.workplace ?? "1") && set({ workplace: e.target.value.trim() })} />
+        {t("Arbetsplats")}
+        <input key={`w-${deck.serial}-${s?.workplace ?? "1"}`} aria-label={t("Arbetsplats")} defaultValue={s?.workplace ?? "1"} maxLength={40} disabled={busy} onBlur={(e) => e.target.value.trim() && e.target.value !== (s?.workplace ?? "1") && set({ workplace: e.target.value.trim() })} />
       </label>
-      <p className="liten">Vad knapparna gör ändras under Sidor och följer stationspaketet. Här ändras bara decket, på den här datorn.</p>
+      <p className="liten">{t("Vad knapparna gör ändras under Sidor och följer stationspaketet. Här ändras bara decket, på den här datorn.")}</p>
       <button type="button" className="fara" disabled={busy} onClick={() => onForget(deck.serial)}>
-        Glöm decket
+        {t("Glöm decket")}
       </button>
     </section>
   );
@@ -805,7 +806,7 @@ export type ProvaTabProps = {
   onGo: (page: number, cell: number) => void;
 };
 
-export const RESULT: Record<string, string> = { gick: "Gick", nej: "Nej", inget: "Inget" };
+export const RESULT: Record<string, string> = { gick: t("Gick"), nej: t("Nej"), inget: t("Inget") };
 
 export function ProvaTab({ roles = [], part = null, onRole, size, sizes, prova, pages, favourites, onSize, onStart, onStop, onGo }: ProvaTabProps) {
   const running = !!prova?.running;
@@ -814,17 +815,17 @@ export function ProvaTab({ roles = [], part = null, onRole, size, sizes, prova, 
   const top = Math.max(1, ...most.map((c) => c.count));
   return (
     <div className="sds-provatab">
-      <section className="ruta" aria-label="Prova alla knappar">
+      <section className="ruta" aria-label={t("Prova alla knappar")}>
         <div className="rad">
           <div>
-            <h2>Prova alla knappar</h2>
-            <p className="liten">Studio trycker på varje knapp mot ett tomt ställverk, en kopia och aldrig det riktiga (SD47).</p>
+            <h2>{t("Prova alla knappar")}</h2>
+            <p className="liten">{t("Studio trycker på varje knapp mot ett tomt ställverk, en kopia och aldrig det riktiga (SD47).")}</p>
           </div>
           <span className="tm-fyll" />
-          {roles.length > 1 ? <RoleChoice roles={roles} part={part} onRole={running ? undefined : onRole} label="Roll att prova" /> : null}
+          {roles.length > 1 ? <RoleChoice roles={roles} part={part} onRole={running ? undefined : onRole} label={t("Roll att prova")} /> : null}
           <label>
-            Storlek{" "}
-            <select aria-label="Storlek att prova" value={size} disabled={running} onChange={(e) => onSize(e.target.value as DeckModelId)}>
+            {t("Storlek")}{" "}
+            <select aria-label={t("Storlek att prova")} value={size} disabled={running} onChange={(e) => onSize(e.target.value as DeckModelId)}>
               {sizes.map((s) => (
                 <option key={s.size} value={s.size}>
                   {s.name}
@@ -834,15 +835,15 @@ export function ProvaTab({ roles = [], part = null, onRole, size, sizes, prova, 
           </label>
           {running ? (
             <button type="button" onClick={onStop}>
-              Stoppa
+              {t("Stoppa")}
             </button>
           ) : (
             <button type="button" className="primar" onClick={onStart}>
-              {prova?.total ? "Prova igen" : "Prova alla knappar"}
+              {prova?.total ? t("Prova igen") : t("Prova alla knappar")}
             </button>
           )}
         </div>
-        {running ? <progress max={prova?.total || 1} value={prova?.done ?? 0} aria-label="Förloppet" /> : null}
+        {running ? <progress max={prova?.total || 1} value={prova?.done ?? 0} aria-label={t("Förloppet")} /> : null}
         {prova?.message ? (
           <p className="liten" role="status">
             {prova.message}
@@ -852,19 +853,19 @@ export function ProvaTab({ roles = [], part = null, onRole, size, sizes, prova, 
           <div className="sds-rutor">
             <div>
               <b>{prova.total}</b>
-              <span>knappar på {pages} sidor</span>
+              <span>{t("knappar på {pages} sidor", { pages })}</span>
             </div>
             <div className="gron">
               <b>{prova.did ?? 0}</b>
-              <span>gick</span>
+              <span>{t("gick")}</span>
             </div>
             <div className="rod">
               <b>{prova.refused ?? 0}</b>
-              <span>fick nej</span>
+              <span>{t("fick nej")}</span>
             </div>
             <div className="gul">
               <b>{prova.nothing ?? 0}</b>
-              <span>gjorde inget</span>
+              <span>{t("gjorde inget")}</span>
             </div>
           </div>
         ) : null}
@@ -872,10 +873,10 @@ export function ProvaTab({ roles = [], part = null, onRole, size, sizes, prova, 
           <table className="sds-tabell sds-resultat">
             <thead>
               <tr>
-                <th>Sida</th>
-                <th>Knapp</th>
-                <th>Resultat</th>
-                <th>Ställverket sa</th>
+                <th>{t("Sida")}</th>
+                <th>{t("Knapp")}</th>
+                <th>{t("Resultat")}</th>
+                <th>{t("Ställverket sa")}</th>
               </tr>
             </thead>
             <tbody>
@@ -895,9 +896,9 @@ export function ProvaTab({ roles = [], part = null, onRole, size, sizes, prova, 
           </table>
         ) : null}
       </section>
-      <section className="ruta sds-mest" aria-label="Mest använda vägar">
-        <h2>Mest använda vägar</h2>
-        <p className="liten">Ställverket räknar hur ofta varje väg läggs. Bara vägar, inga personer (SD24). Föreslå Mest använda under Sidor gör en sida av dem.</p>
+      <section className="ruta sds-mest" aria-label={t("Mest använda vägar")}>
+        <h2>{t("Mest använda vägar")}</h2>
+        <p className="liten">{t("Ställverket räknar hur ofta varje väg läggs. Bara vägar, inga personer (SD24). Föreslå Mest använda under Sidor gör en sida av dem.")}</p>
         {most.length ? (
           <ul>
             {most.map((c) => (
@@ -911,7 +912,7 @@ export function ProvaTab({ roles = [], part = null, onRole, size, sizes, prova, 
             ))}
           </ul>
         ) : (
-          <p className="tom">Inga vägar räknade än.</p>
+          <p className="tom">{t("Inga vägar räknade än.")}</p>
         )}
       </section>
     </div>
@@ -997,7 +998,7 @@ export function StreamDeckStudio({ calls = api }: { calls?: Calls }) {
       shown(found);
       done?.(found);
     } catch (error) {
-      failed(error, "Ändringen gick inte att göra.");
+      failed(error, t("Ändringen gick inte att göra."));
     } finally {
       setBusy(false);
     }
@@ -1048,12 +1049,12 @@ export function StreamDeckStudio({ calls = api }: { calls?: Calls }) {
     setStart(null);
     const key = routeKey(buttons, start, name);
     if (!key || !current) {
-      setSaid(`Ingen väg går från ${start} till ${name}.`);
+      setSaid(t("Ingen väg går från {start} till {name}.", { start, name }));
       return;
     }
     const cell = freeCell(current, fixed);
     if (cell === null) {
-      setSaid(`Sidan ${current.name} är full. Ta bort en knapp eller välj en annan sida.`);
+      setSaid(t("Sidan {name} är full. Ta bort en knapp eller välj en annan sida.", { name: current.name }));
       return;
     }
     void edit(dropped(deviations, current, fixed, key, cell), () => {
@@ -1068,9 +1069,9 @@ export function StreamDeckStudio({ calls = api }: { calls?: Calls }) {
     try {
       const found = await calls.saveStreamDeck({ size, deviations, part: role });
       shown(found);
-      setSaid(found.message ?? "Sparat.");
+      setSaid(found.message ?? t("Sparat."));
     } catch (error) {
-      failed(error, "Det gick inte att spara.");
+      failed(error, t("Det gick inte att spara."));
     } finally {
       setBusy(false);
     }
@@ -1082,9 +1083,9 @@ export function StreamDeckStudio({ calls = api }: { calls?: Calls }) {
     setProblems([]);
     try {
       shown(await calls.streamDeckSuggest({ size, deviations, page: refOf(current), rule, part: role }));
-      setSaid(`Sidan ${current.name} är föreslagen. Spara om den ska gälla.`);
+      setSaid(t("Sidan {name} är föreslagen. Spara om den ska gälla.", { name: current.name }));
     } catch (error) {
-      failed(error, "Föreslå gick inte.");
+      failed(error, t("Föreslå gick inte."));
     } finally {
       setBusy(false);
     }
@@ -1128,7 +1129,7 @@ export function StreamDeckStudio({ calls = api }: { calls?: Calls }) {
     try {
       await work();
     } catch (error) {
-      setHidSaid([message(error, "Det gick inte.")]);
+      setHidSaid([message(error, t("Det gick inte."))]);
     } finally {
       readDecks();
       setBusy(false);
@@ -1169,7 +1170,7 @@ export function StreamDeckStudio({ calls = api }: { calls?: Calls }) {
     return () => clearInterval(every);
   }, [running, calls]);
 
-  let body: ReactNode = <p className="tom">{said || "Hämtar decket …"}</p>;
+  let body: ReactNode = <p className="tom">{said || t("Hämtar decket …")}</p>;
   if (tab === "sidor" && studio) {
     body = (
       <SidorView
@@ -1300,7 +1301,7 @@ export function StreamDeckStudio({ calls = api }: { calls?: Calls }) {
           void calls
             .streamDeckProvaStart(size, role)
             .then(setProva)
-            .catch((error: unknown) => setProva({ message: message(error, "Provet startade inte.") } as DeckProva))
+            .catch((error: unknown) => setProva({ message: message(error, t("Provet startade inte.")) } as DeckProva))
         }
         onStop={() =>
           void calls
@@ -1317,7 +1318,7 @@ export function StreamDeckStudio({ calls = api }: { calls?: Calls }) {
     <div className="sds">
       <div className="sidrubrik">
         <h1>Stream Deck</h1>
-        <p className="liten">Profilerna följer stationspaketet. Decket gör inget som panelen inte kan. Förvalet räknas fram ur stationen, och ändringarna här läggs på det (SD39, SD40).</p>
+        <p className="liten">{t("Profilerna följer stationspaketet. Decket gör inget som panelen inte kan. Förvalet räknas fram ur stationen, och ändringarna här läggs på det (SD39, SD40).")}</p>
       </div>
       <nav className="sds-flikrad" role="tablist" aria-label="Stream Deck">
         {TABS.map(([key, name]) => (
@@ -1338,14 +1339,14 @@ export type StudioPart = "stream-deck" | "fjarrstyrning";
 export function StudioInstallningar({ calls, part = "stream-deck", onPart }: { calls?: Calls; part?: StudioPart; onPart?: (part: StudioPart) => void }) {
   return (
     <div className="installningar sds-ram">
-      <nav className="sidomeny" aria-label="Inställningar i Studio">
+      <nav className="sidomeny" aria-label={t("Inställningar i Studio")}>
         <button type="button" aria-current={part === "stream-deck" ? "page" : undefined} onClick={() => onPart?.("stream-deck")}>
           Stream Deck
         </button>
         <button type="button" aria-current={part === "fjarrstyrning" ? "page" : undefined} onClick={() => onPart?.("fjarrstyrning")}>
-          Fjärrstyrning
+          {t("Fjärrstyrning")}
         </button>
-        <p className="liten">Manöver ställs in under Spårplan.</p>
+        <p className="liten">{t("Manöver ställs in under Spårplan.")}</p>
       </nav>
       <div className="innehall">{part === "fjarrstyrning" ? <FjarrStudio /> : <StreamDeckStudio calls={calls} />}</div>
     </div>

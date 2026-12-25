@@ -1,8 +1,10 @@
 // The Ställverket page's own texts at level 1–2, in Swedish and English. The interlocking
 // answers in Swedish (contracts/tkl.py, TklAnswer), and that reason is shown as it was given;
-// these are the page's words around it. A missing English text is a compile error.
-export type Language = "sv" | "en";
-export const LANGUAGES: Language[] = ["sv", "en"];
+// these are the page's words around it. A missing English text is a compile error. The language is
+// the whole app's (i18n.ts).
+import type { Language } from "@trainmeet/design";
+
+export type { Language };
 
 const T = {
   sectionList: { sv: "Linjer", en: "Lines" },
@@ -264,15 +266,3 @@ export function text(language: Language, key: TextKey, vars: Record<string, stri
 }
 
 export const TEXTS = T;
-
-const STORED = "tkl.sprak";
-
-/** The page's language: the one chosen in this browser, else Swedish, TKL's own. */
-export function readLanguage(storage: Pick<Storage, "getItem"> | null): Language {
-  const found = storage?.getItem(STORED);
-  return found === "en" ? "en" : "sv";
-}
-
-export function saveLanguage(language: Language, storage: Pick<Storage, "setItem"> | null): void {
-  storage?.setItem(STORED, language);
-}

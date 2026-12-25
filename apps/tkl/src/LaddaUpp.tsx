@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type DrawingQuestion, type Upload } from "./api";
 import { chosen, inOrder, open, pageText, priceText, summaryText, working } from "./laddaupp";
+import { t } from "./i18n";
 
 const POLL_MS = 1200;
 export const ACCEPT = ".pdf,.svg,image/jpeg,image/png,image/webp,application/pdf,image/svg+xml";
@@ -36,20 +37,20 @@ export function UploadView(props: UploadProps) {
   const needsYes = !!job && raster && ai && !job.ai.given;
   const waiting = open(read);
   return (
-    <section className="ruta ladda-upp" aria-label="Ladda upp ritning">
+    <section className="ruta ladda-upp" aria-label={t("Ladda upp ritning")}>
       <div className="rad">
-        <h2>Ladda upp ritning</h2>
+        <h2>{t("Ladda upp ritning")}</h2>
         <span className="tm-fyll" />
         <button type="button" className="lank" disabled={busy} onClick={props.onClose}>
-          Tillbaka till Rita
+          {t("Tillbaka till Rita")}
         </button>
       </div>
       <p className="liten">
-        Ladda upp stationens signalplan, panelritning eller spårplan som PDF, SVG eller bild. TrainMeet CAD läser spåren, växlarna, signalerna och spårledningsgränserna, och Studio föreslår stationen. Allt är gult tills du bekräftar det.
+        {t("Ladda upp stationens signalplan, panelritning eller spårplan som PDF, SVG eller bild. TrainMeet CAD läser spåren, växlarna, signalerna och spårledningsgränserna, och Studio föreslår stationen. Allt är gult tills du bekräftar det.")}
       </p>
       <label className="ladda-fil">
-        Välj ritning
-        <input type="file" accept={ACCEPT} aria-label="Välj ritning" disabled={busy || working(job)} onChange={(e) => e.target.files?.[0] && props.onFile(e.target.files[0])} />
+        {t("Välj ritning")}
+        <input type="file" accept={ACCEPT} aria-label={t("Välj ritning")} disabled={busy || working(job)} onChange={(e) => e.target.files?.[0] && props.onFile(e.target.files[0])} />
       </label>
       {message ? (
         <p className="fel" role="alert">
@@ -63,8 +64,8 @@ export function UploadView(props: UploadProps) {
           </p>
           {job.pages.length > 1 ? (
             <label className="rad">
-              Sida
-              <select aria-label="Sida" value={page} onChange={(e) => props.onPage(Number(e.target.value))}>
+              {t("Sida")}
+              <select aria-label={t("Sida")} value={page} onChange={(e) => props.onPage(Number(e.target.value))}>
                 {job.pages.map((p) => (
                   <option key={p.number} value={p.number}>
                     {p.number}
@@ -76,7 +77,7 @@ export function UploadView(props: UploadProps) {
           {raster ? (
             <label className="rad">
               <input type="checkbox" checked={ai} disabled={!job.ai.available} onChange={(e) => props.onAi(e.target.checked)} />
-              Låt AI:n skriva av texten {job.ai.available ? "" : `(${job.ai.message ?? "går inte nu"})`}
+              {t("Låt AI:n skriva av texten {v}", { v: job.ai.available ? "" : `(${job.ai.message ?? t("går inte nu")})` })}
             </label>
           ) : null}
           {needsYes ? (
@@ -86,7 +87,7 @@ export function UploadView(props: UploadProps) {
             </label>
           ) : null}
           <p className="pris" data-pris={job.price.tokens}>
-            Pris: {priceText(job, page, raster ? ai : false)}
+            {t("Pris: {priceText}", { priceText: priceText(job, page, raster ? ai : false) })}
           </p>
           {working(job) ? (
             <p className="liten" aria-live="polite">
@@ -94,15 +95,15 @@ export function UploadView(props: UploadProps) {
             </p>
           ) : (
             <button type="button" className="primar" disabled={busy || (needsYes && !consent)} onClick={props.onRead}>
-              {read ? "Läs igen" : "Läs ritningen"}
+              {read ? t("Läs igen") : t("Läs ritningen")}
             </button>
           )}
-          {job.state === "failed" ? <p className="fel">{job.message ?? "Ritningen kunde inte läsas."}</p> : null}
+          {job.state === "failed" ? <p className="fel">{job.message ?? t("Ritningen kunde inte läsas.")}</p> : null}
         </div>
       ) : null}
       {read ? (
         <div className="ladda-avlasning">
-          <p className="ok">Läst: {summaryText(read)}.</p>
+          <p className="ok">{t("Läst: {summaryText}.", { summaryText: summaryText(read) })}</p>
           {read.notes?.map((note) => (
             <p key={note} className="liten">
               {note}
@@ -110,7 +111,7 @@ export function UploadView(props: UploadProps) {
           ))}
           {read.questions?.length ? (
             <>
-              <h3>Frågor om ritningen · teckenförklaringen först</h3>
+              <h3>{t("Frågor om ritningen · teckenförklaringen först")}</h3>
               <ol className="ladda-fragor">
                 {inOrder(read.questions).map((q) => (
                   <QuestionView key={q.key} question={q} busy={busy} onAnswer={props.onAnswer} />
@@ -120,15 +121,15 @@ export function UploadView(props: UploadProps) {
           ) : null}
           {upload?.underlay ? (
             <figure className="ladda-underlag">
-              <img src={upload.underlay} alt="Ritningen uträtad, som CAD läste den" />
-              <figcaption className="liten">Ritningen uträtad, som TrainMeet CAD läste den.</figcaption>
+              <img src={upload.underlay} alt={t("Ritningen uträtad, som CAD läste den")} />
+              <figcaption className="liten">{t("Ritningen uträtad, som TrainMeet CAD läste den.")}</figcaption>
             </figure>
           ) : null}
           <div className="rad">
             <button type="button" className="primar" disabled={busy || waiting.length > 0} onClick={props.onProposal}>
-              Gör förslaget i Rita
+              {t("Gör förslaget i Rita")}
             </button>
-            {waiting.length ? <span className="liten">Svara på {waiting.length === 1 ? "frågan" : `de ${waiting.length} frågorna`} först.</span> : null}
+            {waiting.length ? <span className="liten">{t("Svara på {v} först.", { v: waiting.length === 1 ? t("frågan") : t("de {waiting} frågorna", { waiting: waiting.length }) })}</span> : null}
           </div>
         </div>
       ) : null}
@@ -145,7 +146,7 @@ function QuestionView({ question, busy, onAnswer }: { question: DrawingQuestion;
         {question.choices.map((choice) => (
           <button key={choice.id} type="button" aria-pressed={now === choice.id} disabled={busy} onClick={() => onAnswer(question.key, choice.id)}>
             {choice.text}
-            {question.code === choice.id && !question.answer ? <span className="liten"> · kodens val</span> : null}
+            {question.code === choice.id && !question.answer ? <span className="liten"> {t("· kodens val")}</span> : null}
           </button>
         ))}
       </div>
@@ -173,7 +174,7 @@ export function LaddaUpp({ onProposal, onClose }: {
     try {
       await work();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Det gick inte.");
+      setMessage(error instanceof Error ? error.message : t("Det gick inte."));
     } finally {
       setBusy(false);
     }

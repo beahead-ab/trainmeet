@@ -3,6 +3,7 @@
 // LocoNet is only in a local TKL: in the cloud the server says why, and the page shows it.
 import type { components } from "../../../contracts/tkl";
 import { call, Problem, TKL } from "./api";
+import { LOCALE, t } from "./i18n";
 
 type Schemas = components["schemas"];
 export type KopplaIn = Schemas["trainmeet.tkl-1.koppla-in"];
@@ -61,29 +62,29 @@ export const kopplaIn: Calls = {
 
 /** The four states (STUDIO-17), as the page names them. */
 export const STATE_LABEL: Record<AddressState, string> = {
-  grey: "Grå · ej kopplad",
-  yellow: "Gul · adress angiven",
-  green: "Grön · bekräftad på banan",
-  without: "Utan adress",
+  grey: t("Grå · ej kopplad"),
+  yellow: t("Gul · adress angiven"),
+  green: t("Grön · bekräftad på banan"),
+  without: t("Utan adress"),
 };
 export const STATE_CLASS: Record<AddressState, string> = { grey: "gra", yellow: "gul", green: "gron", without: "utan" };
-export const KIND_TITLE: Record<ObjectKind, string> = { switch: "Växlar", signal: "Signaler", track_circuit: "Spårledningar" };
+export const KIND_TITLE: Record<ObjectKind, string> = { switch: t("Växlar"), signal: t("Signaler"), track_circuit: t("Spårledningar") };
 export const TYPE_LABEL: Record<LoconetType, string> = {
   locobuffer: "LocoBuffer USB",
   btlocobridge: "BTLocoBridge",
-  pretend: "Låtsas-LocoNet (LocoNet ej ansluten)",
+  pretend: t("Låtsas-LocoNet (LocoNet ej ansluten)"),
 };
 export const FEEDBACK_LABEL: Record<FeedbackType, string> = {
-  card: "Från kortet",
-  sensors: "Två givare",
-  none: "Ingen",
-  manual: "Manuell",
+  card: t("Från kortet"),
+  sensors: t("Två givare"),
+  none: t("Ingen"),
+  manual: t("Manuell"),
 };
 export const KINDS: ObjectKind[] = ["switch", "signal", "track_circuit"];
 
 /** What learning by touching does for each kind (STUDIO-04). */
 export function learnLabel(kind: ObjectKind): string {
-  return kind === "switch" ? "Lägg om" : kind === "signal" ? "Skicka kör" : "Lär in";
+  return kind === "switch" ? t("Lägg om") : kind === "signal" ? t("Skicka kör") : t("Lär in");
 }
 
 /** How many objects are in each state, in the states' order. */
@@ -95,7 +96,7 @@ export function counts(objects: KopplaObject[]): [AddressState, number][] {
 /** Where an object's address sits: its card, module and channel (STUDIO-18). */
 export function where(object: KopplaObject): string {
   if (object.card === null || object.card === undefined) return "";
-  const parts = [`Kort ${object.card}`];
+  const parts = [t("Kort {card}", { card: object.card })];
   if (object.module) parts.push(object.module);
   if (object.channel) parts.push(`kanal ${object.channel}`);
   return parts.join(" · ");
@@ -109,14 +110,14 @@ export function seconds(value: number): string {
 /** The address as the row shows it, with a track circuit's släpptid (STUDIO-35). */
 export function addressText(object: KopplaObject): string {
   if (object.state === "without") return "–";
-  const drop = object.kind === "track_circuit" && object.drop_delay ? ` · släpptid ${seconds(object.drop_delay)} s` : "";
+  const drop = object.kind === "track_circuit" && object.drop_delay ? t(" · släpptid {seconds} s", { seconds: seconds(object.drop_delay) }) : "";
   if (object.sensors && object.sensors.length > 1) {
     return object.sensors.map((s) =>
-      `${s.address}${s.reversed ? " · omvänd" : ""} · ${s.confirmed ? "bekräftad" : "ej bekräftad"}`
+      `${s.address}${s.reversed ? t(" · omvänd") : ""} · ${s.confirmed ? t("bekräftad") : t("ej bekräftad")}`
     ).join(", ") + drop;
   }
   if (object.address === null || object.address === undefined) return "ingen";
-  return `${object.address}${object.default ? " (förval)" : ""}${object.reversed ? " · omvänd" : ""}${drop}`;
+  return `${object.address}${object.default ? t(" (förval)") : ""}${object.reversed ? t(" · omvänd") : ""}${drop}`;
 }
 
 /** The longest släpptid in seconds (STUDIO-35), as in the contract. */
@@ -128,10 +129,10 @@ export const BLUETOOTH = /^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$/;
 export function connectAsk(type: LoconetType, port: string, channel: number): { port: string | null; channel: number } | { error: string } {
   if (type === "pretend") return { port: null, channel: 1 };
   const given = port.trim();
-  if (!given) return { error: type === "locobuffer" ? "Välj LocoBufferns port." : "Ange BTLocoBridgens adress eller dess parade port." };
-  if (type === "btlocobridge" && !given.startsWith("/dev/") && !BLUETOOTH.test(given)) return { error: "Ange adressen som AA:BB:CC:DD:EE:FF, eller en port under /dev." };
+  if (!given) return { error: type === "locobuffer" ? t("Välj LocoBufferns port.") : t("Ange BTLocoBridgens adress eller dess parade port.") };
+  if (type === "btlocobridge" && !given.startsWith("/dev/") && !BLUETOOTH.test(given)) return { error: t("Ange adressen som AA:BB:CC:DD:EE:FF, eller en port under /dev.") };
   if (type === "locobuffer" && !given.startsWith("/dev/")) return { error: "LocoBufferns port ligger under /dev." };
-  if (channel < 1 || channel > 30) return { error: "Kanalen är 1–30." };
+  if (channel < 1 || channel > 30) return { error: t("Kanalen är 1–30.") };
   return { port: given, channel };
 }
 
@@ -178,7 +179,7 @@ export const addressNumber = (text: string): number | null => {
 export function changeOf(object: KopplaObject, edit: Edit): { change: ObjectChange } | { error: string } {
   const single = edit.sensors === null;
   const address = single ? addressNumber(edit.address) : null;
-  if (single && edit.address.trim() && address === null) return { error: "Adressen är ett heltal 1–4096." };
+  if (single && edit.address.trim() && address === null) return { error: t("Adressen är ett heltal 1–4096.") };
   const change: ObjectChange = {
     kind: object.kind, name: object.name, address, without: edit.without, reversed: single ? edit.reversed : null,
     feedback: null, straight: null, diverging: null, drop_delay: null, sensors: null,
@@ -189,18 +190,18 @@ export function changeOf(object: KopplaObject, edit: Edit): { change: ObjectChan
       const used = new Set<number>();
       for (const [i, s] of (edit.without ? [] : edit.sensors).entries()) {
         const n = addressNumber(s.address);
-        if (n === null) return { error: `Ange ett heltal 1–4096 för givare ${i + 1} eller ta bort raden.` };
-        if (used.has(n)) return { error: `Givare ${n} finns redan på den här spårledningen.` };
+        if (n === null) return { error: t("Ange ett heltal 1–4096 för givare {v} eller ta bort raden.", { v: i + 1 }) };
+        if (used.has(n)) return { error: t("Givare {n} finns redan på den här spårledningen.", { n }) };
         used.add(n);
         change.sensors.push({ address: n, reversed: s.reversed });
       }
     } else if ((object.sensors?.length ?? 0) > 1) {
-      return { error: "Granska alla givare på spårledningen innan du sparar." };
+      return { error: t("Granska alla givare på spårledningen innan du sparar.") };
     }
     // Släpptid (STUDIO-35): empty is none; a comma or a point for the decimals.
     const given = edit.dropDelay.trim().replace(",", ".");
     const drop = given ? Number(given) : 0;
-    if (!Number.isFinite(drop) || drop < 0 || drop > DROP_DELAY_MAX) return { error: `Släpptiden är 0–${DROP_DELAY_MAX} sekunder.` };
+    if (!Number.isFinite(drop) || drop < 0 || drop > DROP_DELAY_MAX) return { error: t("Släpptiden är 0–{dropDelayMax} sekunder.", { dropDelayMax: DROP_DELAY_MAX }) };
     change.drop_delay = drop;
   }
   if (object.kind === "switch" && edit.feedback) {
@@ -216,7 +217,7 @@ export function changeOf(object: KopplaObject, edit: Edit): { change: ObjectChan
 /** The time of a heard message, as a clock shows it. */
 export function heardAt(heard: Heard): string {
   const at = new Date(heard.at);
-  return Number.isNaN(at.getTime()) ? "" : at.toLocaleTimeString("sv-SE");
+  return Number.isNaN(at.getTime()) ? "" : at.toLocaleTimeString(LOCALE);
 }
 
 /** Run a call: the next view, or what went wrong in words with the problems. */
@@ -226,6 +227,6 @@ export async function attempt<T>(work: () => Promise<T>): Promise<{ done: T } | 
   } catch (error) {
     const problems = error && typeof error === "object" && "problems" in error && Array.isArray(error.problems) ? (error.problems as string[]) : [];
     const refresh = error instanceof Problem && (error.status === 409 || error.status === 412);
-    return { error: error instanceof Error ? error.message : "Det gick inte.", problems, refresh };
+    return { error: error instanceof Error ? error.message : t("Det gick inte."), problems, refresh };
   }
 }

@@ -13,20 +13,34 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 
 #: The apps whose texts are all in both languages; the rest are on their way (#1098).
-APPS = ("design", "cad")
+APPS = ("design", "cad", "tkl")
 
-#: Not texts to translate: the driver's app is called Lokföraren in both languages.
-NAMES = ('"LOKFÖRAREN"', '"Lokföraren"')
+#: Not texts to translate: the driver's app is called Lokföraren in both languages. The rest is what
+#: the source compares with or looks up by: the names the station's file and the server use.
+NAMES = ('"LOKFÖRAREN"', '"Lokföraren"', "<b>Lokföraren</b>")
+DATA: dict[str, tuple[str, ...]] = {
+    "tkl": (
+        "`Fält ${i + 1}`",
+        "`Spår ${track.id}`",
+        "`Spår ${track}`",
+        "`Spår ${name}`",
+        '"är tillbaka"',
+        'å: "a", ä: "a", ö: "o", Å: "A", Ä: "A", Ö: "O"',
+        'station_tracks: ["Spår 1", "Spår 2"]',
+        'facing === "east" ? "ö" : "v"',
+        '"1Ö"',
+    ),
+}
 
 TEXT = r'"(?:[^"\\\n]|\\.)*"'
 
 
-def outside(source: str) -> list[str]:
-    """The lines with Swedish letters that are neither comments nor keys of t()."""
+def outside(source: str, data: tuple[str, ...] = ()) -> list[str]:
+    """The lines with Swedish letters that are neither comments, keys of t() nor data."""
     source = re.sub(r"/\*.*?\*/", lambda found: "\n" * found[0].count("\n"), source, flags=re.S)
     source = re.sub(r"(?m)(^|\s)//.*$", "", source)
     source = re.sub(rf"\bt\(\s*{TEXT}", "t(", source)
-    for name in NAMES:
+    for name in (*NAMES, *data):
         source = source.replace(name, "")
     return [line.strip() for line in source.splitlines() if re.search("[åäöÅÄÖ]", line)]
 
@@ -40,7 +54,7 @@ def test_every_swedish_text_on_a_page_goes_through_t(app: str) -> None:
             continue
         if path.name in {"engelska.ts", "texter.ts", "glyphs.ts", "sprak.tsx"}:
             continue
-        if lines := outside(path.read_text(encoding="utf-8")):
+        if lines := outside(path.read_text(encoding="utf-8"), DATA.get(app, ())):
             found[path.name] = lines
     assert found == {}
 

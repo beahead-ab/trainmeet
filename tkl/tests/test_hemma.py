@@ -398,6 +398,8 @@ def test_the_kiosk_opens_the_station_and_refuses_a_bad_id(tmp_path: Path) -> Non
     lines = log.read_text(encoding="utf-8").splitlines()
     assert lines[0].startswith("curl ") and "http://127.0.0.1:8090/healthz" in lines[0]
     opened = [line for line in lines if "--kiosk" in line]
+    # A Pi without a language of its own would show TKL in English (ST10).
+    assert all("--accept-lang=sv-SE,sv" in line for line in opened)
     assert len(opened) == 1
     assert "--app=http://127.0.0.1:8090/" in opened[0]
     assert "--class=trainmeet-stallverk-s1" in opened[0]
@@ -684,6 +686,8 @@ def test_the_remote_kiosk_opens_its_window_and_refuses_a_bad_port(tmp_path: Path
     lines = log.read_text(encoding="utf-8").splitlines()
     assert lines[0].startswith("curl ") and "http://127.0.0.1:8190/healthz" in lines[0]
     opened = [line for line in lines if "--kiosk" in line]
+    # A Pi without a language of its own would show TKL in English (ST10).
+    assert all("--accept-lang=sv-SE,sv" in line for line in opened)
     assert len(opened) == 1
     assert "--app=http://127.0.0.1:8190/" in opened[0]
     assert "--class=trainmeet-fjarr" in opened[0]
