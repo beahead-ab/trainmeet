@@ -33,6 +33,7 @@
 // utgivaren och utdraget per fält, och att belägget inte längre stämmer med det ändrade värdet
 // (CAT-170). C godkänner, och B ser sökningens 24 tokens komma tillbaka (CAT-172).
 import { chromium } from "playwright-core";
+import { visibleTagChoices } from "./taggval.mjs";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
@@ -865,6 +866,7 @@ async function main() {
     await files(page);
     await trip(page, await simulatedTag(page));
     await webSearch(page);
+    await visibleTagChoices(page, BASE, screenshot);
     check(problems.length === 0, problems.join("\n"));
     console.log("Webbläsarprovet gick igenom.");
   } catch (error) {
