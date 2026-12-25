@@ -129,11 +129,11 @@ describe("Tåg (KLAR-03, H22, H32)", () => {
     expect(html).toContain("På väg hit · 1");
     expect(html).toContain("På stationen · 1");
     expect(html).toContain("Har lämnat · 0");
-    expect(html).toContain('aria-label="Klarering, 1 väntar på svar"');
+    expect(html).toContain('aria-label="Klarering, 1 väntar på svar">Klarering <span>1</span>');
     expect(html).toContain("<time>06:06</time>");
     expect(html).toContain(">Ankommit<");
     expect(html).toContain("planerat spår 2");
-    expect(html).toContain('aria-label="Byt spår för 102"');
+    expect(html).toContain('aria-label="Spår 2, byt spår för 102"');
     expect(html).toContain("Norrby begär klart för <b class=\"tm-mono\">7</b> hit");
     expect(html).toContain("▲ Påminnelse");
     expect(html).toContain(">Ge klart<");
@@ -225,7 +225,7 @@ describe("Tåg (KLAR-03, H22, H32)", () => {
     for (const label of ["Ge klart", "Neka", "Ankommit"]) {
       expect(html).toMatch(new RegExp(`<button[^>]*disabled[^>]*>${label}<`));
     }
-    expect(html).toMatch(/<button[^>]*disabled[^>]*aria-label="Byt spår för 102"/);
+    expect(html).toMatch(/<button[^>]*disabled[^>]*aria-label="Spår 2, byt spår för 102"/);
   });
 
   it("shows Hubbens question about an exit with the station's exits (H26)", () => {

@@ -221,6 +221,8 @@ describe("the fjärrbild in the skin 95", () => {
     expect(svg).toMatch(new RegExp(`fill="${COLOURS.localOn}" data-code="L01" data-on="ja"`));
     expect(markup(picture())).toMatch(new RegExp(`fill="${COLOURS.codeOff}" data-code="A3" data-on="nej"`));
     // From the fjärrbild the codes switch the automats (FR25, FR43).
+    // The picture has buttons in it, so it is a group and not one image (WCAG 4.1.2).
+    expect(markup(picture())).toContain('role="group" aria-label="Fjärrbilden"');
     const clickable = renderToStaticMarkup(<FjarrbildView drawn={drawPicture(picture())} onHit={() => undefined} onCode={() => undefined} />);
     expect(clickable).toContain('aria-label="Koppla in A3 vid Västby"');
     expect(clickable).toContain('aria-label="Ge L01 vid Västby"');

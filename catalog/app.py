@@ -513,7 +513,7 @@ def create_app(
     @app.get(API + "/id/export")
     def export_for_id(person: UUID, _: None = Depends(from_id)) -> CatalogExport:
         """The person's data for the file they fetch in ID before removing the account."""
-        return fleet.export(person).model_copy(
+        return fleet.export(person, person).model_copy(
             update={"trips": trips.export(person), "tags": tags.export(person)}
         )
 

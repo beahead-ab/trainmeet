@@ -90,7 +90,9 @@ jobs:
   bilden:
     name: Hubbens bild
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Some thirty browser tests one after the other: 10 to 13 minutes before they also went
+    # through the accessibility check (ST13), a few more with it.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
 
@@ -179,25 +181,27 @@ jobs:
           SCRIPT=$(curl -fsS http://localhost:8080/lokforaren/ | grep -o '/lokforaren/assets/[^"]*\.js' | head -1)
           curl -fsS "http://localhost:8080$SCRIPT" | grep -q "Börja köra"
           npm ci --no-audit --no-fund
-          node apps/lokforaren/e2e/forestart.mjs
-          node apps/lokforaren/e2e/forarlagen.mjs
-          node apps/lokforaren/e2e/framsida.mjs
-          node apps/lokforaren/e2e/andring.mjs
-          node apps/lokforaren/e2e/tjansteval.mjs
-          node apps/lokforaren/e2e/startlista.mjs
-          node apps/lokforaren/e2e/trafiklage.mjs
-          node apps/lokforaren/e2e/taover.mjs
-          node apps/lokforaren/e2e/tva-forare.mjs
-          node apps/lokforaren/e2e/instruktioner.mjs
-          node apps/lokforaren/e2e/banbyte.mjs
-          node apps/lokforaren/e2e/tjanstekort.mjs
+          # Alla webbläsarprov går genom WCAG 2.2 AA (ST13). Först provas själva kontrollen.
+          node apps/design/e2e/wcag-prov.mjs
+          node --import ./apps/design/e2e/wcag.mjs apps/lokforaren/e2e/forestart.mjs
+          node --import ./apps/design/e2e/wcag.mjs apps/lokforaren/e2e/forarlagen.mjs
+          node --import ./apps/design/e2e/wcag.mjs apps/lokforaren/e2e/framsida.mjs
+          node --import ./apps/design/e2e/wcag.mjs apps/lokforaren/e2e/andring.mjs
+          node --import ./apps/design/e2e/wcag.mjs apps/lokforaren/e2e/tjansteval.mjs
+          node --import ./apps/design/e2e/wcag.mjs apps/lokforaren/e2e/startlista.mjs
+          node --import ./apps/design/e2e/wcag.mjs apps/lokforaren/e2e/trafiklage.mjs
+          node --import ./apps/design/e2e/wcag.mjs apps/lokforaren/e2e/taover.mjs
+          node --import ./apps/design/e2e/wcag.mjs apps/lokforaren/e2e/tva-forare.mjs
+          node --import ./apps/design/e2e/wcag.mjs apps/lokforaren/e2e/instruktioner.mjs
+          node --import ./apps/design/e2e/wcag.mjs apps/lokforaren/e2e/banbyte.mjs
+          node --import ./apps/design/e2e/wcag.mjs apps/lokforaren/e2e/tjanstekort.mjs
 
       - name: Provbanans första klarering vid fördröjd boxkod
         timeout-minutes: 2
         env:
           CHROME_PATH: /usr/bin/google-chrome
           PROV_ADRESS: http://localhost:8080
-        run: node apps/trafikledning/e2e/provbanan.mjs
+        run: node --import ./apps/design/e2e/wcag.mjs apps/trafikledning/e2e/provbanan.mjs
 
       - name: Bilder av Lokföraren med provförare
         if: always()
@@ -220,13 +224,13 @@ jobs:
           PROV_PIN: "482915"
           PROV_BILDER: ${{ runner.temp }}/skarmlas
         run: |
-          node apps/skarmar/e2e/pinprov.mjs
+          node --import ./apps/design/e2e/wcag.mjs apps/skarmar/e2e/pinprov.mjs
           SCRIPT=$(curl -fsS http://localhost:8080/skarm | grep -o '/skarm/assets/[^"]*\.js' | head -1)
           curl -fsS "http://localhost:8080$SCRIPT" | grep -q "Skärmen är låst"
-          node apps/skarmar/e2e/skarmlas.mjs
-          node apps/skarmar/e2e/paketbyte.mjs
-          node apps/skarmar/e2e/klockpaket.mjs
-          node apps/skarmar/e2e/skarmflode.mjs
+          node --import ./apps/design/e2e/wcag.mjs apps/skarmar/e2e/skarmlas.mjs
+          node --import ./apps/design/e2e/wcag.mjs apps/skarmar/e2e/paketbyte.mjs
+          node --import ./apps/design/e2e/wcag.mjs apps/skarmar/e2e/klockpaket.mjs
+          node --import ./apps/design/e2e/wcag.mjs apps/skarmar/e2e/skarmflode.mjs
 
       - name: Skärmlåsets skärmbilder om något gick fel
         if: failure()
@@ -242,9 +246,9 @@ jobs:
           CHROME_PATH: /usr/bin/google-chrome
           PROV_BILDER: ${{ runner.temp }}/paminnelser
         run: |
-          node apps/trafikledning/e2e/paminnelser.mjs
-          node apps/trafikledning/e2e/klockkort.mjs
-          node apps/skarmar/e2e/bildprov.mjs
+          node --import ./apps/design/e2e/wcag.mjs apps/trafikledning/e2e/paminnelser.mjs
+          node --import ./apps/design/e2e/wcag.mjs apps/trafikledning/e2e/klockkort.mjs
+          node --import ./apps/design/e2e/wcag.mjs apps/skarmar/e2e/bildprov.mjs
 
       - name: Bilder av Nu och skärmarna
         if: always()
@@ -259,52 +263,52 @@ jobs:
         env: &skarmprov
           CHROME_PATH: /usr/bin/google-chrome
           PROV_BILDER: ${{ runner.temp }}/forare
-        run: node apps/trafikledning/e2e/anslut.mjs
+        run: node --import ./apps/design/e2e/wcag.mjs apps/trafikledning/e2e/anslut.mjs
 
       - name: Klienter, skärmval och spår vid återkomst
         timeout-minutes: 3
         env: *skarmprov
-        run: node apps/trafikledning/e2e/klienter.mjs
+        run: node --import ./apps/design/e2e/wcag.mjs apps/trafikledning/e2e/klienter.mjs
 
       - name: Deltagarna, dela och byt bana
         timeout-minutes: 3
         env: *skarmprov
-        run: node apps/trafikledning/e2e/deltagare.mjs
+        run: node --import ./apps/design/e2e/wcag.mjs apps/trafikledning/e2e/deltagare.mjs
 
       - name: Hubbens klocka och Deltagarna vid kontaktavbrott
         timeout-minutes: 3
         env: *skarmprov
-        run: node apps/trafikledning/e2e/kontakt.mjs
+        run: node --import ./apps/design/e2e/wcag.mjs apps/trafikledning/e2e/kontakt.mjs
 
       - name: Förare, beslut och sena svar
         timeout-minutes: 3
         env: *skarmprov
-        run: node apps/trafikledning/e2e/forare.mjs
+        run: node --import ./apps/design/e2e/wcag.mjs apps/trafikledning/e2e/forare.mjs
 
       - name: Inställningar vid träffbyte och ändrad behörighet
         timeout-minutes: 3
         env: *skarmprov
-        run: node apps/trafikledning/e2e/installningar.mjs
+        run: node --import ./apps/design/e2e/wcag.mjs apps/trafikledning/e2e/installningar.mjs
 
       - name: Versionsbyte, omstart och utloggning
         timeout-minutes: 3
         env: *skarmprov
-        run: node apps/trafikledning/e2e/versionsbyte.mjs
+        run: node --import ./apps/design/e2e/wcag.mjs apps/trafikledning/e2e/versionsbyte.mjs
 
       - name: Loggens åtta räknare och layout
         timeout-minutes: 3
         env: *skarmprov
-        run: node apps/trafikledning/e2e/loggbild.mjs
+        run: node --import ./apps/design/e2e/wcag.mjs apps/trafikledning/e2e/loggbild.mjs
 
       - name: Logg, ny körning, filter och arkiv
         timeout-minutes: 3
         env: *skarmprov
-        run: node apps/trafikledning/e2e/logg.mjs
+        run: node --import ./apps/design/e2e/wcag.mjs apps/trafikledning/e2e/logg.mjs
 
       - name: Webbboxen vid platsbyte och sent svar
         timeout-minutes: 3
         env: *skarmprov
-        run: node apps/tmbox-webb/e2e/platsbyte.mjs
+        run: node --import ./apps/design/e2e/wcag.mjs apps/tmbox-webb/e2e/platsbyte.mjs
 
       - name: Bilder av Anslut, Förare och Inställningar
         if: always()
@@ -321,22 +325,22 @@ jobs:
           PROV_ADRESS: http://127.0.0.1:8080
           PROV_PIN: "482915"
           PROV_BILDER: ${{ runner.temp }}/planering-data
-        run: node apps/planering/e2e/utkast.mjs
+        run: node --import ./apps/design/e2e/wcag.mjs apps/planering/e2e/utkast.mjs
 
       - name: Data med filter, ångra och tangentbord
         timeout-minutes: 3
         env: *hubbprov
-        run: node apps/planering/e2e/data.mjs
+        run: node --import ./apps/design/e2e/wcag.mjs apps/planering/e2e/data.mjs
 
       - name: Import till utkastet i Data
         timeout-minutes: 3
         env: *hubbprov
-        run: node apps/planering/e2e/import.mjs
+        run: node --import ./apps/design/e2e/wcag.mjs apps/planering/e2e/import.mjs
 
       - name: Bana med driftplatser och sträckor
         timeout-minutes: 3
         env: *hubbprov
-        run: node apps/planering/e2e/bana.mjs
+        run: node --import ./apps/design/e2e/wcag.mjs apps/planering/e2e/bana.mjs
 
       - name: Underlag till Graf från Hubbens trafikkontroll
         timeout-minutes: 3
@@ -346,37 +350,37 @@ jobs:
       - name: Graf med fynd och utskrift
         timeout-minutes: 3
         env: *hubbprov
-        run: node apps/planering/e2e/graf.mjs "$RUNNER_TEMP/graf.json"
+        run: node --import ./apps/design/e2e/wcag.mjs apps/planering/e2e/graf.mjs "$RUNNER_TEMP/graf.json"
 
       - name: Samma revision i Graf, Data och Versioner
         timeout-minutes: 3
         env: *hubbprov
-        run: node apps/planering/e2e/trafikkontroll.mjs
+        run: node --import ./apps/design/e2e/wcag.mjs apps/planering/e2e/trafikkontroll.mjs
 
       - name: Två planerare ändrar samma fält
         timeout-minutes: 3
         env: *hubbprov
-        run: node apps/planering/e2e/samma-falt.mjs
+        run: node --import ./apps/design/e2e/wcag.mjs apps/planering/e2e/samma-falt.mjs
 
       - name: Byt träff och välj trafikdag
         timeout-minutes: 3
         env: *hubbprov
-        run: node apps/hubben/e2e/byt-traff.mjs
+        run: node --import ./apps/design/e2e/wcag.mjs apps/hubben/e2e/byt-traff.mjs
 
       - name: Hubbens flikar, klocka och träffval
         timeout-minutes: 3
         env: *hubbprov
-        run: node apps/hubben/e2e/flikar.mjs
+        run: node --import ./apps/design/e2e/wcag.mjs apps/hubben/e2e/flikar.mjs
 
       - name: Två trafikledare startar samma körning
         timeout-minutes: 3
         env: *hubbprov
-        run: node apps/hubben/e2e/en-start.mjs
+        run: node --import ./apps/design/e2e/wcag.mjs apps/hubben/e2e/en-start.mjs
 
       - name: Logg och stationsblad vid byte av körning
         timeout-minutes: 3
         env: *hubbprov
-        run: node apps/trafikledning/e2e/loggkorningsbyte.mjs
+        run: node --import ./apps/design/e2e/wcag.mjs apps/trafikledning/e2e/loggkorningsbyte.mjs
 
       - name: Standardspår i Data från två planerare till publicerad version
         timeout-minutes: 2
@@ -385,7 +389,7 @@ jobs:
           PROV_ADRESS: http://127.0.0.1:8080
           PROV_PIN: "482915"
           PROV_BILDER: ${{ runner.temp }}/planering-data
-        run: node apps/planering/e2e/standard.mjs
+        run: node --import ./apps/design/e2e/wcag.mjs apps/planering/e2e/standard.mjs
 
       - name: Trafikvecka från Data till vald version i Drift
         timeout-minutes: 2
@@ -394,7 +398,7 @@ jobs:
           PROV_ADRESS: http://127.0.0.1:8080
           PROV_PIN: "482915"
           PROV_BILDER: ${{ runner.temp }}/planering-data
-        run: node apps/planering/e2e/trafikvecka.mjs
+        run: node --import ./apps/design/e2e/wcag.mjs apps/planering/e2e/trafikvecka.mjs
 
       - name: Inställningar och Nu vid omstart av samma version
         timeout-minutes: 2
@@ -402,7 +406,7 @@ jobs:
           CHROME_PATH: /usr/bin/google-chrome
           PROV_ADRESS: http://127.0.0.1:8080
           PROV_PIN: "482915"
-        run: node apps/trafikledning/e2e/korning.mjs
+        run: node --import ./apps/design/e2e/wcag.mjs apps/trafikledning/e2e/korning.mjs
 
       - name: Från publicerad plan till ankomst i två webbboxar
         timeout-minutes: 3
@@ -411,7 +415,7 @@ jobs:
           PROV_ADRESS: http://127.0.0.1:8080
           PROV_PIN: "482915"
           PROV_BILDER: ${{ runner.temp }}/planering-data
-        run: node apps/trafikledning/e2e/resa.mjs
+        run: node --import ./apps/design/e2e/wcag.mjs apps/trafikledning/e2e/resa.mjs
 
       - name: Alla tio driftändringarna i Nu och förslagen i Planering
         timeout-minutes: 3
@@ -419,7 +423,7 @@ jobs:
           CHROME_PATH: /usr/bin/google-chrome
           PROV_ADRESS: http://127.0.0.1:8080
           PROV_PIN: "482915"
-        run: node apps/trafikledning/e2e/resa.mjs --andringar
+        run: node --import ./apps/design/e2e/wcag.mjs apps/trafikledning/e2e/resa.mjs --andringar
 
       - name: Granska sidorna i tjänstens original efter en annan planerares ändring
         timeout-minutes: 3
@@ -428,7 +432,7 @@ jobs:
           PROV_ADRESS: http://127.0.0.1:8080
           PROV_PIN: "482915"
           PROV_BILDER: ${{ runner.temp }}/planering-data
-        run: node apps/planering/e2e/original.mjs
+        run: node --import ./apps/design/e2e/wcag.mjs apps/planering/e2e/original.mjs
 
       - name: Granska förslag och trafikfrågor efter en annan planerares ändring
         timeout-minutes: 3
@@ -437,7 +441,7 @@ jobs:
           PROV_ADRESS: http://127.0.0.1:8080
           PROV_PIN: "482915"
           PROV_BILDER: ${{ runner.temp }}/planering-data
-        run: node apps/planering/e2e/versionersvar.mjs
+        run: node --import ./apps/design/e2e/wcag.mjs apps/planering/e2e/versionersvar.mjs
 
       - name: Egna urtavlor med två planerare och nytt intyg
         timeout-minutes: 3
@@ -446,7 +450,7 @@ jobs:
           PROV_ADRESS: http://127.0.0.1:8080
           PROV_PIN: "482915"
           PROV_BILDER: ${{ runner.temp }}/planering-data
-        run: node apps/planering/e2e/urtavlor.mjs
+        run: node --import ./apps/design/e2e/wcag.mjs apps/planering/e2e/urtavlor.mjs
 
       - name: Från ansluten station till nästa planversion
         timeout-minutes: 3
@@ -455,7 +459,7 @@ jobs:
           PROV_ADRESS: http://127.0.0.1:8080
           PROV_PIN: "482915"
           PROV_BILDER: ${{ runner.temp }}/planering-data
-        run: node apps/planering/e2e/stationsforslag.mjs
+        run: node --import ./apps/design/e2e/wcag.mjs apps/planering/e2e/stationsforslag.mjs
 
       - name: Bilder av Data
         if: always()
@@ -568,7 +572,7 @@ jobs:
           curl -fsS -b planerare.txt -H "$JSON" -d "$REVIEW" "$MOLN/provtraffen/sources/$SRC/apply" >/dev/null
           curl -fsS -b planerare.txt "$MOLN/provtraffen/cad" | grep -q '"available":true'
           curl -fsS -b pin-cad.txt "$MOLN/provtraffen/cad" | grep -q '"available":false'
-          node apps/planering/e2e/moduler.mjs
+          node --import ./apps/design/e2e/wcag.mjs apps/planering/e2e/moduler.mjs
           SEEN=$(curl -fsS -b planerare.txt -H "$JSON" -d '{}' "$MOLN/provtraffen/cad/$ANL")
           CAD=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["source"]["id"])' <<<"$SEEN")
           REVIEW=$(python3 -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["review"]))' <<<"$SEEN")
@@ -672,7 +676,7 @@ jobs:
           done
           npm ci --no-audit --no-fund
           for prov in ljud uppdatering provsvar klarering forsta anslutning stallverk; do
-            if ! node "apps/tkl/e2e/$prov.mjs"; then
+            if ! node --import ./apps/design/e2e/wcag.mjs "apps/tkl/e2e/$prov.mjs"; then
               echo "::error file=apps/tkl/e2e/$prov.mjs::TKL misslyckades i webbläsarprovet $prov."
               exit 1
             fi
@@ -705,7 +709,7 @@ jobs:
               && curl -fsS http://127.0.0.1:8095/healthz >/dev/null 2>&1 && break
             sleep 1
           done
-          node apps/tkl/e2e/fjarr.mjs
+          node --import ./apps/design/e2e/wcag.mjs apps/tkl/e2e/fjarr.mjs
 
       # Rita (#85): en station ritas från ingenting i Chrome mot TKL ur bilden, tas i bruk och får
       # tågvägen A1 → 1Ö i Ställverket. Spårspärren på stickspåret läggs på och blir gul som
@@ -723,7 +727,7 @@ jobs:
             curl -fsS http://127.0.0.1:8092/healthz >/dev/null 2>&1 && break
             sleep 1
           done
-          node apps/tkl/e2e/rita.mjs
+          node --import ./apps/design/e2e/wcag.mjs apps/tkl/e2e/rita.mjs
 
       # Ladda upp ritning (#89 del c4): TKL ur bilden loggar in med en låtsad TrainMeet ID och laddar
       # upp den syntetiska signalplanen till en låtsad TrainMeet CAD, som svarar med CAD:s egen
@@ -758,7 +762,7 @@ jobs:
           done
           PROV_RITNING="$RUNNER_TEMP/ritning.pdf" PROV_UNDERLAG="$RUNNER_TEMP/underlag.png" \
             PROV_CAD_FORE="$RUNNER_TEMP/cad-fore.json" PROV_CAD_EFTER="$RUNNER_TEMP/cad-efter.json" \
-            PROV_CAD_MATBILDER="$RUNNER_TEMP/cad-matbilder" node apps/tkl/e2e/ladda-upp.mjs
+            PROV_CAD_MATBILDER="$RUNNER_TEMP/cad-matbilder" node --import ./apps/design/e2e/wcag.mjs apps/tkl/e2e/ladda-upp.mjs
 
       # Ett riktigt Stream Deck XL med WebHID (#86 del b, SD50), utan hårdvara: TKL ur bilden i
       # molnläget, som tkl.trainmeet.se, och ett virtuellt XL i stället för USB som talar XL:s
@@ -778,7 +782,7 @@ jobs:
             curl -fsS http://127.0.0.1:8098/healthz >/dev/null 2>&1 && break
             sleep 1
           done
-          node apps/tkl/e2e/virtuellt-xl.mjs
+          node --import ./apps/design/e2e/wcag.mjs apps/tkl/e2e/virtuellt-xl.mjs
 
       - name: XL:ets framsida i varje steg
         if: always()
@@ -957,7 +961,7 @@ jobs:
             curl -fsS http://127.0.0.1:8090/healthz >/dev/null 2>&1 && break
             sleep 1
           done
-          if ! PROV_BILDER="$PROV/webblasare" node apps/catalog/e2e/omgang.mjs; then
+          if ! PROV_BILDER="$PROV/webblasare" node --import ./apps/design/e2e/wcag.mjs apps/catalog/e2e/omgang.mjs; then
             cat "$PROV/webblasare.log"
             exit 1
           fi
@@ -1092,7 +1096,18 @@ jobs:
           PROV_ADRESS: http://127.0.0.1:8002
         run: |
           npm ci --no-audit --no-fund
-          node apps/id/e2e/sidbyte.mjs
+          node --import ./apps/design/e2e/wcag.mjs apps/id/e2e/sidbyte.mjs
+
+      # E-post, Skapa konto, koden, passkey och namnet i Chrome, i telefon och dator, ljust och mörkt,
+      # med koden ur den låtsade mejlservern. Går genom tillgängligheten som de andra (ST13).
+      - name: Inloggningssidorna i webbläsaren
+        timeout-minutes: 3
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          PROV_ID: http://127.0.0.1:8080
+          PROV_MEJL: ${{ runner.temp }}/mejl.txt
+          PROV_BILDER: ${{ runner.temp }}/inloggning
+        run: node --import ./apps/design/e2e/wcag.mjs apps/id/e2e/inloggning.mjs
 
       - name: Starta Catalog mot ID
         run: |
@@ -1399,7 +1414,7 @@ jobs:
           CHROME_PATH: /usr/bin/google-chrome
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
-          PATH="/tmp/pi/bin:$PATH" HUB_WEB_DIR="$PWD/package/web" node apps/trafikledning/e2e/steg3.mjs
+          PATH="/tmp/pi/bin:$PATH" HUB_WEB_DIR="$PWD/package/web" node --import ./apps/design/e2e/wcag.mjs apps/trafikledning/e2e/steg3.mjs
 
       - name: Visa loggen om något gick fel
         if: failure()
@@ -1643,12 +1658,12 @@ jobs:
             curl -fsS http://127.0.0.1:8095/healthz >/dev/null 2>&1 && break
             sleep 1
           done
-          if ! PROV_BILDER="$PROV/webblasare" node apps/cad/e2e/bibliotek.mjs; then
+          if ! PROV_BILDER="$PROV/webblasare" node --import ./apps/design/e2e/wcag.mjs apps/cad/e2e/bibliotek.mjs; then
             cat "$PROV/webblasare.log"
             exit 1
           fi
-          PROV_BILDER="$PROV/webblasare" node apps/cad/e2e/modulfiler.mjs
-          node apps/cad/e2e/tvafonster.mjs
+          PROV_BILDER="$PROV/webblasare" node --import ./apps/design/e2e/wcag.mjs apps/cad/e2e/modulfiler.mjs
+          node --import ./apps/design/e2e/wcag.mjs apps/cad/e2e/tvafonster.mjs
 
       - name: Webbläsarprovets skärmbilder
         if: always()

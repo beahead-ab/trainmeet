@@ -166,7 +166,8 @@ describe("Bana (S6, H47)", () => {
     expect(looking).toContain('aria-label="Sträcka Cby – Dal · osäker uppgift"');
     expect(looking).not.toContain('class="lank utan" role="button"');
     expect(looking).toContain(">11</text>");
-    expect(looking).toContain('aria-label="Alby"');
+    // The name says all the box shows, in the same order (WCAG 2.5.3).
+    expect(looking).toMatch(/aria-label="A Alby" aria-pressed="false"><rect[^>]*><\/rect><text[^>]*class="kod">A<\/text> <text[^>]*class="namn">Alby/);
     expect(looking).toContain("1 uppgift är osäker.");
     expect(looking).toContain("Välj en sträcka eller en driftplats på kartan.");
     const chosen = renderToStaticMarkup(<BanaPage admin meet="m" draft={draft} initialChoice={{ kind: "section", id: "s1" }} />);

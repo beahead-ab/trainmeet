@@ -526,7 +526,7 @@ function PlanMap({ pkg, choice, unsure, picture = null, photo, onPhotoError, len
                   className={`plats ${place.kind}${place.part_of ? " del" : ""}${chosen ? " vald" : ""}${uncertain ? " osaker" : ""}`}
                   tabIndex={0}
                   role="button"
-                  aria-label={uncertain ? `${place.name} · osäker uppgift` : place.name}
+                  aria-label={(place.kind === "halt" ? place.name : `${place.code} ${place.name}${note ? ` ${note}` : ""}`) + (uncertain ? " · osäker uppgift" : "")}
                   aria-pressed={chosen}
                   onClick={() => onSelect("place", place.id)}
                   onKeyDown={(event) => {
@@ -548,10 +548,10 @@ function PlanMap({ pkg, choice, unsure, picture = null, photo, onPhotoError, len
                       <rect x={x - boxWidth / 2} y={y - 16} width={boxWidth} height={32} rx={6} className="ruta" />
                       <text x={x} y={y + 5} className="kod">
                         {place.code}
-                      </text>
+                      </text>{" "}
                       <text x={x} y={y - 24} className="namn">
                         {place.name}{uncertain && " ?"}
-                      </text>
+                      </text>{" "}
                       {note && (
                         <text x={x} y={y + 34} className="not">
                           {note}

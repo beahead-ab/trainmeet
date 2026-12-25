@@ -72,7 +72,7 @@ svg.fjarrbild {
   min-width: 2.4em;
 }
 .fj-automatrad button.kod.pa {
-  color: #e6c84a;
+  color: light-dark(#7a5c00, #e6c84a);
 }
 svg.fjarrbild .fj-klick {
   cursor: pointer;
@@ -145,10 +145,10 @@ svg.fjarrbild .fj-blink,
   border-top: 0;
 }
 .fj-rad.erbjudande b {
-  color: #b88a00;
+  color: light-dark(#7a5c00, #e6c84a);
 }
 .fj-rad.nej {
-  color: #c4352b;
+  color: light-dark(#b42318, #ff958e);
 }
 .fj-rad.markerad {
   background: var(--tm-blue-soft);
