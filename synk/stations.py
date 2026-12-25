@@ -173,6 +173,30 @@ class Stations:
         Only the owner's; another owner's stations are never listed."""
         return self._latest("owner=?", [owner])
 
+    def newest_of(self, owner: str) -> list[tuple[StationVersionInfo, bytes]]:
+        """The owner's stations with the newest package of each, for the person's file
+        (KONTO-31)."""
+        found = []
+        for info in self.owned(owner):
+            with self._reading() as db:
+                row = db.execute(
+                    "SELECT body FROM sync_station WHERE station_id=? AND version=? AND owner=?",
+                    (info.station_id, info.version, owner),
+                ).fetchone()
+            if row is not None:
+                found.append((info, bytes(row[0])))
+        return found
+
+    def remove_owner(self, owner: str) -> int:
+        """The account is gone in TrainMeet ID (KONTO-31): every version of the owner's stations
+        goes. What a meet has published stays with the meet. How many stations."""
+        with self._transaction() as db:
+            row = db.execute(
+                "SELECT count(DISTINCT station_id) FROM sync_station WHERE owner=?", (owner,)
+            ).fetchone()
+            db.execute("DELETE FROM sync_station WHERE owner=?", (owner,))
+        return int(row[0])
+
     def named(self, stations: list[str]) -> list[StationVersionInfo]:
         """The latest version of each of these stations, by name: the ones others have shared
         with the person (KONTO-36)."""
