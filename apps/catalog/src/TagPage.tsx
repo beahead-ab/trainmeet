@@ -2,9 +2,11 @@
 // mini card, an unknown tag offers to add or link a vehicle, and the vehicle waiting for a tag
 // is offered first (CAT-94).
 import { linkClick } from "@trainmeet/design";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { api, ApiError, type Account, type Lookup, type PendingState, type Vehicle, type VehicleTag } from "./api";
 import { Dialog, ErrorLine, kindText, problemText, title, type Ctx, type T } from "./common";
+import { TapIcon } from "./icons";
+import { vehicleName } from "./names";
 import { isIos, nfcSupported } from "./nfc";
 import { PATHS, vehiclePath } from "./routes";
 import { VehicleCardPage } from "./VehicleCard";
@@ -30,42 +32,75 @@ export function MiniCardView({
 }) {
   const card = found.card;
   const [text, setText] = useState("");
+  const name = vehicleName(card);
+  const painted = `${card.litt} ${card.number}`.trim();
   return (
-    <>
+    <div className="cat-smal">
       <p className="tm-overrubrik">{t("someoneElses")}</p>
-      <h1>{`${card.litt} ${card.number}`.trim() || t("draftTitle")}</h1>
+      <h1>{name || t("draftTitle")}</h1>
+      <p className="cat-ingress">{t(found.outcome === "shared" ? "miniNamed" : "miniUnnamed")}</p>
       <section className="tm-kort cat-minikort">
-        {card.thumbnail ? <img className="cat-listbild" src={card.thumbnail} alt="" width={72} height={48} /> : null}
-        <p className="cat-ingress">{[kindText(t, card.kind), card.operator, card.scale].filter(Boolean).join(" · ")}</p>
-        {found.outcome === "shared" ? <p>{t("ownerIs", { name: found.owner_name })}</p> : null}
+        {card.thumbnail ? <img className="cat-minibild" src={card.thumbnail} alt="" /> : null}
+        <dl className="cat-minirader">
+          {name !== painted ? (
+            <div>
+              <dt>{t("fNumber")}</dt>
+              <dd className="tm-mono">{card.number}</dd>
+            </div>
+          ) : null}
+          {card.operator ? (
+            <div>
+              <dt>{t("fOperator")}</dt>
+              <dd>{card.operator}</dd>
+            </div>
+          ) : null}
+          <div>
+            <dt>{t("fKind")}</dt>
+            <dd>{kindText(t, card.kind)}</dd>
+          </div>
+          {card.scale ? (
+            <div>
+              <dt>{t("fScale")}</dt>
+              <dd>{card.scale}</dd>
+            </div>
+          ) : null}
+          {found.outcome === "shared" ? (
+            <div>
+              <dt>{t("miniOwner")}</dt>
+              <dd>{found.owner_name}</dd>
+            </div>
+          ) : null}
+        </dl>
       </section>
-      <section className="tm-kort cat-avsnitt" aria-labelledby="sag-till-rubrik">
+      <section className="tm-kort cat-avsnitt cat-sagtill" aria-labelledby="sag-till-rubrik">
         <h2 id="sag-till-rubrik">{t("tellTitle")}</h2>
         {!loggedIn ? (
           <p className="cat-under">{t("tellLogin")}</p>
         ) : told ? (
           <p role="status">{t("tellDone")}</p>
         ) : (
-          <form
-            className="cat-rad"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (text.trim()) onTell?.(text.trim());
-            }}
-          >
-            <label htmlFor="sag-till">{t("tellLabel")}</label>
-            <input id="sag-till" value={text} maxLength={200} aria-describedby="sag-till-hjalp" onChange={(e) => setText(e.target.value)} />
-            <button type="submit" className="tm-knapp" disabled={!text.trim()}>
-              {t("tellSend")}
-            </button>
-            <p id="sag-till-hjalp" className="cat-hjalp">
+          <>
+            <p id="sag-till-hjalp" className="cat-under">
               {t("tellHelp")}
             </p>
-          </form>
+            <form
+              className="cat-rad"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (text.trim()) onTell?.(text.trim());
+              }}
+            >
+              <label htmlFor="sag-till">{t("tellLabel")}</label>
+              <input id="sag-till" value={text} maxLength={200} aria-describedby="sag-till-hjalp" onChange={(e) => setText(e.target.value)} />
+              <button type="submit" className="tm-knapp primar" disabled={!text.trim()}>
+                {t("tellSend")}
+              </button>
+            </form>
+          </>
         )}
         <ErrorLine text={error} />
       </section>
-    </>
+    </div>
   );
 }
 
@@ -85,36 +120,47 @@ const tagIn = (vehicle: Vehicle, uid: string): VehicleTag | undefined =>
 
 type Ask = { vehicle: Vehicle; replace: VehicleTag | null } | null;
 
+/** The vehicles to link an unknown tag to: the one that waits for a tag (CAT-94), then those
+ * without a tag of this kind, then the others. */
+export function linkable(vehicles: Vehicle[], uid: string, pending: PendingState["pending"]): Vehicle[] {
+  const rank = (vehicle: Vehicle) => (vehicle.id === pending?.vehicle_id ? 0 : tagIn(vehicle, uid) ? 2 : 1);
+  return vehicles.filter((vehicle) => vehicle.status === "ready").sort((a, b) => rank(a) - rank(b));
+}
+
+/** So many vehicles fit on the page before there is a search field. */
+const SHOWN = 6;
+
 export function UnknownView({
   ctx,
   uid,
   account,
   pending,
-  choosing,
   vehicles,
+  chosen,
   ask,
   error,
   onChoose,
-  onPick,
+  onLink,
   onConfirm,
   onCancel,
-  onPending,
 }: {
   ctx: Ctx;
   uid: string;
   account: Account | null;
   pending: PendingState["pending"];
-  choosing: boolean;
-  vehicles: Vehicle[];
+  /** The vehicles to choose from, in order; null while they are read. */
+  vehicles: Vehicle[] | null;
+  chosen: string | null;
   ask: Ask;
   error: string | null;
-  onChoose?: () => void;
-  onPick?: (vehicle: Vehicle) => void;
+  onChoose?: (id: string) => void;
+  onLink?: () => void;
   onConfirm?: () => void;
   onCancel?: () => void;
-  onPending?: () => void;
 }) {
   const { t, navigate } = ctx;
+  const [q, setQ] = useState("");
+  const id = useId();
   if (!account) {
     const login = `${PATHS.login}?next=${encodeURIComponent(`/t/${uid}`)}`;
     return (
@@ -132,44 +178,62 @@ export function UnknownView({
     );
   }
   const newVehicle = `${PATHS.newVehicle}?tagg=${encodeURIComponent(uid)}`;
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const hits = (vehicles ?? []).filter((vehicle) => words.every((word) => `${title(t, vehicle)} ${vehicle.number ?? ""} ${vehicle.operator ?? ""}`.toLowerCase().includes(word)));
+  const picked = (vehicles ?? []).find((vehicle) => vehicle.id === chosen);
   return (
-    <>
-      <h1>{t("tagTitle")}</h1>
-      <p className="cat-ingress tm-mono">{uid}</p>
+    <div className="cat-smal">
+      <span className="cat-taggikon" aria-hidden="true">
+        <TapIcon />
+      </span>
+      <h1>{t("newTagTitle")}</h1>
+      <p className="cat-ingress">{t("newTagLead")}</p>
       <ErrorLine text={error} />
-      <section className="tm-kort cat-tomt">
-        <p className="cat-tomt-rubrik">{t("tagUnknown")}</p>
-        {pending ? (
-          <div className="cat-knappar">
-            <button type="button" className="tm-knapp primar" onClick={onPending}>
-              {t("linkTo", { name: pending.title })}
-            </button>
-          </div>
-        ) : null}
-        <div className="cat-knappar">
-          <a className={pending ? "tm-knapp" : "tm-knapp primar"} href={newVehicle} onClick={linkClick(navigate, newVehicle)}>
-            {t("tagNewVehicle")}
-          </a>
-          <button type="button" className="tm-knapp" aria-expanded={choosing} onClick={onChoose}>
-            {t("tagExisting")}
-          </button>
+      {vehicles === null ? <p className="cat-laddar">{t("loading")}</p> : null}
+      {vehicles?.length === 0 ? <p>{t("noReadyVehicles")}</p> : null}
+      {vehicles && vehicles.length > SHOWN ? (
+        <div className="cat-rad">
+          <label htmlFor={`${id}-sok`}>{t("linkSearch")}</label>
+          <input id={`${id}-sok`} type="search" value={q} autoComplete="off" onChange={(e) => setQ(e.target.value)} />
         </div>
-        {choosing ? (
-          vehicles.length === 0 ? (
-            <p>{t("noReadyVehicles")}</p>
-          ) : (
-            <ul className="cat-platsval" aria-label={t("chooseVehicle")}>
-              {vehicles.map((vehicle) => (
-                <li key={vehicle.id}>
-                  <button type="button" className="tm-knapp" onClick={() => onPick?.(vehicle)}>
-                    {title(t, vehicle)}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )
+      ) : null}
+      {vehicles && vehicles.length > 0 ? (
+        <fieldset className="cat-valkort">
+          <legend className="cat-dold">{t("chooseVehicle")}</legend>
+          {hits.slice(0, SHOWN).map((vehicle) => {
+            const current = tagIn(vehicle, uid);
+            const waits = vehicle.id === pending?.vehicle_id;
+            return (
+              <label key={vehicle.id} className="tm-kort">
+                <input type="radio" name={`${id}-fordon`} checked={vehicle.id === chosen} value={vehicle.id} onChange={() => onChoose?.(vehicle.id)} />
+                {vehicle.picture ? (
+                  <img className="cat-listbild" src={vehicle.picture.thumb_url} alt="" width={72} height={48} loading="lazy" decoding="async" />
+                ) : (
+                  <span className="cat-listbild" aria-hidden="true" />
+                )}
+                <span className="cat-senasttext">
+                  <strong>{title(t, vehicle)}</strong>
+                  <span className="cat-under">
+                    {[current ? t("tagIs", { tag: current.name }) : t(waits ? "waitsForTag" : "withoutTag"), vehicle.id === chosen ? t("linkHere") : ""].filter(Boolean).join(" · ")}
+                  </span>
+                </span>
+              </label>
+            );
+          })}
+          {hits.length === 0 ? <p>{t("linkNoHits")}</p> : null}
+        </fieldset>
+      ) : null}
+      <p className="cat-under tm-mono">{`trainmeet.app/t/${uid}`}</p>
+      <div className="cat-bottenknappar">
+        {picked ? (
+          <button type="button" className="tm-knapp primar" onClick={onLink}>
+            {t("linkTo", { name: title(t, picked) })}
+          </button>
         ) : null}
-      </section>
+        <a className={picked ? "tm-knapp" : "tm-knapp primar"} href={newVehicle} onClick={linkClick(navigate, newVehicle)}>
+          {t("tagNewVehicle")}
+        </a>
+      </div>
       <Dialog open={ask !== null} title={t("linkTag")} onClose={() => onCancel?.()}>
         <p>
           {ask?.replace
@@ -185,7 +249,7 @@ export function UnknownView({
           </button>
         </div>
       </Dialog>
-    </>
+    </div>
   );
 }
 
@@ -194,8 +258,8 @@ export function TagPage({ ctx, uid, account }: { ctx: Ctx; uid: string; account:
   const [found, setFound] = useState<Lookup | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingState["pending"]>(null);
-  const [choosing, setChoosing] = useState(false);
-  const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+  const [vehicles, setVehicles] = useState<Vehicle[] | null>(null);
+  const [chosen, setChosen] = useState<string | null>(null);
   const [ask, setAsk] = useState<Ask>(null);
   const [told, setTold] = useState(false);
 
@@ -217,6 +281,7 @@ export function TagPage({ ctx, uid, account }: { ctx: Ctx; uid: string; account:
   const tagFleets = (ctx.fleets ?? []).slice(1).filter((f) => f.right === "owner").map((f) => f.owner);
   const fleetKey = tagFleets.join(",");
   const unknown = found?.outcome === "unknown";
+  const tagUid = (found?.outcome === "unknown" ? found.tag_uid : null) ?? uid;
   useEffect(() => {
     if (!account || !unknown) return;
     let gone = false;
@@ -232,7 +297,18 @@ export function TagPage({ ctx, uid, account }: { ctx: Ctx; uid: string; account:
         .filter((answer) => answer !== null)
         .sort((a, b) => b.pending.expires_at.localeCompare(a.pending.expires_at))[0];
       if (latest) ctx.workIn?.(latest.fleet);
-      setPending(latest?.pending ?? null);
+      const waits = latest?.pending ?? null;
+      setPending(waits);
+      // Read after workIn: the vehicles are those of the fleet that waits for the tag.
+      return api.vehicles().then(
+        (list) => {
+          if (gone) return;
+          const choices = linkable(list.vehicles, tagUid, waits);
+          setVehicles(choices);
+          setChosen(choices[0]?.id ?? null);
+        },
+        () => (gone ? undefined : setVehicles([])),
+      );
     });
     return () => {
       gone = true;
@@ -282,25 +358,23 @@ export function TagPage({ ctx, uid, account }: { ctx: Ctx; uid: string; account:
   return (
     <UnknownView
       ctx={ctx}
-      uid={found.tag_uid ?? uid}
+      uid={tagUid}
       account={account}
       pending={pending}
-      choosing={choosing}
       vehicles={vehicles}
+      chosen={chosen}
       ask={ask}
       error={error}
-      onChoose={() => {
-        setChoosing((open) => !open);
-        api.vehicles().then((list) => setVehicles(list.vehicles.filter((v) => v.status === "ready")), () => setVehicles([]));
-      }}
-      onPick={(vehicle) => setAsk({ vehicle, replace: tagIn(vehicle, found.tag_uid ?? uid) ?? null })}
+      onChoose={setChosen}
       onCancel={() => setAsk(null)}
       onConfirm={() => ask && doLink(ask.vehicle, ask.replace)}
-      onPending={async () => {
-        if (!pending) return;
+      onLink={async () => {
+        const picked = vehicles?.find((vehicle) => vehicle.id === chosen);
+        if (!picked) return;
+        if (picked.id !== pending?.vehicle_id) return setAsk({ vehicle: picked, replace: tagIn(picked, tagUid) ?? null });
         try {
           const vehicle = await api.vehicle(pending.vehicle_id);
-          const current = tagIn(vehicle, found.tag_uid ?? uid);
+          const current = tagIn(vehicle, tagUid);
           // Ersätt tagg on the card carried the link seen there (CAT-89).
           setAsk({ vehicle, replace: current && current.assignment === pending.replace ? current : null });
         } catch (failure) {

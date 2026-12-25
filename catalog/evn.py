@@ -116,3 +116,19 @@ def describe(number: str, interop: str = "", country: str = "") -> Evn | None:
         check=check,
         given=given,
     )
+
+
+def vehicle_name(litt: str, number: str) -> str:
+    """The name in lists and headings: the litt and the running number, "Hbis 2253".
+
+    The whole EVN has its own row, so the name keeps the last four digits before the check
+    digit, and a coach's last three, where the fourth belongs to the type and the speed. Every
+    other number, and an EVN without a litt, stands as it is painted (CAT-55). The web app has
+    the same rule in apps/catalog/src/names.ts.
+    """
+    litt, number = litt.strip(), number.strip()
+    digits = re.sub(r"\D", "", number)
+    if litt and len(digits) in (11, 12):
+        running = 3 if digits[0] in "567" else 4
+        number = digits[11 - running : 11]
+    return f"{litt} {number}".strip()

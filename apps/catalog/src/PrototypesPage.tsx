@@ -73,9 +73,13 @@ export function valueText(field: Pick<ShownField, "unit">, value: string | undef
   return field.unit ? `${value} ${field.unit}` : value;
 }
 
+export function speedText(fields: TypeData): string {
+  return fields.max_speed ? `${fields.max_speed} km/h` : fields.max_speed_mph ? `${fields.max_speed_mph} mph` : "";
+}
+
 /** The type data in short, for the catalog's row: 100 km/h · 2 axlar. */
 export function typeSummary(t: T, fields: TypeData): string {
-  const speed = fields.max_speed ? `${fields.max_speed} km/h` : fields.max_speed_mph ? `${fields.max_speed_mph} mph` : "";
+  const speed = speedText(fields);
   const axles = fields.axles ? t("protoAxles", { n: fields.axles }) : "";
   return [speed, axles].filter(Boolean).join(" · ");
 }
@@ -168,6 +172,8 @@ export type PrototypesViewProps = {
 export function PrototypesView({ ctx, list, mine, q, group, error, onQ, onGroup }: PrototypesViewProps) {
   const { t, navigate, language } = ctx;
   const searching = q.trim() !== "" || group !== "all";
+  const counts = list?.counts ?? {};
+  const found = (kinds: VehicleKind[]) => (kinds.length ? kinds : (Object.keys(counts) as VehicleKind[])).reduce((sum, kind) => sum + (counts[kind] ?? 0), 0);
   return (
     <>
       <div className="cat-rubrikrad">
@@ -177,11 +183,6 @@ export function PrototypesView({ ctx, list, mine, q, group, error, onQ, onGroup 
           <p className="cat-ingress">{t("protoIntro")}</p>
         </div>
         <div className="cat-knappar">
-          {list?.reviewer ? (
-            <a className="tm-knapp" href={PATHS.reviewQueue} onClick={linkClick(navigate, PATHS.reviewQueue)}>
-              {t("protoToReview")} <span className="cat-antal">{list.to_review ?? 0}</span>
-            </a>
-          ) : null}
           <a className="tm-knapp" href={PATHS.searchPrototype} onClick={linkClick(navigate, PATHS.searchPrototype)}>
             {t("protoSearchWeb")}
           </a>
@@ -197,10 +198,15 @@ export function PrototypesView({ ctx, list, mine, q, group, error, onQ, onGroup 
           <div className="cat-chips" role="group" aria-label={t("kindFilter")}>
             {(Object.keys(KIND_GROUPS) as KindGroup[]).map((each) => (
               <button key={each} type="button" className="cat-chip" aria-pressed={group === each} onClick={() => onGroup?.(each)}>
-                {t(GROUP_TEXT[each])}
+                {t(GROUP_TEXT[each])} {list ? <span className="cat-antal">{found(KIND_GROUPS[each])}</span> : null}
               </button>
             ))}
           </div>
+          {list?.reviewer ? (
+            <a className="tm-knapp cat-attgranska" href={PATHS.reviewQueue} onClick={linkClick(navigate, PATHS.reviewQueue)}>
+              {t("protoToReview")} <span className="cat-antal">{list.to_review ?? 0}</span>
+            </a>
+          ) : null}
         </div>
         <ErrorLine text={error} />
         {list === null ? (
@@ -225,7 +231,7 @@ export function PrototypesView({ ctx, list, mine, q, group, error, onQ, onGroup 
                     <a className="cat-fordon" href={prototypePath(prototype.id)} onClick={linkClick(navigate, prototypePath(prototype.id))}>
                       <b>{prototype.name}</b>
                     </a>
-                    <span className="cat-under">{[prototype.fields.litt, prototype.fields.operator, kindText(t, prototype.kind)].filter(Boolean).join(" · ")}</span>
+                    <span className="cat-under">{[prototype.fields.litt === prototype.name ? "" : prototype.fields.litt, prototype.fields.operator, kindText(t, prototype.kind)].filter(Boolean).join(" · ")}</span>
                   </td>
                   <td>{prototype.fields.description ?? ""}</td>
                   <td>{prototype.status === "reviewed" ? typeSummary(t, prototype.fields) : t("protoWaiting")}</td>

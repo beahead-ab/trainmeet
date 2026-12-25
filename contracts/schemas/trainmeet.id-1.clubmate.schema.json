@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.id-1.clubmate.schema.json",
+  "title": "trainmeet.id-1.clubmate",
+  "additionalProperties": true,
+  "description": "Someone else in one of the person's clubs, for an app's list of people: the name and the\nclub, never an e-mail address or an id.",
+  "properties": {
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "club": {
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Club",
+      "type": "string"
+    }
+  },
+  "required": [
+    "name",
+    "club"
+  ],
+  "type": "object"
+}

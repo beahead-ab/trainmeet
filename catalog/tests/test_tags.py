@@ -207,6 +207,23 @@ def test_the_owners_name_only_when_shown_and_only_to_those_logged_in(
     assert lookup(reader, UID).json()["outcome"] == "private"
 
 
+def test_the_owners_settings_for_new_vehicles_and_the_labels(owner: TestClient) -> None:
+    """Platser och inställningar: the scale a new vehicle starts with, and the owner's mark on
+    the QR label. Both empty from the start, and a change leaves the rest as it is."""
+    settings = f"{API}/settings"
+    assert owner.get(settings).json() == {"show_name": False, "default_scale": "", "label_mark": ""}
+    changed = owner.put(
+        settings, json={"show_name": True, "default_scale": "H0", "label_mark": " KE · Västby MJK "}
+    )
+    assert changed.json() == {
+        "show_name": True,
+        "default_scale": "H0",
+        "label_mark": "KE · Västby MJK",
+    }
+    assert owner.get(settings).json() == changed.json()
+    assert owner.put(settings, json={"label_mark": "x" * 41}).status_code == 422
+
+
 def test_an_unknown_tag_says_its_uid_only_to_those_logged_in(
     owner: TestClient, visitor: TestClient
 ) -> None:
@@ -467,7 +484,7 @@ def test_a_vehicle_waits_ten_minutes_for_a_tag(owner: TestClient) -> None:
     waiting = owner.post(API + "/tags/pending", json={"vehicle": car["id"]}).json()["pending"]
     assert (waiting["vehicle_id"], waiting["title"], waiting["replace"]) == (
         car["id"],
-        "Hbis 21 74 245 2 253-0",
+        "Hbis 2253",
         None,
     )
     link(owner, UID, car["id"])
@@ -530,8 +547,8 @@ def test_a_notice_about_an_unknown_tag_goes_nowhere(reader: TestClient) -> None:
 
 def test_the_owner_turns_the_name_on_and_off(owner: TestClient, reader: TestClient) -> None:
     link(owner, UID, vehicle(owner)["id"])
-    assert owner.get(API + "/settings").json() == {"show_name": False}
-    assert owner.put(API + "/settings", json={"show_name": True}).json() == {"show_name": True}
+    assert owner.get(API + "/settings").json()["show_name"] is False
+    assert owner.put(API + "/settings", json={"show_name": True}).json()["show_name"] is True
     assert lookup(reader, UID).json()["owner_name"] == "Provkonto A"
     owner.put(API + "/settings", json={"show_name": False})
     assert lookup(reader, UID).json()["outcome"] == "private"
