@@ -73,6 +73,22 @@ def forwarded(home: Place, seconds: float = 3.0) -> station.RouteState:
     return home.state
 
 
+def test_the_part_stays_manned_when_the_station_is_remote_controlled(
+    client: TestClient, home: Place
+) -> None:
+    """RANG-11: the yard stays manned while the station is remote-controlled: it still lays
+    its streets and asks, and the request goes up for whoever controls the station."""
+    home.accept()
+    step(client)
+    laid = answer(client.post(P + "/street", json={"street": "V51"}))
+    assert laid.accepted, laid.message
+    asked = answer(client.post(P + "/request", json={"route_out": "Ut"}))
+    assert asked.accepted, asked.message
+    assert asked.state.parts[0].requests[0].state == TklPartRequestState.WAITING
+    state = forwarded(home)
+    assert [r.said for r in state.part_requests] == ["51 → V"]
+
+
 def test_part_requests_are_forwarded_when_remote_controlled(
     client: TestClient, hub: PretendHub, home: Place
 ) -> None:

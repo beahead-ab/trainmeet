@@ -101,6 +101,34 @@ def test_one_reference_station_has_a_part_with_its_area_and_border(reference: Pl
     for name in ("11", "12", "13", "1a", "2a", "3", "4"):
         track = next(t for t in reference.model.station_tracks if t.id == name)
         assert not set(track.pieces) & set(part.pieces), f"track {name} is TKL's"
+    pieces = set(part.pieces)
+
+    def touching(node: str) -> set[str]:
+        return {p.id for p in reference.graph.pieces.values() if node in (p.start, p.end)}
+
+    for node in (
+        "Lastspår 1",
+        "Lastspår 2",
+        "Lastspår 3",
+        "Lokstall",
+        "Kolgård",
+        "Vändskivan",
+    ):
+        hit = touching(node)
+        assert hit, node
+        assert hit <= pieces, f"{node} is the yard's (RANG-08)"
+    lamp = next(s for s in reference.model.signals if s.name == "IIIev")
+    assert touching(lamp.node) <= pieces, "3e up to IIIev is the yard's (RANG-08)"
+    border = next(s for s in reference.model.signals if s.name == "3/13")
+    yard_side = {border.approach}
+    station_side = touching(border.node) - yard_side
+    assert yard_side <= pieces, "3d up to 3/13 is the yard's (RANG-08)"
+    assert station_side and not (station_side & pieces), "beyond 3/13 is TKL's (RANG-08, RANG-13)"
+    assert reference.model.turntables, "the turntable is the yard's (RANG-08)"
+    assert all(touching(t.node) <= pieces for t in reference.model.turntables)
+    assert not any(f.type.value == "local_release" for f in reference.model.functions), (
+        "the yard needs no local release (RANG-11)"
+    )
 
 
 def _pieces(plant: Plant, section: str) -> list[TrackPiece]:
@@ -164,6 +192,51 @@ def test_every_route_out_crosses_the_border_and_the_yard_cannot_set_it(reference
     assert routes(made) == []
 
 
+def test_the_yards_fast_shunting_routes_stay_inside_and_the_part_sets_them(
+    reference: Plant,
+) -> None:
+    """RANG-01: in and out of 51–54, the loading tracks and Lokstall → the turntable, as
+    shunting routes the part sets itself. Each route is laid on a clean interlocking."""
+    [part] = reference.parts.values()
+    wanted = [
+        ("3/1", "6/5"),
+        ("3/1", "7/5"),
+        ("3/1", "8/5"),
+        ("3/1", "9/5"),
+        ("6/10", "IIIev"),
+        ("7/10", "IIIev"),
+        ("8/10", "IIIev"),
+        ("9/10", "IIIev"),
+        ("9/10", "Lastspår 1"),
+        ("9/10", "Lastspår 2"),
+        ("6/6", "6/10"),
+        ("6/6", "7/10"),
+        ("6/6", "8/10"),
+        ("6/6", "9/10"),
+        ("6/5", "6/7"),
+        ("7/5", "6/7"),
+        ("8/5", "6/7"),
+        ("9/5", "6/7"),
+        ("Lokstall", "Vändskivan"),
+    ]
+    for start, end in wanted:
+        made = Interlocking(reference)
+        found = reference.candidates(RouteKind.SHUNTING, start, end)
+        assert found, f"{start} → {end}"
+        chain = found[0]
+        for way in chain:
+            for name, _ in way.sections:
+                assert name in part.sections, f"{start} → {end} stays in the yard: {name}"
+            for switch, position in way.route.positions.items():
+                if switch in part.border:
+                    assert part.may_lay(switch, position), (
+                        f"{start} → {end} lays border {switch} towards the yard (RANG-12)"
+                    )
+        said = made.part_route(part.id, start, end)
+        assert said.accepted, (start, end, said.message)
+        assert all(r.part == part.id and r.request is None for r in routes(made))
+
+
 def test_the_yard_requests_52_to_3_and_the_station_approves(reference: Plant) -> None:
     """The issue's test (#87): the street to 52, the request out to 3 from the right end, the
     station's approval, and Klart att skicka."""
@@ -186,6 +259,26 @@ def test_the_yard_requests_52_to_3_and_the_station_approves(reference: Plant) ->
     for number in ("170", "172"):
         refused = made.part_lever(part.id, number)
         assert not refused.accepted and "tillhör stationen" in refused.message, "RANG-19"
+
+
+def test_switches_170_and_172_are_coupled_and_the_part_cannot_lay_them(reference: Plant) -> None:
+    """RANG-19, RANG-13: 170 and 172 share a lever and are the station's; 173 is the station's
+    and is not laid from the interlocking."""
+    [part] = reference.parts.values()
+    made = Interlocking(reference)
+    assert reference.lever_of("170")[0] == reference.lever_of("172")[0] == "170/172"
+    before = (made.positions["170"], made.positions["172"])
+    laid = made.lay_lever("170")
+    assert laid.accepted, laid.message
+    after = (made.positions["170"], made.positions["172"])
+    assert after != before and after[0] != before[0] and after[1] != before[1]
+    for number in ("170", "172"):
+        refused = made.part_lever(part.id, number)
+        assert not refused.accepted and "tillhör stationen" in refused.message
+        assert (made.positions["170"], made.positions["172"]) == after
+    refused = made.part_lever(part.id, "173")
+    assert not refused.accepted
+    assert "173" not in part.own and "173" not in part.border
 
 
 # --- the rules at the border (TKL99, RANG-12) ---------------------------------------------------

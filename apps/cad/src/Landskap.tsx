@@ -57,6 +57,45 @@ function rings(points: [number, number][][]): string {
   return points.map((ring) => ring.map((p, i) => `${i ? "L" : "M"}${f(p[0])} ${f(p[1])}`).join("") + "Z").join("");
 }
 
+/** The version has surfaces to show under Ritningen (CAD-03, CAD-04). */
+export function hasLandscape(landscape: Landscape | null | undefined): landscape is Landscape {
+  return Boolean(landscape && landscape.status !== "none" && (landscape.areas ?? []).length);
+}
+
+/** The landscape's surfaces, for Ritningen's layer Landskap. */
+export function LandscapeUnderlay({ landscape, photoUnder = false }: { landscape: Landscape; photoUnder?: boolean }) {
+  const colours = new Map((landscape.surfaces ?? NO_SURFACES).map((s) => [s.surface, s.colour]));
+  const ballast = colours.get("ballast") ?? "#a8a39a";
+  const cell = landscape.grid?.cell ?? 2;
+  const proposal = landscape.status === "proposal";
+  const unit = 4;
+  return (
+    <g className="cad-ytor" opacity={photoUnder ? 0.55 : 1}>
+      {(landscape.areas ?? []).map((area, i) => {
+        const colour = colours.get(area.surface) ?? "#999999";
+        return (
+          <path
+            key={i}
+            className={proposal && !area.painted ? "cad-yta forslag" : "cad-yta"}
+            data-yta={area.surface}
+            d={rings([area.outline, ...(area.holes ?? [])])}
+            fill={colour}
+            stroke={colour}
+            strokeWidth={cell}
+            fillRule="evenodd"
+          />
+        );
+      })}
+      {(landscape.track_bed ?? []).length ? <path className="cad-sparbadd" d={rings(landscape.track_bed ?? [])} fill={ballast} fillRule="evenodd" /> : null}
+      {proposal
+        ? (landscape.areas ?? [])
+            .filter((a) => !a.painted)
+            .map((area, i) => <path key={`o${i}`} className="cad-forslagskant" d={rings([area.outline])} strokeWidth={unit * 0.3} strokeDasharray={`${unit} ${unit * 0.7}`} />)
+        : null}
+    </g>
+  );
+}
+
 function editsText(count: number): string {
   return count === 1 ? "1 ändring som inte är sparad" : `${count} ändringar som inte är sparade`;
 }

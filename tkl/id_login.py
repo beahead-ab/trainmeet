@@ -56,6 +56,11 @@ class TklIdSettings:
     def redirect_uri(self) -> str:
         return self.public_url + "/api/tkl/1/id/callback"
 
+    @property
+    def id_public(self) -> str:
+        """ID's web app: the issuer's address without the realm."""
+        return self.issuer.split("/realms/", 1)[0]
+
 
 def settings_from(
     env: Mapping[str, str] | None = None, hubs: list[str] | None = None

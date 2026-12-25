@@ -200,6 +200,10 @@ class TklState(Contract):
         default=None,
         description="Kontot som är inloggat i den här webbläsaren, i TKL i molnet.",
     )
+    help_url: str | None = Field(
+        default=None,
+        description="Hjälp och fel i TrainMeet ID (KONTO-06), för den som är inloggad med ID.",
+    )
 
 
 class TklAccount(Contract):
@@ -427,6 +431,10 @@ class TklIdState(Contract):
         "sparas (TKL5). Arbetskopian i TKL är bara en kopia.",
     )
     changed: bool = Field(default=False, description="Ändringar som inte är sparade i molnet än.")
+    help_url: str | None = Field(
+        default=None,
+        description="Hjälp och fel i TrainMeet ID (KONTO-06), för den som är inloggad med ID.",
+    )
 
 
 class TklSave(Contract):

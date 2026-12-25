@@ -249,6 +249,11 @@ export function Molnet({ initial }: { initial?: IdState }) {
         >
           Logga ut från TKL i molnet
         </button>
+        {state.help_url ? (
+          <p>
+            <a href={`${state.help_url}?${new URLSearchParams({ app: "tkl", sida: "/installningar/molnet", version: "" })}`}>Hjälp och fel</a>
+          </p>
+        ) : null}
         {message ? <p className="fel" role="alert">{message}</p> : null}
       </section>
     );
@@ -281,6 +286,9 @@ export function Molnet({ initial }: { initial?: IdState }) {
             <button type="button" disabled={working} onClick={() => void local("logout")}>
               Logga ut från ID
             </button>
+            {state.help_url ? (
+              <a href={`${state.help_url}?${new URLSearchParams({ app: "tkl", sida: "/installningar/molnet", version: "" })}`}>Hjälp och fel</a>
+            ) : null}
           </div>
           {saved?.version ? <p role="status" id="sparad">{`Sparad som version ${saved.version} i molnet.`}</p> : null}
           {saved?.behind ? (

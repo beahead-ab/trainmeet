@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.planning-1.add-sections.schema.json",
+  "title": "trainmeet.planning-1.add-sections",
+  "$defs": {
+    "TrackKind": {
+      "enum": [
+        "single",
+        "double"
+      ],
+      "title": "TrackKind",
+      "type": "string"
+    }
+  },
+  "additionalProperties": true,
+  "description": "Granskad väg i Bana (H84). Hubben delar vid varje plats med egen klarering.",
+  "properties": {
+    "revision": {
+      "description": "Utkastets granskade revision.",
+      "minimum": 0,
+      "title": "Revision",
+      "type": "integer"
+    },
+    "places": {
+      "description": "Från, eventuella mellanplatser i ordning och till.",
+      "items": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+        "type": "string"
+      },
+      "minItems": 2,
+      "title": "Places",
+      "type": "array"
+    },
+    "tracks": {
+      "description": "Ett spårval per klareringssträcka, i samma ordning.",
+      "items": {
+        "$ref": "#/$defs/TrackKind"
+      },
+      "minItems": 1,
+      "title": "Tracks",
+      "type": "array"
+    }
+  },
+  "required": [
+    "revision",
+    "places",
+    "tracks"
+  ],
+  "type": "object"
+}

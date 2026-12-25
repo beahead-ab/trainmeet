@@ -15,6 +15,7 @@ from dataclasses import replace
 from functools import cache
 from typing import cast
 
+import cv2
 import numpy as np
 import pytest
 
@@ -218,6 +219,29 @@ def test_an_asymmetric_profile_derives_kant_1_and_gable_a_and_a_symmetric_one_as
         assert not derived.decided or derived.way.ends is False, (way, derived)
     unknown = orient.derive(found_a, found_b, 600, 600, [], [])
     assert not unknown.decided
+
+
+@pytest.mark.parametrize("photo", ["station", "curve"])
+def test_new_gable_and_side_keep_the_photo_aligned_on_every_row(photo: str) -> None:
+    """Check both margins and the interior across strip boundaries, including the last row."""
+    original = curve_read()[0] if photo == "curve" else read_scene("station")[1]
+    assert original.image is not None
+    setup = original.setup
+    for way in orient.WAYS[1:]:
+        moved = orient.reorient(original, *orient.sides_for(setup.kant1, setup.gable, way))
+        grid = moved.measured.grid
+        image = moved.measured.image
+        assert image is not None and image.shape[:2] == (grid.height, grid.width)
+        columns = np.linspace(0, grid.width - 1, 13, dtype=int)
+        sample = np.stack(np.meshgrid(columns, np.arange(grid.height)), axis=-1)
+        mm = grid.to_mm(sample)
+        # Undo the change of frame directly at these points, independently of the strips.
+        before = (mm - moved.frame.shift) @ moved.frame.turn
+        pixels = original.grid.to_px(before).astype(np.float32)
+        expected = cv2.remap(
+            original.image, pixels, None, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE
+        )
+        np.testing.assert_array_equal(image[:, columns], expected)
 
 
 def test_mirroring_and_swapping_after_reading_cost_no_new_measuring() -> None:

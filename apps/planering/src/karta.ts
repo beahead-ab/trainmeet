@@ -19,6 +19,10 @@ const graphPages = (pkg: Package) => ((pkg.display as { graph_pages?: GraphPage[
 export function links(pkg: Package): Link[] {
   const found = new Map<string, Link>();
   for (const section of pkg.sections ?? []) {
+    if (!section.parts?.length) {
+      const { place_a: a, place_b: b } = section;
+      found.set(pair(a, b), { a, b, section });
+    }
     for (const part of section.parts ?? []) {
       found.set(pair(part.from_place, part.to_place), { a: part.from_place, b: part.to_place, section, part });
     }
@@ -43,24 +47,30 @@ export function layout(pkg: Package): Layout {
     next.get(link.b)?.push(link.a);
   }
   const order = pkg.places.map((place) => place.id);
-  const longest = (from: string, seen: Set<string>): string[] => {
-    seen.add(from);
-    let best = [from];
-    for (const other of next.get(from) ?? []) {
-      if (seen.has(other)) continue;
-      const way = [from, ...longest(other, seen)];
-      if (way.length > best.length) best = way;
-    }
-    seen.delete(from);
-    return best;
-  };
+  // A series of alternative routes can have exponentially many simple paths.
+  // Bound the search for the horizontal spine. All other places and links
+  // still participate when the branches are laid out below.
   let main: string[] = [];
-  for (const place of order) {
-    if ((next.get(place)?.length ?? 0) !== 1) continue;
-    const way = longest(place, new Set());
-    if (way.length > main.length) main = way;
+  let remaining = Math.max(16_384, order.length * 32);
+  const starts = order.filter(place => next.get(place)?.length === 1);
+  if (!starts.length && order[0]) starts.push(order[0]);
+  for (const start of starts) {
+    const path = [{ id: start, index: 0 }];
+    const seen = new Set([start]);
+    while (path.length && remaining-- > 0) {
+      const last = path.at(-1)!;
+      const other = next.get(last.id)?.[last.index++];
+      if (other === undefined) {
+        if (path.length > main.length) main = path.map(p => p.id);
+        path.pop();
+        seen.delete(last.id);
+      } else if (next.has(other) && !seen.has(other)) {
+        seen.add(other);
+        path.push({ id: other, index: 0 });
+      }
+    }
+    if (remaining <= 0 || main.length === order.length) break;
   }
-  if (!main.length && order.length) main = [order[0] as string];
   if (main.length && order.indexOf(main[0] as string) > order.indexOf(main[main.length - 1] as string)) main.reverse();
 
   const at = new Map<string, [number, number]>();

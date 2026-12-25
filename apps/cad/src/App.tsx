@@ -38,6 +38,7 @@ import { ExportPage } from "./Export";
 import { samePhoto, withMeasurement, type MeasureChoice } from "./fotomatt";
 import { PhotoPage, SketchPage, UploadPage } from "./Foto";
 import type { Point } from "./geometry";
+import { landscapeApi, type Landscape } from "./landskapapi";
 import { LasMatt } from "./LasMatt";
 import { LibraryPage } from "./Library";
 import { MobileApp } from "./Mobil";
@@ -50,6 +51,12 @@ import { Ritningen } from "./Ritningen";
 import { drawingPath, isMobilePath, modulePath, PATHS, photoPath, routeFor, tabOf, type Route } from "./routes";
 
 const PRODUCTS: Record<AppKey, string> = { hub: "HUB", tkl: "TKL", cad: "CAD", catalog: "CATALOG", driver: "LOKFÖRAREN", id: "ID" };
+
+/** Hjälp och fel is TrainMeet ID's page, with this app, the page and the version (KONTO-06, ID9). */
+export function helpHref(helpUrl: string, path: string, version: CadVersion | null | undefined): string {
+  const built = version ? [version.version, version.commit?.slice(0, 7)].filter(Boolean).join(" · ") : "";
+  return `${helpUrl}?${new URLSearchParams({ app: "cad", sida: path, version: built })}`;
+}
 
 /** Every TrainMeet app, with links on the hosted installation. */
 export function switcherApps(host: string, apps?: AppKey[] | null): SwitcherApp[] {
@@ -82,6 +89,8 @@ export type ShellProps = {
   trialAccounts?: Account[] | null;
   /** The address's query: ?next= and ?inloggning=fel on the login page. */
   search?: string;
+  /** The page's address, for Hjälp och fel (KONTO-06). */
+  path?: string;
   error?: string | null;
   navigate?: Navigate;
   onLibrary?: (library: string) => void;
@@ -101,6 +110,7 @@ export type ShellProps = {
   /** Ritningen: the change set, CAD's drawing of it, and Lås mått's proposal. */
   editor?: Editor | null;
   drawing?: DrawingView | null;
+  landscape?: Landscape | null;
   proposal?: LockProposal | null;
   busy?: boolean;
   stale?: boolean;
@@ -365,6 +375,7 @@ function Page(props: ShellProps) {
       <Ritningen
         module={props.module}
         view={props.drawing ?? null}
+        landscape={props.landscape ?? null}
         changes={props.editor?.ops.length ?? 0}
         undone={props.editor?.undone.length ?? 0}
         busy={props.busy}
@@ -389,7 +400,7 @@ function Page(props: ShellProps) {
 
 /** Everything on the screen, from the state. */
 export function Shell(props: ShellProps) {
-  const { route, host, session, version, navigate } = props;
+  const { route, host, session, version, navigate, path } = props;
   const account = session?.account ?? null;
   const current = tabOf(route);
   const tab = (href: string, label: string, key: typeof current) => ({ href, label, current: current === key });
@@ -434,7 +445,7 @@ export function Shell(props: ShellProps) {
             {(close) => (
               <>
                 {session?.tokens_url ? <a href={session.tokens_url}>Tokens</a> : null}
-                {session?.help_url ? <a href={`${session.help_url}?${new URLSearchParams({ app: "cad", version: version?.version ?? "" })}`}>Hjälp och fel</a> : null}
+                {session?.help_url ? <a href={helpHref(session.help_url, path ?? PATHS.library, version)}>Hjälp och fel</a> : null}
                 <button
                   type="button"
                   className="neutral"
@@ -520,6 +531,7 @@ function LibraryApp() {
   const [error, setError] = useState<string | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [drawing, setDrawing] = useState<DrawingView | null>(null);
+  const [drawingLandscape, setDrawingLandscape] = useState<Landscape | null>(null);
   const [proposal, setProposal] = useState<LockProposal | null>(null);
   const [busy, setBusy] = useState(false);
   const [stale, setStale] = useState(false);
@@ -694,6 +706,21 @@ function LibraryApp() {
     }
   }, [drawingModule, editor, moduleReads]);
 
+  useEffect(() => {
+    if (!drawingModule) {
+      setDrawingLandscape(null);
+      return;
+    }
+    let current = true;
+    landscapeApi.landscape(drawingModule.id, drawingModule.latest).then(
+      (found) => current && setDrawingLandscape(found),
+      () => current && setDrawingLandscape(null),
+    );
+    return () => {
+      current = false;
+    };
+  }, [drawingModule?.id, drawingModule?.latest]);
+
   const apply = useCallback(
     (next: Editor) => {
       if (!drawingModule) return;
@@ -766,6 +793,7 @@ function LibraryApp() {
   const props: ShellProps = {
     route,
     host: window.location.host,
+    path: window.location.pathname,
     session,
     version,
     libraries,
@@ -855,6 +883,7 @@ function LibraryApp() {
     },
     editor,
     drawing,
+    landscape: drawingLandscape,
     proposal,
     busy,
     stale,

@@ -80,6 +80,12 @@ describe("the header (S2, TRAFIK-12)", () => {
     const paying = header({ admin: false, owner: false, loggedIn: true, person: "Provare Ett", tokens: 1176, tokensUrl: "https://id.example/tokens" });
     // Saldot (TOKEN-01), with the way to Tokens in ID.
     expect(paying).toMatch(/<a id="tokens" class="hknapp" href="https:\/\/id.example\/tokens"[^>]*>1.176 tokens<\/a>/);
+    const helped = header({ admin: false, owner: false, loggedIn: true, person: "Provare Ett", helpUrl: "https://id.example/hjalp", build: "0.1.0 · abcdef1" });
+    expect(helped).toContain('id="hjalp"');
+    expect(helped).toContain("Hjälp och fel");
+    expect(helped).toContain("app=hub");
+    expect(helped).toContain("sida=%2Fdrift");
+    expect(header({ admin: true, owner: true, loggedIn: true })).not.toContain("Hjälp och fel");
   });
 
   it("gives someone let in with a one-time code the meet that runs, but not Byt träff (H56)", () => {

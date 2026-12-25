@@ -16,9 +16,19 @@ planning.apply = (_, id, review) => new Promise((_, reject) => {
   window.applyCount++;
   window.review = review;
   window.applied = id;
-  window.failApply = status => reject(status === 409
-    ? new Problem("Underlaget väntar inte längre.", 409)
-    : new Error("Kunde inte lägga in"));
+  window.failApply = status => {
+    if (status === 502) {
+      window.rereads = 0;
+      planning.draft = async () => {
+        window.rereads++;
+        throw new Problem("Ofullständigt utkast", 502);
+      };
+      return reject(new Problem("Tappat svar", 502));
+    }
+    reject(status === 409
+      ? new Problem("Underlaget väntar inte längre.", 409)
+      : new Error("Kunde inte lägga in"));
+  };
 });
 window.ready = name => pending.has(name);
 window.finish = (name, action) => {

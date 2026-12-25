@@ -70,6 +70,13 @@ describe("the fleet", () => {
     expect(html).toMatch(/Utlånade <span class="cat-antal">1<\/span>/);
     expect(html).toContain('href="/fordon/nytt"');
     expect(html).toContain('href="/platser"');
+    expect(html).toContain('aria-label="Skala"');
+    expect(html).toContain("Alla skalor");
+    expect(html).toContain('aria-label="Plats"');
+    expect(html).toContain("Alla platser");
+    expect(html).toContain('aria-label="Tagg"');
+    expect(html).toContain("Har tagg");
+    expect(html).toContain("Ingen tagg");
   });
 
   it("says when nothing matches, and offers to move what is selected", () => {

@@ -143,7 +143,7 @@ def test_no_code_names_a_station() -> None:
     pattern = re.compile("|".join(re.escape(n) for n in sorted(names)), re.IGNORECASE)
     found = [
         f"{path.relative_to(ROOT)}: {match.group(0)}"
-        for folder in ("tkl", "contracts")
+        for folder in ("tkl", "contracts", "apps/tkl")
         for path in sorted((ROOT / folder).rglob("*"))
         if path.suffix in {".py", ".ts", ".tsx"}
         for match in pattern.finditer(path.read_text("utf-8"))

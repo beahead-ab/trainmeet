@@ -453,6 +453,28 @@ try {
     await readOnly();
     await page.evaluate(() => window.releaseOld());
     await readOnly();
+    // Same ID session after a 403. Hide the old grant even while a new
+    // list is unavailable. Retry only that read, never the rejected write.
+    await page.addInitScript(() => { window.removeRole = true; });
+    await page.goto(server.resolvedUrls.local[0] + "apps/planering/e2e/rights.html");
+    await save.waitFor();
+    await page.locator("tr").filter({hasText:"Mly"}).first().click();
+    await phone.fill("224");
+    await phone.press("Enter");
+    await save.click();
+    await page.waitForFunction(() => typeof window.denyList === "function");
+    await readOnly();
+    await page.evaluate(() => window.denyList());
+    const retryGrant = page.getByRole("button", {name:"Kontrollera behörigheten igen"});
+    await retryGrant.waitFor();
+    await page.evaluate(() => window.releaseOld());
+    await readOnly();
+    assert.equal(await page.evaluate(() => window.listReads), 1);
+    await retryGrant.press("Enter");
+    await page.waitForFunction(() => window.listReads === 2);
+    await readOnly();
+    assert.equal(await retryGrant.count(), 0);
+    assert.equal(await page.evaluate(() => window.changes), 1);
     await page.close();
   }
   {
@@ -891,6 +913,31 @@ try {
     await examples.getByRole("link", { name: "Klockorna och tågdiagrammet" }).focus();
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     assert.deepEqual(external, []);
+    await page.close();
+  }
+  // ID10. Two clubs use the same name. The confirmed ID, not the name,
+  // determines which row has a plan after another planner got there first.
+  for (const width of [320, 1366]) {
+    const page = await browser.newPage({ viewport: { width, height: 844 } });
+    page.setDefaultTimeout(7500);
+    const posted = [];
+    await page.route("**/api/planering/1/meets", async route => {
+      assert.equal(route.request().method(), "POST");
+      posted.push(route.request().postDataJSON());
+      await page.evaluate(() => { window.saved = true; });
+      await route.fulfill({ status: 409, json: { detail: "Den träffen i TrainMeet ID finns redan i hubben." } });
+    });
+    await page.goto(server.resolvedUrls.local[0] + "apps/planering/e2e/data.html?list&compete");
+    const choice = club => page.locator("#id-meets li").filter({ hasText: club });
+    await choice("Exempelklubben").getByRole("button").press("Enter");
+    const notice = page.locator("#create-review:focus");
+    await notice.filter({ hasText: "Granska träffarna" }).waitFor();
+    assert.match(await notice.innerText(), /Höstträff Mellby/);
+    assert.equal(await choice("Exempelklubben").getByRole("link").getAttribute("href"), "/planering/mellby");
+    assert.ok(await choice("Grannklubben").getByRole("button").isEnabled());
+    assert.equal(await page.locator("#meets a").filter({ hasText: "Höstträff Mellby" }).count(), 1);
+    assert.deepEqual(posted.map(row => row.id_meet), ["00000000-0000-4000-b000-000000000001"]);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.close();
   }
   // S2, H40. A restart is a confirmation of the displayed meet, version and day.

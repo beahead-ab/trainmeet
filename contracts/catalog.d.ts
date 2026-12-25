@@ -390,6 +390,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/catalog/1/tags/{uid}/miniatyr": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["miniCardThumbnail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/catalog/1/tags/{uid}/link": {
         parameters: {
             query?: never;
@@ -7969,6 +7985,7 @@ export interface operations {
                 scale?: string;
                 state?: string;
                 place?: string;
+                tagged?: boolean;
                 /** @description The owner's id, to work in a fleet shared with the person. */
                 fleet?: string;
             };
@@ -9442,6 +9459,47 @@ export interface operations {
             };
             /** @description Catalog säger nej */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.catalog-1.problem"];
+                };
+            };
+        };
+    };
+    miniCardThumbnail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                uid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The mini card's thumbnail, checked on every fetch (CAT-109) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                    "image/webp": string;
+                };
+            };
+            /** @description Catalog säger nej */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.catalog-1.problem"];
+                };
+            };
+            /** @description Catalog säger nej */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

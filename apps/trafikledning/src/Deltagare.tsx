@@ -1,8 +1,10 @@
-import { BanaSvep, useDriverIcons, DeladeSpar, ShareCode, clockText, ENGLISH, hub, leaderSilent, LOGIN_FRAGMENT, nextHappenings, numbers, SWEDISH, trafficOf, type Leg, type Now, type Package, type Participant, type Weekday, type Words } from "@trainmeet/hubben";
+import { useDriverIcons, DeladeSpar, ShareCode, clockText, ENGLISH, hub, leaderSilent, LOGIN_FRAGMENT, nextHappenings, numbers, SWEDISH, trafficOf, type Leg, type Now, type Package, type Participant, type Weekday, type Words } from "@trainmeet/hubben";
 import { useEffect, useEffectEvent, useId, useImperativeHandle, useLayoutEffect, useReducer, useRef, useState, type FormEvent, type ReactNode, type Ref } from "react";
 import { usePackage } from "./usePackage";
+import { keepMapFocus, type MapFocus } from "./mapFocus";
 import { IdLogIn } from "./StartPage";
 import { HelaBanan } from "./HelaBanan";
+import { useLineView } from "./useLineView";
 import { Tidtabell } from "./Tidtabell";
 
 // Deltagarna (DELT-01–DELT-20): the page everyone sees without logging in, telephone first and
@@ -233,6 +235,17 @@ export class ParticipantReads {
   }
 }
 
+// Keep the start of the notice below the sticky header. At 200% text the
+// next control can still be partly outside the viewport when Tab reaches it.
+function revealAccessTarget(target: HTMLElement) {
+  const header = document.querySelector(".tm-sidhuvud");
+  const visibleTop = (header?.getBoundingClientRect().bottom ?? 0) + 8;
+  const rect = target.getBoundingClientRect();
+  const top = Math.max(visibleTop, Math.min(rect.top, window.innerHeight - rect.height - 8));
+  if (top !== rect.top) window.scrollBy({ top: rect.top - top, behavior: "instant" });
+  return { target, top: target.getBoundingClientRect().top, y: window.scrollY, width: window.innerWidth };
+}
+
 type LoginChoice = { access: DeltagareProps["accessKey"]; withCode: boolean };
 
 export function DeltagarePage(props: DeltagareProps) {
@@ -257,6 +270,17 @@ type ParticipantProps = DeltagareProps & {
   firstChoice?: boolean;
   remember?: (choice: LoginChoice) => void;
 };
+
+// A wrapped sticky header can cover a control that the browser considers visible.
+function revealControl(target: Element) {
+  const header = document.querySelector(".tm-sidhuvud")?.getBoundingClientRect().bottom ?? 0;
+  const { top, bottom } = target.getBoundingClientRect();
+  // Scroll just enough for the outline. For a row taller than the available
+  // space, show its number first and leave the rest to the reader.
+  const shift = Math.min(top - header - 8, Math.max(0, bottom + 8 - window.innerHeight));
+  if (shift) window.scrollBy({ top: shift, behavior: "instant" });
+  return window.scrollY;
+}
 
 function ParticipantView({
   now, nowStatus = "ready", elapsedMs, message,
@@ -299,6 +323,7 @@ function ParticipantView({
   useImperativeHandle(showLogin, () => openLogin, [openLogin]);
   const { failed } = line;
   const pkg = initial ? initial.pkg : line.pkg;
+  const focusNotice = useRef(false);
 
   useEffect(() => {
     if (initial) return;
@@ -310,12 +335,19 @@ function ParticipantView({
     }
     const reads = new ParticipantReads();
     let lastRead: number | null = null;
+    const closeForAccessLoss = () => {
+      // Offline can arrive before Enter, or while the dialog is open.
+      // Only replace focus that would disappear with these controls.
+      focusNotice.current = !document.hidden && (showingCodes()
+        || !!document.activeElement?.matches("#dela-traffen, #snabb-anslut, #anslut-box"));
+      setSheet(null);
+    };
     const hide = () => {
       reads.cancel();
       lastRead = null;
       setCheckingAccess(false);
       setParticipant(null);
-      setSheet(null);
+      closeForAccessLoss();
     };
     const read = () => {
       // A local Pi can still answer on the meet network without internet.
@@ -324,7 +356,7 @@ function ParticipantView({
       void reads.read(hub.participant, (found) => {
         setCheckingAccess(false);
         setParticipant(found);
-        if (!found.full) setSheet(null);
+        if (!found.full) closeForAccessLoss();
       }, hide);
     };
     readAccess.current = read;
@@ -370,21 +402,62 @@ function ParticipantView({
 
   const full = participant?.full ?? false;
   const login = useRef<HTMLElement>(null);
+  function revealAccessFocus({ currentTarget, target, relatedTarget }: React.FocusEvent<HTMLElement>) {
+    // Capture focus immediately. When access changes, the listener for the
+    // new layout may not be attached yet. Leave pointer presses alone.
+    const fromNotice = relatedTarget === currentTarget && target.matches(":focus-visible");
+    if (target === currentTarget || fromNotice) reading.current = revealAccessTarget(target);
+  }
+  useLayoutEffect(() => {
+    // With a map on screen the clock above it can change independently.
+    const focus = reading.current;
+    if (focus && !document.hidden && focus.y === window.scrollY && focus.target === document.activeElement &&
+        focus.target instanceof HTMLElement && login.current?.contains(focus.target) && !focus.target.matches(":active")) {
+      reading.current = revealAccessTarget(focus.target);
+    }
+  }, [stale]);
+  useLayoutEffect(() => {
+    // The section stays mounted even if the next check restores the button.
+    const notice = login.current;
+    if (notice && focusNotice.current && !sheet && !full && !checkingLogin && !document.hidden) {
+      notice.focus({ preventScroll: true });
+    }
+    focusNotice.current = false;
+  }, [sheet, full, checkingLogin]);
   useLayoutEffect(() => {
     if (!loginRequest) return;
     const field = login.current?.querySelector("input");
-    field?.focus({ preventScroll: true });
-    field?.scrollIntoView({ block: "center" });
+    if (!field) return;
+    field.focus({ preventScroll: true });
+    field.scrollIntoView({ block: "center" });
+    // A direct link focuses the field before the first map or focus listener.
+    if (field === document.activeElement) reading.current = revealAccessTarget(field);
   }, [loginRequest]);
-  // When arriving from another page the map can load after the login.
-  // Only bring back a field that still has focus and slipped off the bottom.
+  // The notice, the line and the timetable all arrive above the login.
+  // Remember a visible control, never a field the reader left off screen.
+  const reading = useRef<MapFocus | null>(null);
   useLayoutEffect(() => {
-    const field = login.current?.querySelector("input");
-    if (field && field === document.activeElement && field.getBoundingClientRect().bottom > window.innerHeight)
-      field.scrollIntoView({ block: "center" });
+    const page = login.current?.closest(".deltagarsida");
+    if (page) return keepMapFocus(page, "#deltagare-handelser, #fler-handelser, .deltagare-anslut", reading);
   }, [!!pkg, full]);
+
+  const timetableFocus = useRef<{ target: Element; y: number } | null>(null);
+  function showFocus(target: Element) {
+    timetableFocus.current = null;
+    if (!target.matches(":is(button, summary, .tidtabell-sok input):focus-visible") ||
+        target.matches(":active") || target.closest("dialog")) return;
+    const y = revealControl(target);
+    if (target.closest(".tidtabell")) timetableFocus.current = { target, y };
+  }
+  // The clock and events can change height when the connection changes.
+  // Leave the reader alone if they scrolled away or chose another control.
+  useLayoutEffect(() => {
+    const focus = timetableFocus.current;
+    if (focus && !document.hidden && focus.target === document.activeElement && focus.y === window.scrollY)
+      focus.y = revealControl(focus.target);
+  }, [stale, full]);
   return (
-    <div className="deltagarsida" lang={language}>
+    <div className="deltagarsida" lang={language} onFocusCapture={event => showFocus(event.target)}>
       <section className="kort deltagare-klocka" aria-labelledby="deltagare-traff">
         {(now || nowStatus !== "ready") && (
           <p className="liten deltagare-live" role="status" data-waiting={stale}>
@@ -439,7 +512,8 @@ function ParticipantView({
           now={now} pkg={pkg} language={language} stale={stale} />}
       </Happenings>}
 
-      <section className="kort deltagare-anslut" ref={login}>
+      <section className="kort deltagare-anslut" ref={login} tabIndex={-1} onFocus={revealAccessFocus}
+        aria-labelledby={checkingLogin ? undefined : full ? "anslut-box" : "bara-trafiken"}>
         {checkingLogin ? <p role="status">{t.checkingLogin}</p> : full ? (
           <button id="anslut-box" type="button" className="tm-knapp primar bred" onClick={() => openSheet("connect")}>
             {t.connect}
@@ -484,12 +558,16 @@ export function TrafficLine({ now, pkg, t, language, elapsedMs, stale, showDrive
   const drivers = useDriverIcons(showDrivers && !stale ? now.switch_revision : null);
   const canFind = !stale && counts[1]![0] > 0;
   const label = stale ? t.lastView(now.clock.time) : t.onTheLine;
+  const { title, toggle, map, enlarge } = useLineView({
+    drivers, pkg, now, traffic, label, language, sectionPrefix: prefix, participant: true,
+  });
   return (
     <section className="kort deltagare-bana" aria-labelledby="deltagare-bana">
-      <div className="banrubrik">
+      <div ref={title} className="banrubrik">
         <h2 id="deltagare-bana">
           {label} <span className="liten bana-tips">{t.swipe}</span>
         </h2>
+        {toggle}
         <HelaBanan drivers={drivers} label={language === "en" ? "Whole layout" : "Hela banan"} language={language}
           now={now} pkg={pkg} traffic={traffic} elapsedMs={elapsedMs} stale={stale} />
         {!stale && traffic.online.length > 0 && (
@@ -497,31 +575,43 @@ export function TrafficLine({ now, pkg, t, language, elapsedMs, stale, showDrive
             prefix={prefix} trains={traffic.online} pkg={pkg} t={t} />
         )}
       </div>
-      <BanaSvep drivers={drivers} pkg={pkg} now={now} traffic={traffic} label={label} language={language} sectionPrefix={prefix} trimEmpty />
+      {map}
       <DeladeSpar pkg={pkg} traffic={traffic} language={language} />
       <TrainCounts key={JSON.stringify([now.meet_id, now.run_key, now.version, now.switch_revision, now.game_day, canFind])}
-        counts={counts} pkg={pkg} traffic={traffic} canFind={canFind} t={t} language={language} />
+        counts={counts} pkg={pkg} traffic={traffic} canFind={canFind} t={t} language={language} enlarge={enlarge} />
     </section>
   );
 }
 
 // Use exactly the trains counted as inside. An approaching train is still
 // on the line, and a shadow yard only shows its total (H47, H49, S8).
-function TrainCounts({ counts, traffic, pkg, t, language, canFind }: {
+function TrainCounts({ counts, traffic, pkg, t, language, canFind, enlarge }: {
+  enlarge: () => void;
   counts: [number, string][]; traffic: ReturnType<typeof trafficOf>; pkg: Package; t: Text; language: Language; canFind: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const shortLabels = language === "sv" ? ["på linjen", "inne"] : [];
   const list = useRef<HTMLUListElement>(null);
+  const pending = useRef<string | null>(null);
   const jump = (place: string) => {
+    pending.current = place;
+    enlarge();
+    setOpen(false);
+  };
+  // Resolve the station in the full-size strip after React has replaced the
+  // overview. Subsequent traffic updates must not steal focus or move it.
+  useLayoutEffect(() => {
+    const place = pending.current;
+    if (!place) return;
+    pending.current = null;
     const pan = list.current?.closest(".deltagare-bana")?.querySelector<HTMLElement>(".bana-svep");
     if (!pan) return;
     const box = Array.from(pan.querySelectorAll<SVGGElement>("[data-station]")).find(el => el.dataset.station === place);
     if (!box) return;
     pan.focus({ preventScroll: true });
-    setOpen(false);
-    box.scrollIntoView({ block: "center", inline: "center" });
-  };
+    // The timing label may extend far beyond the station itself.
+    (box.querySelector(".ruta") ?? box).scrollIntoView({ block: "center", inline: "center" });
+  }, [open]);
   return (
     <>
       <ul className="chips" id="deltagare-tal">
@@ -617,7 +707,9 @@ function FindTrain({ trains, prefix, pkg, t }: { trains: Leg[]; prefix: string; 
 }
 
 function Happenings({ now, pkg, t, stale, children }: { now: Now; pkg: Package | null; t: Text; stale: boolean; children: ReactNode }) {
-  const names = new Map((pkg?.places ?? []).map((place) => [place.id, place.name]));
+  const names = pkg
+    ? new Map(pkg.places.map(place => [place.id, place.name]))
+    : new Map(now.places.map(place => [place.place, place.name]));
   const found = nextHappenings(now, names, 8, t.words, pkg);
   const [expanded, setExpanded] = useState(false);
   const time = (minute: number) => `${String(Math.floor(minute / 60) % 24).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;

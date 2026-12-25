@@ -271,6 +271,34 @@
       "title": "LocalArea",
       "type": "object"
     },
+    "LocalRequestHere": {
+      "additionalProperties": true,
+      "description": "A local area the people on the station have asked for and not yet been answered (FR20).",
+      "properties": {
+        "code": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Code",
+          "type": "string"
+        },
+        "all_day": {
+          "default": false,
+          "title": "All Day",
+          "type": "boolean"
+        },
+        "asked_at": {
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+          "title": "Asked At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "asked_at"
+      ],
+      "title": "LocalRequestHere",
+      "type": "object"
+    },
     "LockedRoute": {
       "additionalProperties": true,
       "description": "A catalogue route the station's interlocking holds locked. It stays until the train has\ngone, also when the station is taken back (FR15).",
@@ -692,6 +720,14 @@
             "$ref": "#/$defs/SectionOverview"
           },
           "title": "Sections",
+          "type": "array"
+        },
+        "local_requests": {
+          "description": "Lokala områden stationen har bett om, utan svar än (FR20).",
+          "items": {
+            "$ref": "#/$defs/LocalRequestHere"
+          },
+          "title": "Local Requests",
           "type": "array"
         }
       },

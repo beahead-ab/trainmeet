@@ -8,6 +8,8 @@ import type { CheckItem, DrawingView, EditOp, Module, Smoothing, SwitchInfo } fr
 import { Canvas, type Layers, type Selection } from "./Canvas";
 import { op, sourceBadge, TOOLS, type Tool } from "./editor";
 import { mmText, type Point } from "./geometry";
+import { hasLandscape } from "./Landskap";
+import type { Landscape } from "./landskapapi";
 import { exportPath, lockPath, modulePath, PATHS, photoPath } from "./routes";
 
 type Props = {
@@ -30,6 +32,8 @@ type Props = {
   /** For the tests: the tool and selection to start with. */
   initialTool?: Tool;
   initialSelection?: Selection;
+  /** The version's landscape, for the layer Landskap (CAD-03, CAD-04). */
+  landscape?: Landscape | null;
 };
 
 const ICONS: Record<Tool, string> = {
@@ -192,8 +196,8 @@ function Utjamning({ view, onOps }: { view: DrawingView; onOps?: (ops: EditOp[])
   );
 }
 
-function Lager({ layers, photo, onChange }: { layers: Layers; photo: boolean; onChange: (layers: Layers) => void }) {
-  const rows: [keyof Layers | "landscape", string][] = [
+function Lager({ layers, photo, landscape, onChange }: { layers: Layers; photo: boolean; landscape: boolean; onChange: (layers: Layers) => void }) {
+  const rows: [keyof Layers, string][] = [
     ["tracks", "Spår och växlar"],
     ["numbers", "Växelnummer"],
     ["gables", "Gavelmått"],
@@ -206,21 +210,21 @@ function Lager({ layers, photo, onChange }: { layers: Layers; photo: boolean; on
         Lager
       </h2>
       {rows.map(([key, label]) => {
-        const later = key === "landscape" || (key === "photo" && !photo);
-        const on = later ? false : layers[key as keyof Layers];
+        const missing = (key === "photo" && !photo) || (key === "landscape" && !landscape);
+        const on = missing ? false : layers[key];
         return (
-          <label key={key} className={`cad-lagerrad${later ? " kommer" : ""}`}>
+          <label key={key} className={`cad-lagerrad${missing ? " kommer" : ""}`}>
             <span>
               {label}
-              {later ? <span className="cad-kommer-text"> {key === "photo" ? "inget foto" : "kommer"}</span> : null}
+              {missing ? <span className="cad-kommer-text"> {key === "photo" ? "inget foto" : "inget landskap"}</span> : null}
             </span>
             <input
               type="checkbox"
               role="switch"
               name={`lager-${key}`}
               checked={on}
-              disabled={later}
-              onChange={(event) => !later && onChange({ ...layers, [key]: event.currentTarget.checked })}
+              disabled={missing}
+              onChange={(event) => !missing && onChange({ ...layers, [key]: event.currentTarget.checked })}
             />
           </label>
         );
@@ -273,10 +277,11 @@ export function Ritningen({
   onReload,
   initialTool = "select",
   initialSelection = null,
+  landscape = null,
 }: Props) {
   const [tool, setTool] = useState<Tool>(initialTool);
   const [selected, setSelected] = useState<Selection>(initialSelection);
-  const [layers, setLayers] = useState<Layers>({ tracks: true, numbers: true, gables: true, photo: true });
+  const [layers, setLayers] = useState<Layers>({ tracks: true, numbers: true, gables: true, photo: true, landscape: false });
   const [zoom, setZoom] = useState(1);
   const [writing, setWriting] = useState<{ target: string | null; at: Point } | null>(null);
   const items = view?.checks ?? [];
@@ -423,6 +428,7 @@ export function Ritningen({
               onText={(target, at) => setWriting({ target, at })}
               onLock={toLock}
               onLayers={setLayers}
+              landscape={landscape}
             />
           ) : (
             <p className="cad-dampad">Hämtar ritningen …</p>
@@ -453,7 +459,7 @@ export function Ritningen({
           )}
           <Checks items={items} onAnswer={answer} />
           {view ? <Utjamning view={view} onOps={onOps} /> : null}
-          <Lager layers={layers} photo={Boolean(view?.photo)} onChange={setLayers} />
+          <Lager layers={layers} photo={Boolean(view?.photo)} landscape={hasLandscape(landscape)} onChange={setLayers} />
         </div>
       </div>
     </section>

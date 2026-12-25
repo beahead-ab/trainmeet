@@ -7,6 +7,8 @@ import { OffersPanel } from "./Transfer";
 import { Dialog, ErrorLine, isOwner, mayEdit, problemText, StatePill, subtitle, title, type Ctx } from "./common";
 import { labelsPath, PATHS, vehiclePath } from "./routes";
 
+const SCALES = ["H0", "N", "TT", "0", "Z", "1", "G"];
+type TagFilter = "all" | "yes" | "no";
 type KindGroup = "all" | "engines" | "wagons";
 const GROUPS: Record<KindGroup, VehicleKind[]> = {
   all: [],
@@ -32,6 +34,10 @@ export type VehiclesViewProps = {
   q: string;
   state: VehicleState | null;
   group: KindGroup;
+  scale?: string;
+  place?: string;
+  tagged?: TagFilter;
+  places?: Place[];
   selected: Selection;
   error: string | null;
   /** The batches with photos still to approve (CAT-147, CAT-153). */
@@ -41,6 +47,9 @@ export type VehiclesViewProps = {
   onQ?: (q: string) => void;
   onState?: (state: VehicleState | null) => void;
   onGroup?: (group: KindGroup) => void;
+  onScale?: (scale: string) => void;
+  onPlace?: (place: string) => void;
+  onTagged?: (tagged: TagFilter) => void;
   onSelect?: (id: string, name: VehicleName | null) => void;
   onClearSelection?: () => void;
   onMove?: () => void;
@@ -60,9 +69,13 @@ function VehicleTags({ ctx, vehicle }: { ctx: Ctx; vehicle: Vehicle }) {
 /** The fleet as it looks, from its state. Rendered in the tests without fetching. */
 export function VehiclesView(props: VehiclesViewProps) {
   const { ctx, account, list, q, state, group, selected } = props;
+  const scale = props.scale ?? "";
+  const place = props.place ?? "";
+  const tagged = props.tagged ?? "all";
+  const places = props.places ?? [];
   const { t, navigate } = ctx;
   const total = list?.total ?? 0;
-  const searching = q.trim() !== "" || group !== "all" || state !== null;
+  const searching = q.trim() !== "" || group !== "all" || state !== null || scale !== "" || place !== "" || tagged !== "all";
   // The thumbnails get a column only when some vehicle in the list has a picture (CAT-125).
   const pictured = list?.vehicles.some((vehicle) => vehicle.picture) ?? false;
   const owner = isOwner(ctx);
@@ -160,6 +173,27 @@ export function VehiclesView(props: VehiclesViewProps) {
               </button>
             ))}
           </div>
+          <label className="cat-dold" htmlFor="filter-skala">{t("scaleFilter")}</label>
+          <select id="filter-skala" className="cat-filter" aria-label={t("scaleFilter")} value={scale} onChange={(event) => props.onScale?.(event.target.value)}>
+            <option value="">{t("scaleAll")}</option>
+            {SCALES.map((value) => (
+              <option key={value} value={value}>{value}</option>
+            ))}
+          </select>
+          <label className="cat-dold" htmlFor="filter-plats">{t("placeFilter")}</label>
+          <select id="filter-plats" className="cat-filter" aria-label={t("placeFilter")} value={place} onChange={(event) => props.onPlace?.(event.target.value)}>
+            <option value="">{t("placeAll")}</option>
+            <option value="none">{t("noPlace")}</option>
+            {places.map((item) => (
+              <option key={item.id} value={item.id}>{item.name}</option>
+            ))}
+          </select>
+          <label className="cat-dold" htmlFor="filter-tagg">{t("tagFilter")}</label>
+          <select id="filter-tagg" className="cat-filter" aria-label={t("tagFilter")} value={tagged} onChange={(event) => props.onTagged?.(event.target.value as TagFilter)}>
+            <option value="all">{t("tagAll")}</option>
+            <option value="yes">{t("tagYes")}</option>
+            <option value="no">{t("tagNo")}</option>
+          </select>
         </div>
 
         {owner && selected.size > 0 ? (
@@ -345,6 +379,10 @@ export function VehiclesPage({ ctx, account }: { ctx: Ctx; account: Account }) {
   const [q, setQ] = useState("");
   const [state, setState] = useState<VehicleState | null>(null);
   const [group, setGroup] = useState<KindGroup>("all");
+  const [scale, setScale] = useState("");
+  const [place, setPlace] = useState("");
+  const [tagged, setTagged] = useState<TagFilter>("all");
+  const [places, setPlaces] = useState<Place[]>([]);
   const [list, setList] = useState<VehicleList | null>(null);
   const [selected, setSelected] = useState<Selection>(new Map());
   const [moving, setMoving] = useState(false);
@@ -359,9 +397,20 @@ export function VehiclesPage({ ctx, account }: { ctx: Ctx; account: Account }) {
   }, [editing]);
 
   useEffect(() => {
+    api.places().then(setPlaces, () => setPlaces([]));
+  }, [round]);
+
+  useEffect(() => {
     let current = true;
     const timer = window.setTimeout(() => {
-      api.vehicles({ q, state, kinds: GROUPS[group] }).then(
+      api.vehicles({
+        q,
+        state,
+        kinds: GROUPS[group],
+        scale,
+        place,
+        tagged: tagged === "all" ? null : tagged === "yes",
+      }).then(
         (found) => current && (setList(found), setError(null)),
         (failure) => current && setError(problemText(ctx.t, failure)),
       );
@@ -370,7 +419,7 @@ export function VehiclesPage({ ctx, account }: { ctx: Ctx; account: Account }) {
       current = false;
       window.clearTimeout(timer);
     };
-  }, [q, state, group, round, ctx.t]);
+  }, [q, state, group, scale, place, tagged, round, ctx.t]);
 
   return (
     <>
@@ -381,6 +430,10 @@ export function VehiclesPage({ ctx, account }: { ctx: Ctx; account: Account }) {
         q={q}
         state={state}
         group={group}
+        scale={scale}
+        place={place}
+        tagged={tagged}
+        places={places}
         selected={selected}
         error={error}
         batches={batches}
@@ -388,6 +441,9 @@ export function VehiclesPage({ ctx, account }: { ctx: Ctx; account: Account }) {
         onQ={setQ}
         onState={setState}
         onGroup={setGroup}
+        onScale={setScale}
+        onPlace={setPlace}
+        onTagged={setTagged}
         onClearSelection={() => setSelected(new Map())}
         onSelect={(id, name) =>
           setSelected((before) => {

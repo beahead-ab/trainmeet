@@ -76,13 +76,14 @@ type ListProps = {
   onNew: (name: string, stationId: string) => void;
   onRemote: () => void;
   onBack: (() => void) | null;
+  helpUrl?: string | null;
 };
 
 /** Mina stationer (TKLMOLN-02): the account's latest saved versions, separate from the
  * working copy. A new owner can start typing the first station's name right away. */
 export function DinaStationerVy({
   person, stations, instance, open, openName, currentLevel, changed, drafts, busy, message,
-  creating, onCreate, onContinue, onOpen, onNew, onRemote, onBack, onLogout,
+  creating, onCreate, onContinue, onOpen, onNew, onRemote, onBack, onLogout, helpUrl,
 }: ListProps) {
   return (
     <div className="dina-stationer">
@@ -131,6 +132,7 @@ export function DinaStationerVy({
         <button type="button" className="lank" disabled={busy} onClick={onRemote}>
           Använd webbläsaren som fjärrställverk
         </button>
+        {helpUrl ? <a className="lank" href={helpUrl}>Hjälp och fel</a> : null}
         <button type="button" className="lank" disabled={busy} onClick={onLogout}>Logga ut från TKL i molnet</button>
       </div>
     </div>
@@ -292,6 +294,7 @@ export function DinaStationer({ state, onState, onRefresh, onBack }: {
       onNew={(name, stationId) => void doing(() => api.newStation(name, stationId, revision))}
       onRemote={() => setRemote(true)}
       onBack={onBack}
+      helpUrl={state.help_url ? `${state.help_url}?${new URLSearchParams({ app: "tkl", sida: "/stationer", version: state.software })}` : null}
     />
   );
 }

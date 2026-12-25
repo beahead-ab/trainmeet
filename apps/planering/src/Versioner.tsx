@@ -13,9 +13,9 @@ import { usePublications, VersionDetails } from "./Versionshistorik";
 // F21) keeps the version but it can no longer be started or switched to; a meet that runs it
 // goes on, with a warning in Nu (H68).
 
-export type DecisionNotice = { area: "control" | "proposals" | "deviations"; message: string };
+export type DecisionNotice = { area: "control" | "proposals" | "deviations" | "publish"; message: string };
 
-function ReviewDecision({ message, revision }: { message: string; revision?: number }) {
+function ReviewDecision({ message, revision, publication }: { message: string; revision?: number; publication?: boolean }) {
   const panel = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     panel.current?.focus({ preventScroll: true });
@@ -25,6 +25,7 @@ function ReviewDecision({ message, revision }: { message: string; revision?: num
     <p ref={panel} id="review-decision" className="att-kolla" tabIndex={-1}>
       <b>{message}</b>{" "}
       {revision === undefined ? "Ladda om sidan för att kontrollera utkastet." : `Trafikkontrollen gäller nu revision ${revision}.`}
+      {publication && <>{" "}<a href="#versioner-rubrik">Granska versionslistan</a></>}
     </p>
   );
 }
@@ -153,7 +154,7 @@ export function VersionerPage({ admin, home, planner = admin, mayReclaim = false
   const planned = Boolean(draft?.package);
   const reviewed = draft?.revision !== undefined && check?.revision === draft.revision;
   const notice = (area: DecisionNotice["area"]) => !busy && decisionNotice?.area === area
-    ? <ReviewDecision message={decisionNotice.message} revision={reviewed ? check.revision : undefined} /> : null;
+    ? <ReviewDecision message={decisionNotice.message} revision={reviewed ? check.revision : undefined} publication={area === "publish"} /> : null;
   const known = current ?? previous;
   const base = !outdated && planned && reviewed && known
     ? versions?.find(v => v.number === known.version) : undefined;
@@ -313,6 +314,7 @@ export function VersionerPage({ admin, home, planner = admin, mayReclaim = false
               </ul>
             </div>
           )}
+          {notice("publish")}
           {admin && !mayPublish && (
             <p className="liten" id="publish-right">
               Du planerar träffen men publicerar den inte. Klubbens administratör ger rätten att publicera i TrainMeet ID.
@@ -677,7 +679,7 @@ function Rimlighet({ notice, admin, meet, deviations, busy, onLetStand, onTakeBa
       <span className="pill observation">{deviation.title}</span>
       <span>
         {deviation.message}
-        <span className="liten">{` · ${days(deviation.days)}`}</span>
+        <strong className="rimlig-dag">{` · ${deviation.days.length === 1 ? DAY_FULL[deviation.days[0]!] : days(deviation.days)}`}</strong>
       </span>
       <span className="rad svar">
         <a href={grid(deviation)}>Visa i rutnätet</a>
@@ -691,7 +693,7 @@ function Rimlighet({ notice, admin, meet, deviations, busy, onLetStand, onTakeBa
         Rimlighet <span className="liten">{deviations ? `· ${open.length} att granska` : ""}</span>
       </h2>
       {notice}
-      <p className="liten">Varje tåg jämförs med de andra tågen mellan samma driftplatser och på samma driftplats. Det är råd, inte regler: det stoppar aldrig publiceringen och följer inte med versionen. Rätta i rutnätet eller låt stå.</p>
+      <p className="liten">Vi jämför gångtider och uppehåll med andra tåg på samma sträcka eller plats, dag för dag. Lika utfall visas ihop.{admin && deviations?.length ? " Låt stå gäller dagarna på raden." : ""} Råden hindrar aldrig publicering och följer inte med versionen.</p>
       <ul id="deviations" className="fynd">
         {deviations === null ? (
           <li className="tom">Rimlighetskontroll saknas för den här revisionen.</li>
@@ -710,7 +712,7 @@ function Rimlighet({ notice, admin, meet, deviations, busy, onLetStand, onTakeBa
       </ul>
       {left.length > 0 && (
         <details id="let-stand">
-          <summary>{`${left.length} lämnade som de är`}</summary>
+          <summary>{left.length === 1 ? "1 lämnad som den är" : `${left.length} lämnade som de är`}</summary>
           <ul className="fynd">
             {left.map((deviation) =>
               item(

@@ -32,7 +32,7 @@ function timetableOnly(state: LokState): LokState {
   return { ...state, planUnavailable: true, korplan: plan && {
     ...plan, position: null, checkin: state.me?.checkin ?? null,
     settings: { ...plan.settings, reality: false, clearances: false, arrival: false },
-    rows: rowsOf(plan).map(row => ({ ...row, real: null, clearance: null })),
+    rows: rowsOf(plan).map(row => ({ ...row, real: null, clearance: null, exit_signal: null })),
   } };
 }
 

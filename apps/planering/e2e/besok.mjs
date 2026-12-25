@@ -6,6 +6,8 @@ export async function visits(browser, base) {
   for (const width of [320, 1440]) {
     const page = await browser.newPage({ viewport: { width, height: width === 320 ? 844 : 980 } });
     page.setDefaultTimeout(6000);
+    // The first visit also starts Vite. Keep the shorter limit for interactions.
+    page.setDefaultNavigationTimeout(30000);
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
     await page.goto(base + "apps/planering/e2e/data.html?besok");

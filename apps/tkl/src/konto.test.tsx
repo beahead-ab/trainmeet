@@ -107,6 +107,8 @@ describe("Dina stationer (TKLMOLN-02)", () => {
   it("lists the account's stations with their version and opens that exact version", () => {
     const html = renderToStaticMarkup(<DinaStationerVy {...view()} />);
     expect(html).toContain("Mina stationer");
+    expect(html).not.toContain("Hjälp och fel");
+    expect(renderToStaticMarkup(<DinaStationerVy {...view({ helpUrl: "https://id.example/hjalp?app=tkl" })} />)).toContain("Hjälp och fel");
     expect(html).toContain("Exempelby");
     expect(html).toContain("Version 3 · sparad ");
     expect(html).toContain("Västby");

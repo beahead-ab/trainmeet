@@ -15,7 +15,8 @@ from drift.engine import Case, Drift
 def notices(drift: Drift, after: int) -> list[station.Notice]:
     """The notices of the events after seq, in order."""
     names = {place.id: place.name for place in drift.package.places}
-    latest: dict[tuple[str | None, str], station.Notice] = {}
+    latest: dict[tuple[str | None, str], station.Notice | None] = {}
+    reminders_allowed = drift.clock.running
     for event in reversed(drift.history):
         if event.seq <= after:
             break
@@ -25,11 +26,18 @@ def notices(drift: Drift, after: int) -> list[station.Notice]:
             drift.epoch,
         ):
             continue
+        if event.kind in {events.EventKind.CLOCK_STOPPED, events.EventKind.TIME_JUMP_UNDONE}:
+            # Start and Undo can restore a waiting request, but never its queued reminder.
+            reminders_allowed = False
         notice = _notice(drift, event, names)
         if notice is not None:
-            # One current reminder replaces older reminders and the original question.
-            latest.setdefault((notice.clearance_id, notice.place), notice)
-    return list(reversed(latest.values()))
+            # Even a suppressed reminder replaces the original question in this batch.
+            key = notice.clearance_id, notice.place
+            if notice.kind == station.EventKind.CLEARANCE_REMINDER and not reminders_allowed:
+                latest.setdefault(key, None)
+            else:
+                latest.setdefault(key, notice)
+    return [item for item in reversed(latest.values()) if item is not None]
 
 
 def _notice(drift: Drift, event: events.DriftEvent, names: dict[str, str]) -> station.Notice | None:
