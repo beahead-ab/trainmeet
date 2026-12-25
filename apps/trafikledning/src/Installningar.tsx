@@ -63,7 +63,7 @@ export function heaps(now: Now | null): Heap[] {
       note: t("gäller medan den körs"),
       items: [
         ["klockan", t("Klockan")],
-        ["tellurian", "Tellurian Dispatch"],
+        ["tellurian", t("Annan trafikledning")],
         ["automatik", t("Automatik")],
         ["dygnsskifte", t("Dygnsskifte")],
         ["telefon", t("Telefonnummer")],
@@ -421,11 +421,11 @@ export function TellurianDispatch({ admin, now, initial }: { admin: boolean; now
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
     setBusy(true);
-    setSaid(mode === "shadow" ? t("Läser Tellurian …") : "");
+    setSaid(mode === "shadow" ? t("Läser den andra trafikledningen …") : "");
     try {
       const saved = await hub.saveTellurian({ mode, address, test_instance: test }, now.run_key);
       take(saved);
-      setSaid(saved.mode === "shadow" ? t("Sparat. Tellurian läses i skugga, och Nu visar det bredvid Drift.") : t("Sparat. Tellurian läses inte."));
+      setSaid(saved.mode === "shadow" ? t("Sparat. Nu visar den andra trafikledningens klareringar bredvid Drifts.") : t("Sparat. Skuggläget är av."));
     } catch (error) {
       setSaid(error instanceof Error ? error.message : t("Det gick inte."));
     } finally {
@@ -435,9 +435,9 @@ export function TellurianDispatch({ admin, now, initial }: { admin: boolean; now
   const simulator = state?.simulator ?? null;
   return (
     <section id="tellurian" className="kort" aria-labelledby="tellurian-installning">
-      <h2 id="tellurian-installning">Tellurian Dispatch</h2>
-      <p className="liten">{t("I skugga läser Hubben Tellurians klareringar och visar dem bredvid Drifts i Nu och Logg, med det som skiljer markerat. Inget skickas till Tellurian, och Drift påverkas aldrig. Av är förval. Gäller den här träffen.")}</p>
-      {now.tellurian && <p className="liten">{now.tellurian.contact === "ok" ? t("Tellurian svarar.") : now.tellurian.contact === "lost" ? t("Ingen kontakt med Tellurian.") : t("Väntar på Tellurian.")}</p>}
+      <h2 id="tellurian-installning">{t("Annan trafikledning")}</h2>
+      <p className="liten">{t("I skuggläget läser Hubben klareringar från en annan trafikledning. Nu och Logg visar dem bredvid Drifts och markerar skillnaderna. Ingen klarering skickas tillbaka. Drift påverkas aldrig. Skuggläget är av från början och gäller bara den här träffen.")}</p>
+      {now.tellurian && <p className="liten">{now.tellurian.contact === "ok" ? t("Den andra trafikledningen svarar.") : now.tellurian.contact === "lost" ? t("Ingen kontakt med den andra trafikledningen.") : t("Väntar på den andra trafikledningen.")}</p>}
       {!admin ? (
         <p className="liten">{t("Logga in som trafikledare för att ändra.")}</p>
       ) : (
@@ -454,7 +454,7 @@ export function TellurianDispatch({ admin, now, initial }: { admin: boolean; now
           {mode === "shadow" && (
             <>
               <label>
-                {t("Tellurians adress på träffens nät")} <input id="tellurian-adress" className="tm-mono" maxLength={255} value={address} autoComplete="off" spellCheck={false} placeholder="http://192.168.1.20:5000" onChange={(event) => setAddress(event.target.value)} />
+                {t("Den andra trafikledningens adress på träffens nät")} <input id="tellurian-adress" className="tm-mono" maxLength={255} value={address} autoComplete="off" spellCheck={false} placeholder="http://192.168.1.20:5000" onChange={(event) => setAddress(event.target.value)} />
               </label>
               <label className="kryss">
                 <input id="tellurian-test" type="checkbox" checked={test} onChange={(event) => setTest(event.target.checked)} /> {t("Testinstans: en publik adress eller den här datorn")}
