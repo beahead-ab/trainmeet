@@ -31,6 +31,8 @@ type Props = {
   say: Say;
   choice?: Choice | null;
   chosen?: { id: number; start: string } | null;
+  /** Visa i panelen from a Stream Deck (SD16): the ends of the route a part has asked for. */
+  pointed?: { start: string; end: string } | null;
   /** The panel's share of the screen (STV-05). */
   height?: string;
   /** Närbild at the skins document's scale, or the whole station; Närbild unless chosen. */
@@ -126,7 +128,7 @@ function useRolling(trains: FotoTrain[], u: number, onStart: (to: Pt) => void): 
   return { rolls, t };
 }
 
-export function Foto({ panel, drawn, state, skin, say, choice = null, chosen = null, height, zoom: startZoom = "near", onPoint, onSwitch, onRoute, onButton, onTable, under = null, onUnder }: Props) {
+export function Foto({ panel, drawn, state, skin, say, choice = null, chosen = null, pointed = null, height, zoom: startZoom = "near", onPoint, onSwitch, onRoute, onButton, onTable, under = null, onUnder }: Props) {
   const images = useMemo(() => imagesOf(under), [under]);
   const scene = useMemo(() => fotoScene(panel, drawn, state, images.length ? { gauge: under?.gauge ?? null, boards: images.map((i) => i.clip) } : null), [panel, drawn, state, images, under?.gauge]);
   const [zoom, setZoom] = useState<Zoom>(startZoom);
@@ -501,6 +503,12 @@ export function Foto({ panel, drawn, state, skin, say, choice = null, chosen = n
                 </circle>
               );
             })}
+            {pointed
+              ? [pointed.start, pointed.end].map((name) => {
+                  const spot = at(name);
+                  return spot ? <circle key={name} className="visad" data-pointed={name} cx={round(spot[0])} cy={round(spot[1])} r={round(22 * u)} stroke={skin.rings.shunting} strokeWidth={round(4.4 * u)} /> : null;
+                })
+              : null}
             {chosen && chosenAt ? <circle data-chosen={chosen.start} cx={round(chosenAt[0])} cy={round(chosenAt[1])} r={round(17 * u)} stroke={skin.rings.chosen} strokeWidth={round(1.8 * u)} /> : null}
             {choice && start ? <circle data-start={choice.start} data-kind={choice.kind} cx={round(start[0])} cy={round(start[1])} r={round(17 * u)} stroke={choice.kind === "shunting" ? skin.rings.shunting : skin.rings.train} strokeWidth={round(3.4 * u)} /> : null}
           </g>

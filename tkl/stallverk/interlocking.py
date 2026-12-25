@@ -371,6 +371,7 @@ class _Request:
     asked: datetime
     route: int | None = None
     answered: datetime | None = None
+    shown: datetime | None = None
 
 
 @dataclass
@@ -1851,6 +1852,19 @@ class Interlocking:
             return remote
         return self._reply(request_id, approved, STATION_BY)
 
+    def part_show(self, request_id: int) -> Outcome:
+        """Visa i panelen (SD16): every panel marks the route a part has asked for. Nothing is
+        answered, and nothing is written among the events."""
+        if (stale := self._refuse_stale()) is not None:
+            return stale
+        found = self._request(request_id)
+        if found is None:
+            return Outcome(False, "Begäran finns inte längre.")
+        part, asked = found
+        asked.shown = self.now()
+        self.revision += 1
+        return Outcome(True, f"{_genitive(part.name)} begäran {asked.said} visas i panelen.")
+
     def remote_reply(
         self, request_id: int, approved: bool, by: str, reason: str | None = None
     ) -> Outcome:
@@ -3179,6 +3193,7 @@ class Interlocking:
                     route=r.route,
                     asked=r.asked,
                     answered=r.answered,
+                    shown=r.shown,
                 )
                 for r in state.requests
             ],
@@ -3336,7 +3351,17 @@ class Interlocking:
                 return
             outs = plant.parts[kept_part.id].routes_out
             requests = [
-                _Request(r.id, r.part, r.route_out, r.said, r.state, r.asked, r.route, r.answered)
+                _Request(
+                    r.id,
+                    r.part,
+                    r.route_out,
+                    r.said,
+                    r.state,
+                    r.asked,
+                    r.route,
+                    r.answered,
+                    r.shown,
+                )
                 for r in kept_part.requests
                 if r.route_out in outs and (r.state == WAITING or r.id in held)
             ]

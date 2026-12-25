@@ -1531,6 +1531,11 @@ class TklPartRequest(Contract):
     route: int | None = Field(default=None, description="Den lagda vägen, när den är godkänd.")
     asked: datetime
     answered: datetime | None = None
+    shown: datetime | None = Field(
+        default_factory=lambda: None,
+        description="Visa i panelen från ett Stream Deck (SD16): panelerna markerar vägen en "
+        "stund när den ändras.",
+    )
 
 
 class TklPartRefusal(Contract):

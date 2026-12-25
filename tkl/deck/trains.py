@@ -97,18 +97,6 @@ class Line:
 
 
 @dataclass(frozen=True)
-class Case:
-    """Something waiting on the alarm key (SD15): a neighbour's question, or a fault."""
-
-    kind: str
-    """"clearance" or "fault"."""
-    top: str
-    text: str
-    under: str
-    clearance: station.Clearance | None = None
-
-
-@dataclass(frozen=True)
 class Daily:
     """A route of Dagens vägar (SD23): from a place to a place, for a train."""
 
@@ -364,32 +352,6 @@ def lines(snapshot: station.Snapshot | None, plant: Plant, geo: Geography) -> li
                 ask_for=ask_for,
             )
         )
-    return found
-
-
-def cases(state: TklInterlocking, snapshot: station.Snapshot | None) -> list[Case]:
-    """What waits on the alarm key, the oldest first (SD15): the neighbours' clearance
-    questions and the faults. A train at the signal is on its train key, not here."""
-    found: list[Case] = []
-    if snapshot is not None:
-        here = snapshot.place.place
-        for c in sorted(snapshot.clearances, key=lambda c: c.requested_at):
-            if c.to_place == here and c.status == station.ClearanceStatus.WAITING:
-                neighbour = next((n for n in snapshot.neighbours if n.place == c.from_place), None)
-                found.append(
-                    Case(
-                        kind="clearance",
-                        top="klarering",
-                        text=neighbour.code if neighbour else c.from_place,
-                        under=f"frågar: {c.train_number}",
-                        clearance=c,
-                    )
-                )
-    if state.problem:
-        found.append(Case(kind="fault", top="Fel", text="Ställverket", under=state.problem))
-    for route in state.routes:
-        if route.held:
-            found.append(Case(kind="fault", top="Fel", text=route.start, under=route.held))
     return found
 
 

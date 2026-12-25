@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, type Interlocking, type InterlockingAnswer, type Panel, type PartShown, type PartTrains } from "./api";
 import { DelKnappar, PartBoxView } from "./Delar.tsx";
-import { areaOf, atEnd, attention, boxOf, givePress, outPress, rings, stepTo } from "./delar";
+import { areaOf, atEnd, attention, boxOf, givePress, outPress, pointedAt, rings, shownNow, stepTo } from "./delar";
 import { Panelen } from "./Panelen";
 import { skinOf } from "./skal";
 import { drawing, filled } from "./stallverk";
@@ -91,6 +91,29 @@ describe("the box while the station is remote-controlled (#36 del d)", () => {
     const found = elements(PartBoxView({ state: remote, say, working: false, onWork: vi.fn(), dragged: null, onDrag: vi.fn() }));
     for (const label of ["Godkänn", "Neka", "Tåg 3795 är skickat", "Flytta tåg 3811 uppåt"]) expect(button(found, label).props.disabled, label).toBe(true);
     expect(button(found, "Svara").props.disabled).toBe(false);
+  });
+});
+
+describe("Visa i panelen from a Stream Deck (SD16)", () => {
+  const at = (shown: string | null): Interlocking => ({ ...state, parts: [{ ...part, requests: [{ ...part.requests![0]!, shown }] }] });
+
+  it("points at a request when the deck asks, not at one shown before this screen opened", () => {
+    const old = at("2026-11-19T10:00:30Z");
+    expect(shownNow(null, old)).toBeNull();
+    expect(shownNow(at(null), old)?.id).toBe(12);
+    expect(shownNow(old, old)).toBeNull();
+    expect(shownNow(old, at("2026-11-19T10:01:30Z"))?.id).toBe(12);
+  });
+
+  it("stops pointing when the request is answered", () => {
+    expect(pointedAt(state, 12)?.end).toBe("Ut2");
+    expect(pointedAt({ ...state, parts: [{ ...part, requests: [] }] }, 12)).toBeNull();
+    expect(pointedAt(state, null)).toBeNull();
+  });
+
+  it("marks the row in the box", () => {
+    const markup = renderToStaticMarkup(<PartBoxView state={state} say={say} working={false} onWork={() => undefined} pointed={12} dragged={null} onDrag={() => undefined} />);
+    expect(markup).toContain('class="del-rad begaran visad"');
   });
 });
 
@@ -242,7 +265,7 @@ describe("the part's own screen", () => {
     expect(announced).toContain("· anmält");
   });
 
-  it("greys the panel outside the part's area", () => {
+  it("greys the panel outside the part's area, and marks the route a Stream Deck shows", () => {
     const panel: Panel = {
       source: "engine",
       width: 20,
@@ -271,6 +294,10 @@ describe("the part's own screen", () => {
     };
     const empty = filled({ station_id: "provby", level: 2, model: "x", revision: 0, problem: null, last_id: 0, field: null });
     const markup = renderToStaticMarkup(<Panelen panel={panel} drawn={drawing(panel, empty, new Set(), new Set())} skin={skinOf("85")} say={say} area={areaOf(part)} onPoint={() => undefined} />);
+    const shown = renderToStaticMarkup(<Panelen panel={panel} drawn={drawing(panel, empty, new Set(), new Set())} skin={skinOf("85")} say={say} pointed={{ start: "U1", end: "In" }} />);
+    expect(shown).toContain('data-pointed="U1"');
+    expect(shown).toContain('data-pointed="In"');
+    expect(markup).not.toContain("data-pointed");
     expect(markup).toMatch(/data-piece="b"[^>]*data-outside="ja"/);
     expect(markup).not.toMatch(/data-piece="u"[^>]*data-outside/);
     expect(markup).toContain('aria-label="Signal U1"');

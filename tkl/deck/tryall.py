@@ -112,6 +112,22 @@ class Direct:
         self.said.append(found)
         return found
 
+    def command_at(
+        self, place: str, action: station.Action, payload: dict[str, object]
+    ) -> logic.Said:
+        found = logic.Said(False, NO_HUB)
+        self.said.append(found)
+        return found
+
+    def part_reply(self, request: int, approved: bool) -> logic.Said:
+        return self._said(self.it.part_reply(request, approved))
+
+    def part_show(self, request: int) -> logic.Said:
+        return self._said(self.it.part_show(request))
+
+    def part_ring_answer(self, part: str) -> logic.Said:
+        return self._said(self.it.part_ring_answer(part))
+
     def lock(self) -> logic.Said:
         found = logic.Said(True, "Lås låser TKL för hela stationen; i provet låses inget.")
         self.said.append(found)

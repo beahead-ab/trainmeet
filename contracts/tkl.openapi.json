@@ -8351,6 +8351,19 @@
             "default": null,
             "description": "Varför ett godkännande inte gick att göra än, i ställverkets egna ord: begäran väntar, och den som fjärrstyr kan neka den eller godkänna den igen.",
             "title": "Note"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "När delen begärde den, som för PartRing.",
+            "title": "Since"
           }
         },
         "required": [
@@ -12257,6 +12270,19 @@
             "default": null,
             "description": "Varför ett godkännande inte gick att göra än, i ställverkets egna ord: begäran väntar, och den som fjärrstyr kan neka den eller godkänna den igen.",
             "title": "Note"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "När delen begärde den, som för PartRing.",
+            "title": "Since"
           }
         },
         "required": [
@@ -29630,6 +29656,19 @@
             ],
             "default": null,
             "title": "Answered"
+          },
+          "shown": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Visa i panelen från ett Stream Deck (SD16): panelerna markerar vägen en stund när den ändras.",
+            "title": "Shown"
           }
         },
         "required": [
@@ -31878,6 +31917,19 @@
             ],
             "default": null,
             "title": "Answered"
+          },
+          "shown": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Visa i panelen från ett Stream Deck (SD16): panelerna markerar vägen en stund när den ändras.",
+            "title": "Shown"
           }
         },
         "required": [
@@ -45097,6 +45149,19 @@
             "default": null,
             "description": "Varför ett godkännande inte gick att göra än, i ställverkets egna ord: begäran väntar, och den som fjärrstyr kan neka den eller godkänna den igen.",
             "title": "Note"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "När delen begärde den, som för PartRing.",
+            "title": "Since"
           }
         },
         "required": [

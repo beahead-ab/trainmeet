@@ -4081,6 +4081,11 @@ export interface components {
              * @default null
              */
             note: string | null;
+            /**
+             * Since
+             * @description När delen begärde den, som för PartRing.
+             */
+            since?: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -6093,6 +6098,11 @@ export interface components {
              * @default null
              */
             note: string | null;
+            /**
+             * Since
+             * @description När delen begärde den, som för PartRing.
+             */
+            since?: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -14796,6 +14806,11 @@ export interface components {
              * @default null
              */
             answered: string | null;
+            /**
+             * Shown
+             * @description Visa i panelen från ett Stream Deck (SD16): panelerna markerar vägen en stund när den ändras.
+             */
+            shown?: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -15908,6 +15923,11 @@ export interface components {
              * @default null
              */
             answered: string | null;
+            /**
+             * Shown
+             * @description Visa i panelen från ett Stream Deck (SD16): panelerna markerar vägen en stund när den ändras.
+             */
+            shown?: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -22557,6 +22577,11 @@ export interface components {
              * @default null
              */
             note: string | null;
+            /**
+             * Since
+             * @description När delen begärde den, som för PartRing.
+             */
+            since?: string | null;
         } & {
             [key: string]: unknown;
         };

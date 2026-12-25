@@ -36,7 +36,7 @@ import { browserStorage as storage } from "./browserStorage";
 import { Klarering, Questions, StalePicture, Stallverket, type Send } from "./Stallverket";
 import { DeckPanel } from "./Deck.tsx";
 import { PartBox, PartPlaces } from "./Delar.tsx";
-import { attention, rings } from "./delar";
+import { attention, pointedAt, POINTED_MS, rings, shownNow } from "./delar";
 import { readDeck, saveDeck } from "./deck";
 import {
   act,
@@ -285,6 +285,21 @@ export function Stallverk12({ plan, panel, state: raw, manover = null, automats 
     heard.current = now;
   }, [raw, sounds]);
 
+  // Visa i panelen from a Stream Deck (SD16): the route a part has asked for is marked a while.
+  const before = useRef<typeof raw | null>(null);
+  const [shownId, setShownId] = useState<{ id: number; at: string } | null>(null);
+  useEffect(() => {
+    const found = shownNow(before.current, raw);
+    before.current = raw;
+    if (found) setShownId({ id: found.id, at: found.shown ?? "" });
+  }, [raw]);
+  useEffect(() => {
+    if (!shownId) return;
+    const timer = setTimeout(() => setShownId(null), POINTED_MS);
+    return () => clearTimeout(timer);
+  }, [shownId]);
+  const pointed = pointedAt(raw, shownId?.id ?? null);
+
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
       if (event.key === "Escape") setValet((before) => escape(before));
@@ -375,7 +390,7 @@ export function Stallverk12({ plan, panel, state: raw, manover = null, automats 
         />
       </div>
       <PartPlaces parts={raw.parts ?? []} connection={connection} />
-      <PartBox state={raw} say={say} working={working} onWork={(work) => void run(() => trainCall(valet, work))} />
+      <PartBox state={raw} say={say} working={working} pointed={pointed?.id ?? null} onWork={(work) => void run(() => trainCall(valet, work))} />
       {deckOpen ? <DeckPanel screen={screen} plan={{ panel, drawn }} /> : null}
       {state.problem ? (
         <p className="notis" role="alert">
@@ -396,6 +411,7 @@ export function Stallverk12({ plan, panel, state: raw, manover = null, automats 
                 say={say}
                 choice={valet.choice}
                 chosen={chosen ? { id: chosen.id, start: chosen.start } : null}
+                pointed={pointed}
                 height={panelHeight}
                 onPoint={remote ? undefined : (name) => void run(() => clickPoint(valet, name, api, say))}
                 onSwitch={remote ? undefined : (part) => void run(() => clickSwitch(valet, part, api))}
@@ -418,6 +434,7 @@ export function Stallverk12({ plan, panel, state: raw, manover = null, automats 
               title={plan.summary.name}
               choice={valet.choice}
               chosen={chosen ? { id: chosen.id, start: chosen.start } : null}
+              pointed={pointed}
               height={panelHeight}
               owner={owner}
               arrows={arrows}

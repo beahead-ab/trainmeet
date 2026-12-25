@@ -121,6 +121,18 @@ class Hands:
     ) -> Said:
         return Said(False, "Ingen hubb.")
 
+    def command_at(self, place: str, action: station.Action, payload: dict[str, object]) -> Said:
+        return Said(False, "Ingen hubb.")
+
+    def part_reply(self, request: int, approved: bool) -> Said:
+        return self.said(self.it.part_reply(request, approved))
+
+    def part_show(self, request: int) -> Said:
+        return self.said(self.it.part_show(request))
+
+    def part_ring_answer(self, part: str) -> Said:
+        return self.said(self.it.part_ring_answer(part))
+
     def lock(self) -> Said:
         self.calls.append("lock")
         return Said(True, "Låst.")

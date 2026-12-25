@@ -26,6 +26,7 @@ import json
 import time as clock_time
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from secrets import token_hex
 from threading import Lock
 from typing import Final, Protocol
@@ -57,7 +58,8 @@ from contracts.tkl import (
     TklDeckView,
     TklFjarr,
 )
-from tkl.deck import look
+from tkl.deck import alarm, look
+from tkl.deck.alarm import Case
 from tkl.deck.deviations import Known, apply, identity
 from tkl.deck.logic import FLASH_SECONDS, HOLD_MS, Deck, Flash, Overlay, Said
 from tkl.deck.places import Geography
@@ -112,6 +114,7 @@ class RemoteWorld:
     time: str = ""
     name: str = ""
     now: float = field(default_factory=clock_time.monotonic)
+    moment: datetime = field(default_factory=lambda: datetime.now(UTC))
 
     def place(self, place: str | None) -> station.OverviewPlace | None:
         if self.fjarr is None or self.fjarr.overview is None:
@@ -154,6 +157,10 @@ def shown_of(fjarr: TklFjarr | None) -> str:
                 [(r.request_id, r.state.value) for r in p.routes],
                 sorted(r.route for r in p.route_state.locked) if p.route_state else [],
                 [r.part for r in p.route_state.rings] if p.route_state else [],
+                [(r.request_id, r.note) for r in p.route_state.part_requests]
+                if p.route_state
+                else [],
+                [r.code for r in p.local_requests],
             ]
             for p in fjarr.overview.places
         ],
@@ -418,6 +425,9 @@ def press(
         return
     observe(deck, world)
     deck.revision += 1
+    if deck.overlay is not None and deck.overlay.case is not None:
+        _press_case(deck, world, hands, deck.overlay.case, index)
+        return
     if deck.overlay is not None:
         _press_overlay(deck, index)
         return
@@ -449,7 +459,7 @@ def press(
             deck.chosen_route = None
             deck.message, deck.accepted = "Valet är borttaget.", True
         case K.ACTION if key.action == A.CLOCK:
-            _press_ring(deck, world, hands)
+            _press_clock(deck, world, hands)
         case _:
             return
 
@@ -528,50 +538,53 @@ def _press_offer(deck: Deck, world: RemoteWorld, hands: RemoteHands, hold: bool)
     deck.said_at = world.now
 
 
-def rings_of(world: RemoteWorld) -> list[tuple[str, str, str]]:
-    """Parts ringing at the stations TKL controls, the oldest first: place, part id, name."""
-    if world.fjarr is None or world.fjarr.overview is None:
-        return []
-    mine = set(world.fjarr.controls)
-    found: list[tuple[float, str, str, str]] = []
-    for place in world.fjarr.overview.places:
-        if place.place.place not in mine or place.route_state is None:
-            continue
-        for ring in place.route_state.rings:
-            since = ring.since.timestamp() if ring.since is not None else 0.0
-            found.append((since, place.place.place, ring.part, ring.part_name or ring.part))
-    found.sort()
-    return [(place, part, name) for _, place, part, name in found]
+def waiting(deck: Deck, world: RemoteWorld) -> list[Case]:
+    """What waits on the clock, the deck's alarm key (SD15, SD37): the rings, the parts'
+    requests and the local areas asked for at the stations TKL controls, the oldest first. The
+    offers have a key of their own. What the deck has answered is not asked for again while the
+    station does it."""
+    found = alarm.ordered(alarm.afar(world.fjarr, world.moment))
+    return [c for c in found if deck.answered.get(c.key, 0.0) <= world.now]
 
 
-def ring_face(ringing: list[tuple[str, str, str]]) -> TklDeckFace:
-    """The clock key while a part rings whoever remote-controls the station (TKL98)."""
-    _, _, name = ringing[0]
-    more = f" +{len(ringing) - 1}" if len(ringing) > 1 else ""
-    return TklDeckFace(
-        type="alarm",
-        text=name[:MOST],
-        top=f"ringer{more}",
-        under="svara",
-        bg="#1e1b4b",
-        fg="#c7d2fe",
-        blink="#312e81",
-        label=_label(f"{name} ringer. Tryck svarar."),
-    )
-
-
-def _press_ring(deck: Deck, world: RemoteWorld, hands: RemoteHands) -> None:
-    """A press on the clock answers the oldest ring (TKL98). Nothing rings: the clock stays."""
-    ringing = rings_of(world)
-    if not ringing:
+def _press_clock(deck: Deck, world: RemoteWorld, hands: RemoteHands) -> None:
+    """A press on the clock answers a ring at once (TKL98), and opens anything else with its
+    answers as keys. Nothing waits: the clock stays."""
+    found = waiting(deck, world)
+    if not found:
         return
-    place, part, name = ringing[0]
-    said = hands.command(place, station.Action.PART_RING_ANSWER, {"part": part})
-    if said.accepted:
-        deck.message, deck.accepted = f"{name} får svar.", True
+    if found[0].kind == "ring":
+        _answer(deck, world, hands, found[0], 0, f"{found[0].text} får svar.")
     else:
-        deck.message, deck.accepted = said.message, False
+        deck.overlay = Overlay("case", case=found[0])
+
+
+def _answer(
+    deck: Deck, world: RemoteWorld, hands: RemoteHands, case: Case, answer: int, done: str
+) -> None:
+    sent = alarm.reply(case, answer)
+    if sent is None or case.place is None:
+        return
+    said = hands.command(case.place, *sent)
+    if said.accepted:
+        deck.answered[case.key] = world.now + alarm.ANSWERED_SECONDS
+        deck.overlay = None
+    deck.message, deck.accepted = done if said.accepted else said.message, said.accepted
     deck.said_at = world.now
+
+
+def _press_case(deck: Deck, world: RemoteWorld, hands: RemoteHands, case: Case, index: int) -> None:
+    """The case's page: an answer, or Tillbaka on the last key."""
+    size = deck.profile.grid.columns * deck.profile.grid.rows
+    if index == size - 1:
+        deck.overlay = None
+    elif 0 < index <= len(case.answers):
+        if all(c.key != case.key for c in waiting(deck, world)):
+            deck.overlay = None
+            deck.message, deck.accepted, deck.said_at = alarm.GONE, None, world.now
+            return
+        word = case.answers[index - 1]
+        _answer(deck, world, hands, case, index - 1, f"{case.text}: {word.lower()}.")
 
 
 def dial(deck: Deck, world: RemoteWorld, turn: int) -> None:
@@ -709,10 +722,7 @@ def face(deck: Deck, world: RemoteWorld, key: TklDeckKey | None) -> TklDeckFace:
         case K.OFFER:
             return offer_face(world)
         case K.ACTION if key.action == A.CLOCK:
-            ringing = rings_of(world)
-            if ringing:
-                return ring_face(ringing)
-            return look.clock(world.time, world.name)
+            return alarm.face(waiting(deck, world), look.clock(world.time, world.name))
         case K.ACTION if key.action == A.CANCEL:
             chosen = deck.chosen_route is not None
             return TklDeckFace(
@@ -762,6 +772,11 @@ def keys(deck: Deck, world: RemoteWorld) -> list[TklDeckFace]:
     if page is None:
         return [look.EMPTY] * size
     faces = [face(deck, world, k) for k in page.keys]
+    if deck.overlay is not None and deck.overlay.case is not None:
+        back = TklDeckFace(
+            type="mode", text="Tillbaka", bg=look.TAB_BG, fg="#ffffff", label="Tillbaka"
+        )
+        return alarm.page(deck.overlay.case, size, back)
     if deck.overlay is not None:
         faces = [look.EMPTY] * size
         for cell, number in _overlay_pages(deck).items():
@@ -781,13 +796,17 @@ def keys(deck: Deck, world: RemoteWorld) -> list[TklDeckFace]:
 def view(deck: Deck, world: RemoteWorld) -> TklDeckView:
     """Every key's face, the info line and how soon to read again."""
     observe(deck, world)
+    shown = deck.overlay.case if deck.overlay is not None else None
+    if shown is not None and all(c.key != shown.key for c in waiting(deck, world)):
+        # The station or another deck was first: the case's page goes when it no longer waits.
+        deck.overlay = None
     page = _page(deck)
     faces = keys(deck, world)
-    waiting = deck.chosen_route is not None or bool(deck.sent_routes) or bool(rings_of(world))
+    soon = deck.chosen_route is not None or bool(deck.sent_routes) or bool(waiting(deck, world))
     flashing = [f.until for f in deck.flash.values() if f.until > world.now]
     if deck.blink_until > world.now:
         flashing.append(deck.blink_until)
-    refresh = WAITING_MS if waiting else RESTING_MS
+    refresh = WAITING_MS if soon else RESTING_MS
     if flashing:
         refresh = min(refresh, int(max(200, (min(flashing) - world.now) * 1000 + 50)))
     said = ""

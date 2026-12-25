@@ -793,6 +793,14 @@ svg.stv-panel .tagnummer g {
 svg.stv-panel .mal {
   animation: stv-puls 1.2s ease-in-out infinite;
 }
+.visad {
+  animation: stv-puls 0.9s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .visad {
+    animation: none;
+  }
+}
 @keyframes stv-puls {
   50% {
     opacity: 0.35;
