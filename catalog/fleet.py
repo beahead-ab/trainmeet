@@ -20,7 +20,7 @@ from psycopg import Connection
 from psycopg.rows import DictRow
 from psycopg.types.json import Jsonb
 
-from catalog import evn
+from catalog import evn, privacy
 from catalog.db import Database
 from contracts.catalog import (
     CatalogExport,
@@ -590,11 +590,15 @@ class Fleet:
                 _event(conn, vehicle, current.state, place_name)
             return self._read(conn, owner, vehicle)
 
-    def remove(self, owner: UUID, vehicle: UUID, version: int) -> None:
+    def remove(
+        self, owner: UUID, vehicle: UUID, version: int, person: UUID | None = None
+    ) -> None:
         """Remove a vehicle after the owner has confirmed. Its tags become free (CAT-68), and
-        its pictures' files go to picture_trash, for the sweep."""
+        its pictures' files go to picture_trash, for the sweep. That the person removed a
+        vehicle is a privacy event (CAT-192)."""
         with self.db.owner_transaction(owner) as conn:
             self._lock(conn, owner, vehicle, version)
+            privacy.happened(conn, person or owner, "vehicle_removed")
             conn.execute(
                 "INSERT INTO tag_event (tag_id, vehicle_id, by_owner, event) "
                 "SELECT tag_id, NULL, %s, 'unlinked' FROM tag_assignment "
@@ -714,8 +718,9 @@ class Fleet:
 
     # --- The person's data, and removing it (KONTO-31, CAT-193) -------------------------------
 
-    def export(self, owner: UUID) -> CatalogExport:
-        """Every vehicle, its history, the places and the settings: for the person's file."""
+    def export(self, owner: UUID, person: UUID) -> CatalogExport:
+        """Every vehicle, its history, the places and the settings: for the person's file. That
+        the person made it is a privacy event, in the next file (CAT-192)."""
         with self.db.transaction() as conn:
             rows = conn.execute(
                 f"SELECT {_COLUMNS} FROM {_FROM} WHERE v.owner_id = %s ORDER BY v.created_at",
@@ -729,6 +734,8 @@ class Fleet:
                 "WHERE v.owner_id = %s AND e.at >= o.since ORDER BY e.at, e.id",
                 (owner,),
             ).fetchall()
+            own = privacy.events(conn, person) if person == owner else []
+            privacy.happened(conn, person, "account_export")
         history: dict[UUID, list[VehicleEvent]] = {}
         for row in events:
             event = {k: row[k] for k in ("at", "state", "place_name", "lent_to", "meet_name")}
@@ -739,6 +746,7 @@ class Fleet:
             history=[VehicleHistory(vehicle=v, events=e) for v, e in history.items()],
             places=self.places(owner),
             settings=self.settings(owner),
+            privacy=own,
         )
 
     def remove_owners(self, owners: list[UUID]) -> int:
