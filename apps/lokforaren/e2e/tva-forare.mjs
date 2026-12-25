@@ -41,18 +41,15 @@ async function dispatcher(browser) {
   await api.post(`${BASE}/api/hub/setup`, { data: { name: "Hubben", pin: PIN } }); // already set up: refused, and that is fine
   const login = await api.post(`${BASE}/api/hub/login`, { data: { pin: PIN } });
   check(login.ok(), `Trafikledningen kom inte in med PIN-koden (${login.status()}).`);
-  if (!(await api.get(`${BASE}/api/drift/1/now`)).ok()) {
-    const started = await api.post(`${BASE}/api/drift/1/start`, { data: { version: 1 } });
-    check(started.ok(), `Träffen startade inte (${started.status()}).`);
-  }
-  const now = await (await api.get(`${BASE}/api/drift/1/now`)).json();
-  check(now.meet_id === "provbanan", "Förarprovet kräver en egen Provbana.");
-  if (!now.clock.running) await api.post(`${BASE}/api/drift/1/clock`, { data: { action: "start" } });
-  // A run before this one may have left drivers on the services: the dispatcher takes them back.
-  const before = await (await api.get(`${BASE}/api/drift/1/drivers/overview`)).json();
-  for (const row of before.drivers ?? []) {
-    if (row.service) await api.post(`${BASE}/api/drift/1/drivers/take-back`, { data: { driver: row.driver.id } });
-  }
+  const earlier = await api.get(`${BASE}/api/drift/1/now`);
+  const running = earlier.ok() ? await earlier.json() : null;
+  check(!running || running.meet_id === "provbanan", "Förarprovet kräver en egen Provbana.");
+  // Always a run of its own: an earlier one can have drivers on the services, and a box at Åsen
+  // once is enough for the driver's Framme never to count there (a manned place, LOK-39).
+  const started = await api.post(`${BASE}/api/drift/1/start`, { data: { version: 1, expected_run: running?.run_key ?? null } });
+  check(started.ok(), `Träffen startade inte (${started.status()}).`);
+  const clock = await api.post(`${BASE}/api/drift/1/clock`, { data: { action: "start" } });
+  check(clock.ok(), `Klockan startade inte (${clock.status()}).`);
   const joining = await api.get(`${BASE}/api/drift/1/drivers/connect`);
   check(joining.ok(), `Förare i Drift gav ingen QR-kod (${joining.status()}).`);
   const { url, code } = await joining.json();
