@@ -49,7 +49,17 @@ svg.fjarrbild {
   max-height: calc(100vh - 230px);
   user-select: none;
 }
-.fj-bild svg.gammal-bild {
+.fj-fler-tag {
+  display: flex;
+  gap: 6px 24px;
+  flex-wrap: wrap;
+  margin: 8px 0 0;
+  padding: 4px 8px;
+  list-style: none;
+  color: #fff;
+  overflow-wrap: anywhere;
+}
+.fj-bild .gammal-bild {
   opacity: 0.6;
 }
 .fj-bild + .fj-automater,
