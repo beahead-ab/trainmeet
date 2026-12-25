@@ -175,13 +175,13 @@ def _busy() -> Refused:
 
 
 def _full(used: int, adding: int) -> Refused:
-    left = max(0, STORAGE_LIMIT - used)
+    left = f"{max(0, STORAGE_LIMIT - used) / MB:.1f}".replace(".", ",")
+    needed = f"{math.ceil(adding / MB * 10) / 10:.1f}".replace(".", ",")
     return Refused(
         413,
         ProblemCode.STORAGE_FULL,
-        f"Lagringen för modulfoton är full: {STORAGE_LIMIT // MB} MB. Det behövs "
-        f"{math.ceil(adding / MB * 10) / 10:.1f} MB och {left / MB:.1f} MB finns kvar. Ta bort "
-        "en modul eller sluta spara original.".replace(".", ","),
+        f"Lagringen för modulfoton är full: {STORAGE_LIMIT // MB} MB. Det behövs {needed} MB och "
+        f"{left} MB finns kvar. Ta bort en modul eller sluta spara original.",
     )
 
 

@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from contracts.language import english
 from contracts.station_model import StationModel
 from contracts.tkl import (
     DeckDial,
@@ -35,6 +36,7 @@ from tkl.standard import RouteKind
 FILES = Path(__file__).resolve().parents[2] / "tkl" / "referens"
 STATIONS = sorted(p.name.removesuffix(".tkl.json") for p in FILES.glob("*.tkl.json"))
 K = DeckKeyType
+SIDES = ("väster", "mitten", "öster", "1", "4")
 
 
 def station(name: str) -> tuple[StationModel, Plant, Panel | None]:
@@ -278,6 +280,19 @@ def test_no_code_names_the_station(name: str) -> None:
         text = file.read_text("utf-8")
         assert model.name not in text, file.name
         assert f'"{model.station_id}"' not in text, file.name
+
+
+def test_the_pages_have_names_in_english_too() -> None:
+    """ST10: the names the code gives the pages. A part's page is named as the station names it."""
+    swedish = set()
+    for name in STATIONS:
+        _, plant, panel = station(name)
+        parts = [part.name for part in geography_of(plant, panel).parts]
+        for model_id in DeckModelId:
+            pages = profile(name, model_id).pages
+            swedish |= {p.name for p in pages if not p.name.startswith(tuple(parts))}
+    swedish |= {f"{base} {side}" for base in ("Platser", "Signaler") for side in SIDES}
+    assert sorted(name for name in swedish if english(name) == name) == []
 
 
 def test_the_frames() -> None:

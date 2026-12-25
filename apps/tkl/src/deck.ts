@@ -43,8 +43,8 @@ export function saveDeck(screen: number, stored: Stored, storage: Pick<Storage, 
 /** The sound a key makes on the deck on the screen: Tuta and Ring on the shunter's deck (#87). */
 export function soundOf(face: DeckFace | undefined): "horn" | "ring" | null {
   if (!face || face.type !== "action") return null;
-  if (face.text === "Tuta") return "horn";
-  if (face.text === "Ring") return "ring";
+  if (face.text === t("Tuta")) return "horn";
+  if (face.text === t("Ring")) return "ring";
   return null;
 }
 
@@ -77,7 +77,8 @@ export function keyStyle(face: DeckFace, now: number, size = KEY): CSSProperties
 
 /** A face for every key when the interlocking does not answer: never an old state (SD21). */
 export function noContact(size: number): DeckFace[] {
-  return Array.from({ length: size }, () => ({ type: "contact", text: t("Ingen"), under: "kontakt", bg: "#16191c", fg: "#8b95a1", dim: true, label: t("Ingen kontakt") }) as DeckFace);
+  const [text, under] = t("Ingen kontakt").split(" ");
+  return Array.from({ length: size }, () => ({ type: "contact", text, under, bg: "#16191c", fg: "#8b95a1", dim: true, label: t("Ingen kontakt") }) as DeckFace);
 }
 
 /** The keys' faces as the screen draws them: Ingen kontakt when TKL does not answer. */

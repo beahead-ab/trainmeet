@@ -105,6 +105,7 @@ from contracts.cad import (
     VisibilityChange,
 )
 from contracts.common import AppKey
+from contracts.language import EnglishAnswers
 
 LOGGER = logging.getLogger("cad")
 API = "/api/cad/1"
@@ -269,6 +270,7 @@ def create_app(settings: Settings | None = None, *, id_http: httpx.Client | None
         openapi_url=None,
         lifespan=lifespan,
     )
+    app.add_middleware(EnglishAnswers)
     app.add_middleware(SecurityHeaders, photos_origin=s3.origin if s3 is not None else None)
     app.state.db = db
     app.state.photos = photos

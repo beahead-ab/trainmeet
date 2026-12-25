@@ -4,8 +4,8 @@
 import { engelskSida } from "../../design/e2e/engelska.mjs";
 import { en } from "../src/engelska.ts";
 
-/** Bibliotekets, profilernas och gavlarnas namn och historikens rader ur CAD:s svar. */
-const SERVERNS = /Egen gavel · \d+ spår|Utan spår|^Mitt modulbibliotek$|^Klubbens egen$|^Version \d+(: spårplanen)? godkänd$/;
+/** Kontots och modulernas namn, som de heter i databasen. */
+const NAMN = /^Provkonto [A-D]$|^Linje \d+$|^Ändmodul Ä\d+$/;
 
 export async function engelska(page, { base, shot, check }) {
   const context = await page.context().browser().newContext({ locale: "sv-SE", colorScheme: "light", viewport: { width: 1440, height: 900 } });
@@ -17,7 +17,7 @@ export async function engelska(page, { base, shot, check }) {
     await english.getByRole("heading", { name: "Logga in i TrainMeet CAD" }).waitFor();
     await english.getByRole("button", { name: "English" }).click();
     await english.getByRole("heading", { name: "Log in to TrainMeet CAD" }).waitFor();
-    await engelskSida(english, en, "inloggningen", SERVERNS);
+    await engelskSida(english, en, "inloggningen", NAMN);
     await shot(english, "90-engelska-inloggningen");
     await english.getByRole("button", { name: "Provkonto A" }).click();
     await english.getByRole("heading", { name: "Modules", exact: true }).waitFor();
@@ -43,7 +43,7 @@ export async function engelska(page, { base, shot, check }) {
       for (const path of width === 390 ? [...pagesOf(modules.slice(0, 5)), "/m/ny", "/m/ny/matt", "/m/ny/skiss"] : pagesOf(modules)) {
         await english.goto(base + path, { waitUntil: "networkidle" });
         const name = `${path} vid ${width} px`;
-        await engelskSida(english, en, name, SERVERNS).catch((error) => errors.push(error.message));
+        await engelskSida(english, en, name, NAMN).catch((error) => errors.push(error.message));
         number += 1;
         // Tillgängligheten på varje sorts sida; modulerna efter de första har samma texter.
         if (number <= 24 || path.startsWith("/m/")) await shot(english, `9${width === 390 ? "2" : "1"}-engelska-${String(number).padStart(2, "0")}`);

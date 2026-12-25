@@ -3176,6 +3176,7 @@ class TklDeckStudioPage(Contract):
     interlocking, so that the owner sees what the key is."""
 
     ref: DeckPageRef
+    title: Text = Field(description="Sidans namn att visa. Sidan hittas med namnet i ref.")
     faces: list[TklDeckFace]
     changed: bool = Field(default=False, description="Sidan har egna ändringar.")
 

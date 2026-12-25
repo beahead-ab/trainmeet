@@ -355,7 +355,10 @@ def view(
     drawn = faces(profile, plant, geo)
     pages = [
         TklDeckStudioPage(
-            ref=ref_of(page), faces=drawn[i], changed=ref_key(ref_of(page)) in applied.changed
+            ref=ref_of(page),
+            title=page.name,
+            faces=drawn[i],
+            changed=ref_key(ref_of(page)) in applied.changed,
         )
         for i, page in enumerate(profile.pages)
     ]
@@ -399,7 +402,10 @@ def remote_view(
     drawn = deck_remote.studio_faces(profile, world)
     pages = [
         TklDeckStudioPage(
-            ref=ref_of(page), faces=drawn[i], changed=ref_key(ref_of(page)) in applied.changed
+            ref=ref_of(page),
+            title=page.name,
+            faces=drawn[i],
+            changed=ref_key(ref_of(page)) in applied.changed,
         )
         for i, page in enumerate(profile.pages)
     ]
