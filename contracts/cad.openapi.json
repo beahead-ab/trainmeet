@@ -29294,6 +29294,18 @@
           "stats": {
             "$ref": "#/components/schemas/trainmeet.cad-1.anyrail-import.AnyRailStats"
           },
+          "default_stats": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.cad-1.anyrail-import.AnyRailStats"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Vad som ändras: what the defaults find, when the measures are others."
+          },
           "graph": {
             "$ref": "#/components/schemas/trainmeet.cad-1.anyrail-import.TrackGraph",
             "description": "The whole station in the drawing's mm."

@@ -237,6 +237,11 @@
   border: 1px dashed var(--tm-mute);
   background: transparent;
 }
+.cad-tagg.bla {
+  background: var(--tm-blue-soft);
+  color: var(--tm-blue-text);
+  border-color: transparent;
+}
 .cad-tagg.gron {
   background: var(--cad-green-soft);
   color: var(--cad-green);
@@ -548,6 +553,9 @@
   fill: none;
   stroke-width: 2;
 }
+.cad-mattpunkt {
+  fill: var(--tm-blue);
+}
 .cad-matt,
 .cad-ritning .cad-matt {
   fill: var(--tm-blue-text);
@@ -605,6 +613,20 @@
   background: var(--tm-panel-2);
   border-radius: 10px;
 }
+.cad-stegbild {
+  fill: var(--tm-panel);
+  stroke: var(--tm-text);
+  stroke-width: 2;
+}
+.cad-stegklar {
+  fill: var(--cad-green-soft);
+  stroke: var(--cad-green);
+  stroke-width: 2;
+}
+.cad-stegklar.bock {
+  fill: none;
+  stroke-width: 3;
+}
 .cad-stegnr {
   display: block;
   margin-top: 16px;
@@ -634,6 +656,42 @@
 }
 .cad-vag-aktiv {
   border: 2px solid var(--tm-blue);
+}
+.cad-vagrubrik {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.cad-vagikon {
+  display: inline-grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  background: var(--tm-panel-2);
+}
+.cad-vag-aktiv .cad-vagikon {
+  background: var(--tm-blue-soft);
+  color: var(--tm-blue-text);
+}
+.cad-dropp {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 26px 18px;
+  border: 2px dashed var(--tm-mute);
+  border-radius: 12px;
+  text-align: center;
+  cursor: pointer;
+}
+.cad-dropp:hover,
+.cad-dropp.over {
+  border-color: var(--tm-blue);
+  background: var(--tm-blue-soft);
+}
+.cad-dropp:focus-within {
+  outline: 3px solid var(--tm-blue);
+  outline-offset: 2px;
 }
 .cad-taggar {
   display: flex;
@@ -699,11 +757,21 @@
   gap: 12px;
   align-items: end;
 }
+/* Skala stays narrow, so that Rak, Kurva and Trapets have room. */
+.cad-skalaform {
+  grid-template-columns: 96px minmax(0, 1fr);
+}
+.cad-skalaform .cad-segment button {
+  padding: 0 8px;
+}
 .cad-rad .cad-matt-falt {
   grid-template-columns: 1fr;
 }
 .cad-formular input,
-.cad-formular select {
+.cad-formular select,
+.cad-anyrail-rad input,
+.cad-anyrail-rad select,
+.cad-uppmatt input {
   min-height: 46px;
   width: 100%;
   padding: 0 14px;
@@ -2207,11 +2275,69 @@
 .cad-anyrail-sammanfattning {
   font-weight: 600;
 }
-.cad-anyrail-falt {
+.cad-anyrail-tolkning {
+  display: grid;
+  gap: 24px;
+  align-items: start;
+}
+@media (min-width: 1100px) {
+  .cad-anyrail-tolkning.jamford {
+    grid-template-columns: minmax(0, 3fr) minmax(320px, 2fr);
+  }
+}
+.cad-anyrail-rad {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 20px;
+  align-items: center;
+  padding: 14px 0;
+  border-top: 1px solid var(--tm-line);
+}
+.cad-anyrail-rad label {
+  font-weight: 600;
+}
+.cad-anyrail-rad p {
+  margin: 4px 0 0;
+}
+.cad-anyrail-varde {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px 20px;
-  margin: 8px 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.cad-anyrail-rad input,
+.cad-anyrail-rad select {
+  width: 96px;
+}
+.cad-anyrail-rad input {
+  text-align: right;
+  font-family: var(--tm-mono);
+}
+.cad-anyrail-rad.andrad input {
+  border-color: var(--cad-yellow);
+}
+.cad-anyrail-jamfor :is(td, thead th:not(:first-child)) {
+  text-align: right;
+}
+.cad-anyrail-jamfor td {
+  font-family: var(--tm-mono);
+}
+.cad-anyrail-jamfor .andrad td:last-child {
+  background: var(--cad-yellow-soft);
+  color: var(--cad-yellow);
+}
+@media (max-width: 640px) {
+  .cad-anyrail-rad {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cad-anyrail-varde {
+    justify-content: flex-start;
+  }
+}
+.cad-anyrail-fler summary {
+  padding: 14px 0;
+  border-top: 1px solid var(--tm-line);
 }
 .cad-anyrail-fler summary,
 .cad-anyrail-kontroll summary {
@@ -2233,6 +2359,17 @@
 }
 .cad-anyrail-namn {
   min-width: 14em;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--tm-line);
+  border-radius: 10px;
+  background: var(--tm-panel);
+  color: var(--tm-text);
+  font: inherit;
+}
+.cad-anyrail > .cad-kort,
+.cad-anyrail > .cad-anyrail-tolkning {
+  margin-bottom: 20px;
 }
 .cad-anyrail-val {
   display: inline-flex;

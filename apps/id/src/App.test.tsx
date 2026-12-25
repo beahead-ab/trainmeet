@@ -34,6 +34,10 @@ describe("TrainMeet ID's web app", () => {
     expect(html).toContain("Logga in");
     expect(html).toContain(`href="/api/id/1/login?next=%2Fklubbar%2F${club.id}&amp;lang=sv"`);
     expect(html).not.toContain("Klubbar</a>"); // no tabs before logging in
+    // As the login itself (bild Logga in): one account, and the apps it is for.
+    expect(html).toContain("Ett konto.");
+    expect(html).toContain("Hela familjen.");
+    expect(html.split("<main")[1]).toContain('aria-label="TrainMeet Catalog"');
   });
 
   it("says so when the login did not go through", () => {
@@ -60,12 +64,12 @@ describe("TrainMeet ID's web app", () => {
     ];
     const html = render({ route: { page: "tokens" }, data: { tokens } });
     expect(html).toContain("Ditt saldo");
-    expect(html).toContain("1\u00a0564 tokens");
+    expect(html).toContain("<b>1\u00a0564</b> tokens");
     expect(html).toContain("64 av 100 gratis kvar den här månaden");
     expect(html).toContain("1\u00a0500 köpta, som inte förfaller");
     expect(html).toContain("12 reserverade just nu");
     expect(html).toContain("Klubben Västby MJK");
-    expect(html).toContain(">300 tokens<");
+    expect(html).toContain("<b>300</b> tokens");
     expect(html.match(/reserverade/g)?.length).toBe(1);
   });
 
@@ -88,16 +92,50 @@ describe("TrainMeet ID's web app", () => {
     ];
     const shop = { mode: "test" as const, packages: [{ tokens: 500 as const, price_sek: 49 }, { tokens: 1500 as const, price_sek: 129 }, { tokens: 5000 as const, price_sek: 399 }] };
     const html = render({ route: { page: "tokens" }, data: { tokens, shop, clubs: [club, member] }, actions: { buy: async () => null }, search: "?kop=klart" });
-    expect(html).toContain("Köp 500 för 49 kr");
-    expect(html).toContain("Köp 1\u00a0500 för 129 kr");
-    expect(html).toContain("Köp 5\u00a0000 för 399 kr");
+    // One package is chosen, and the button says what it costs before Stripe's page opens.
+    expect([...html.matchAll(/name="paket"[^>]*value="(\d+)"/g)].map((found) => found[1])).toEqual(["500", "1500", "5000"]);
+    expect(html).toContain("<strong>399 kr</strong>");
+    expect(html).toMatch(/<input[^>]*name="paket"[^>]*checked=""[^>]*value="1500"/);
+    expect(html).toContain(">Köp 1\u00a0500 för 129 kr</button>");
     // Kim's own and Västby MJK, where Kim is admin; not the club where Kim is a member.
-    expect(html.match(/Köp 500 för 49 kr/g)?.length).toBe(2);
+    const buyers = html.match(/<select id="kop-till">.*?<\/select>/)?.[0] ?? "";
+    expect([...buyers.matchAll(/<option[^>]*>([^<]*)/g)].map((found) => found[1])).toEqual(["Ditt saldo", "Klubben Västby MJK"]);
+    // Köp on the club's page opens Tokens with the club chosen.
+    const forClub = render({ route: { page: "tokens" }, data: { tokens, shop, clubs: [club, member] }, actions: { buy: async () => null }, search: `?klubb=${club.id}` });
+    expect(forClub).toContain(`<option value="club:${club.id}" selected="">Klubben Västby MJK</option>`);
     expect(html).toContain("Testläge: inga riktiga pengar dras.");
     expect(html).toContain("Tack! De köpta tokens kommer så snart betalningen är klar.");
     const closed = render({ route: { page: "tokens" }, data: { tokens, shop: { ...shop, mode: "off" }, clubs: [club] }, actions: { buy: async () => null } });
-    expect(closed).not.toContain("Köp 500");
+    expect(closed).not.toContain('name="paket"');
     expect(closed).toContain("Att köpa fler kommer snart.");
+  });
+
+  it("shows the latest draws and today's use of the caps per day (TOKEN-18)", () => {
+    const mine = { kind: "person" as const, id: kim.id };
+    const clubs = { kind: "club" as const, id: club.id };
+    const use = {
+      draws: [
+        { at, owner: mine, title: "Kim Ek", app: "cad", what: "Fotokontroll av en modul i CAD", drawn: 12 },
+        { at, owner: clubs, title: "Västby MJK", app: "hub", what: "Import av Höstträffen", drawn: 1200 },
+      ],
+      caps: [
+        { owner: mine, title: "Kim Ek", used_today: 12, daily_cap: 240 },
+        { owner: clubs, title: "Västby MJK", used_today: 1200, daily_cap: 1200 },
+      ],
+    };
+    const html = render({ route: { page: "tokens" }, data: { tokens: [], use } });
+    expect(html).toContain("Senaste dragningarna");
+    expect(html).toContain("Fotokontroll av en modul i CAD");
+    expect(html).toContain(">jag<");
+    expect(html).toContain("\u22121\u00a0200");
+    expect(html).toContain("Tak per dygn");
+    expect(html).toContain("12 av 240 tokens i dag");
+    expect(html).toContain("1\u00a0200 av 1\u00a0200 tokens i dag");
+    expect(render({ route: { page: "tokens" }, data: { tokens: [], use: { draws: [], caps: [] } } })).toContain("Inget är draget än.");
+    // The rest of the page stands without them.
+    const without = render({ route: { page: "tokens" }, data: { tokens: [], use: null } });
+    expect(without).toContain("TrainMeet tokens");
+    expect(without).not.toContain("Senaste dragningarna");
   });
 
   it("connects the account's own AI, the first choice, for one's own balance and the club's admin (TOKEN-03)", () => {
@@ -133,14 +171,19 @@ describe("TrainMeet ID's web app", () => {
       factor_search_tokens: null,
       budget_used: 85,
       months: [
-        { month: "2026-11", revenue_sek: 0, test_revenue_sek: 129, cost_sek: 1.29, pages: 3, searches: 0 },
-        { month: "2026-10", revenue_sek: 0, test_revenue_sek: 0, cost_sek: 0, pages: 0, searches: 0 },
+        { month: "2026-11", revenue_sek: 49, test_revenue_sek: 129, cost_sek: 1.29, pages: 3, searches: 0, free_used: 36 },
+        { month: "2026-10", revenue_sek: 0, test_revenue_sek: 0, cost_sek: 0, pages: 0, searches: 0, free_used: 0 },
       ],
     };
     const html = render({ route: { page: "owner" }, data: { owner: page }, actions: { changeOwner: async () => null } });
     expect(html).toContain("Ägarsidan");
     expect(html).toContain("85 % använt");
-    expect(html).toContain("AI kostade 1,29 kr för 3 sidor · köp 0 kr · i testläge 129 kr");
+    expect(html).toContain("AI kostade 1,29 kr för 3 sidor · köp 49 kr · i testläge 129 kr");
+    // The month in three figures, and the budget with its two marks (TK15).
+    for (const figure of ["1,29 kr", "49 kr", "36 tokens"]) expect(html).toContain(`<p class="id-tal">${figure}</p>`);
+    expect(html).toContain("80 % · larm");
+    expect(html).toContain("100 % · stopp");
+    expect(html).toContain("Den som har egen AI fortsätter.");
     expect(html).toContain("En sida har kostat 0,43 kr de senaste 30 dagarna. Med faktorn ×2 blir det 11 tokens per sida; nu kostar den 12.");
     expect(html).toContain("Tak per dygn för en klubb, tokens");
     // The web search (TOKEN-30, CAT-172): nothing about it before one is made, then its cost.
@@ -194,6 +237,10 @@ describe("TrainMeet ID's web app", () => {
     expect(admin).toContain("Gå ur klubben");
     expect(admin).toContain("m***@example.com");
     expect(admin).toContain("Skicka inbjudan");
+    // Bjud in opens the form from the card's heading, and Ändra what can be done with a member.
+    expect(admin).toMatch(/aria-expanded="false" aria-controls="bjud-in"[^>]*>Bjud in</);
+    expect(admin).toMatch(/<div id="bjud-in" hidden="">/);
+    expect(admin).toContain('aria-label="Ändra Sara Holm"');
     expect(admin).not.toContain("kim@example.com · verifierad");
 
     const member = render({
@@ -203,7 +250,26 @@ describe("TrainMeet ID's web app", () => {
     });
     expect(member).not.toContain("Skicka inbjudan");
     expect(member).not.toContain("Ta bort Kim Ek");
+    expect(member).not.toContain('aria-label="Ändra Kim Ek"');
     expect(member).toContain("Gå ur klubben");
+  });
+
+  it("shows the club's balance beside the members, and only the admin buys for it (TOKEN-01, TOKEN-02)", () => {
+    const page: ClubPage = { club, members: [], invitations: [] };
+    const shared = { month: "2026-11", reserved: 0, own_ai: null, ai_revision: "test" };
+    const tokens: TokenBalance[] = [
+      { ...shared, owner: { kind: "person", id: kim.id }, title: "Kim Ek", free_left: 100, free_monthly: 100, bought: 1140, available: 1240 },
+      { ...shared, owner: { kind: "club", id: club.id }, title: "Västby MJK", free_left: 300, free_monthly: 300, bought: 10, available: 310 },
+    ];
+    const admin = render({ route: { page: "club", id: club.id }, data: { club: page, tokens } });
+    expect(admin).toContain("Klubbens saldo");
+    expect(admin).toContain("<b>310</b> tokens");
+    expect(admin).not.toContain("1\u00a0240"); // the person's own is on Tokens
+    expect(admin).toContain(`href="/tokens?klubb=${club.id}"`);
+    const member = render({ route: { page: "club", id: club.id }, data: { club: { ...page, club: { ...club, role: "member" } }, tokens } });
+    expect(member).toContain("<b>310</b> tokens");
+    expect(member).not.toContain("/tokens?klubb=");
+    expect(render({ route: { page: "club", id: club.id }, data: { club: page, tokens: null } })).not.toContain("Klubbens saldo");
   });
 
   it("lists only effective fleet rights and links sharing only for a club administrator", () => {
@@ -327,6 +393,10 @@ describe("the meets in ID (ID10)", () => {
     expect(html.match(/<input[^>]*value="dispatcher"[^>]*>/)?.[0]).toContain("checked");
     expect(html).not.toContain('value="remote_clearer"');
     expect(html).toContain('aria-label="Ändra rollerna för Jon Eriksson"');
+    expect(html).toMatch(/id-initialer liten nyans-\d" aria-hidden="true">JE</);
+    expect(html).toContain("lokledare sedan 9 november 2026");
+    expect(html).toContain(">Lägg till person</button>");
+    expect(html).toContain("Nya på plats");
     expect(html).toContain("Ändra träffen");
     expect(html).not.toContain("Ta bort träffen"); // only the club's admin
   });
@@ -356,6 +426,8 @@ describe("Hjälp och fel and the app switcher (KONTO-06, KONTO-38)", () => {
     expect(html).toContain("Jag behöver hjälp");
     expect(html).toContain("Något blev fel");
     expect(html).toContain('for="hjalp-text"');
+    expect(html).toContain("Bra att veta");
+    expect(html).toContain("säg till trafikledningen först");
   });
 
   it("reads the app from the link, and never an app that does not exist", () => {
@@ -405,8 +477,8 @@ describe("removing the account (KONTO-31, ID7, ID13)", () => {
       invitations: [],
     };
     const html = render({ route: { page: "club", id: club.id }, data: { club: page } });
-    expect(html).toContain('aria-label="Gör Sara Holm till administratör"');
-    expect(html).not.toContain("Gör Kim Ek");
+    expect(html).toContain('aria-label="Gör till administratör: Sara Holm"');
+    expect(html).not.toContain("Gör till medlem: Kim Ek");
     const gone = render({ session: { account: null, logout_url: null, apps: [], owner: false }, search: "?borttaget=1" });
     const pending = render({ session: { account: null, logout_url: null, apps: [], owner: false }, search: "?borttaget=vantar" });
     expect(pending).toContain("försöker igen automatiskt");

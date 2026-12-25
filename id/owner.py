@@ -356,7 +356,11 @@ class Owner:
             "FROM meter_usage WHERE month = %s",
             (month,),
         ).fetchone()
-        assert paid is not None and used is not None
+        free = conn.execute(
+            "SELECT coalesce(sum(free_used), 0) AS used FROM token_month WHERE month = %s",
+            (month,),
+        ).fetchone()
+        assert paid is not None and used is not None and free is not None
         return TokenMonth(
             month=month,
             revenue_sek=float(paid["live"]),
@@ -364,6 +368,7 @@ class Owner:
             cost_sek=round(self._cost(conn, month), 2),
             pages=int(used["pages"]),
             searches=int(used["searches"]),
+            free_used=int(free["used"]),
         )
 
     def _month(self, conn: Connection[DictRow], back: str = "0 months") -> str:

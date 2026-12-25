@@ -3217,6 +3217,10 @@ class AnyRailImport(Contract):
     switches: list[AnyRailSwitch] = Field(default_factory=list)
     checks: list[CheckItem] = Field(default_factory=list, description="In the drawing's mm.")
     stats: AnyRailStats
+    default_stats: AnyRailStats | None = Field(
+        default=None,
+        description="Vad som ändras: what the defaults find, when the measures are others.",
+    )
     graph: TrackGraph = Field(
         default_factory=TrackGraph, description="The whole station in the drawing's mm."
     )
