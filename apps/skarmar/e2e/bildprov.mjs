@@ -59,6 +59,16 @@ try {
         await show({ view, theme, running: false, reason });
         await check();
         assert.match(await state.textContent(), /Klockan står still/);
+        if (view === "clock_digital") {
+          const time = await page.locator("#time").boundingBox();
+          const title = await page.locator(".klocka-rubrik").boundingBox();
+          const stop = await state.boundingBox();
+          assert.ok(time && title && stop);
+          assert.equal(await page.locator("#time").textContent(), "14:32");
+          assert.ok(time.x >= 0 && time.x + time.width <= width + 1);
+          assert.ok(time.y >= title.y + title.height && time.y + time.height <= stop.y,
+            "Stopped digits must clear the title and red lower half at " + width + " × " + height);
+        }
         if (!reason) assert.equal(await why.count(), 0);
         else assert.equal(await why.textContent(), reason);
         if (width === 1920 || width === 390) {

@@ -432,6 +432,21 @@ main:has(> .las-rad) .anslut .tm-sprak {
   font-weight: 700;
   text-align: center;
 }
+/* The stop message covers the lower half. Keep every digit above it,
+   including on a wide TV where sizing by width alone would hit the heading. */
+.klocka.digital.star .tid {
+  position: absolute;
+  bottom: 52%;
+  font-size: min(26vw, 27vh);
+}
+.klocka.digital.star .klocka-rubrik {
+  right: 2.3vw;
+  overflow-wrap: anywhere;
+}
+.klocka.digital.star .klocka-rubrik h1 {
+  font-size: min(3.3vh, 5vw);
+  line-height: 1.15;
+}
 .klocka.star .tid,
 .klocka.star .visare {
   opacity: 0.75;
