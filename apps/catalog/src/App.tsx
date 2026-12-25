@@ -87,6 +87,9 @@ export type ShellProps = {
   session: Session | null;
   version: CatalogVersion | null;
   offline: boolean;
+  checking?: boolean;
+  logoutUnknown?: "id" | "trial";
+  onCheckSession?: () => void;
   navigate?: Navigate;
   replace?: Navigate;
   onLanguage?: () => void;
@@ -203,9 +206,16 @@ export function Shell(props: ShellProps) {
 
       <main id="innehall" className="cat-sida" tabIndex={-1}>
         {offline ? (
-          <p className="tm-kort" role="alert">
-            {t("offline")}
-          </p>
+          <div className="tm-kort cat-tomt cat-kontakt">
+            <h1>{t("offline")}</h1>
+            <p role="alert">{props.logoutUnknown === "id" ? t("logoutIdUnknown") : props.logoutUnknown ? t("logoutUnknown") : t("internet")}</p>
+            {props.logoutUnknown && <p>{t("internet")}</p>}
+            <button type="button" className="tm-knapp primar" aria-disabled={props.checking}
+              onClick={props.checking ? undefined : props.onCheckSession}>
+              {t("checkSession")}
+            </button>
+            <p role="status">{props.checking ? t("checkingSession") : ""}</p>
+          </div>
         ) : session === null ? (
           <p className="cat-laddar">{t("loading")}</p>
         ) : (
@@ -397,6 +407,7 @@ function PageContent(props: ShellProps & { t: T; account: Account | null }) {
       return (
         <>
           <h1>{t("help")}</h1>
+          <p>{t("internet")}</p>
           {props.session?.help_url ? (
             <p>
               <a className="tm-knapp primar" href={helpHref(props.session.help_url, PATHS.help, props.version)}>
@@ -498,7 +509,9 @@ export function App({ initialLanguage }: { initialLanguage: Language }) {
   const [working, setWorking] = useState<string | null>(null);
   const [version, setVersion] = useState<CatalogVersion | null>(null);
   const [trialAccounts, setTrialAccounts] = useState<Account[] | null>(null);
-  const [offline, setOffline] = useState(false);
+  const [problem, setProblem] = useState<"connection" | "trial" | "id" | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [checking, setChecking] = useState(false);
   const moved = useRef(false);
 
   const navigate = useCallback((href: string) => {
@@ -519,13 +532,36 @@ export function App({ initialLanguage }: { initialLanguage: Language }) {
   }, []);
 
   useEffect(() => {
-    Promise.all([api.version(), api.session()])
+    // CAT-41. Only read on retry, even when the previous request was a logout
+    // whose reply was lost. Never repeat a write or display a cached account.
+    let active = true;
+    const request = new AbortController();
+    const timer = window.setTimeout(() => request.abort(), 15_000);
+    Promise.all([api.version(request.signal), api.session(request.signal)])
       .then(([v, s]) => {
+        if (!active) return;
+        if (!v?.version || !s?.login) throw new Error("Missing session or version");
         setVersion(v);
         setSession(s);
+        setProblem(null);
+        if (attempt && document.activeElement?.closest("#innehall")) {
+          document.querySelector<HTMLElement>("#innehall")?.focus();
+        }
       })
-      .catch(() => setOffline(true));
-  }, []);
+      .catch(() => {
+        if (active) setProblem(previous => previous ?? "connection");
+      })
+      .finally(() => {
+        clearTimeout(timer);
+        request.abort();
+        if (active) setChecking(false);
+      });
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      request.abort();
+    };
+  }, [attempt]);
 
   useEffect(() => {
     if (page === "login" && session?.login === "trial" && trialAccounts === null) {
@@ -551,13 +587,16 @@ export function App({ initialLanguage }: { initialLanguage: Language }) {
   useEffect(() => {
     // The fleets shared with the person, from ID through Catalog (CAT-50). Without an answer
     // only the own: a fleet no longer shared is left at once (CAT-48).
+    let active = true;
     const keep = (found: FleetChoice[] | null) => {
+      if (!active) return;
       setFleets(found);
       const now = workingNow.current;
       if (now && !found?.some((f) => f.owner === now)) switchFleet(null);
     };
     if (session?.account) api.fleets().then(keep, () => keep(null));
     else setFleets(null);
+    return () => { active = false; };
   }, [session, switchFleet]);
 
   useEffect(() => {
@@ -578,7 +617,13 @@ export function App({ initialLanguage }: { initialLanguage: Language }) {
       host={window.location.host}
       session={session}
       version={version}
-      offline={offline}
+      offline={problem !== null}
+      logoutUnknown={problem === "id" || problem === "trial" ? problem : undefined}
+      checking={checking}
+      onCheckSession={() => {
+        setChecking(true);
+        setAttempt(n => n + 1);
+      }}
       navigate={navigate}
       replace={replace}
       trialAccounts={trialAccounts}
@@ -594,11 +639,16 @@ export function App({ initialLanguage }: { initialLanguage: Language }) {
         storeLanguage(next);
       }}
       onLogOut={() => {
-        api.logOut().then((after) => {
+        setSession(null);
+        setFleets(null);
+        switchFleet(null);
+        const request = new AbortController();
+        const timer = window.setTimeout(() => request.abort(), 15_000);
+        api.logOut(request.signal).then((after) => {
           // Logged in with ID: ID logs out too, and sends the browser back here (KONTO-01).
           if (after.logout_url) window.location.assign(after.logout_url);
           else setSession(after);
-        }, () => setOffline(true));
+        }, () => setProblem(session?.login ?? "connection")).finally(() => clearTimeout(timer));
       }}
       onLogIn={async (account) => {
         try {
