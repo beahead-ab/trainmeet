@@ -40,6 +40,7 @@ import { mkdirSync } from "node:fs";
 import { homeScreen } from "./hemskarm.mjs";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
+import { mobileForms } from "./mobilfalt.mjs";
 
 const BASE = (process.env.PROV_ADRESS ?? "http://127.0.0.1:8090").replace(/\/+$/, "");
 const SHOTS = process.env.PROV_BILDER ?? "";
@@ -899,6 +900,7 @@ async function main() {
     await webSearch(page);
     await visibleTagChoices(page, BASE, screenshot);
     await interruptedTag(page, BASE, screenshot);
+    await mobileForms(page, BASE, screenshot);
     check(problems.length === 0, problems.join("\n"));
     console.log("Webbläsarprovet gick igenom.");
   } catch (error) {
