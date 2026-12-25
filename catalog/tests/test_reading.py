@@ -434,6 +434,53 @@ def test_an_answer_after_the_vehicle_changed_is_not_used_and_costs_nothing(
     assert other.status_code == 404
 
 
+def test_the_same_reading_twice_at_once_is_read_and_reserved_once(
+    world: World, pretend: PretendMeter
+) -> None:
+    """CAT-144: the button pressed twice, or the phone that sends again before the answer has
+    come. The second is told to wait, and gets the same reading when it is done."""
+    ident = str(uuid.uuid4())
+    second: list[httpx.Response] = []
+
+    def again() -> None:
+        pretend.during_read = None
+        second.append(send(world.a, ident=ident))
+
+    pretend.during_read = again
+    first = read(send(world.a, ident=ident))
+    assert (second[0].status_code, second[0].json()["code"]) == (409, "reading_busy")
+    assert first.cost == 12
+    assert read(send(world.a, ident=ident)) == first
+    assert (len(pretend.reserved), len(pretend.reads), len(pretend.draws)) == (1, 1, 1)
+    assert pretend.accounts[MINE] == 88
+
+
+def test_an_answer_after_the_reading_was_given_up_is_not_used_and_costs_nothing(
+    world: World, pretend: PretendMeter, database_url: str
+) -> None:
+    """The AI took too long: the reading's time ran out, its tokens went back, and the owner
+    read again. When the first answer comes at last it neither draws nor gives anything."""
+    ident = str(uuid.uuid4())
+    newer: list[Reading] = []
+
+    def too_long() -> None:
+        pretend.during_read = None
+        rows(database_url, "UPDATE reading SET expires_at = now() - interval '1 second'")
+        newer.append(read(send(world.a)))
+
+    pretend.during_read = too_long
+    late = send(world.a, ident=ident)
+    assert late.status_code >= 400, late.text
+    assert newer[0].cost == 12
+    assert len(pretend.reads) == 2
+    assert pretend.draws == [(MINE, 12)] and pretend.accounts[MINE] == 88
+    assert len(pretend.returned) >= 1
+    assert rows(database_url, "SELECT status FROM reading WHERE id = %s", ident) == [("failed",)]
+    # Nor does the old id bring it to life.
+    assert send(world.a, ident=ident).json()["code"] == "changed"
+    assert pretend.accounts[MINE] == 88
+
+
 def test_when_the_draw_fails_the_reading_is_paid_only_if_id_drew_it(
     world: World, pretend: PretendMeter, database_url: str
 ) -> None:
