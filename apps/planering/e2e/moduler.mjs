@@ -8,7 +8,7 @@ const baseURL = process.env.PROV_ADRESS;
 assert.match(baseURL ?? "", /^http:\/\/127\.0\.0\.1:\d+$/);
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
 try {
-  const page = await browser.newPage({ baseURL });
+  const page = await browser.newPage({ locale: "sv-SE", baseURL });
   const errors = [];
   page.setDefaultTimeout(15000);
   page.on("pageerror", e => errors.push(e.message));

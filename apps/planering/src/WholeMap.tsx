@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 import { useLayoutEffect, useRef, useState, type ComponentType } from "react";
 import type { Choice, MapProps } from "./Bana";
 import { KINDS, TRACKS } from "./data";
@@ -5,7 +6,7 @@ import { sectionLabel } from "./karta";
 
 const kinds = ["section", "place"] as const;
 type Kind = typeof kinds[number];
-const titles = { section: "Sträckor", place: "Driftplatser" };
+const titles = { get section() { return tr("Sträckor"); }, get place() { return tr("Driftplatser"); } };
 type Groups = Record<Kind, Array<{ id: string; name: string; note: string; uncertain: boolean }>>;
 
 function mapItems({ pkg, unsure }: MapProps): Groups {
@@ -15,7 +16,7 @@ function mapItems({ pkg, unsure }: MapProps): Groups {
     section: (pkg.sections ?? []).filter(s => s.parts?.length && places.has(s.place_a) && places.has(s.place_b)).map(s => ({
       id: s.id,
       name: [sectionLabel(s), `${places.get(s.place_a)} – ${places.get(s.place_b)}`].filter(Boolean).join(" · "),
-      note: TRACKS[s.tracks] ? TRACKS[s.tracks] + "spår" : "",
+      note: TRACKS[s.tracks] ? TRACKS[s.tracks] + tr("spår") : "",
       uncertain: unsure.has("section:" + s.id) || (s.parts ?? []).some(p => unsure.has("part:" + p.id)),
     })),
     place: pkg.places.map(p => ({
@@ -44,7 +45,7 @@ export function WholeMap(props: WholeProps) {
   return (
     <>
       <button ref={trigger} className="hel-karta" type="button" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-        Hela banan
+        {tr("Hela banan")}
       </button>
       {open && <MapDialog {...props} close={() => { setOpen(false); trigger.current?.focus(); }} />}
     </>
@@ -112,21 +113,21 @@ function MapDialog({ map, Drawing, name, count, fallback, show, close }: WholePr
     close();
   };
   return (
-    <dialog ref={dialog} className="stor-kartbild" data-only={!!map.only} data-zoom={zoom} aria-label="Hela banan" onCancel={event => { event.preventDefault(); dismiss(); }}>
+    <dialog ref={dialog} className="stor-kartbild" data-only={!!map.only} data-zoom={zoom} aria-label={tr("Hela banan")} onCancel={event => { event.preventDefault(); dismiss(); }}>
       <div className="karttitel">
         <div>
           <h2>{name}</h2>
           <span className="liten">{count}</span>
           {fallback && <span className="liten kartbesked">{fallback}</span>}
         </div>
-        <button type="button" onClick={dismiss}>Stäng</button>
+        <button type="button" onClick={dismiss}>{tr("Stäng")}</button>
       </div>
-      <div className="karta-yta" ref={area} tabIndex={0} role="region" aria-label="Banan">
+      <div className="karta-yta" ref={area} tabIndex={0} role="region" aria-label={tr("Banan")}>
         <Drawing {...map} choice={choice} highlight={highlight} large={zoom ? "zoom" : "fit"} onSelect={choose} />
       </div>
       {!zoom && map.only && spots.length > 0 && (
         <div className="kartlista bildlista">
-          <h3>Förstora vid en plats</h3>
+          <h3>{tr("Förstora vid en plats")}</h3>
           <ul>
             {spots.map(p => <li key={p.id}>
               <button type="button" aria-pressed={p.id === highlight} onClick={() => {
@@ -145,14 +146,14 @@ function MapDialog({ map, Drawing, name, count, fallback, show, close }: WholePr
           switchTo={next => { setKind(next); setChoice(null); }} />
       )}
       <div className="kartval">
-        <button type="button" onClick={() => setZoom(!zoom)}>{zoom ? "Visa hela banan" : "Förstora"}</button>
+        <button type="button" onClick={() => setZoom(!zoom)}>{zoom ? tr("Visa hela banan") : tr("Förstora")}</button>
         {map.only && spots.length > 0 && (
-          <select className="bildplats" aria-label="Förstora vid en plats" value={zoom ? highlight : ""}
+          <select className="bildplats" aria-label={tr("Förstora vid en plats")} value={zoom ? highlight : ""}
             onChange={event => {
               setHighlight(event.target.value);
               setZoom(!!event.target.value);
             }}>
-            <option value="">Välj plats på bilden</option>
+            <option value="">{tr("Välj plats på bilden")}</option>
             {spots.map(p => (
               <option key={p.id} value={p.id}>{p.title ? p.label + " · " + p.title : p.label}</option>
             ))}
@@ -160,13 +161,13 @@ function MapDialog({ map, Drawing, name, count, fallback, show, close }: WholePr
         )}
         {zoom && marked && <span className="valt-mal">{marked.label} {marked.title}</span>}
         {!map.only && <>
-          <select aria-label="Välj en sträcka eller driftplats" value={selected && choice ? choice.kind + ":" + choice.id : ""}
+          <select aria-label={tr("Välj en sträcka eller driftplats")} value={selected && choice ? choice.kind + ":" + choice.id : ""}
             onChange={event => {
               const value = event.target.value;
               if (!value) setChoice(null);
               else choose(value.startsWith("section:") ? "section" : "place", value.slice(value.indexOf(":") + 1));
             }}>
-            <option value="">Välj sträcka eller driftplats</option>
+            <option value="">{tr("Välj sträcka eller driftplats")}</option>
             {kinds.map(k => groups[k].length > 0 && (
               <optgroup key={k} label={titles[k]}>
                 {groups[k].map(item => <option key={item.id} value={k + ":" + item.id}>{item.name}</option>)}
@@ -177,7 +178,7 @@ function MapDialog({ map, Drawing, name, count, fallback, show, close }: WholePr
             if (!choice || !selected) return;
             dismiss();
             show(choice.kind, choice.id);
-          }}>Visa uppgifter</button>
+          }}>{tr("Visa uppgifter")}</button>
         </>}
       </div>
     </dialog>
@@ -204,7 +205,7 @@ function MapList({ groups, kind, choice, choose, switchTo }: {
   }, [choice, kind]);
   return (
     <div className="kartlista">
-      <div className="segment" role="group" aria-label="Visa på kartan">
+      <div className="segment" role="group" aria-label={tr("Visa på kartan")}>
         {kinds.map(k => groups[k].length > 0 && (
           <button key={k} type="button" aria-pressed={kind === k} onClick={() => k !== kind && switchTo(k)}>{titles[k]}</button>
         ))}
@@ -216,7 +217,7 @@ function MapList({ groups, kind, choice, choose, switchTo }: {
             <li key={item.id}>
               <button type="button" aria-pressed={selected} onClick={() => choose(kind, item.id)}>
                 <span>{item.name}</span>
-                <span className="liten">{item.note}{item.uncertain && <b> · Osäker uppgift</b>}</span>
+                <span className="liten">{item.note}{item.uncertain && <b> {tr("· Osäker uppgift")}</b>}</span>
               </button>
             </li>
           );

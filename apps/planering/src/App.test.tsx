@@ -22,7 +22,7 @@ describe("Träffar (S6)", () => {
     const html = renderToStaticMarkup(<TraffarPage admin={false} meets={[summary]} navigate={go} />);
     expect(html).toContain('href="/planering/varnamo">Värnamo Moduldagar</a>');
     expect(html).toContain("Nivå 4 · Facit");
-    expect(html).toMatch(/<td class="tal">1\s234<\/td>/);
+    expect(html).toMatch(/<td class="tal" data-label="Tåg">1\s234<\/td>/);
     expect(html).toContain("Version 1");
     expect(html).toContain('href="/provbanan">Provbanan</a>');
     expect(html).toContain('id="meet-count" class="antal">2<');

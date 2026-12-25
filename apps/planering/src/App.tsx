@@ -1,3 +1,5 @@
+import { useLanguage } from "@trainmeet/design";
+import { tr } from "./i18n";
 import { TokensUrl } from "@trainmeet/design";
 import { Problem, Sidhuvud, useHub } from "@trainmeet/hubben";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -107,6 +109,7 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
   // Välj träff åt Pi:n (F16): a Pi sent the browser here with ?koppla=pi.
   const asked = Object.fromEntries(new URLSearchParams(typeof window === "undefined" ? "" : window.location.search));
   const meet = route.page === "traffar" ? null : route.meet;
+  const language = useLanguage();
   const hubState = useHub();
   // The tabs and the account controls can each wrap. Allow focus and anchor
   // navigation to use the space below the actual header, also after a meet change.
@@ -328,8 +331,8 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
 
   // The hub name may arrive after the draft. Prefer the selected plan's title.
   useEffect(() => {
-    if (draft) document.title = `${draft.meet.name} · Planering`;
-  }, [draft, hubState.info?.name]);
+    if (draft) document.title = tr("{0} · Planering", draft.meet.name);
+  }, [draft, hubState.info?.name, language]);
 
   const navigate = useCallback(
     (href: string) => {
@@ -368,13 +371,13 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
         // The new version may already exist when its reply is lost. Refresh
         // history below, but never infer authorship from the next number.
         const reason = error instanceof Problem && (error.status === 0 || error.status >= 500)
-          ? new Problem("Publiceringen kunde inte bekräftas. Kontrollera vad som har publicerats innan du försöker igen.", error.status)
+          ? new Problem(tr("Publiceringen kunde inte bekräftas. Kontrollera vad som har publicerats innan du försöker igen."), error.status)
           : await reviewConflict(error, meet, setDraft);
         if (reason instanceof Problem) setDecisionNotice({ area: "publish", message: reason.message });
         throw reason;
       }
     });
-    if (published) tell(`Version ${(published as Version).number} är publicerad.`, true);
+    if (published) tell(tr("Version {0} är publicerad.", (published as Version).number), true);
     await readVersions(meet);
     setBusy(false);
   };
@@ -413,13 +416,13 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
   const onDoubleTrack = (question: DoubleTrackQuestion, double: boolean) => decide(
     "control",
     (id, revision) => planning.doubleTrack(id, question.section, { revision, double, fingerprint: question.fingerprint }),
-    double ? "Sträckan är dubbelspårig i utkastet." : "Sträckan förblir enkelspårig. Frågan kommer tillbaka om tågen på den ändras.",
+    double ? tr("Sträckan är dubbelspårig i utkastet.") : tr("Sträckan förblir enkelspårig. Frågan kommer tillbaka om tågen på den ändras."),
   );
 
   const onLetStand = (deviation: Deviation, stand: boolean) => decide(
     "deviations",
     (id, revision) => stand ? planning.letStand(id, deviation, revision) : planning.takeBack(id, deviation, revision),
-    stand ? "Avvikelsen står kvar. Den kommer tillbaka om tåget ändras där." : "Avvikelsen är tillbaka att granska.",
+    stand ? tr("Avvikelsen står kvar. Den kommer tillbaka om tåget ändras där.") : tr("Avvikelsen är tillbaka att granska."),
   );
 
   const onAnswer = (proposal: string, take: boolean) => decide(
@@ -428,7 +431,7 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
       if (take) return planning.take(id, proposal, revision);
       await planning.reject(id, proposal, revision);
     },
-    take ? "Förslaget är med i utkastet till nästa version." : "Förslaget är avslaget.",
+    take ? tr("Förslaget är med i utkastet till nästa version.") : tr("Förslaget är avslaget."),
   );
 
   // Dra tillbaka (PLAN-18): the version stays, but can no longer be run.
@@ -441,7 +444,7 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
       await planning.withdraw(meet, number);
       done = true;
     });
-    if (done) tell(`Version ${number} är tillbakadragen. Den kan inte längre startas eller tas i drift.`, true);
+    if (done) tell(tr("Version {0} är tillbakadragen. Den kan inte längre startas eller tas i drift.", number), true);
     await readVersions(meet);
     setBusy(false);
   };
@@ -466,8 +469,8 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
       }
     });
     if (done) tell(take
-      ? "Stationen är kopplad i utkastet. Granska spåren i Data före publicering."
-      : "Stationsförslaget är avslaget.", true);
+      ? tr("Stationen är kopplad i utkastet. Granska spåren i Data före publicering.")
+      : tr("Stationsförslaget är avslaget."), true);
     await readVersions(meet);
     setBusy(false);
   };
@@ -479,36 +482,35 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
   );
   return (
     <TokensUrl.Provider value={hubState.info?.tokens_url ?? null}>
-      <Sidhuvud {...hubState.header({ current: route.page === "traffar" ? "/planering" : `/planering/${encodeURIComponent(route.meet)}/${route.page}`, viewed: meet, navigate })} />
+      <Sidhuvud language={language} selectLanguage {...hubState.header({ current: route.page === "traffar" ? "/planering" : `/planering/${encodeURIComponent(route.meet)}/${route.page}`, viewed: meet, navigate })} />
       <main id="innehall" className="planering">
         {meet && person && !owner && listFailed && (
-          <section className="att-kolla" aria-label="Behörighet för träffen">
-            <p role="status">Det gick inte att kontrollera din behörighet för träffen. Du kan läsa under tiden.</p>
-            <button type="button" onClick={reloadList}>Kontrollera behörigheten igen</button>
+          <section className="att-kolla" aria-label={tr("Behörighet för träffen")}>
+            <p role="status">{tr("Det gick inte att kontrollera din behörighet för träffen. Du kan läsa under tiden.")}</p>
+            <button type="button" onClick={reloadList}>{tr("Kontrollera behörigheten igen")}</button>
           </section>
         )}
         {stale && route.page !== "bana" && (
           <p id="unverified" ref={warning} tabIndex={-1} className="kort varning" role="status">
-            Det gick inte att hämta utkastet efter ditt senaste försök. Du kan läsa den gamla kopian.
-            Ladda om sidan för att se det aktuella underlaget.
+            {tr("Det gick inte att hämta utkastet efter ditt senaste försök. Du kan läsa den gamla kopian. Ladda om sidan för att se det aktuella underlaget.")}
           </p>
         )}
-        {changed && <p className="kort varning" role="status">Träffens hem har ändrats. Dina osparade ändringar visas bara här. Anteckna dem innan du laddar om sidan.</p>}
-        {meet && !home && <p role="status">Kontrollerar träffens hem. Du kan läsa under tiden.</p>}
-        {meet && home && !home.here && <p className="kort varning" role="status">Träffens hem är {home.hub_name}. Här kan du läsa. Gör ändringar och publicera där.</p>}
+        {changed && <p className="kort varning" role="status">{tr("Träffens hem har ändrats. Dina osparade ändringar visas bara här. Anteckna dem innan du laddar om sidan.")}</p>}
+        {meet && !home && <p role="status">{tr("Kontrollerar träffens hem. Du kan läsa under tiden.")}</p>}
+        {meet && home && !home.here && <p className="kort varning" role="status">{tr("Träffens hem är")} {home.hub_name}{tr(". Här kan du läsa. Gör ändringar och publicera där.")}</p>}
         {draft && withCheck && (mismatch || checkFailed) && (
-          <section className="att-kolla" id="check-review" aria-label="Granska utkastet">
+          <section className="att-kolla" id="check-review" aria-label={tr("Granska utkastet")}>
             <p role="status">
-              {mismatch ? <><b>Utkastet har ändrats.</b> Du ser revision {draft.revision}. Trafikkontrollen gäller revision {check.revision}.</>
-                : <><b>Trafikkontrollen saknas.</b> Det gick inte att läsa in alla uppgifter för revision {draft.revision}.</>}
-              {route.page === "data" && admin && " Dina osparade ändringar ligger kvar när du hämtar utkastet."}
+              {mismatch ? <><b>{tr("Utkastet har ändrats.")}</b> {tr("Du ser revision")} {draft.revision}{tr(". Trafikkontrollen gäller revision")} {check.revision}.</>
+                : <><b>{tr("Trafikkontrollen saknas.")}</b> {tr("Det gick inte att läsa in alla uppgifter för revision")} {draft.revision}.</>}
+              {route.page === "data" && admin && tr(" Dina osparade ändringar ligger kvar när du hämtar utkastet.")}
             </p>
-            <button type="button" disabled={busy || changed} onClick={() => void review()}>Hämta utkast och kontroll</button>
+            <button type="button" disabled={busy || changed} onClick={() => void review()}>{tr("Hämta utkast och kontroll")}</button>
           </section>
         )}
         {updated && (
           <p ref={reviewResult} id="check-reviewed" className="kort" tabIndex={-1} role="status">
-            Granska revision {reviewedRevision}. Trafikkontrollen gäller nu samma utkast.
+            {tr("Granska revision")} {reviewedRevision}{tr(". Trafikkontrollen gäller nu samma utkast.")}
           </p>
         )}
         {route.page === "traffar" && asked.koppla === "pi" && <ValjTraff withId={hubState.info?.id_login ?? false} />}
@@ -558,6 +560,7 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
         )}
         {route.page === "klockan" && (
           <KlockanPage
+            language={language}
             admin={admin}
             meet={route.meet}
             draft={draft}
@@ -571,6 +574,7 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
         )}
         {route.page === "forarna" && (
           <ForarnaPage
+            language={language}
             stale={stale}
             onPending={onPending}
             onUnavailable={() => setUnverified(draft)}

@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 import type { Draft, TrackPicture } from "./api";
 import type { Package } from "./data";
 
@@ -69,9 +70,9 @@ export function layers(draft: Draft, pkg: Package, cadMap: boolean, picture: Tra
   if (picture && (picture.photo || Object.keys(picture.points ?? {}).length)) {
     const fromJson = draft.sources?.some(source => source.kind === "planning_json");
     const resolved = cadMap ? draft.source_layout : pkg.display?.reference_layout;
-    const name = draft.sources?.find(source => source.id === picture.source)?.filename ?? "Banbild";
+    const name = draft.sources?.find(source => source.id === picture.source)?.filename ?? tr("Banbild");
     result.push({
-      kind: "picture", name: "Inläst banbild", title: name + " · sida " + picture.page, picture,
+      kind: "picture", name: tr("Inläst banbild"), title: name + tr(" · sida ") + picture.page, picture,
       positions: !fromJson && resolved ? resolved : matchedPoints(pkg, picture),
     });
   }
@@ -88,7 +89,7 @@ export function LayerControls({ options, selected, mode, canOverlay, choose }: {
   return (
     <div className="kartlager">
       {options.length > 1 && (
-        <label>Underlag
+        <label>{tr("Underlag")}
           <select value={selected?.kind} onChange={event => {
             const next = options.find(layer => layer.kind === event.target.value);
             if (next) choose(mode === "only" ? "only" : "behind", next.kind);
@@ -97,12 +98,12 @@ export function LayerControls({ options, selected, mode, canOverlay, choose }: {
           </select>
         </label>
       )}
-      <div role="group" aria-label="Kartläge">
-        <button type="button" aria-pressed={mode === "sections"} onClick={() => choose("sections")}>Sträckor</button>
+      <div role="group" aria-label={tr("Kartläge")}>
+        <button type="button" aria-pressed={mode === "sections"} onClick={() => choose("sections")}>{tr("Sträckor")}</button>
         <button type="button" aria-pressed={mode === "behind"} disabled={!canOverlay}
-          onClick={() => choose("behind")}>Banbild bakom</button>
+          onClick={() => choose("behind")}>{tr("Banbild bakom")}</button>
         <button type="button" aria-pressed={mode === "only"} disabled={!selected?.picture}
-          onClick={() => choose("only")}>Bara banbilden</button>
+          onClick={() => choose("only")}>{tr("Bara banbilden")}</button>
       </div>
     </div>
   );

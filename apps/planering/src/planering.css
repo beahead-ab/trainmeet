@@ -613,6 +613,7 @@ main.planering .uppdragsfordon input { box-sizing: border-box; width: 100%; min-
   .filterrad { padding: 12px; gap: 8px; }
   .filterrad input[type="search"], .filterrad #row-count { width: 100%; }
   .filterrad select { flex: 1 1 45%; min-width: min(10.5em, 100%); max-width: 100%; }
+  .filterrad :is(#filter-place, #filter-certainty) { min-width: min(13.5em, 100%); }
   .filterrad .fyll { display: none; }
   .filterrad #save { margin-left: auto; }
   .data-yta .vald { padding-inline: 12px; }
@@ -1745,9 +1746,7 @@ main.planering:has(.traffar) { max-width: 1920px; padding-inline: clamp(12px, 1.
   .trafflista tbody tr td { padding: 0; border: 0; min-width: 0; }
   .trafflista tbody tr td.tal { text-align: left; }
   .trafflista td.tal::before { display: block; color: var(--tm-mute); font-size: .84em; }
-  .trafflista td:nth-child(5)::before { content: "Platser"; }
-  .trafflista td:nth-child(6)::before { content: "Tåg"; }
-  .trafflista td:nth-child(7)::before { content: "Frågor"; }
+  .trafflista td[data-label]::before { content: attr(data-label); }
   .trafflista td:first-child { grid-column: span 2; }
   .trafflista td:nth-child(4) { grid-column: span 2; }
   .trafflista td:last-child { grid-column: 1 / -1; }

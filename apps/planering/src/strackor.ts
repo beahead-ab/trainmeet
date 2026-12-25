@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 import type { AddSections, Draft } from "./api";
 import type { Package, Place, Section } from "./data";
 
@@ -9,10 +10,10 @@ export function reviewPath(pkg: Package, ids: string[]): Review {
   if (ids.some(id => !id) || ids.length < 2) return { legs: [] };
   const byId = new Map(pkg.places.map(p => [p.id, p]));
   const path = ids.map(id => byId.get(id)).filter((place): place is Place => !!place);
-  if (ids.length !== path.length) return { legs: [], error: "En plats har försvunnit. Välj på nytt." };
-  if (new Set(ids).size !== ids.length) return { legs: [], error: "Välj varje plats bara en gång." };
+  if (ids.length !== path.length) return { legs: [], error: tr("En plats har försvunnit. Välj på nytt.") };
+  if (new Set(ids).size !== ids.length) return { legs: [], error: tr("Välj varje plats bara en gång.") };
   if (path[0]?.kind === "halt" || path.at(-1)?.kind === "halt") {
-    return { legs: [], error: "Välj en driftplats med egen klarering i varje ände." };
+    return { legs: [], error: tr("Välj en driftplats med egen klarering i varje ände.") };
   }
   const pair = (a: string, b: string) => [a, b].sort().join("|");
   const ends = new Set<string>();
@@ -30,12 +31,12 @@ export function reviewPath(pkg: Package, ids: string[]): Review {
     if (b.kind === "halt") continue;
     const a = path[start]!;
     if (ends.has(pair(a.id, b.id))) {
-      return { legs: [], error: "Sträckan mellan " + a.name + " och " + b.name + " finns redan." };
+      return { legs: [], error: tr("Sträckan mellan ") + a.name + tr(" och ") + b.name + tr(" finns redan.") };
     }
     for (let i = start + 1; i <= end; ++i) {
       const x = path[i - 1]!, y = path[i]!;
       if (used.has(pair(x.id, y.id))) {
-        return { legs: [], error: "Delsträckan mellan " + x.name + " och " + y.name + " används redan." };
+        return { legs: [], error: tr("Delsträckan mellan ") + x.name + tr(" och ") + y.name + tr(" används redan.") };
       }
     }
     legs.push(path.slice(start, end + 1));

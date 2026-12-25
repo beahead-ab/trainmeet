@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 import { useState, type ReactNode } from "react";
 import { CERTAINTY, sourceKind, type Facts } from "./data";
 import type { Draft } from "./api";
@@ -25,7 +26,7 @@ export function matchesColumns(table: Table, row: unknown, fields: ColumnValues,
   if (fields["Säkerhet"] && (facts.certainty(table.ref(row)) ?? "–") !== fields["Säkerhet"]) return false;
   if (fields["Källa"] && !sourcesOf(facts, sources, table.ref(row)).includes(fields["Källa"])) return false;
   return table.columns.every(column => {
-    const term = fields[column.name || "Text"];
+    const term = fields[column.name || tr("Text")];
     return !term || normal(column.text(row)).includes(normal(term));
   });
 }
@@ -61,15 +62,15 @@ export function Kolumnfilter({ table, fields, facts, sources, onChange, children
       <div className="blockhuvud">
         {children}
         <button type="button" className="lank kolumnval" aria-controls={id} aria-expanded={open}
-          aria-label={`Kolumnfilter${count ? ` · ${count} aktiva` : ""} för ${table.label}`}
+          aria-label={tr("Kolumnfilter{0} för {1}", count ? tr(" · {0} aktiva", count) : "", table.label)}
           onClick={() => setOpen(!open)}>
-          Kolumnfilter{count > 0 && <b> · {count}</b>}
+          {tr("Kolumnfilter")}{count > 0 && <b> · {count}</b>}
         </button>
       </div>
-      <div id={id} className="kolumnfilter" role="group" aria-label={`Filtrera ${table.label}`} hidden={!open}>
+      <div id={id} className="kolumnfilter" role="group" aria-label={tr("Filtrera {0}", table.label)} hidden={!open}>
         {open && <>
           {table.columns.map(column => {
-            const label = column.name || "Text";
+            const label = column.name || tr("Text");
             return (
               <label key={label}>
                 {label}
@@ -79,21 +80,21 @@ export function Kolumnfilter({ table, fields, facts, sources, onChange, children
             );
           })}
           <label>
-            Källa
-            <select value={fields["Källa"] ?? ""} onChange={event => update("Källa", event.target.value)}>
-              <option value="">Alla</option>
+            {tr("Källa")}
+            <select value={fields["Källa"] ?? ""} onChange={event => update(tr("Källa"), event.target.value)}>
+              <option value="">{tr("Alla")}</option>
               {[...badges].sort().map(label => <option key={label}>{label}</option>)}
             </select>
           </label>
           <label>
-            Säkerhet
-            <select value={fields["Säkerhet"] ?? ""} onChange={event => update("Säkerhet", event.target.value)}>
-              <option value="">Alla</option>
+            {tr("Säkerhet")}
+            <select value={fields["Säkerhet"] ?? ""} onChange={event => update(tr("Säkerhet"), event.target.value)}>
+              <option value="">{tr("Alla")}</option>
               {Object.entries(CERTAINTY).map(([key, label]) => <option value={key} key={key}>{label}</option>)}
               <option value="–">–</option>
             </select>
           </label>
-          <button type="button" className="lank" onClick={() => onChange({})}>Rensa kolumnfilter</button>
+          <button type="button" className="lank" onClick={() => onChange({})}>{tr("Rensa kolumnfilter")}</button>
         </>}
       </div>
     </>

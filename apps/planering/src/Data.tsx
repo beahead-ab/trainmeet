@@ -1,3 +1,5 @@
+import { language as currentLanguage, useLanguage } from "@trainmeet/design";
+import { blockLabel, tr } from "./i18n";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 import { callDays } from "@trainmeet/hubben";
 import { planning, reviewConflict, type Changes, type Check, type Draft, type Finding, type Version } from "./api";
@@ -87,14 +89,14 @@ const goalsOf = (value: string | null) => value ? value.split(",") : [];
 
 type AnyChange = Changes["changes"][number];
 type Days = Extract<AnyChange, { days: unknown }>["days"];
-const WEEK: [Days[number], string][] = [
-  ["mon", "Mån"],
-  ["tue", "Tis"],
-  ["wed", "Ons"],
-  ["thu", "Tor"],
-  ["fri", "Fre"],
-  ["sat", "Lör"],
-  ["sun", "Sön"],
+const weekOptions = (): [Days[number], string][] => [
+  ["mon", tr("Mån")],
+  ["tue", tr("Tis")],
+  ["wed", tr("Ons")],
+  ["thu", tr("Tor")],
+  ["fri", tr("Fre")],
+  ["sat", tr("Lör")],
+  ["sun", tr("Sön")],
 ];
 
 /** A time as the planner types it, 615, 6.15 or 6:15, as TT:MM. Anything else stays as typed,
@@ -163,7 +165,7 @@ export function changesOf(pending: Edit[]): AnyChange[] {
       case "dcc_address":
       case "consist": {
         const [duty, train, from_call, to_call] = change.id.split("/");
-        if (!duty || !train || !from_call || !to_call) throw new Error("Köruppdragets del saknas.");
+        if (!duty || !train || !from_call || !to_call) throw new Error(tr("Köruppdragets del saknas."));
         return { duty, train, from_call, to_call, vehicle_field: change.kind, value: change.after };
       }
       case "place":
@@ -225,11 +227,11 @@ function markMissing(draft: Draft): (edits: Edit[]) => Edit[] {
 }
 
 const editLabels: Record<Edit["kind"], string> = {
-  traffic_week: "Trafikvecka",
-  locomotive: "Dragfordon", dcc_address: "DCC-adress", consist: "Vagnsätt",
-  destinations: "Rangeringsmål", default_tracks: "Standardspår",
-  place: "Telefon", station: "Station", tracks: "Antal spår", section: "Klarering",
-  arrival: "Ankomst", departure: "Avgång", track: "Spår", number: "Tågnummer", note: "Notering", days: "Trafikdagar",
+  get traffic_week() { return tr("Trafikvecka"); },
+  get locomotive() { return tr("Dragfordon"); }, get dcc_address() { return tr("DCC-adress"); }, get consist() { return tr("Vagnsätt"); },
+  get destinations() { return tr("Rangeringsmål"); }, get default_tracks() { return tr("Standardspår"); },
+  get place() { return tr("Telefon"); }, get station() { return tr("Station"); }, get tracks() { return tr("Antal spår"); }, get section() { return tr("Klarering"); },
+  get arrival() { return tr("Ankomst"); }, get departure() { return tr("Avgång"); }, get track() { return tr("Spår"); }, get number() { return tr("Tågnummer"); }, get note() { return tr("Notering"); }, get days() { return tr("Trafikdagar"); },
 };
 
 type CurrentField = { label: string; value: string | null };
@@ -258,7 +260,7 @@ function currentField(pkg: Package, { kind, id }: Edit): CurrentField | undefine
     case "destinations": {
       const place = pkg.places.find(p => p.id === id.split("/", 1)[0]);
       const track = place?.tracks?.find(t => trackKey(place.id, t.name) === id);
-      if (place && track) return { label: `${place.name} · spår ${track.name}`, value: (track.destinations ?? []).join(",") };
+      if (place && track) return { label: tr("{0} · spår {1}", place.name, track.name), value: (track.destinations ?? []).join(",") };
       break;
     }
     case "tracks":
@@ -291,7 +293,7 @@ function currentField(pkg: Package, { kind, id }: Edit): CurrentField | undefine
       for (const duty of pkg.duties ?? []) {
         const index = duty.legs?.findIndex(leg => legKey(duty, leg) === id) ?? -1;
         const leg = duty.legs?.[index];
-        if (leg) return { label: `${duty.name || duty.id} · del ${index + 1}`, value: leg[kind] ?? null };
+        if (leg) return { label: tr("{0} · del {1}", duty.name || duty.id, index + 1), value: leg[kind] ?? null };
       }
       break;
   }
@@ -320,8 +322,8 @@ export function changedFields(draft: Draft, pending: Edit[]): Review[] {
 }
 
 function describeValue(draft: Draft, { kind, id }: Edit, value: string | null): string {
-  if (kind === "section") return value ? MODES[value] ?? value : `${MODES[draft.meet.clearance_mode]} (träffens)`;
-  if (!value) return "Tomt";
+  if (kind === "section") return value ? MODES[value] ?? value : tr("{0} (träffens)", MODES[draft.meet.clearance_mode]);
+  if (!value) return tr("Tomt");
   if (kind === "traffic_week") return describeWeek(weekFrom(value));
   if (kind === "default_tracks") return describeDefaults(value);
   if (kind === "tracks") return TRACKS[value] ?? value;
@@ -402,7 +404,7 @@ function makeBlocks(context: Context): AnyBlock[] {
     const before = value("default_tracks", place.id, defaultsText(place.default_tracks));
     const rules = defaultsFrom(before);
     if (!rules.length && (!admin || !place.tracks?.length)) return [];
-    return [["Standardspår", (
+    return [[tr("Standardspår"), (
       <StandardTracks
         key={JSON.stringify([place.id, place.code, place.tracks?.map(t => t.name), types])}
         place={place} types={types} rules={rules}
@@ -419,8 +421,8 @@ function makeBlocks(context: Context): AnyBlock[] {
     if (!admin || places.length < 2) return goalNames(row);
     const goals = destinations(row);
     return (
-      <div className="rangeringsmal" role="group" aria-label="Rangeringsmål">
-        <span className="liten">{goals.length} av {places.length - 1} valda</span>
+      <div className="rangeringsmal" role="group" aria-label={tr("Rangeringsmål")}>
+        <span className="liten">{goals.length} {tr("av")} {places.length - 1} {tr("valda")}</span>
         {places.filter(p => p.id !== row.place.id).map(p => (
           <label key={p.id}>
             <input type="checkbox" checked={goals.includes(p.id)} onChange={event => {
@@ -444,7 +446,7 @@ function makeBlocks(context: Context): AnyBlock[] {
   ).filter(Boolean).join(" · ") || "–";
   const vehicles = (duty: Duty) => (
     <div className="uppdragsfordon">
-      {admin && !!duty.legs?.length && <p className="liten">Uppgifterna syns för alla som kan läsa träffpaketet. Ange bara det som behövs för körningen. Lämna ägarnamn och andra personuppgifter utanför.</p>}
+      {admin && !!duty.legs?.length && <p className="liten">{tr("Uppgifterna syns för alla som kan läsa träffpaketet. Ange bara det som behövs för körningen. Lämna ägarnamn och andra personuppgifter utanför.")}</p>}
       {(duty.legs ?? []).map((leg, index) => {
         const id = legKey(duty, leg);
         const calls = trainCalls(leg.train);
@@ -452,9 +454,9 @@ function makeBlocks(context: Context): AnyBlock[] {
         const canEdit = admin && editableLegs.has(id);
         return (
           <fieldset key={id + "/" + index}>
-            <legend>Del {index + 1} · {trainLabel(leg.train)}</legend>
+            <legend>{tr("Del")} {index + 1} · {trainLabel(leg.train)}</legend>
             <p>{stopName(leg.from_call)} – {stopName(leg.to_call)}</p>
-            {admin && !canEdit && <p className="liten">Samma del finns flera gånger. Kontrollera underlaget innan du anger fordon.</p>}
+            {admin && !canEdit && <p className="liten">{tr("Samma del finns flera gånger. Kontrollera underlaget innan du anger fordon.")}</p>}
             {vehicleFields.map(kind => {
               const shown = value(kind, id, leg[kind] ?? null);
               const address = kind === "dcc_address";
@@ -473,7 +475,7 @@ function makeBlocks(context: Context): AnyBlock[] {
           </fieldset>
         );
       })}
-      {!duty.legs?.length && "Inga delar i köruppdraget."}
+      {!duty.legs?.length && tr("Inga delar i köruppdraget.")}
     </div>
   );
   const via = (section: Section) => {
@@ -500,7 +502,7 @@ function makeBlocks(context: Context): AnyBlock[] {
         defaultValue={shown ?? ""}
         inputMode="tel"
         maxLength={40}
-        aria-label={`Telefon ${place.name}`}
+        aria-label={tr("Telefon {0}", place.name)}
         placeholder="–"
         onClick={stop}
         onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()}
@@ -530,15 +532,15 @@ function makeBlocks(context: Context): AnyBlock[] {
       return exit ? [place.name + " · " + (exit.name || exit.id)] : [];
     }).join(" · ") || "–";
   const stationDetails = (place: Place): DetailRow[] => {
-    if (place.part_of && stationIsChanging(place)) return [["Kopplad", "Stationens koppling ändras när du sparar"]];
+    if (place.part_of && stationIsChanging(place)) return [[tr("Kopplad"), tr("Stationens koppling ändras när du sparar")]];
     const pinned = place.station;
     const id = value("station", place.id, pinned?.station_id ?? null);
-    if (!id) return pinned ? [["Kopplad", "Kopplas loss när du sparar"]] : [];
+    if (!id) return pinned ? [[tr("Kopplad"), tr("Kopplas loss när du sparar")]] : [];
     const current = pinned?.station_id === id ? pinned : null;
     const station = current ?? stations.find(s => s.outside.station_id === id);
-    if (!station) return [["Kopplad", "Stationens utsida saknas"]];
+    if (!station) return [[tr("Kopplad"), tr("Stationens utsida saknas")]];
     const outside = station.outside;
-    const side = (value: string) => value === "left" ? "Vänster" : "Höger";
+    const side = (value: string) => value === "left" ? tr("Vänster") : tr("Höger");
     const exits = outside.exits.map(exit => {
       const connected = Object.entries(current?.exit_map ?? {})
         .filter(([, mapped]) => mapped === exit.id)
@@ -549,24 +551,24 @@ function makeBlocks(context: Context): AnyBlock[] {
     });
     const sides = (outside.sides ?? []).map(item => side(item.side) + " " + item.label);
     return [
-      ["Stationens utsida", outside.name + " · v" + station.version + (current ? "" : " · osparat val"), "utsida forst"],
-      ["Stationsspår", outside.tracks.map(track => <span key={track.id} className="sparnamn">{track.label}</span>), "utsida"],
-      ["Utfarter", exits, "utsida"],
-      ["Sidor", sides.join(" · ") || "–", "utsida sist"],
+      [tr("Stationens utsida"), outside.name + tr(" · v") + station.version + (current ? "" : tr(" · osparat val")), "utsida forst"],
+      [tr("Stationsspår"), outside.tracks.map(track => <span key={track.id} className="sparnamn">{track.label}</span>), "utsida"],
+      [tr("Utfarter"), exits, "utsida"],
+      [tr("Sidor"), sides.join(" · ") || "–", "utsida sist"],
     ];
   };
   const stationCell = (place: Place) => {
     const shown = value("station", place.id, place.station?.station_id ?? null);
     // A part follows its station's coupling (PLAN-34): it is coupled with the station, not here.
-    if (place.part_of && stationIsChanging(place)) return <span>Koppling ändras</span>;
-    if (place.part_of) return <span>{`${stationName(place.station?.station_id ?? null) ?? "–"} · del`}</span>;
+    if (place.part_of && stationIsChanging(place)) return <span>{tr("Koppling ändras")}</span>;
+    if (place.part_of) return <span>{tr("{0} · del", stationName(place.station?.station_id ?? null) ?? "–")}</span>;
     const pinned = shown && place.station?.station_id === shown ? place.station : null;
     if (!admin || !stations.length || selectedRef !== `place:${place.id}`) return shown ? <span>{pinned?.outside.name ?? stationName(shown)}</span> : <span className="svag">–</span>;
     return (
       <select
         className="cell"
         value={shown ?? ""}
-        aria-label={`Station för ${place.name}`}
+        aria-label={tr("Station för {0}", place.name)}
         onClick={stop}
         onChange={(event) => {
           const next = event.currentTarget.value || null;
@@ -585,7 +587,7 @@ function makeBlocks(context: Context): AnyBlock[] {
     const shown = value("tracks", section.id, section.tracks) ?? section.tracks;
     if (!admin) return TRACKS[shown] ?? shown;
     return (
-      <select className="cell" aria-label="Spår" value={shown} onClick={stop} onChange={(event) => edit({ kind: "tracks", id: section.id, before: shown, after: event.target.value })}>
+      <select className="cell" aria-label={tr("Spår")} value={shown} onClick={stop} onChange={(event) => edit({ kind: "tracks", id: section.id, before: shown, after: event.target.value })}>
         {Object.entries(TRACKS).map(([key, label]) => (
           <option key={key} value={key}>
             {label}
@@ -596,10 +598,10 @@ function makeBlocks(context: Context): AnyBlock[] {
   };
   const modeCell = (section: Section) => {
     const shown = value("section", section.id, section.clearance_mode ?? null);
-    if (!admin) return shown ? MODES[shown] : `${base} (träffens)`;
+    if (!admin) return shown ? MODES[shown] : tr("{0} (träffens)", base);
     return (
-      <select className="cell" aria-label="Klareringsläge" value={shown ?? ""} onClick={stop} onChange={(event) => edit({ kind: "section", id: section.id, before: shown, after: event.target.value || null })}>
-        <option value="">{`${base} (träffens)`}</option>
+      <select className="cell" aria-label={tr("Klareringsläge")} value={shown ?? ""} onClick={stop} onChange={(event) => edit({ kind: "section", id: section.id, before: shown, after: event.target.value || null })}>
+        <option value="">{tr("{0} (träffens)", base)}</option>
         {Object.entries(MODES).map(([key, label]) => (
           <option key={key} value={key}>
             {label}
@@ -621,7 +623,7 @@ function makeBlocks(context: Context): AnyBlock[] {
         size={time ? 5 : kind === "note" ? 24 : 7}
         maxLength={time ? 5 : 200}
         inputMode={time ? "numeric" : undefined}
-        placeholder={time ? "TT:MM" : "–"}
+        placeholder={time ? tr("TT:MM") : "–"}
         aria-label={label}
         onClick={stop}
         onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()}
@@ -636,9 +638,9 @@ function makeBlocks(context: Context): AnyBlock[] {
   const trackCell = (row: { train: Train; call: Call }) => {
     const shown = row.call.track ?? null;
     const known = places.find((place) => place.id === row.call.place)?.tracks ?? [];
-    if (!open(`call:${row.call.id}`) || !known.length) return textCell("track", row.call.id, `call:${row.call.id}`, shown, `Spår, tåg ${trainName(row.train)} i ${placeName(row.call.place)}`);
+    if (!open(`call:${row.call.id}`) || !known.length) return textCell("track", row.call.id, `call:${row.call.id}`, shown, tr("Spår, tåg {0} i {1}", trainName(row.train), placeName(row.call.place)));
     return (
-      <select className="cell" aria-label={`Spår, tåg ${trainName(row.train)} i ${placeName(row.call.place)}`} value={shown ?? ""} onClick={stop} onChange={(event) => edit({ kind: "track", id: row.call.id, before: shown, after: event.target.value || null })}>
+      <select className="cell" aria-label={tr("Spår, tåg {0} i {1}", trainName(row.train), placeName(row.call.place))} value={shown ?? ""} onClick={stop} onChange={(event) => edit({ kind: "track", id: row.call.id, before: shown, after: event.target.value || null })}>
         <option value="">–</option>
         {known.map((track) => (
           <option key={track.name} value={track.name}>
@@ -652,10 +654,10 @@ function makeBlocks(context: Context): AnyBlock[] {
     if (!open(`train:${train.id}`)) return days(train.days);
     const shown = train.days.join(",");
     return (
-      <span className="dagar" role="group" aria-label={`Trafikdagar, tåg ${trainName(train)}`} onClick={stop}>
-        {WEEK.map(([day, name]) => {
+      <span className="dagar" role="group" aria-label={tr("Trafikdagar, tåg {0}", trainName(train))} onClick={stop}>
+        {weekOptions().map(([day, name]) => {
           const on = train.days.includes(day);
-          const next = WEEK.map(([key]) => key).filter((key) => (key === day ? !on : train.days.includes(key)));
+          const next = weekOptions().map(([key]) => key).filter((key) => (key === day ? !on : train.days.includes(key)));
           return (
             <button key={day} type="button" aria-pressed={on} disabled={on && next.length === 0} onClick={() => edit({ kind: "days", id: train.id, before: shown, after: next.join(",") })}>
               {name}
@@ -682,8 +684,8 @@ function makeBlocks(context: Context): AnyBlock[] {
     const ref = `call:${call.id}`;
     if (!open(ref)) return timeText(call, field);
     const day = offsets.get(call)?.[field];
-    const label = `${editLabels[field]}, tåg ${trainName(train)} i ${placeName(call.place)}`;
-    const input = textCell(field, call.id, ref, call[field] ?? null, day ? `${label}, dygn +${day}` : label, true);
+    const label = tr("{0}, tåg {1} i {2}", editLabels[field], trainName(train), placeName(call.place));
+    const input = textCell(field, call.id, ref, call[field] ?? null, day ? tr("{0}, dygn +{1}", label, day) : label, true);
     return day ? <span className="tid-dygn">{input} +{day}</span> : input;
   };
   // Keep the selected question visible when another planner's answer arrives (H81).
@@ -691,36 +693,36 @@ function makeBlocks(context: Context): AnyBlock[] {
     question.answer === null || selectedRef === `finding:${question.id}`
   ));
   type CheckRow = { id: string; severity: string; message: string; refs: string[]; question?: Question };
-  const SEVERITY: Record<string, string> = { conflict: "Konflikt", observation: "Iakttagelse", question: "Fråga", answered: "Besvarad" };
+  const SEVERITY: Record<string, string> = { conflict: tr("Konflikt"), observation: tr("Iakttagelse"), question: tr("Fråga"), answered: tr("Besvarad") };
 
   return [
     block<Train>({
       key: "trains",
-      label: "Tåg",
-      chosen: "Valt tåg",
-      text: "planens tåg, med trafikdagar och första och sista besök",
+      label: tr("Tåg"),
+      chosen: tr("Valt tåg"),
+      text: tr("planens tåg, med trafikdagar och första och sista besök"),
       rows: trains,
       ref: (train) => `train:${train.id}`,
       places: (train) => train.calls.map((call) => call.place),
       columns: [
-        { name: "Tåg", text: trainName, cell: (train) => (open(`train:${train.id}`) ? textCell("number", train.id, `train:${train.id}`, train.number, `Tågnummer, tåg ${trainName(train)}`) : <b>{trainName(train)}</b>) },
-        { name: "Bolag", text: (train) => train.operator ?? "–" },
-        { name: "Dagar", text: (train) => days(train.days), cell: daysCell },
-        { name: "Från", text: (train) => placeName(train.calls[0]?.place ?? "") },
-        { name: "Avg", text: (train) => timeText(train.calls[0], "departure", "–") },
-        { name: "Till", text: (train) => placeName(train.calls.at(-1)?.place ?? "") },
-        { name: "Ank", text: (train) => timeText(train.calls.at(-1), "arrival", "–") },
-        { name: "Besök", cls: "tal", text: (train) => String(train.calls.length) },
-        { name: "Anmärkning", text: (train) => train.note ?? "", cell: (train) => (open(`train:${train.id}`) ? textCell("note", train.id, `train:${train.id}`, train.note ?? null, `Anmärkning, tåg ${trainName(train)}`) : <span className="liten">{train.note ?? ""}</span>) },
+        { name: tr("Tåg"), text: trainName, cell: (train) => (open(`train:${train.id}`) ? textCell("number", train.id, `train:${train.id}`, train.number, tr("Tågnummer, tåg {0}", trainName(train))) : <b>{trainName(train)}</b>) },
+        { name: tr("Bolag"), text: (train) => train.operator ?? "–" },
+        { name: tr("Dagar"), text: (train) => days(train.days), cell: daysCell },
+        { name: tr("Från"), text: (train) => placeName(train.calls[0]?.place ?? "") },
+        { name: tr("Avg"), text: (train) => timeText(train.calls[0], "departure", "–") },
+        { name: tr("Till"), text: (train) => placeName(train.calls.at(-1)?.place ?? "") },
+        { name: tr("Ank"), text: (train) => timeText(train.calls.at(-1), "arrival", "–") },
+        { name: tr("Besök"), cls: "tal", text: (train) => String(train.calls.length) },
+        { name: tr("Anmärkning"), text: (train) => train.note ?? "", cell: (train) => (open(`train:${train.id}`) ? textCell("note", train.id, `train:${train.id}`, train.note ?? null, tr("Anmärkning, tåg {0}", trainName(train))) : <span className="liten">{train.note ?? ""}</span>) },
       ],
       title: trainName,
       detail: (train) => [
-        ["Bolag", train.operator ?? "–"],
-        ["Dagar", days(train.days)],
-        ["Anmärkning", train.note ?? "–"],
-        ["Isärhållning", train.service_key ?? "–"],
+        [tr("Bolag"), train.operator ?? "–"],
+        [tr("Dagar"), days(train.days)],
+        [tr("Anmärkning"), train.note ?? "–"],
+        [tr("Isärhållning"), train.service_key ?? "–"],
         [
-          "Väg",
+          tr("Väg"),
           train.calls
             .filter((call) => call.stops !== false)
             .map((call) => placeName(call.place))
@@ -730,50 +732,50 @@ function makeBlocks(context: Context): AnyBlock[] {
     }),
     block<CallRow>({
       key: "calls",
-      label: "Tågbesök",
-      chosen: "Valt tågbesök",
-      text: "varje tågs besök i tur och ordning",
+      label: tr("Tågbesök"),
+      chosen: tr("Valt tågbesök"),
+      text: tr("varje tågs besök i tur och ordning"),
       rows: calls,
       ref: (row) => `call:${row.call.id}`,
       places: (row) => [row.call.place],
       columns: [
-        { name: "Tåg", text: (row) => trainName(row.train), cell: (row) => <b>{trainName(row.train)}</b> },
-        { name: "Driftplats", text: (row) => placeName(row.call.place) },
-        { name: "Spår", text: (row) => row.call.track ?? "–", cell: trackCell },
-        { name: "Ank", text: row => timeText(row.call, "arrival"), cell: row => timeCell(row, "arrival") },
-        { name: "Avg", text: row => timeText(row.call, "departure"), cell: row => timeCell(row, "departure") },
-        { name: "Sort", text: (row) => callKind(row.train, row.call, row.index) },
-        { name: "Anmärkning", text: (row) => row.call.note ?? "", cell: (row) => <span className="liten">{row.call.note ?? ""}</span> },
+        { name: tr("Tåg"), text: (row) => trainName(row.train), cell: (row) => <b>{trainName(row.train)}</b> },
+        { name: tr("Driftplats"), text: (row) => placeName(row.call.place) },
+        { name: tr("Spår"), text: (row) => row.call.track ?? "–", cell: trackCell },
+        { name: tr("Ank"), text: row => timeText(row.call, "arrival"), cell: row => timeCell(row, "arrival") },
+        { name: tr("Avg"), text: row => timeText(row.call, "departure"), cell: row => timeCell(row, "departure") },
+        { name: tr("Sort"), text: (row) => callKind(row.train, row.call, row.index) },
+        { name: tr("Anmärkning"), text: (row) => row.call.note ?? "", cell: (row) => <span className="liten">{row.call.note ?? ""}</span> },
       ],
       title: (row) => `${trainName(row.train)} · ${placeName(row.call.place)}`,
       detail: (row) => [
-        ["Tåg", trainName(row.train)],
-        ["Spår", row.call.track ?? "–"],
-        ["Ankomst", timeText(row.call, "arrival", "–")],
-        ["Avgång", timeText(row.call, "departure", "–")],
-        ["Sort", callKind(row.train, row.call, row.index)],
-        ["Anmärkning", row.call.note ?? "–"],
+        [tr("Tåg"), trainName(row.train)],
+        [tr("Spår"), row.call.track ?? "–"],
+        [tr("Ankomst"), timeText(row.call, "arrival", "–")],
+        [tr("Avgång"), timeText(row.call, "departure", "–")],
+        [tr("Sort"), callKind(row.train, row.call, row.index)],
+        [tr("Anmärkning"), row.call.note ?? "–"],
       ],
       // Use neighbouring visits, even if this train returns to the same place.
       more: ({ train, call, index }) => [
-        ["Trafikdagar", days(train.days) || "–"],
-        ["Från", namedPlace(train.calls[index - 1]?.place)],
-        ["Till", namedPlace(train.calls[index + 1]?.place)],
-        ["Sorttid", timeText(call, call.arrival ? "arrival" : "departure", "–")],
+        [tr("Trafikdagar"), days(train.days) || "–"],
+        [tr("Från"), namedPlace(train.calls[index - 1]?.place)],
+        [tr("Till"), namedPlace(train.calls[index + 1]?.place)],
+        [tr("Sorttid"), timeText(call, call.arrival ? "arrival" : "departure", "–")],
       ],
     }),
     block<Place>({
       key: "places",
-      label: "Driftplatser",
-      chosen: "Vald driftplats",
-      text: "planens platser; ett ställverk eller en handbox kopplas när den ansluter",
+      label: tr("Driftplatser"),
+      chosen: tr("Vald driftplats"),
+      text: tr("planens platser; ett ställverk eller en handbox kopplas när den ansluter"),
       rows: byStation(places),
       ref: (place) => `place:${place.id}`,
       places: (place) => [place.id],
       columns: [
-        { name: "Kod", text: (place) => place.code, cell: (place) => <span className="kod">{place.code}</span> },
+        { name: tr("Kod"), text: (place) => place.code, cell: (place) => <span className="kod">{place.code}</span> },
         {
-          name: "Driftplats",
+          name: tr("Driftplats"),
           text: (place) => [place.name, partOf(place, placeName)].filter(Boolean).join(" · "),
           cell: (place) => (
             <span>
@@ -783,106 +785,106 @@ function makeBlocks(context: Context): AnyBlock[] {
           ),
         },
         {
-          name: "Platstyp",
+          name: tr("Platstyp"),
           text: (place) => KINDS[place.kind] ?? place.kind,
           cell: (place) => (
             <span>
               {KINDS[place.kind] ?? place.kind}
-              {remoteFrom(pkg, place, placeName) && <span className="liten block">{`från ${remoteFrom(pkg, place, placeName)}`}</span>}
+              {remoteFrom(pkg, place, placeName) && <span className="liten block">{tr("från {0}", remoteFrom(pkg, place, placeName))}</span>}
             </span>
           ),
         },
-        { name: "Telefon", cls: "telefon", text: (place) => value("place", place.id, place.phone ?? null) ?? "–", cell: phoneCell },
-        { name: "Kopplad", text: (place) => stationName(value("station", place.id, place.station?.station_id ?? null)) ?? "–", cell: stationCell },
-        { name: "Spår", cls: "tal", text: (place) => String((place.tracks ?? []).length) },
+        { name: tr("Telefon"), cls: "telefon", text: (place) => value("place", place.id, place.phone ?? null) ?? "–", cell: phoneCell },
+        { name: tr("Kopplad"), text: (place) => stationName(value("station", place.id, place.station?.station_id ?? null)) ?? "–", cell: stationCell },
+        { name: tr("Spår"), cls: "tal", text: (place) => String((place.tracks ?? []).length) },
       ],
       title: (place) => `${place.code} · ${place.name}`,
       detail: (place) => [
-        ["Platstyp", (KINDS[place.kind] ?? place.kind) + (remoteFrom(pkg, place, placeName) ? `, från ${remoteFrom(pkg, place, placeName)}` : "")],
-        ...(place.part_of ? ([["Del av", `${placeName(place.part_of)}, egen driftplats som bemannas för sig`]] as [string, ReactNode][]) : []),
+        [tr("Platstyp"), (KINDS[place.kind] ?? place.kind) + (remoteFrom(pkg, place, placeName) ? tr(", från {0}", remoteFrom(pkg, place, placeName)) : "")],
+        ...(place.part_of ? ([[tr("Del av"), tr("{0}, egen driftplats som bemannas för sig", placeName(place.part_of))]] as [string, ReactNode][]) : []),
         [
-          "Telefon",
+          tr("Telefon"),
           <>
             <strong>{value("place", place.id, place.phone ?? null) ?? "–"}</strong>
-            <span className="liten block">Träffens leknummer. Under körningen kan trafikledaren ändra det i Inställningar.</span>
+            <span className="liten block">{tr("Träffens leknummer. Under körningen kan trafikledaren ändra det i Inställningar.")}</span>
           </>,
         ],
         [
-          "Spår",
+          tr("Spår"),
           (place.tracks ?? [])
             .map((track) => track.name)
             .join(" ") || "–",
         ],
         ...stationDetails(place),
         ...standard(place),
-        ["Instruktioner", Object.values((place.instructions ?? {}) as Record<string, string>)[0] ?? "–"],
+        [tr("Instruktioner"), Object.values((place.instructions ?? {}) as Record<string, string>)[0] ?? "–"],
       ],
       more: place => {
-        const fields: [string, string][] = [["Tågbesök", number(visits.get(place.id) ?? 0)]];
+        const fields: [string, string][] = [[tr("Tågbesök"), number(visits.get(place.id) ?? 0)]];
         if (place.aliases?.length) fields.push(["Alias", place.aliases.join(", ")]);
         return fields;
       },
     }),
     block<TrackRow>({
       key: "tracks",
-      label: "Spår",
-      chosen: "Valt spår",
-      text: "driftplatsernas spår i tidtabellen",
+      label: currentLanguage() === "en" ? "Tracks" : "Spår",
+      chosen: tr("Valt spår"),
+      text: tr("driftplatsernas spår i tidtabellen"),
       rows: places.flatMap((place) => (place.tracks ?? []).map((track) => ({ place, track }))),
       ref: (row) => `place:${row.place.id}`,
       subKey: (row) => row.track.name,
       places: (row) => [row.place.id],
       columns: [
-        { name: "Driftplats", text: (row) => row.place.name },
-        { name: "Spår", text: (row) => row.track.name, cell: (row) => <b>{row.track.name}</b> },
-        { name: "Ordning", cls: "tal", text: (row) => String((row.track.sort_order ?? 0) + 1) },
-        { name: "Rangeringsmål", text: goalNames },
+        { name: tr("Driftplats"), text: (row) => row.place.name },
+        { name: tr("Spår"), text: (row) => row.track.name, cell: (row) => <b>{row.track.name}</b> },
+        { name: tr("Ordning"), cls: "tal", text: (row) => String((row.track.sort_order ?? 0) + 1) },
+        { name: tr("Rangeringsmål"), text: goalNames },
       ],
-      more: ({ place }) => place.part_of ? [["Del av", namedPlace(place.part_of)]] : [],
-      title: (row) => `${row.place.name} · spår ${row.track.name}`,
+      more: ({ place }) => place.part_of ? [[tr("Del av"), namedPlace(place.part_of)]] : [],
+      title: (row) => tr("{0} · spår {1}", row.place.name, row.track.name),
       detail: (row) => [
-        ["Driftplats", row.place.name],
-        ["Spår", row.track.name],
-        ["Rangeringsmål", goalPicker(row)],
+        [tr("Driftplats"), row.place.name],
+        [tr("Spår"), row.track.name],
+        [tr("Rangeringsmål"), goalPicker(row)],
       ],
     }),
     block<Section>({
       key: "sections",
-      label: "Sträckor",
-      chosen: "Vald sträcka",
-      text: "klareringssträckor mellan driftplatser",
+      label: tr("Sträckor"),
+      chosen: tr("Vald sträcka"),
+      text: tr("klareringssträckor mellan driftplatser"),
       rows: sections,
       ref: (section) => `section:${section.id}`,
       places: (section) => [section.place_a, section.place_b, ...(section.parts ?? []).map((part) => part.to_place)],
       columns: [
-        { name: "Sträcka", cls: "kod stracka", text: section => sectionLabel(section) || "–" },
-        { name: "Från", text: (section) => placeName(section.place_a) },
-        { name: "Till", text: (section) => placeName(section.place_b) },
-        { name: "Delsträckor", text: via },
-        { name: "Spår", text: (section) => TRACKS[value("tracks", section.id, section.tracks) ?? section.tracks] ?? "", cell: tracksCell },
+        { name: tr("Sträcka"), cls: "kod stracka", text: section => sectionLabel(section) || "–" },
+        { name: tr("Från"), text: (section) => placeName(section.place_a) },
+        { name: tr("Till"), text: (section) => placeName(section.place_b) },
+        { name: tr("Delsträckor"), text: via },
+        { name: tr("Spår"), text: (section) => TRACKS[value("tracks", section.id, section.tracks) ?? section.tracks] ?? "", cell: tracksCell },
         {
-          name: "Klarering",
+          name: tr("Klarering"),
           text: (section) => {
             const shown = value("section", section.id, section.clearance_mode ?? null);
-            return shown ? (MODES[shown] ?? shown) : `${base} (träffens)`;
+            return shown ? (MODES[shown] ?? shown) : tr("{0} (träffens)", base);
           },
           cell: modeCell,
         },
-        { name: "Utfarter", cls: "utfarter", text: sectionExits },
+        { name: tr("Utfarter"), cls: "utfarter", text: sectionExits },
       ],
-      more: section => [["Från", namedPlace(section.place_a)], ["Till", namedPlace(section.place_b)]],
+      more: section => [[tr("Från"), namedPlace(section.place_a)], [tr("Till"), namedPlace(section.place_b)]],
       title: (section) => [sectionLabel(section), placeName(section.place_a) + " – " + placeName(section.place_b)].filter(Boolean).join(" · "),
       detail: (section) => [
-        ["Utfarter", sectionExits(section)],
-        ["Spår", TRACKS[value("tracks", section.id, section.tracks) ?? section.tracks] ?? "–"],
+        [tr("Utfarter"), sectionExits(section)],
+        [tr("Spår"), TRACKS[value("tracks", section.id, section.tracks) ?? section.tracks] ?? "–"],
         [
-          "Delsträckor",
+          tr("Delsträckor"),
           (section.parts ?? [])
             .map((part) => `${placeName(part.from_place)} – ${placeName(part.to_place)}`)
             .join(" · ") || "–",
         ],
         [
-          "Driftplatser emellan",
+          tr("Driftplatser emellan"),
           (section.parts ?? [])
             .slice(0, -1)
             .map((part) => placeName(part.to_place))
@@ -893,122 +895,122 @@ function makeBlocks(context: Context): AnyBlock[] {
     // Fjärrområden (PLAN-33, FR49): driftplatser in a row, planned to be remote-controlled together.
     block<RemoteArea>({
       key: "remote_areas",
-      label: "Fjärrområden",
-      chosen: "Valt fjärrområde",
-      text: "driftplatser som är tänkta att fjärrstyras tillsammans",
+      label: tr("Fjärrområden"),
+      chosen: tr("Valt fjärrområde"),
+      text: tr("driftplatser som är tänkta att fjärrstyras tillsammans"),
       rows: pkg.remote_areas ?? [],
       ref: (area) => `remote_area:${area.id}`,
       places: (area) => area.places,
       columns: [
-        { name: "Namn", text: (area) => area.name, cell: (area) => <b>{area.name}</b> },
-        { name: "Driftplatser", text: (area) => areaPlaces(area, placeName) },
-        { name: "Antal", cls: "tal", text: (area) => String(area.places.length) },
+        { name: tr("Namn"), text: (area) => area.name, cell: (area) => <b>{area.name}</b> },
+        { name: tr("Driftplatser"), text: (area) => areaPlaces(area, placeName) },
+        { name: tr("Antal"), cls: "tal", text: (area) => String(area.places.length) },
       ],
-      title: (area) => `Fjärrområdet ${area.name}`,
+      title: (area) => tr("Fjärrområdet {0}", area.name),
       detail: (area) => [
-        ["Driftplatser", areaPlaces(area, placeName)],
-        ["Förval", "Driftplatserna är tänkta att fjärrstyras härifrån, av ett fjärrställverk. På träffen lämnar varje station över själv, och driftformen avgör."],
+        [tr("Driftplatser"), areaPlaces(area, placeName)],
+        [tr("Förval"), tr("Driftplatserna är tänkta att fjärrstyras härifrån, av ett fjärrställverk. På träffen lämnar varje station över själv, och driftformen avgör.")],
       ],
     }),
     block<{ section: Section; part: Part }>({
       key: "parts",
-      label: "Delsträckor",
-      chosen: "Vald delsträcka",
-      text: "de fysiska bitarna mellan platserna",
+      label: tr("Delsträckor"),
+      chosen: tr("Vald delsträcka"),
+      text: tr("de fysiska bitarna mellan platserna"),
       rows: sections.flatMap((section) => (section.parts ?? []).map((part) => ({ section, part }))),
       ref: (row) => `part:${row.part.id}`,
       places: (row) => [row.part.from_place, row.part.to_place],
       columns: [
-        { name: "Från", text: (row) => placeName(row.part.from_place) },
-        { name: "Till", text: (row) => placeName(row.part.to_place) },
-        { name: "Sträcka", text: (row) => `${placeName(row.section.place_a)} – ${placeName(row.section.place_b)}` },
+        { name: tr("Från"), text: (row) => placeName(row.part.from_place) },
+        { name: tr("Till"), text: (row) => placeName(row.part.to_place) },
+        { name: tr("Sträcka"), text: (row) => `${placeName(row.section.place_a)} – ${placeName(row.section.place_b)}` },
       ],
       title: (row) => `${placeName(row.part.from_place)} – ${placeName(row.part.to_place)}`,
-      detail: (row) => [["Sträcka", `${placeName(row.section.place_a)} – ${placeName(row.section.place_b)}`]],
+      detail: (row) => [[tr("Sträcka"), `${placeName(row.section.place_a)} – ${placeName(row.section.place_b)}`]],
     }),
     block<Duty>({
       key: "duties",
-      label: "Köruppdrag",
-      chosen: "Valt köruppdrag",
-      text: "förarnas uppdrag, tåg för tåg",
+      label: tr("Köruppdrag"),
+      chosen: tr("Valt köruppdrag"),
+      text: tr("förarnas uppdrag, tåg för tåg"),
       rows: pkg.duties ?? [],
       ref: (duty) => `duty:${duty.id}`,
       places: (duty) => (duty.legs ?? []).flatMap((leg) => trainCalls(leg.train).map((call) => call.place)),
       columns: [
-        { name: "Uppdrag", text: (duty) => duty.name, cell: (duty) => <b>{duty.name}</b> },
-        { name: "Tåg", text: (duty) => (duty.legs ?? []).map((leg) => trainLabel(leg.train)).join(", ") },
-        { name: "Delar", cls: "tal", text: (duty) => String((duty.legs ?? []).length) },
-        { name: "Fordon", text: vehicleText },
+        { name: tr("Uppdrag"), text: (duty) => duty.name, cell: (duty) => <b>{duty.name}</b> },
+        { name: tr("Tåg"), text: (duty) => (duty.legs ?? []).map((leg) => trainLabel(leg.train)).join(", ") },
+        { name: tr("Delar"), cls: "tal", text: (duty) => String((duty.legs ?? []).length) },
+        { name: tr("Fordon"), text: vehicleText },
       ],
-      title: (duty) => `Köruppdrag ${duty.name}`,
-      detail: (duty) => [["Fordon per del", vehicles(duty)]],
+      title: (duty) => tr("Köruppdrag {0}", duty.name),
+      detail: (duty) => [[tr("Fordon per del"), vehicles(duty)]],
     }),
     block<Turn>({
       key: "turns",
-      label: "Omlopp",
-      chosen: "Valt omlopp",
-      text: "fordonens omlopp",
+      label: tr("Omlopp"),
+      chosen: tr("Valt omlopp"),
+      text: tr("fordonens omlopp"),
       rows: pkg.turns ?? [],
       ref: (turn) => `turn:${turn.id}`,
       places: (turn) => (turn.trains ?? []).flatMap((id) => trainCalls(id).map((call) => call.place)),
       columns: [
-        { name: "Omlopp", text: (turn) => turn.name, cell: (turn) => <b>{turn.name}</b> },
-        { name: "Tåg", text: (turn) => (turn.trains ?? []).map(trainLabel).join(", ") },
+        { name: tr("Omlopp"), text: (turn) => turn.name, cell: (turn) => <b>{turn.name}</b> },
+        { name: tr("Tåg"), text: (turn) => (turn.trains ?? []).map(trainLabel).join(", ") },
       ],
-      title: (turn) => `Omlopp ${turn.name}`,
-      detail: (turn) => [["Tåg", (turn.trains ?? []).map(trainLabel).join(", ")]],
+      title: (turn) => tr("Omlopp {0}", turn.name),
+      detail: (turn) => [[tr("Tåg"), (turn.trains ?? []).map(trainLabel).join(", ")]],
     }),
     block<Shunting>({
       key: "shunting",
-      label: "Växling",
-      chosen: "Vald växling",
-      text: "växlingsuppdrag på driftplatserna",
+      label: currentLanguage() === "en" ? "Shunting tasks" : "Växling",
+      chosen: tr("Vald växling"),
+      text: tr("växlingsuppdrag på driftplatserna"),
       rows: pkg.shunting ?? [],
       ref: (task) => `shunting:${task.id}`,
       places: (task) => [task.place],
       columns: [
-        { name: "Driftplats", text: (task) => placeName(task.place) },
-        { name: "Uppdrag", text: (task) => task.name, cell: (task) => <b>{task.name}</b> },
-        { name: "Tid", text: (task) => task.time ?? "–" },
-        { name: "Beskrivning", text: (task) => task.description ?? "" },
+        { name: tr("Driftplats"), text: (task) => placeName(task.place) },
+        { name: tr("Uppdrag"), text: (task) => task.name, cell: (task) => <b>{task.name}</b> },
+        { name: tr("Tid"), text: (task) => task.time ?? "–" },
+        { name: tr("Beskrivning"), text: (task) => task.description ?? "" },
       ],
-      title: (task) => `Växling ${task.name}`,
+      title: (task) => tr("Växling {0}", task.name),
       detail: (task) => [
-        ["Driftplats", placeName(task.place)],
-        ["Beskrivning", task.description ?? "–"],
+        [tr("Driftplats"), placeName(task.place)],
+        [tr("Beskrivning"), task.description ?? "–"],
       ],
     }),
     block<TrainTypeRule>({
       key: "types",
-      label: "Tågslag",
-      chosen: "Valt tågslag",
-      text: "regelboken: tågslagen och förkortningarna",
+      label: tr("Tågslag"),
+      chosen: tr("Valt tågslag"),
+      text: tr("regelboken: tågslagen och förkortningarna"),
       rows: draft.rulebook?.train_types ?? [],
       ref: (rule) => `train_type:${rule.code}`,
       places: () => [],
       columns: [
-        { name: "Förkortning", text: (rule) => rule.code, cell: (rule) => <span className="kod">{rule.code}</span> },
-        { name: "Tågslag i underlaget", text: (rule) => (rule.names ?? []).join(", ") || "–" },
-        { name: "Kör", text: (rule) => (rule.content ? (CONTENT[rule.content] ?? rule.content) : "Okänt"), cell: (rule) => (rule.content ? CONTENT[rule.content] : <span className="osaker">Okänt</span>) },
+        { name: tr("Förkortning"), text: (rule) => rule.code, cell: (rule) => <span className="kod">{rule.code}</span> },
+        { name: tr("Tågslag i underlaget"), text: (rule) => (rule.names ?? []).join(", ") || "–" },
+        { name: tr("Kör"), text: (rule) => (rule.content ? (CONTENT[rule.content] ?? rule.content) : tr("Okänt")), cell: (rule) => (rule.content ? CONTENT[rule.content] : <span className="osaker">{tr("Okänt")}</span>) },
       ],
-      title: (rule) => `Tågslaget ${rule.code}`,
+      title: (rule) => tr("Tågslaget {0}", rule.code),
       detail: (rule) => [
-        ["Namn", (rule.names ?? []).join(", ") || "–"],
-        ["Kör", rule.content ? (CONTENT[rule.content] ?? rule.content) : "Okänt"],
+        [tr("Namn"), (rule.names ?? []).join(", ") || "–"],
+        [tr("Kör"), rule.content ? (CONTENT[rule.content] ?? rule.content) : tr("Okänt")],
       ],
     }),
     block<Source>({
       key: "sources",
-      label: "Underlag",
-      chosen: "Valt underlag",
-      text: "filerna träffen bygger på, som de kom",
+      label: currentLanguage() === "en" ? "Sources" : "Underlag",
+      chosen: tr("Valt underlag"),
+      text: tr("filerna träffen bygger på, som de kom"),
       rows: draft.sources ?? [],
       ref: (source) => `source:${source.id}`,
       places: () => [],
       columns: [
-        { name: "Fil", cls: "kallfil", text: (source) => source.filename, cell: (source) => (admin ? <a href={planning.sourceFile(meet, source.id)}>{source.filename}</a> : source.filename) },
+        { name: tr("Fil"), cls: "kallfil", text: (source) => source.filename, cell: (source) => (admin ? <a href={planning.sourceFile(meet, source.id)}>{source.filename}</a> : source.filename) },
         {
-          name: "Slag",
+          name: tr("Slag"),
           text: ({ kind }) => {
             const { tag, name } = sourceType(kind);
             return `${tag} ${name}`;
@@ -1018,9 +1020,9 @@ function makeBlocks(context: Context): AnyBlock[] {
             return <span className={kind === "station_outside" ? "kalla station" : "kalla"} title={name}>{tag}</span>;
           },
         },
-        { name: "Nivå", text: (source) => levelText(source.level), cell: (source) => <span className="niva">{levelText(source.level)}</span> },
-        { name: "Storlek", cls: "tal", text: sourceSize },
-        { name: "Läst", text: (source) => when(source.added) },
+        { name: tr("Nivå"), text: (source) => levelText(source.level), cell: (source) => <span className="niva">{levelText(source.level)}</span> },
+        { name: tr("Storlek"), cls: "tal", text: sourceSize },
+        { name: tr("Läst"), text: (source) => when(source.added) },
       ],
       title: (source) => source.filename,
       detail: (source) => {
@@ -1032,30 +1034,30 @@ function makeBlocks(context: Context): AnyBlock[] {
         const agreed = checks.reduce((total, check) => total + check.agreeing, 0);
         const rows = checks.reduce((total, check) => total + check.rows, 0);
         const file: DetailRow[] = [
-          ["Slag", sourceType(source.kind).name],
-          ["Nivå", levelText(source.level)],
-          ["Storlek", sourceSize(source)],
-          ["Läst", when(source.added)],
-          ["Läge", checks.length ? "Jämförd med planeringsfilen" : "Inlagd i utkastet"],
+          [tr("Slag"), sourceType(source.kind).name],
+          [tr("Nivå"), levelText(source.level)],
+          [tr("Storlek"), sourceSize(source)],
+          [tr("Läst"), when(source.added)],
+          [tr("Läge"), checks.length ? tr("Jämförd med planeringsfilen") : tr("Inlagd i utkastet")],
         ];
         if (source.pages_read != null) {
           const pdf = source.filename.toLowerCase().endsWith(".zip");
-          file.push([pdf ? "Lästa PDF-sidor" : "Lästa sidor", number(source.pages_read)]);
+          file.push([pdf ? tr("Lästa PDF-sidor") : tr("Lästa sidor"), number(source.pages_read)]);
         }
-        if (checks.length) file.push(["Jämförelse", `${number(agreed)} av ${number(rows)} rader stämmer.`]);
-        file.push(["Tågbesök", count ?
+        if (checks.length) file.push([tr("Jämförelse"), tr("{0} av {1} rader stämmer.", number(agreed), number(rows))]);
+        file.push([tr("Tågbesök"), count ?
           <button type="button" className="lank" onClick={() => context.showVisits(source.id)}>
-            Visa {number(count)} tågbesök
-          </button> : "Inga med filen som källa"]);
+            {tr("Visa")} {number(count)} {tr("tågbesök")}
+          </button> : tr("Inga med filen som källa")]);
         // A check against an existing plan can leave that plan's report in the draft.
         const report = draft.report;
-        if (!report?.source || report.source !== source.id) return [...file, ["Gav", gave(draft, context.facts, source.id) ??
-          (source.kind === "station_outside" ? "Inget än. Koppla stationen till en driftplats." : "Inget eget i utkastet")]];
+        if (!report?.source || report.source !== source.id) return [...file, [tr("Gav"), gave(draft, context.facts, source.id) ??
+          (source.kind === "station_outside" ? tr("Inget än. Koppla stationen till en driftplats.") : tr("Inget eget i utkastet"))]];
         return [
           ...file,
-          ["Gav", reportSummary(report)],
+          [tr("Gav"), reportSummary(report)],
           [
-            "Reglerna",
+            tr("Reglerna"),
             (report.notes ?? []).length ? (
               <ul className="punkter">
                 {(report.notes ?? []).map((note) => (
@@ -1063,16 +1065,16 @@ function makeBlocks(context: Context): AnyBlock[] {
                 ))}
               </ul>
             ) : (
-              "Inget särskilt."
+              tr("Inget särskilt.")
             ),
           ],
           [
-            "Lästes inte",
+            tr("Lästes inte"),
             <ul className="punkter">
               {(report.left_out ?? []).map((note) => (
                 <li key={note}>{note}</li>
               ))}
-              <li>Deltagare, fordonsbidrag och ägare är personuppgifter och läses aldrig.</li>
+              <li>{tr("Deltagare, fordonsbidrag och ägare är personuppgifter och läses aldrig.")}</li>
             </ul>,
           ],
         ];
@@ -1080,24 +1082,24 @@ function makeBlocks(context: Context): AnyBlock[] {
     }),
     block<CheckRow>({
       key: "check",
-      label: "Kontroll",
-      chosen: "Valt fynd",
-      text: "trafikkontrollens fynd; de stoppar inte publiceringen",
+      label: tr("Kontroll"),
+      chosen: tr("Valt fynd"),
+      text: tr("trafikkontrollens fynd; de stoppar inte publiceringen"),
       rows: [
         ...findings.map((finding) => ({ id: finding.id, severity: finding.severity, message: finding.message, refs: finding.refs ?? [] })),
         ...questions.map((question) => ({ id: question.id, severity: question.answer === null ? "question" : "answered", message: question.message, refs: questionPlaces(question, pkg), question })),
       ],
       ref: (row) => `finding:${row.id}`,
       places: (row) => row.refs,
-      group: (row) => (questions.length ? (row.question ? causeText(row.question.cause) : "Trafikkontrollen") : null),
+      group: (row) => (questions.length ? (row.question ? causeText(row.question.cause) : tr("Trafikkontrollen")) : null),
       columns: [
-        { name: "Fynd", text: (row) => SEVERITY[row.severity] ?? row.severity, cell: (row) => <span className={`pill ${row.severity}`}>{SEVERITY[row.severity]}</span> },
+        { name: tr("Fynd"), text: (row) => SEVERITY[row.severity] ?? row.severity, cell: (row) => <span className={`pill ${row.severity}`}>{SEVERITY[row.severity]}</span> },
         { name: "", text: (row) => row.message },
       ],
       title: (row) => SEVERITY[row.severity] ?? row.severity,
       detail: (row) => [
-        ["Fynd", row.message],
-        ["Gäller", row.refs.map(refName).join(", ") || "–"],
+        [tr("Fynd"), row.message],
+        [tr("Gäller"), row.refs.map(refName).join(", ") || "–"],
       ],
     }),
   ];
@@ -1162,7 +1164,8 @@ export function DataPage({ admin, onPending, onUnavailable, meet, draft, finding
     setUndone(list => list.length ? mark(list) : list);
   }, [draft]);
 
-  const reviews = useMemo(() => draft && admin ? changedFields(draft, pending) : [], [draft, pending, admin]);
+  const language = useLanguage();
+  const reviews = useMemo(() => draft && admin ? changedFields(draft, pending) : [], [draft, pending, admin, language]);
   const reviewKey = reviews.length ? JSON.stringify([draft?.revision, ...reviews.map(r => fieldKey(r.first))]) : "";
   useLayoutEffect(() => {
     if (!reviewKey) return;
@@ -1222,16 +1225,16 @@ export function DataPage({ admin, onPending, onUnavailable, meet, draft, finding
     setUndone([]);
   };
 
-  if (!draft) return <p className="liten">Hämtar träffen …</p>;
+  if (!draft) return <p className="liten">{tr("Hämtar träffen …")}</p>;
   const latest = versions?.at(-1);
-  const badge = latest ? `Utkast · bygger på version ${latest.number}` : "Utkast";
+  const badge = latest ? tr("Utkast · bygger på version {0}", latest.number) : tr("Utkast");
   const heading = (
     <div className="sidrubrik">
       <div>
         <p className="overrubrik">{draft.meet.name}</p>
-        <h1>Data</h1>
+        <h1>{tr("Data")}</h1>
       </div>
-      <span className="under">allt i träffen, i block</span>
+      <span className="under">{tr("allt i träffen, i block")}</span>
       <span className="fyll" />
       <span id="draft-badge" className="bricka">
         {badge}
@@ -1242,7 +1245,7 @@ export function DataPage({ admin, onPending, onUnavailable, meet, draft, finding
     onDraft?.(next);
     setDrawer(false);
     setSelected(null);
-    onTell?.("Underlaget är inlagt i utkastet.", true);
+    onTell?.(tr("Underlaget är inlagt i utkastet."), true);
   };
   const showLatest = (fresh: Draft) => onDraft?.(fresh);
   const showRows = (key: "calls" | "sources", source: string) => {
@@ -1264,12 +1267,12 @@ export function DataPage({ admin, onPending, onUnavailable, meet, draft, finding
   );
   const sourceNotice = compareAgain && (
     <p id="source-review" className="att-kolla" tabIndex={-1}>
-      <b>{attempted ? "Det gick inte att bekräfta sparningen." : "Utkastet har ändrats."}</b>{" "}
-      Granska revision {draft.revision} här i Data.{" "}
-      {present ? "Samma fil finns i utkastet." : "Kontrollera vilka underlag som redan finns innan du väljer igen."}
+      <b>{attempted ? tr("Det gick inte att bekräfta sparningen.") : tr("Utkastet har ändrats.")}</b>{" "}
+      {tr("Granska revision")} {draft.revision} {tr("här i Data.")}{" "}
+      {present ? tr("Samma fil finns i utkastet.") : tr("Kontrollera vilka underlag som redan finns innan du väljer igen.")}
       {attempted && draft.package && !!draft.sources?.length && (
         <button type="button" className="lank" onClick={() => showRows("sources", present ? present.id : "")}>
-          {present ? "Visa filen i Data" : "Visa underlagen"}
+          {present ? tr("Visa filen i Data") : tr("Visa underlagen")}
         </button>
       )}
     </p>
@@ -1296,8 +1299,8 @@ export function DataPage({ admin, onPending, onUnavailable, meet, draft, finding
   const invalidAddress = [...latestAddresses(pending).values()].some(edit => !edit.missing && badAddress(edit.after));
   const missingNotice = admin && missing.length > 0 && (
     <section className="att-kolla" role="alert" id="missing-edits">
-      <b>En eller flera rader har tagits bort i en annan version.</b>
-      <p>Kontrollera ändringarna nedan. Ta bort dem eller använd Ångra innan du sparar. Övriga ändringar finns kvar.</p>
+      <b>{tr("En eller flera rader har tagits bort i en annan version.")}</b>
+      <p>{tr("Kontrollera ändringarna nedan. Ta bort dem eller använd Ångra innan du sparar. Övriga ändringar finns kvar.")}</p>
       <ul>
         {missing.map((edit, index) => (
           <li key={index}>{editLabels[edit.kind]} · {edit.placeCode ?? edit.id} · {edit.kind === "default_tracks"
@@ -1306,7 +1309,7 @@ export function DataPage({ admin, onPending, onUnavailable, meet, draft, finding
         ))}
       </ul>
       <button type="button" onClick={() => setPending((list) => list.filter((edit) => !edit.missing))}>
-        Ta bort ändringarna för borttagna rader
+        {tr("Ta bort ändringarna för borttagna rader")}
       </button>
     </section>
   );
@@ -1317,13 +1320,13 @@ export function DataPage({ admin, onPending, onUnavailable, meet, draft, finding
         {heading}
         <section className="kort data-kort" id="empty" aria-labelledby="empty-rubrik">
           {missingNotice}
-          <h2 id="empty-rubrik">Inget underlag än</h2>
+          <h2 id="empty-rubrik">{tr("Inget underlag än")}</h2>
           {sourceNotice}
-          <p className="liten">Lägg till Tellurians planeringsfil eller stationslistorna. De läses med kod, skannade listor skrivs av med hubbens egna AI, och allt får sitt ursprung och sin säkerhet.</p>
+          <p className="liten">{tr("Lägg till Tellurians planeringsfil eller stationslistorna. De läses med kod, skannade listor skrivs av med hubbens egna AI, och allt får sitt ursprung och sin säkerhet.")}</p>
           {admin && (
             <div className="rad">
               <button id="add-first" type="button" className="sekundar" aria-describedby={compareAgain ? "source-review" : undefined} onClick={chooseSource}>
-                + Lägg till underlag
+                {tr("+ Lägg till underlag")}
               </button>
             </div>
           )}
@@ -1413,27 +1416,27 @@ export function DataPage({ admin, onPending, onUnavailable, meet, draft, finding
   const visitFilter = filters.finding && (
     <div id="graph-visits" className={linked ? "grafbesok" : "att-kolla"} tabIndex={-1} role="status">
       <div>
-        <b>Tågbesök från Graf</b>
+        <b>{tr("Tågbesök från Graf")}</b>
         {linked ? (
-          <p>{linked.message}{linked.section && " Här visas besöken som trafikkontrollen räknar tiderna från."}</p>
+          <p>{linked.message}{linked.section && tr(" Här visas besöken som trafikkontrollen räknar tiderna från.")}</p>
         ) : waiting ? (
-          <p>Urvalet kräver en aktuell trafikkontroll.</p>
+          <p>{tr("Urvalet kräver en aktuell trafikkontroll.")}</p>
         ) : (
           <p>
             {savedRevision === draft.revision
-              ? "Sparat. Trafikkontrollen har gjorts om."
+              ? tr("Sparat. Trafikkontrollen har gjorts om.")
               : filters.finding.revision === String(draft.revision)
-              ? "Det går inte att hitta tågbesöken i länken."
-              : "Länken gäller en annan revision av utkastet."}{" "}
-            {pendingFields > 0 && plural(pendingFields, "osparad ändring", "osparade ändringar") + ". "}
-            <button type="button" className="lank" onClick={showCheck}>{`Granska fynden i revision ${draft.revision}`}</button>
+              ? tr("Det går inte att hitta tågbesöken i länken.")
+              : tr("Länken gäller en annan revision av utkastet.")}{" "}
+            {pendingFields > 0 && plural(pendingFields, tr("osparad ändring"), tr("osparade ändringar")) + ". "}
+            <button type="button" className="lank" onClick={showCheck}>{tr("Granska fynden i revision {0}", draft.revision)}</button>
           </p>
         )}
       </div>
       <button type="button" className="lank" onClick={() => {
         setFilter({ finding: undefined });
         document.getElementById("row-count")?.focus();
-      }}>Ta bort urvalet</button>
+      }}>{tr("Ta bort urvalet")}</button>
     </div>
   );
 
@@ -1445,7 +1448,7 @@ export function DataPage({ admin, onPending, onUnavailable, meet, draft, finding
       const next = await planning.change(meet, { revision: draft?.revision ?? 0, changes: changesOf(pending) });
       if (filters.finding) setSavedRevision(next.revision);
       onDraft?.(next);
-      onTell?.(pendingFields === 1 ? "Ändringen är sparad." : `${number(pendingFields)} ändringar är sparade.`, true);
+      onTell?.(pendingFields === 1 ? tr("Ändringen är sparad.") : tr("{0} ändringar är sparade.", number(pendingFields)), true);
       // Undo and redo are paused, but new edits can be appended during the request.
       setPending((current) => current.slice(pending.length));
       setUndone([]);
@@ -1462,7 +1465,7 @@ export function DataPage({ admin, onPending, onUnavailable, meet, draft, finding
     try {
       onDraft(await planning.answer(meet, { revision: draft.revision ?? 0, question, value }));
       setSelected(current => current?.ref === `finding:${question}` ? null : current);
-      onTell?.("Svaret är sparat i regelboken.", true);
+      onTell?.(tr("Svaret är sparat i regelboken."), true);
     } catch (error) {
       await review(error);
     } finally {
@@ -1473,11 +1476,11 @@ export function DataPage({ admin, onPending, onUnavailable, meet, draft, finding
   return (
     <>
       {heading}
-      <section className="kort data-kort" id="data" aria-label="Data">
+      <section className="kort data-kort" id="data" aria-label={tr("Data")}>
         <div className="chiprad">
-          <div id="blocks" className="chips" role="group" aria-label="Datablock">
+          <div id="blocks" className="chips" role="group" aria-label={tr("Datablock")}>
             <button type="button" className="chip" aria-pressed={all} onClick={() => setChosen(all ? new Set(["places"]) : new Set(blocks.map((item) => item.key)))}>
-              Alla
+              {tr("Alla")}
             </button>
             {blocks.map((item) => {
               const count = item.rows.length;
@@ -1498,7 +1501,7 @@ export function DataPage({ admin, onPending, onUnavailable, meet, draft, finding
                   ) : (
                     <>
                       <b>{`${number(count)} `}</b>
-                      {item.label}
+                      {blockLabel(item.key, item.label, count)}
                     </>
                   )}
                 </button>
@@ -1507,31 +1510,31 @@ export function DataPage({ admin, onPending, onUnavailable, meet, draft, finding
           </div>
           {admin && (
             <button id="add-source" type="button" className="sekundar" aria-describedby={compareAgain ? "source-review" : undefined} onClick={chooseSource}>
-              + Lägg till underlag
+              {tr("+ Lägg till underlag")}
             </button>
           )}
         </div>
         {sourceNotice}
         <div className="filterrad">
-          <input id="search" type="search" placeholder="Sök i all data" aria-label="Sök i all data" value={filters.search} onChange={(event) => setFilter({ search: event.target.value })} />
-          <select id="filter-place" aria-label="Driftplats" value={filters.place} onChange={(event) => setFilter({ place: event.target.value })}>
-            <option value="">Alla driftplatser</option>
+          <input id="search" type="search" placeholder={tr("Sök i all data")} aria-label={tr("Sök i all data")} value={filters.search} onChange={(event) => setFilter({ search: event.target.value })} />
+          <select id="filter-place" aria-label={tr("Driftplats")} value={filters.place} onChange={(event) => setFilter({ place: event.target.value })}>
+            <option value="">{tr("Alla driftplatser")}</option>
             {pkg.places.map((place) => (
               <option key={place.id} value={place.id}>{`${place.name} (${place.code})`}</option>
             ))}
           </select>
-          <select id="filter-source" aria-label="Underlag" value={filters.source} onChange={(event) => setFilter({ source: event.target.value })}>
-            <option value="">Alla underlag</option>
+          <select id="filter-source" aria-label={tr("Underlag")} value={filters.source} onChange={(event) => setFilter({ source: event.target.value })}>
+            <option value="">{tr("Alla underlag")}</option>
             {(draft.sources ?? []).map((source) => (
               <option key={source.id} value={source.id}>
                 {source.filename}
               </option>
             ))}
-            <option value="planner">Ändrat i Planering</option>
-            <option value="regelboken">Regelboken</option>
+            <option value="planner">{tr("Ändrat i Planering")}</option>
+            <option value="regelboken">{tr("Regelboken")}</option>
           </select>
-          <select id="filter-certainty" aria-label="Säkerhet" value={filters.certainty} onChange={(event) => setFilter({ certainty: event.target.value })}>
-            <option value="">Alla säkerheter</option>
+          <select id="filter-certainty" aria-label={tr("Säkerhet")} value={filters.certainty} onChange={(event) => setFilter({ certainty: event.target.value })}>
+            <option value="">{tr("Alla säkerheter")}</option>
             {Object.entries(CERTAINTY).map(([key, label]) => (
               <option key={key} value={key}>
                 {label}
@@ -1539,11 +1542,11 @@ export function DataPage({ admin, onPending, onUnavailable, meet, draft, finding
             ))}
           </select>
           <button id="clear" type="button" className="lank" onClick={() => setFilter(NO_FILTERS)}>
-            Rensa
+            {tr("Rensa")}
           </button>
           <span className="fyll" />
           <span id="row-count" tabIndex={-1} className="liten">
-            {plural(total, "rad", "rader") + (pending.length ? ` · ${plural(pendingFields, "osparad ändring", "osparade ändringar")}` : "")}
+            {plural(total, tr("rad"), tr("rader")) + (pending.length ? ` · ${plural(pendingFields, tr("osparad ändring"), tr("osparade ändringar"))}` : "")}
           </span>
           {admin && (
             <>
@@ -1551,8 +1554,8 @@ export function DataPage({ admin, onPending, onUnavailable, meet, draft, finding
                 id="undo"
                 type="button"
                 className="ikon"
-                title="Ångra"
-                aria-label="Ångra"
+                title={tr("Ångra")}
+                aria-label={tr("Ångra")}
                 disabled={!pending.length || saving}
                 onClick={() => {
                   const last = pending.at(-1);
@@ -1567,8 +1570,8 @@ export function DataPage({ admin, onPending, onUnavailable, meet, draft, finding
                 id="redo"
                 type="button"
                 className="ikon"
-                title="Gör om"
-                aria-label="Gör om"
+                title={tr("Gör om")}
+                aria-label={tr("Gör om")}
                 disabled={!undone.length || saving}
                 onClick={() => {
                   const last = undone.at(-1);
@@ -1580,31 +1583,31 @@ export function DataPage({ admin, onPending, onUnavailable, meet, draft, finding
                 ↷
               </button>
               <button id="save" type="button" className="primar" disabled={!canSave} onClick={() => void save()}>
-                Spara
+                {tr("Spara")}
               </button>
             </>
           )}
         </div>
-        {invalidAddress && <p role="alert" className="att-kolla">Skriv DCC-adressen med en till åtta siffror eller lämna fältet tomt.</p>}
+        {invalidAddress && <p role="alert" className="att-kolla">{tr("Skriv DCC-adressen med en till åtta siffror eller lämna fältet tomt.")}</p>}
         {missingNotice}
         {reviews.length > 0 && (
           <section id="changed-fields" className="att-kolla" aria-labelledby="changed-heading">
-            <h2 id="changed-heading" tabIndex={-1}>Samma fält har ändrats</h2>
-            <p>Granska revision {draft.revision}. Välj ett värde för varje fält innan du sparar.</p>
+            <h2 id="changed-heading" tabIndex={-1}>{tr("Samma fält har ändrats")}</h2>
+            <p>{tr("Granska revision")} {draft.revision}{tr(". Välj ett värde för varje fält innan du sparar.")}</p>
             {reviews.map(review => {
               const { first, last, current } = review;
               return (
                 <fieldset key={fieldKey(first)}>
                   <legend>{editLabels[first.kind]} · {current.label}</legend>
                   <div>
-                    <p>Sparat i utkastet</p>
+                    <p>{tr("Sparat i utkastet")}</p>
                     <strong>{describeValue(draft, first, current.value)}</strong>
-                    <button type="button" disabled={saving} onClick={() => chooseValue(review, false)}>Behåll sparat</button>
+                    <button type="button" disabled={saving} onClick={() => chooseValue(review, false)}>{tr("Behåll sparat")}</button>
                   </div>
                   <div>
-                    <p>Min ändring</p>
+                    <p>{tr("Min ändring")}</p>
                     <strong>{describeValue(draft, first, last.after)}</strong>
-                    <button type="button" disabled={saving} onClick={() => chooseValue(review, true)}>Använd mitt värde</button>
+                    <button type="button" disabled={saving} onClick={() => chooseValue(review, true)}>{tr("Använd mitt värde")}</button>
                   </div>
                 </fieldset>
               );
@@ -1613,7 +1616,7 @@ export function DataPage({ admin, onPending, onUnavailable, meet, draft, finding
         )}
         <div className={"data-yta" + (selected ? " med-vald" : "")}>
           <div id="tables" className="tabeller">
-            <p id="grid-keys" className="osynlig">Gå mellan rader med pil upp och pil ned. Välj en rad med Enter.</p>
+            <p id="grid-keys" className="osynlig">{tr("Gå mellan rader med pil upp och pil ned. Välj en rad med Enter.")}</p>
             {tables.map(({ item, rows, limit, entry }) => (
               <section key={item.key} className="block" aria-labelledby={`block-${item.key}`}>
                 {item.key === "calls" && visitFilter}
@@ -1622,8 +1625,8 @@ export function DataPage({ admin, onPending, onUnavailable, meet, draft, finding
                   <h2 id={`block-${item.key}`} className="blockrubrik" tabIndex={item.key === "check" ? -1 : undefined}>
                     {item.label}
                     <span className="liten">{item.key === "check" && waiting
-                      ? " · Trafikkontroll saknas för den här revisionen."
-                      : ` ${number(rows.length)} av ${number(item.rows.length)} · ${item.text}`}</span>
+                      ? tr(" · Trafikkontroll saknas för den här revisionen.")
+                      : tr(" {0} av {1} · {2}", number(rows.length), number(item.rows.length), item.text)}</span>
                   </h2>
                 </Kolumnfilter>
                 {item.key === "sources" && <Underlagsniva draft={draft} facts={facts} />}
@@ -1633,11 +1636,11 @@ export function DataPage({ admin, onPending, onUnavailable, meet, draft, finding
                       <tr>
                         {item.columns.map((column, index) => (
                           <th key={index} className={column.cls}>
-                            {column.name || <span className="osynlig">Text</span>}
+                            {column.name || <span className="osynlig">{tr("Text")}</span>}
                           </th>
                         ))}
-                        <th>Källa</th>
-                        <th>Säkerhet</th>
+                        <th>{tr("Källa")}</th>
+                        <th>{tr("Säkerhet")}</th>
                       </tr>
                     </thead>
                     <tbody onKeyDown={rowKey}>
@@ -1656,7 +1659,7 @@ export function DataPage({ admin, onPending, onUnavailable, meet, draft, finding
                             {first && (
                               <tr className="grupp">
                                 <th colSpan={item.columns.length + 2} scope="rowgroup">
-                                  {`${group} · ${group === "Trafikkontrollen" ? `${number(inGroup)} fynd` : plural(inGroup, "fråga", "frågor")}`}
+                                  {`${group} · ${group === "Trafikkontrollen" ? tr("{0} fynd", number(inGroup)) : plural(inGroup, tr("fråga"), tr("frågor"))}`}
                                 </th>
                               </tr>
                             )}
@@ -1684,8 +1687,8 @@ export function DataPage({ admin, onPending, onUnavailable, meet, draft, finding
                       ) : (
                         <tr>
                           <td colSpan={item.columns.length + 2} className="tom">
-                            {item.key === "check" && waiting && !item.rows.length ? "Inga kontrollresultat att visa än."
-                              : item.rows.length ? "Inget som passar filtret." : "Inget här än."}
+                            {item.key === "check" && waiting && !item.rows.length ? tr("Inga kontrollresultat att visa än.")
+                              : item.rows.length ? tr("Inget som passar filtret.") : tr("Inget här än.")}
                           </td>
                         </tr>
                       )}
@@ -1694,7 +1697,7 @@ export function DataPage({ admin, onPending, onUnavailable, meet, draft, finding
                 </div>
                 {rows.length > limit && (
                   <button type="button" className="lank visa-fler" onClick={() => setOpened(new Set([...opened, item.key]))}>
-                    {`Visa alla ${number(rows.length)}`}
+                    {tr("Visa alla {0}", number(rows.length))}
                   </button>
                 )}
               </section>
@@ -1722,8 +1725,8 @@ export function DataPage({ admin, onPending, onUnavailable, meet, draft, finding
           {Object.entries(SOURCE_KINDS).map(([kind, { tag, name }]) => (
             <span key={kind}><span className={kind === "station_outside" ? "kalla station" : "kalla"}>{tag}</span> {name}</span>
           ))}
-          <span><span className="kalla andrad">PLAN</span> Ändrat i Planering</span>
-          <span><span className="kalla regel">REGEL</span> Regelboken</span>
+          <span><span className="kalla andrad">PLAN</span> {tr("Ändrat i Planering")}</span>
+          <span><span className="kalla regel">{tr("REGEL")}</span> {tr("Regelboken")}</span>
         </p>
       </section>
       <Trafikvecka draft={draft} value={weekFrom(week)} saving={saving}
@@ -1794,7 +1797,7 @@ function Detail({
       <header>
         <span className="overrubrik">{shown.chosen}</span>
         {fact && <span className={`pill ${fact.certainty}`}>{CERTAINTY[fact.certainty]}</span>}
-        <button type="button" className="ikon" aria-label="Stäng" onClick={onClose}>
+        <button type="button" className="ikon" aria-label={tr("Stäng")} onClick={onClose}>
           ×
         </button>
       </header>
@@ -1809,7 +1812,7 @@ function Detail({
       </dl>
       {findings.map((finding) => (
         <div key={finding.id} className="att-kolla">
-          <b>{finding.severity === "conflict" ? "▲ Konflikt" : "Iakttagelse"}</b>
+          <b>{finding.severity === "conflict" ? tr("▲ Konflikt") : tr("Iakttagelse")}</b>
           <p>{finding.message}</p>
         </div>
       ))}

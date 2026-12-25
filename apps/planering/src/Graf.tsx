@@ -1,3 +1,4 @@
+import { one, tr } from "./i18n";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type Ref, type RefObject } from "react";
 import { labelRows, lineSections } from "@trainmeet/hubben";
 import type { Check, Draft, Finding } from "./api";
@@ -9,11 +10,11 @@ import { clock, DAY, DAY_FULL, endTime, firstOccurrence, KIND, lines, marksOf, m
 // left and the day scrolls sideways; drag it with the mouse. Print as PDF on A3, the whole day.
 
 const ZOOM = [1, 2, 3, 4, 6, 7, 8];
-const findingNames = new Map([
-  ["single_track_conflict", "Möte på enkelspår"],
-  ["track_conflict", "Två tåg på samma spår"],
-  ["close_following", "Tågen följer tätt"],
-  ["no_section", "Sträcka saknas"],
+const findingNames = () => new Map([
+  ["single_track_conflict", tr("Möte på enkelspår")],
+  ["track_conflict", tr("Två tåg på samma spår")],
+  ["close_following", tr("Tågen följer tätt")],
+  ["no_section", tr("Sträcka saknas")],
 ]);
 
 function VisiblePeriod({ area, scale }: { area: RefObject<HTMLDivElement | null>; scale: number }) {
@@ -51,7 +52,7 @@ function VisiblePeriod({ area, scale }: { area: RefObject<HTMLDivElement | null>
     show();
     return () => { observer.disconnect(); node.removeEventListener("scroll", show); };
   }, [area, scale]);
-  return <span className="graf-tid" title="Synligt tidsintervall">{period}</span>;
+  return <span className="graf-tid" title={tr("Synligt tidsintervall")}>{period}</span>;
 }
 
 type SheetProps = { pkg: Package; line: Line; day: string; kinds: Map<string, string | null>; marks: Mark[]; perMinute: number; compact?: boolean; height?: number };
@@ -87,7 +88,7 @@ export function sheet({ pkg, line, day, kinds, perMinute, compact = false, heigh
     .filter(({ found }) => found.length > 0)
     .map(({ train, found }) => ({ train, found, kind: KIND[kinds.get(train.train_type ?? "") ?? ""] ?? "okand", label: trainName(train) }));
   const bands = sections.bands.map(({ from, to }) => ({
-    label: `Dubbelspår ${names.get(from)?.name ?? from}–${names.get(to)?.name ?? to}`,
+    label: tr("Dubbelspår {0}–{1}", names.get(from)?.name ?? from, names.get(to)?.name ?? to),
     start: rowY[rows.get(from)!]!,
     end: rowY[rows.get(to)!]!,
   })).filter(band => band.end > band.start);
@@ -359,7 +360,7 @@ export function GrafBlad(props: SheetProps & { scroller?: Ref<HTMLDivElement> })
     return null;
   }
   const blad = (
-    <svg ref={paper} className="graf-blad" width={left + width + 16} height={height} viewBox={`0 0 ${left + width + 16} ${height}`} role="img" aria-label={`Tågdiagram ${line.name}`}>
+    <svg ref={paper} className="graf-blad" width={left + width + 16} height={height} viewBox={`0 0 ${left + width + 16} ${height}`} role="img" aria-label={tr("Tågdiagram {0}", line.name)}>
       {bands.length > 0 && <desc>{bands.map(b => b.label).join(". ")}</desc>}
       {bands.map(({ start, end, label }) => (
         <rect key={start} className="graf-dubbel" x={left} y={start} width={width} height={end - start}>
@@ -426,7 +427,7 @@ export function GrafBlad(props: SheetProps & { scroller?: Ref<HTMLDivElement> })
       {findings}
     </svg>
   );
-  if (compact) return <>{blad}{bands.length > 0 && <span className="teckning dubbel">dubbelspår</span>}</>;
+  if (compact) return <>{blad}{bands.length > 0 && <span className="teckning dubbel">{tr("dubbelspår")}</span>}</>;
   return (
     <div className="graf">
       <div className="graf-vanster">
@@ -439,7 +440,7 @@ export function GrafBlad(props: SheetProps & { scroller?: Ref<HTMLDivElement> })
         ref={props.scroller}
         tabIndex={0}
         role="region"
-        aria-label={`Dygnet på ${line.name}. Rulla i sidled med piltangenterna. Home går till början och End till slutet av dygnet.`}
+        aria-label={tr("Dygnet på {0}. Rulla i sidled med piltangenterna. Home går till början och End till slutet av dygnet.", line.name)}
         aria-keyshortcuts="Home End"
         onKeyDown={event => {
           if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
@@ -567,22 +568,22 @@ export function GrafPage({ draft, findings, lineVisits, revision, findingId }: G
     pointTo(target.minute, selected.number);
   }, [target, selected, day, lineId]);
 
-  if (!draft) return <p className="liten">Hämtar träffen …</p>;
+  if (!draft) return <p className="liten">{tr("Hämtar träffen …")}</p>;
   const warning = findingId && findings && !target && (
     <p id="graf-lankfel" className="att-kolla" role="status">
       {revision === String(draft.revision)
-        ? "Fyndet i länken går inte att placera i grafen."
-        : "Länken gäller en annan revision av utkastet."}
-      {pkg && line && <> <a href="#i-grafen">{`Granska fynden i revision ${draft.revision}`}</a></>}
+        ? tr("Fyndet i länken går inte att placera i grafen.")
+        : tr("Länken gäller en annan revision av utkastet.")}
+      {pkg && line && <> <a href="#i-grafen">{tr("Granska fynden i revision {0}", draft.revision)}</a></>}
     </p>
   );
   const heading = (
     <div className="sidrubrik">
       <div>
         <p className="overrubrik">{draft.meet.name}</p>
-        <h1>Graf</h1>
+        <h1>{tr("Graf")}</h1>
       </div>
-      <span className="under">{findings ? "dygnets tåg, med kontrollens fynd" : "dygnets tåg"}</span>
+      <span className="under">{findings ? tr("dygnets tåg, med kontrollens fynd") : tr("dygnets tåg")}</span>
     </div>
   );
   if (!pkg || !line) {
@@ -591,7 +592,7 @@ export function GrafPage({ draft, findings, lineVisits, revision, findingId }: G
         {heading}
         {warning}
         <section className="kort" id="empty">
-          <p className="liten">Lägg till underlag under Data först.</p>
+          <p className="liten">{tr("Lägg till underlag under Data först.")}</p>
         </section>
       </>
     );
@@ -602,9 +603,9 @@ export function GrafPage({ draft, findings, lineVisits, revision, findingId }: G
       {heading}
       {warning}
       <div className="graf-yta" id="graph-page">
-        <section className="kort graf-kort" aria-label="Tågdiagrammet">
+        <section className="kort graf-kort" aria-label={tr("Tågdiagrammet")}>
           <div className="graf-rad">
-            <div id="days" className="segment" role="group" aria-label="Trafikdag">
+            <div id="days" className="segment" role="group" aria-label={tr("Trafikdag")}>
               {days.map((item) => (
                 <button key={item} type="button" aria-pressed={item === shownDay} onClick={() => setDay(item)}>
                   {DAY_FULL[item]}
@@ -612,7 +613,7 @@ export function GrafPage({ draft, findings, lineVisits, revision, findingId }: G
               ))}
             </div>
             <label className="valj">
-              Linje{" "}
+              {tr("Linje")}{" "}
               <select id="line" value={line.id} onChange={(event) => setLineId(event.target.value)}>
                 {all.map((item) => (
                   <option key={item.id} value={item.id}>
@@ -623,11 +624,11 @@ export function GrafPage({ draft, findings, lineVisits, revision, findingId }: G
             </label>
             <span className="fyll" />
             <VisiblePeriod area={scroller} scale={ZOOM[zoom] ?? 3} />
-            <div className="segment" role="group" aria-label="Skala">
-              <button type="button" id="zoom-out" disabled={zoom === 0} aria-label="Visa mer av dygnet" onClick={() => rezoom(zoom - 1)}>
+            <div className="segment" role="group" aria-label={tr("Skala")}>
+              <button type="button" id="zoom-out" disabled={zoom === 0} aria-label={tr("Visa mer av dygnet")} onClick={() => rezoom(zoom - 1)}>
                 −
               </button>
-              <button type="button" id="zoom-in" disabled={zoom === ZOOM.length - 1} aria-label="Visa mindre av dygnet" onClick={() => rezoom(zoom + 1)}>
+              <button type="button" id="zoom-in" disabled={zoom === ZOOM.length - 1} aria-label={tr("Visa mindre av dygnet")} onClick={() => rezoom(zoom + 1)}>
                 +
               </button>
             </div>
@@ -636,70 +637,70 @@ export function GrafPage({ draft, findings, lineVisits, revision, findingId }: G
             <GrafBlad pkg={pkg} line={line} day={shownDay} kinds={kinds} marks={dayMarks} perMinute={ZOOM[zoom] ?? 3} scroller={scroller} />
           </div>
           <footer className="graf-fot">
-            <span id="graph-count" className="liten">{`${plural(drawn.trains.length, "tåg", "tåg")} på ${(DAY_FULL[shownDay] ?? shownDay).toLowerCase()} på ${line.name} · dra i sidled för resten av dygnet`}</span>
+            <span id="graph-count" className="liten">{tr("{0} på {1} på {2} · dra i sidled för resten av dygnet", plural(drawn.trains.length, one("tåg"), tr("tåg")), (DAY_FULL[shownDay] ?? shownDay).toLowerCase(), line.name)}</span>
             <span className="fyll" />
-            <span className="teckning resande">resande</span>
-            <span className="teckning gods">gods</span>
-            <span className="teckning tjanst">tjänst</span>
-            <span className="teckning okand">okänt slag</span>
-            {drawn.bands.length > 0 && <span className="teckning dubbel">dubbelspår</span>}
+            <span className="teckning resande">{tr("resande")}</span>
+            <span className="teckning gods">{tr("gods")}</span>
+            <span className="teckning tjanst">{tr("tjänst")}</span>
+            <span className="teckning okand">{tr("okänt slag")}</span>
+            {drawn.bands.length > 0 && <span className="teckning dubbel">{tr("dubbelspår")}</span>}
           </footer>
         </section>
         <aside className="kort graf-sida" aria-labelledby="i-grafen">
           <h2 id="i-grafen" tabIndex={-1}>
-            I grafen <span className="liten">trafikkontrollen</span>
+            {tr("I grafen")} <span className="liten">{tr("trafikkontrollen")}</span>
           </h2>
           <ol id="graph-findings" className="numrerade" role="list">
             {findings === null ? (
-              <li className="tom">Trafikkontroll saknas för den här revisionen.</li>
+              <li className="tom">{tr("Trafikkontroll saknas för den här revisionen.")}</li>
             ) : marks.length ? (
               marks.map((mark) => {
                 const finding = findings[mark.number - 1];
-                const title = findingNames.get(finding?.code ?? "");
+                const title = findingNames().get(finding?.code ?? "");
                 const minute = mark.minute;
                 return (
                   <li key={mark.number} className={onLine(mark, line) ? undefined : "annan"}>
                     <div className="fyndrubrik">
                       <span className={`fyndnummer ${mark.severity}`}>{mark.number}</span>
                       {title && <strong>{title}</strong>}
-                      <span className={`pill ${mark.severity}`}>{mark.severity === "conflict" ? "Konflikt" : "Iakttagelse"}</span>
+                      <span className={`pill ${mark.severity}`}>{mark.severity === "conflict" ? tr("Konflikt") : tr("Iakttagelse")}</span>
                     </div>
                     <p>{mark.message}</p>
-                    {!mark.place && !(mark.from && mark.to) ? <p className="liten">Platsen i grafen är okänd.</p> :
-                      !onLine(mark, line) ? <p className="liten">Inte på den här linjen.</p> :
-                      mark.intervals?.length === 0 ? <p className="liten">Tid saknas i kontrollsvaret. Kör trafikkontrollen igen.</p> : null}
-                    {onLine(mark, line) && !!mark.days?.length && !mark.days.includes(shownDay) && <p className="liten">Inte den här dagen.</p>}
+                    {!mark.place && !(mark.from && mark.to) ? <p className="liten">{tr("Platsen i grafen är okänd.")}</p> :
+                      !onLine(mark, line) ? <p className="liten">{tr("Inte på den här linjen.")}</p> :
+                      mark.intervals?.length === 0 ? <p className="liten">{tr("Tid saknas i kontrollsvaret. Kör trafikkontrollen igen.")}</p> : null}
+                    {onLine(mark, line) && !!mark.days?.length && !mark.days.includes(shownDay) && <p className="liten">{tr("Inte den här dagen.")}</p>}
                     {onLine(mark, line) && !mark.singleVisit && minute != null && mark.days?.includes(shownDay) && (
                       <button className="lank" type="button" onClick={() => pointTo(minute, mark.number)}>
-                        Visa {clock(minute)}
+                        {tr("Visa")} {clock(minute)}
                       </button>
                     )}
                     {onLine(mark, line) && mark.intervals?.filter((p) => p.day === shownDay).map(({ start, end }, i) => (
                       <button className="lank" key={i} type="button" onClick={() => pointTo((start + end) / 2, mark.number)}>
-                        Visa {clock(start)}–{endTime(end)}
+                        {tr("Visa")} {clock(start)}–{endTime(end)}
                       </button>
                     ))}
                     {finding && mark.visits && onLine(mark, line) && mark.days?.includes(shownDay) && (
-                      <a className="till-data" aria-label={`Visa i Data · fynd ${mark.number}`}
+                      <a className="till-data" aria-label={tr("Visa i Data · fynd {0}", mark.number)}
                         href={`/planering/${encodeURIComponent(draft.meet.id)}/data?block=calls&revision=${draft.revision}&fynd=${encodeURIComponent(finding.id)}`}>
-                        Visa i Data
+                        {tr("Visa i Data")}
                       </a>
                     )}
                   </li>
                 );
               })
             ) : (
-              <li className="tom">Inga fynd.</li>
+              <li className="tom">{tr("Inga fynd.")}</li>
             )}
           </ol>
-          <p className="overrubrik">Skriv ut</p>
-          <p className="liten">PDF på A3 liggande, hela dygnet. Välj Spara som PDF i utskriften.</p>
+          <p className="overrubrik">{tr("Skriv ut")}</p>
+          <p className="liten">{tr("PDF på A3 liggande, hela dygnet. Välj Spara som PDF i utskriften.")}</p>
           <div className="rad">
             <button type="button" id="print-line" disabled={findings === null} onClick={() => setPrinting([line])}>
-              Den här linjen
+              {tr("Den här linjen")}
             </button>
             <button type="button" id="print-all" disabled={findings === null} className="lank" onClick={() => setPrinting(all)}>
-              Alla linjer
+              {tr("Alla linjer")}
             </button>
           </div>
         </aside>

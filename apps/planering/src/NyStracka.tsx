@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Problem } from "@trainmeet/hubben";
 import { planning, type AddSections, type Draft } from "./api";
@@ -16,12 +17,12 @@ export function NewRoute(props: Props) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   if (props.pkg.places.filter(p => p.kind !== "halt").length < 2) {
-    return <span className="liten">En ny sträcka behöver två driftplatser med egen klarering.</span>;
+    return <span className="liten">{tr("En ny sträcka behöver två driftplatser med egen klarering.")}</span>;
   }
   return (
     <>
       <button type="button" className="ny-stracka" ref={trigger} onClick={() => setOpen(true)}>
-        <span aria-hidden="true">+ </span>Lägg till sträcka
+        <span aria-hidden="true">+ </span>{tr("Lägg till sträcka")}
       </button>
       {open && <RouteDialog {...props} close={() => {
         setOpen(false);
@@ -61,7 +62,7 @@ function RouteDialog({ meet, draft, pkg, saved, fail, close }: Props & { close: 
   const stations = pkg.places.filter(p => p.kind !== "halt");
   const { legs, error } = reviewPath(pkg, ids);
   const last = ids.length - 1;
-  const count = plural(legs.length, "klareringssträcka", "klareringssträckor");
+  const count = plural(legs.length, tr("klareringssträcka"), tr("klareringssträckor"));
 
   useLayoutEffect(() => {
     const el = dialog.current!;
@@ -100,7 +101,7 @@ function RouteDialog({ meet, draft, pkg, saved, fail, close }: Props & { close: 
       // If a role, meet or revision changed while waiting, that page owns its own state.
       if (!dialog.current?.open) return;
       const first = matchingRoute(draft, next, legs, tracks)?.[0];
-      if (!first) throw new Problem("Hubben kunde inte bekräfta de nya sträckorna. Kontrollera banan.", 0);
+      if (!first) throw new Problem(tr("Hubben kunde inte bekräfta de nya sträckorna. Kontrollera banan."), 0);
       dismiss();
       saved(next, first.id);
     } catch (reason) {
@@ -112,7 +113,7 @@ function RouteDialog({ meet, draft, pkg, saved, fail, close }: Props & { close: 
       if (!dialog.current?.open) return;
       dismiss();
       const error = reason instanceof Problem && reason.status > 0 && reason.status < 500
-        ? reason : new Problem("Sparningen kunde inte bekräftas.", 0);
+        ? reason : new Problem(tr("Sparningen kunde inte bekräftas."), 0);
       fail(error, latest, error.status === 0 && latest ? matchingRoute(draft, latest, legs, tracks) : null);
     }
   };
@@ -121,7 +122,7 @@ function RouteDialog({ meet, draft, pkg, saved, fail, close }: Props & { close: 
       <span>{label}</span>
       <select ref={el => { if (el) selects.current.set(i, el); else selects.current.delete(i); }}
         aria-label={label} value={ids[i]} onChange={e => change(ids.map((id, j) => i === j ? e.target.value : id))}>
-        <option value="">Välj driftplats</option>
+        <option value="">{tr("Välj driftplats")}</option>
         {options.map(place => (
           <option key={place.id} value={place.id} disabled={ids[i] !== place.id && ids.includes(place.id)}>
             {place.name} · {place.code} · {KINDS[place.kind]}
@@ -134,53 +135,53 @@ function RouteDialog({ meet, draft, pkg, saved, fail, close }: Props & { close: 
     <dialog className="strackval" ref={dialog} aria-labelledby="strackrubrik"
       onCancel={e => { e.preventDefault(); if (!busy) dismiss(); }}>
       <header>
-        <span className="overrubrik">{pkg.meet.name} · Bana</span>
-        <h2 ref={title} tabIndex={-1} id="strackrubrik">{review ? "Granska vägen" : "Lägg till sträcka"}</h2>
+        <span className="overrubrik">{pkg.meet.name} {tr("· Bana")}</span>
+        <h2 ref={title} tabIndex={-1} id="strackrubrik">{review ? tr("Granska vägen") : tr("Lägg till sträcka")}</h2>
       </header>
       <div ref={body} className="strackval-innehall">
         {!review ? <>
-          <p>Välj från och till. Lägg till mellanplatser i den ordning tåget passerar dem.</p>
+          <p>{tr("Välj från och till. Lägg till mellanplatser i den ordning tåget passerar dem.")}</p>
           <div className="vagval">
-            {field(0, "Från", stations)}
+            {field(0, tr("Från"), stations)}
             {ids.slice(1, -1).map((_, index) => {
               const i = index + 1;
               return (
                 <div className="mellanplats" key={i}>
-                  {field(i, "Mellanplats " + i, pkg.places)}
+                  {field(i, tr("Mellanplats ") + i, pkg.places)}
                   <div className="flytta">
-                    {i > 1 && <button type="button" aria-label={"Flytta upp mellanplats " + i} onClick={() => move(i, -1)}>↑ Upp</button>}
-                    {i < last - 1 && <button type="button" aria-label={"Flytta ned mellanplats " + i} onClick={() => move(i, 1)}>↓ Ned</button>}
-                    <button type="button" aria-label={"Ta bort mellanplats " + i}
-                      onClick={() => change(ids.filter((_, j) => i !== j), i)}>Ta bort</button>
+                    {i > 1 && <button type="button" aria-label={tr("Flytta upp mellanplats ") + i} onClick={() => move(i, -1)}>{tr("↑ Upp")}</button>}
+                    {i < last - 1 && <button type="button" aria-label={tr("Flytta ned mellanplats ") + i} onClick={() => move(i, 1)}>{tr("↓ Ned")}</button>}
+                    <button type="button" aria-label={tr("Ta bort mellanplats ") + i}
+                      onClick={() => change(ids.filter((_, j) => i !== j), i)}>{tr("Ta bort")}</button>
                   </div>
                 </div>
               );
             })}
             <button type="button" className="lagg-mellan" disabled={ids.length >= pkg.places.length || ids.slice(1, -1).includes("")}
               onClick={() => change([...ids.slice(0, last), "", ids[last]!], last)}>
-              <span aria-hidden="true">+ </span>Lägg till mellanplats
+              <span aria-hidden="true">+ </span>{tr("Lägg till mellanplats")}
             </button>
-            {field(last, "Till", stations)}
+            {field(last, tr("Till"), stations)}
           </div>
-          <p className="liten">En station med egen klarering delar vägen. Hållplatser och industrier blir kvar längs sträckan.</p>
-          <div role="status">{error ? <p className="vagfel">{error}</p> : legs.length > 0 && <b>{count} att granska</b>}</div>
+          <p className="liten">{tr("En station med egen klarering delar vägen. Hållplatser och industrier blir kvar längs sträckan.")}</p>
+          <div role="status">{error ? <p className="vagfel">{error}</p> : legs.length > 0 && <b>{count} {tr("att granska")}</b>}</div>
         </> : <>
-          <p>{count} · {MODES[pkg.meet.clearance_mode]} klarering enligt träffens grundläge</p>
+          <p>{count} · {MODES[pkg.meet.clearance_mode]} {tr("klarering enligt träffens grundläge")}</p>
           <ol className="granska-strackor">
             {legs.map((leg, i) => {
               const name = leg[0]!.name + " – " + leg.at(-1)!.name;
               return (
                 <li key={leg[0]!.id}>
                   <div className="granska-rubrik"><span>{i + 1}</span><h3>{name}</h3></div>
-                  <div className="sparval" role="group" aria-label={"Spår för " + name}>
+                  <div className="sparval" role="group" aria-label={tr("Spår för ") + name}>
                     {(["single", "double"] as const).map(track => (
                       <button type="button" key={track} disabled={busy} aria-pressed={tracks[i] === track}
                         onClick={() => setTracks(tracks.map((value, j) => i === j ? track : value))}>
-                        {track === "single" ? "Enkelspår" : "Dubbelspår"}
+                        {track === "single" ? tr("Enkelspår") : tr("Dubbelspår")}
                       </button>
                     ))}
                   </div>
-                  <div className="liten">{plural(leg.length - 1, "delsträcka", "delsträckor")}</div>
+                  <div className="liten">{plural(leg.length - 1, tr("delsträcka"), tr("delsträckor"))}</div>
                   <ul>
                     {leg.slice(1).map((place, j) => (
                       <li key={place.id}>{leg[j]!.name} – {place.name}</li>
@@ -190,20 +191,20 @@ function RouteDialog({ meet, draft, pkg, saved, fail, close }: Props & { close: 
               );
             })}
           </ol>
-          <p className="liten">Du sparar {legs.length > 1 ? "alla sträckor tillsammans" : "sträckan"} i utkastet. Det som körs i Drift är oförändrat.</p>
+          <p className="liten">{tr("Du sparar")} {legs.length > 1 ? tr("alla sträckor tillsammans") : tr("sträckan")} {tr("i utkastet. Det som körs i Drift är oförändrat.")}</p>
         </>}
       </div>
       <footer>
-        <button type="button" disabled={busy} onClick={dismiss}>Avbryt</button>
-        {review && <button type="button" disabled={busy} onClick={() => setReview(false)}>Ändra väg</button>}
+        <button type="button" disabled={busy} onClick={dismiss}>{tr("Avbryt")}</button>
+        {review && <button type="button" disabled={busy} onClick={() => setReview(false)}>{tr("Ändra väg")}</button>}
         {review
           ? <button key="save" type="button" className="primar" disabled={busy} aria-live="polite" onClick={() => void save()}>
-              {phase === "check" ? "Läser om …" : busy ? "Sparar …" : "Spara i utkastet"}
+              {phase === "check" ? tr("Läser om …") : busy ? tr("Sparar …") : tr("Spara i utkastet")}
             </button>
           : <button key="review" type="button" className="primar" disabled={!legs.length} onClick={() => {
             if (!tracks.length) setTracks(legs.map(() => "single"));
             setReview(true);
-          }}>Granska</button>}
+          }}>{tr("Granska")}</button>}
       </footer>
     </dialog>
   );

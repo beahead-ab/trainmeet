@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 // Importens frågor i Data › Kontroll (IMPORT-02, bilagan Importen avsnitt 7): grouped by their
 // cause, each alternative with where it comes from, and the file to open. The hub asks and
 // keeps the answer (contracts/planning.py Question); this only shows it.
@@ -5,22 +6,22 @@ import { planning, type Draft } from "./api";
 import { CERTAINTY, sourceKind, type Fact, type Facts, type Origin, type Package, type Question } from "./data";
 
 /** The causes in the order the planner answers them: what the plan says, the station, CAD. */
-const CAUSES: [cause: string, label: string][] = [
-  ["train_type", "Tågslag"],
-  ["list_row", "Stationslistor som säger olika"],
-  ["station_part", "Stationens delar"],
-  ["station_track", "Spår i stationen"],
-  ["cad_place", "Driftplatser i anläggningen"],
-  ["cad_section", "Sträckor i anläggningen"],
-  ["cad_tracks", "Antal spår"],
+const causes = (): [cause: string, label: string][] => [
+  ["train_type", tr("Tågslag")],
+  ["list_row", tr("Stationslistor som säger olika")],
+  ["station_part", tr("Stationens delar")],
+  ["station_track", tr("Spår i stationen")],
+  ["cad_place", tr("Driftplatser i anläggningen")],
+  ["cad_section", tr("Sträckor i anläggningen")],
+  ["cad_tracks", tr("Antal spår")],
 ];
 
 /** A cause this page does not know keeps its questions together under Övrigt. */
-export const causeText = (cause: string) => CAUSES.find(([key]) => key === cause)?.[1] ?? "Övrigt";
+export const causeText = (cause: string) => causes().find(([key]) => key === cause)?.[1] ?? tr("Övrigt");
 
 const rank = (cause: string) => {
-  const at = CAUSES.findIndex(([key]) => key === cause);
-  return at < 0 ? CAUSES.length : at;
+  const at = causes().findIndex(([key]) => key === cause);
+  return at < 0 ? causes().length : at;
 };
 
 /** The questions with those of one cause together, each group in the hub's order. */
@@ -78,12 +79,12 @@ export function Varifran({ items, base, ...from }: Sources & { items: readonly F
   if (!items.length) return null;
   return (
     <div className="varifran">
-      <p className="overrubrik">Varifrån</p>
+      <p className="overrubrik">{tr("Varifrån")}</p>
       <ul>
         {items.flatMap((item) =>
           item.origins.map((origin, index) => {
             const name = item.ref.startsWith(base + ".") ? item.ref.slice(base.length + 1) : "";
-            const field = !name ? "" : ` (${name === "default_tracks" ? "standardspår" : name})`;
+            const field = !name ? "" : ` (${name === "default_tracks" ? tr("standardspår") : name})`;
             return (
               <li key={`${item.ref}-${index}`}>
                 <Kalla origin={origin} field={field} note={item.note} {...from} />

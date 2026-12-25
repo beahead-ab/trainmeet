@@ -19,11 +19,11 @@ export const DRIFT_TABS: [string, string][] = [
 
 /** Planering's tabs for the meet in view (null: the list of meets is in view), or else the
  * meet that runs; without one (or on Provbanan, which has no plan) only the list of meets. */
-export function planningTabs(now: Now | null, viewed?: string | null): [string, string][] {
+export function planningTabs(now: Now | null, viewed?: string | null, lang: Language = "sv"): [string, string][] {
   const id = viewed !== undefined ? viewed : now && now.meet_id !== "provbanan" ? now.meet_id : null;
-  if (!id) return [["Träffar", "/planering"]];
+  if (!id) return [[lang === "en" ? ENGLISH_TABS["Träffar"]! : "Träffar", "/planering"]];
   const meet = `/planering/${encodeURIComponent(id)}`;
-  return [
+  const links: [string, string][] = [
     ["Data", `${meet}/data`],
     ["Bana", `${meet}/bana`],
     ["Graf", `${meet}/graf`],
@@ -31,6 +31,7 @@ export function planningTabs(now: Now | null, viewed?: string | null): [string, 
     ["Förarna", `${meet}/forarna`],
     ["Klockan", `${meet}/klockan`],
   ];
+  return lang === "en" ? links.map(([title, link]) => [ENGLISH_TABS[title] ?? title, link]) : links;
 }
 
 export type Menu = "byt" | "anslut" | null;
@@ -207,9 +208,9 @@ export function Sidhuvud(props: HeaderProps) {
         )}
         <nav ref={tabs} className="tm-flikar" aria-label={en ? "Hub" : "Hubben"} onFocus={event => event.target.scrollIntoView({block: "nearest", inline: "nearest"})}>
           <span className="grupp">{en ? "Planning" : "Planering"}</span>
-          {planningTabs(now, viewed).map(([label, href]) => (
+          {planningTabs(now, viewed, language).map(([label, href]) => (
             <a key={href} href={href} {...tab(href)}>
-              {tabLabel(label)}
+              {label}
             </a>
           ))}
           <span className="grupp">{en ? "Operations" : "Drift"}</span>

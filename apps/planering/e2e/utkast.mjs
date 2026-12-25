@@ -1,3 +1,4 @@
+import { planningLanguage } from "./sprak.mjs";
 // Two independent planners on the local test hub. H81, PLAN-38, #403, #446, #440 and #724.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -11,7 +12,7 @@ assert.match(baseURL ?? "", /^http:\/\/(?:127\.0\.0\.1|localhost):\d+$/);
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
 try {
   const page = async width => {
-    const context = await browser.newContext({ baseURL, viewport: { width, height: 900 } });
+    const context = await browser.newContext({ locale: "sv-SE", baseURL, viewport: { width, height: 900 } });
     const result = await context.request.post("/api/hub/login", { data: { pin: process.env.PROV_PIN } });
     assert.equal(result.status(), 200);
     const tab = await context.newPage();
@@ -37,6 +38,7 @@ try {
     return post(path + "/sources/" + source.id + "/apply", { data: review });
   };
   await apply("varnamo.json.gz", await readFile("integrationer/tests/fixtures/varnamo.json.gz"));
+  await planningLanguage(browser, baseURL, meet);
   const station = await apply("lekby.station.json", Buffer.from(JSON.stringify({
     format: "trainmeet.station-outside/1", station_id: "lekby-tkl", name: "Lekby",
     tracks: [{ id: "1", label: "Spår 1" }, { id: "2", label: "Spår 2" }, { id: "lok", label: "Lokspåret" }],
@@ -297,7 +299,7 @@ try {
   assert.equal(download.status(), 200);
   assert.equal(download.headers()["cache-control"], "no-store");
   assert.deepEqual(await download.body(), Buffer.from(file.buffer.toString().replace("Spår 2", "Reservspåret")));
-  const reader = await browser.newPage({ baseURL, viewport: { width: 320, height: 844 } });
+  const reader = await browser.newPage({ locale: "sv-SE", baseURL, viewport: { width: 320, height: 844 } });
   await reader.goto(sourcePage);
   await reader.locator("#filter-source").selectOption(latest.id);
   const readonly = reader.locator('[aria-labelledby="block-sources"] tbody');

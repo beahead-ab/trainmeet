@@ -9,7 +9,7 @@ assert.match(baseURL ?? "", /^http:\/\/(?:127\.0\.0\.1|localhost):\d+$/);
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
 try {
   const loggedIn = async width => {
-    const context = await browser.newContext({ baseURL, viewport: { width, height: 900 } });
+    const context = await browser.newContext({ locale: "sv-SE", baseURL, viewport: { width, height: 900 } });
     const login = await context.request.post("/api/hub/login", { data: { pin: process.env.PROV_PIN } });
     assert.equal(login.status(), 200);
     return context;

@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 import { useState } from "react";
 import { planning, type Draft } from "./api";
 import { areaChange, areaChoices, areaId, areaPlaces, type Package, type RemoteArea } from "./data";
@@ -41,8 +42,8 @@ export function Fjarromraden({ meet, draft, pkg, onDraft, onTell, onFail }: Prop
 
   return (
     <section className="kort data-kort" id="fjarromraden" aria-labelledby="fjarromraden-rubrik">
-      <h2 id="fjarromraden-rubrik">Fjärrområden</h2>
-      <p className="liten">Driftplatser i rad längs linjen som är tänkta att fjärrstyras tillsammans, av ett fjärrställverk. Det är ett förval: på träffen lämnar varje station över själv.</p>
+      <h2 id="fjarromraden-rubrik">{tr("Fjärrområden")}</h2>
+      <p className="liten">{tr("Driftplatser i rad längs linjen som är tänkta att fjärrstyras tillsammans, av ett fjärrställverk. Det är ett förval: på träffen lämnar varje station över själv.")}</p>
       <ul id="remote-areas" className="lista">
         {areas.length ? (
           areas.map((area) => (
@@ -53,21 +54,21 @@ export function Fjarromraden({ meet, draft, pkg, onDraft, onTell, onFail }: Prop
               </div>
               <div className="kontroller">
                 <button type="button" onClick={() => open(area)}>
-                  Ändra
+                  {tr("Ändra")}
                 </button>
-                <button type="button" className="fara" onClick={() => void save(area.id, null, [], `Fjärrområdet ${area.name} är borttaget.`)}>
-                  Ta bort
+                <button type="button" className="fara" onClick={() => void save(area.id, null, [], tr("Fjärrområdet {0} är borttaget.", area.name))}>
+                  {tr("Ta bort")}
                 </button>
               </div>
             </li>
           ))
         ) : (
-          <li className="tom">Inga fjärrområden i planen.</li>
+          <li className="tom">{tr("Inga fjärrområden i planen.")}</li>
         )}
       </ul>
       {editing === null ? (
         <button id="new-area" type="button" className="sekundar" onClick={() => open(null)}>
-          + Nytt fjärrområde
+          {tr("+ Nytt fjärrområde")}
         </button>
       ) : (
         <form
@@ -76,14 +77,14 @@ export function Fjarromraden({ meet, draft, pkg, onDraft, onTell, onFail }: Prop
           onSubmit={(event) => {
             event.preventDefault();
             const id = editing || areaId(name, areas.map((area) => area.id));
-            void save(id, name, chosen, `Fjärrområdet ${name.trim()} är sparat.`);
+            void save(id, name, chosen, tr("Fjärrområdet {0} är sparat.", name.trim()));
           }}
         >
           <label>
-            Namn <input id="area-name" maxLength={60} value={name} onChange={(event) => setName(event.target.value)} />
+            {tr("Namn")} <input id="area-name" maxLength={60} value={name} onChange={(event) => setName(event.target.value)} />
           </label>
           <fieldset>
-            <legend>Driftplatserna, som hänger ihop längs linjen</legend>
+            <legend>{tr("Driftplatserna, som hänger ihop längs linjen")}</legend>
             {areaChoices(pkg).map((place) => (
               <label key={place.id} className="val">
                 <input type="checkbox" checked={chosen.includes(place.id)} onChange={() => toggle(place.id)} /> {`${place.name} (${place.code})`}
@@ -92,10 +93,10 @@ export function Fjarromraden({ meet, draft, pkg, onDraft, onTell, onFail }: Prop
           </fieldset>
           <div className="rad">
             <button type="submit" className="primar" disabled={!name.trim() || !chosen.length}>
-              Spara fjärrområdet
+              {tr("Spara fjärrområdet")}
             </button>
             <button type="button" className="lank" onClick={() => setEditing(null)}>
-              Avbryt
+              {tr("Avbryt")}
             </button>
           </div>
         </form>

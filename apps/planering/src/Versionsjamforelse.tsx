@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 import { useEffect, useState } from "react";
 import { planning, type Version, type VersionComparison } from "./api";
 
@@ -57,7 +58,7 @@ function Row({ title, value }: { title: string; value: number | string[] }) {
     <div>
       <dt>{title}
         {list.length > 0 && (list.length <= 4 ? <span>{list.join(", ")}</span> :
-          <details><summary>Visa alla</summary>{list.join(", ")}</details>)}
+          <details><summary>{tr("Visa alla")}</summary>{list.join(", ")}</details>)}
       </dt>
       <dd>{typeof value === "number" ? value : value.length}</dd>
     </div>
@@ -72,31 +73,31 @@ export function Differences({ result, review, busy }: {
   const { answer, mismatch, retry } = result;
   if (mismatch) return (
     <div className="att-kolla">
-      <p role="status">Jämförelsen gäller ett annat underlag. Granska utkastet igen före publicering.</p>
-      <button type="button" disabled={busy} onClick={review}>Hämta versioner och utkast</button>
+      <p role="status">{tr("Jämförelsen gäller ett annat underlag. Granska utkastet igen före publicering.")}</p>
+      <button type="button" disabled={busy} onClick={review}>{tr("Hämta versioner och utkast")}</button>
     </div>
   );
   if (answer === null) return (
     <div className="att-kolla">
-      <p role="status">Det gick inte att jämföra med den här versionen.</p>
-      <button type="button" onClick={retry}>Försök jämföra igen</button>
+      <p role="status">{tr("Det gick inte att jämföra med den här versionen.")}</p>
+      <button type="button" onClick={retry}>{tr("Försök jämföra igen")}</button>
     </div>
   );
-  if (!answer) return <p className="liten" role="status">Jämför utkastet …</p>;
+  if (!answer) return <p className="liten" role="status">{tr("Jämför utkastet …")}</p>;
   const layout = sum(answer.places) + sum(answer.sections);
   return (
     <div className="versionsinnehall jamforelse">
       <dl>
-        <Row title="Ändrade tider" value={answer.times} />
-        <Row title="Ändrade spår" value={answer.tracks} />
-        <Row title="Nya tåg" value={answer.added_trains} />
-        <Row title="Tåg som utgår" value={answer.removed_trains} />
-        {answer.other_trains.length > 0 && <Row title="Andra ändringar på tåg" value={answer.other_trains} />}
-        <Row title="Sträckor eller driftplatser" value={layout} />
-        <Row title="Telefonnummer" value={answer.phones} />
-        {answer.other.length > 0 && <Row title="Övriga ändringar" value={answer.other} />}
+        <Row title={tr("Ändrade tider")} value={answer.times} />
+        <Row title={tr("Ändrade spår")} value={answer.tracks} />
+        <Row title={tr("Nya tåg")} value={answer.added_trains} />
+        <Row title={tr("Tåg som utgår")} value={answer.removed_trains} />
+        {answer.other_trains.length > 0 && <Row title={tr("Andra ändringar på tåg")} value={answer.other_trains} />}
+        <Row title={tr("Sträckor eller driftplatser")} value={layout} />
+        <Row title={tr("Telefonnummer")} value={answer.phones} />
+        {answer.other.length > 0 && <Row title={tr("Övriga ändringar")} value={answer.other} />}
       </dl>
-      <p className="liten">Tider och spår räknas per tågbesök. Väntande förslag ingår inte.</p>
+      <p className="liten">{tr("Tider och spår räknas per tågbesök. Väntande förslag ingår inte.")}</p>
     </div>
   );
 }

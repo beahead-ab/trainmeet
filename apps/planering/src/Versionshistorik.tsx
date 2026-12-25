@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 import { useEffect, useState } from "react";
 import { publicationOf } from "@trainmeet/hubben";
 import { planning, type Version } from "./api";
@@ -83,12 +84,12 @@ export function usePublications(
 export function VersionDetails({ version, info }: { version: Version; info?: Details }) {
   return (
     <details className="versionshistorik">
-      <summary>{info?.change_note ? "Vad har ändrats?" : "Kontroll"}</summary>
+      <summary>{info?.change_note ? tr("Vad har ändrats?") : tr("Kontroll")}</summary>
       {info?.change_note && <p>{info.change_note}</p>}
       <dl>
-        <dt>Konflikter</dt><dd>{version.conflicts ?? 0}</dd>
-        <dt>Iakttagelser</dt><dd>{version.observations ?? 0}</dd>
-        <dt>Kontrollsumma</dt><dd className="kod" title={version.checksum}>{version.checksum.slice(0, 12)}</dd>
+        <dt>{tr("Konflikter")}</dt><dd>{version.conflicts ?? 0}</dd>
+        <dt>{tr("Iakttagelser")}</dt><dd>{version.observations ?? 0}</dd>
+        <dt>{tr("Kontrollsumma")}</dt><dd className="kod" title={version.checksum}>{version.checksum.slice(0, 12)}</dd>
       </dl>
     </details>
   );

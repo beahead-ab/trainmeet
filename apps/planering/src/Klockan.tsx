@@ -1,3 +1,4 @@
+import { locale } from "@trainmeet/design";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { ClockLayers, handAngles, Problem } from "@trainmeet/hubben";
 import { planning, reviewConflict, type ClockCheck, type ClockPackSeen, type ClockStamp, type Draft } from "./api";
@@ -58,19 +59,19 @@ const TEXT = {
   },
   en: {
     title: "Clock",
-    under: "the meet's own clock faces",
+    under: "custom clock faces for this meet",
     empty: "Add a source in Data first.",
     note: "A clock pack is pictures and a settings file, no code. It goes with the next version to the Pi, and the clock screen shows it without internet.",
     readOnly: "Only the organiser adds clock faces.",
     style: "Clock style in the draft",
-    analog: "Analog, built in",
+    analog: "Analogue, built in",
     own: "own clock face",
-    digital: "Digital is chosen for a screen in Klienter.",
+    digital: "Choose a digital clock for a display in Clients.",
     use: "Use as the clock's style",
     using: "Selected in the draft",
-    back: "Back to analog",
+    back: "Back to analogue",
     upload: "Add a clock pack",
-    none: "No own clock faces. The analog clock is built in.",
+    none: "No custom clock faces. The analogue clock is built in.",
     remove: "Remove",
     approve: "Approve the faces",
     sample: "Sample at 10:10",
@@ -114,7 +115,7 @@ export function chosenStyle(styles: string[] | undefined): string {
 function when(stamp: ClockStamp): string {
   const at = stamp.at ? new Date(stamp.at) : null;
   if (!at || Number.isNaN(at.getTime())) return "";
-  return at.toLocaleString("sv-SE", { dateStyle: "medium", timeStyle: "short" });
+  return at.toLocaleString(locale(), { dateStyle: "medium", timeStyle: "short" });
 }
 
 /** The approval, one clock at a time, before anything is saved. */
