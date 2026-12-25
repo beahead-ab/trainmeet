@@ -15,7 +15,7 @@ const SYMBOLS: [StandardId, string][] = [
   ["95", "95 · TDOK 2021:0552"],
   ["59", "59 · SJ:s modell 59"],
 ];
-const SHOWN: [ShownKey, string][] = [
+const shownLabels = (): [ShownKey, string][] => [
   ["track_names", t("Spårnamn")],
   ["switch_numbers", t("Växelnummer")],
   ["signal_ids", t("Signalernas id")],
@@ -111,7 +111,7 @@ export function ManoverInstallningar({ panel, initial }: { panel: Panel; initial
         </fieldset>
         <fieldset>
           <legend>{t("Visas")}</legend>
-          {SHOWN.map(([key, name]) => (
+          {shownLabels().map(([key, name]) => (
             <label key={key}>
               <input type="checkbox" checked={shown[key]} onChange={(e) => setDraft({ ...draft, shown: { ...shown, [key]: e.target.checked } })} /> {name}
             </label>

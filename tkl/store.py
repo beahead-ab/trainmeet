@@ -582,11 +582,19 @@ class TklStore:
             raise WrongPin()
         return token
 
-    def lock_station(self, slot: str) -> None:
+    def lock_station(self, slot: str, *, refused: tuple[str, str] | None = None) -> None:
         """Lås, in TKL or on a deck (Fika, SD30): TKL is locked for the whole station. Every
         session ends, every deck shows only the clock, and only the PIN opens it again. The
-        lock is kept over a restart."""
+        lock is kept over a restart. In the cloud, a refusal from Synk applies only to
+        the very login (person and access token) that made the call."""
         with self._transaction() as db:
+            if refused is not None:
+                current = db.execute(
+                    "SELECT 1 FROM cloud_account WHERE slot=? AND person=? AND access=?",
+                    (slot, *refused),
+                ).fetchone()
+                if current is None:
+                    return
             if db.execute("SELECT 1 FROM station WHERE slot=?", (slot,)).fetchone() is None:
                 return
             db.execute(

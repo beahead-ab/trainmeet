@@ -36,9 +36,9 @@ without a key.
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Final, Literal, Self
+from typing import Annotated, Final, Literal, Self
 
-from pydantic import Field, ValidationError, field_validator, model_validator
+from pydantic import Field, StringConstraints, ValidationError, field_validator, model_validator
 
 from contracts.common import Contract, Id, Text
 
@@ -162,10 +162,14 @@ class Attention(Contract):
     kind: AttentionKind | None = None
 
 
+# A leading or trailing blank is a real display cell. Contract trims other strings.
+DisplayLine = Annotated[str, StringConstraints(strip_whitespace=False)]
+
+
 class Entry(Contract):
     context: Text
     max_length: int = ENTRY_MAX_LENGTH
-    lines: list[str]
+    lines: list[DisplayLine]
     lcd: Lcd
     row: int = 0
     column: int = 5
@@ -187,7 +191,7 @@ class Frame(Contract):
     station_code: Text
     rows: Literal[2, 4]
     cols: Literal[16, 20]
-    lines: list[str] = Field(description="Exakt rows rader, var och en exakt cols tecken.")
+    lines: list[DisplayLine] = Field(description="Exakt rows rader, var och en exakt cols tecken.")
     lcd: Lcd
     attention: Attention
     view_token: Text

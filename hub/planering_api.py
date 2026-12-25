@@ -333,7 +333,7 @@ def router(
         ):
             raise HTTPException(
                 415,
-                "Den filtypen läses inte än. Lägg till Tellurians planeringsfil (JSON), "
+                "Den filtypen läses inte än. Lägg till planeringsfilen (JSON), "
                 "stationslistorna (ODT, ZIP, Excel, CSV eller PDF) eller banbilden (PDF).",
             )
         try:

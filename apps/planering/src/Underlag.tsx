@@ -38,7 +38,7 @@ export function readLine(preview: ImportPreview): string {
   const counts = `${plural(report.trains, t("tåg"), t("tåg"))} · ${plural(places, t("driftplats"), t("driftplatser"))} · ${plural(report.sections, t("sträcka"), t("sträckor"))}`;
   if (preview.source.kind === "track_picture") return t("Banbild och stationslistor · {counts}", { counts });
   if (preview.source.kind === "graph_picture") return t("Graf och stationslistor · {counts}", { counts });
-  return lists ? t("Stationslistor · {counts}, härledda", { counts }) : t("Tellurians plan · {counts}", { counts });
+  return lists ? t("Stationslistor · {counts}, härledda", { counts }) : t("Planeringsfil · {counts}", { counts });
 }
 
 export function Underlag({ meet, onClose, onApplied, onReview, onFail, initial, cad }: {
@@ -388,7 +388,7 @@ export function Underlag({ meet, onClose, onApplied, onReview, onFail, initial, 
           {(read?.state === "ai" || read?.state === "writing") && <Skriv key={read.pages.quote ?? read.name} pages={read.pages} onPrice={(kind, rewrite) => void price(kind, rewrite)} writing={read.state === "writing"} onWrite={(kind, by) => void transcribe(kind, by)} />}
           <details className="filformat">
             <summary>{t("Vilka filer kan jag använda?")}</summary>
-            <p>{t("Tellurians planeringsfil (JSON), stationslistorna (ODT, ZIP, Excel, CSV eller PDF) eller banbilden på sidan Topologi i Tellurians PDF. Utan planeringsfilen bygger listorna utkastet och banbilden bekräftar banan.")}</p>
+            <p>{t("Planeringsfilen (JSON), stationslistorna (ODT, ZIP, Excel, CSV eller PDF) eller banbilden på sidan Topologi i planeringsprogrammets PDF. Utan planeringsfilen bygger listorna utkastet och banbilden bekräftar banan.")}</p>
             <p>{t("Skannade listor, foton av banan och grafen som bild (JPEG eller PNG) kan skrivas av med AI. Du får se alternativen först.")}</p>
           </details>
           <FranCad meet={meet} busy={locked || read?.state === "reading"} onRead={(choice) => void fromCad(choice)} initial={cad ?? null} />

@@ -41,27 +41,27 @@ export const COLOURS = {
 } as const;
 
 export const MODE_TEXT: Record<PlaceMode, string> = {
-  manned: t("bemannad"),
-  offered: t("erbjuden"),
-  remote: t("fjärrstyrd"),
-  no_contact: t("kontakt saknas"),
-  automatic: t("automatik"),
+  get manned() { return t("bemannad"); },
+  get offered() { return t("erbjuden"); },
+  get remote() { return t("fjärrstyrd"); },
+  get no_contact() { return t("kontakt saknas"); },
+  get automatic() { return t("automatik"); },
 };
 
 /** What the station's interlocking, or Hubben, says when it says no, as TEXT_SV has it. */
 export const REASONS: Record<string, string> = {
-  conflicting_route: t("En fientlig väg är lagd."),
-  switch_not_in_control: t("Växlarna ligger inte i kontroll."),
-  area_released: t("Området är lokalt frigivet."),
-  track_occupied: t("Spåret är upptaget av ett annat tåg."),
-  station_not_answering: t("Stationens ställverk svarar inte."),
-  not_controller: t("Du styr inte driftplatsen."),
-  not_in_catalog: t("Tågvägen finns inte i stationens fjärrkatalog."),
-  route_already_requested: t("Tågvägen är redan begärd."),
-  part_not_ringing: t("Delen ringer inte."),
-  route_not_pending: t("Begäran om tågvägen finns inte, eller gäller inte längre."),
-  offer_not_pending: t("Erbjudandet gäller inte längre."),
-  no_contact: t("Kontakten med den som fjärrstyr saknades. Inga nya tågvägar gick under tiden. Läs om läget och försök igen."),
+  get conflicting_route() { return t("En fientlig väg är lagd."); },
+  get switch_not_in_control() { return t("Växlarna ligger inte i kontroll."); },
+  get area_released() { return t("Området är lokalt frigivet."); },
+  get track_occupied() { return t("Spåret är upptaget av ett annat tåg."); },
+  get station_not_answering() { return t("Stationens ställverk svarar inte."); },
+  get not_controller() { return t("Du styr inte driftplatsen."); },
+  get not_in_catalog() { return t("Tågvägen finns inte i stationens fjärrkatalog."); },
+  get route_already_requested() { return t("Tågvägen är redan begärd."); },
+  get part_not_ringing() { return t("Delen ringer inte."); },
+  get route_not_pending() { return t("Begäran om tågvägen finns inte, eller gäller inte längre."); },
+  get offer_not_pending() { return t("Erbjudandet gäller inte längre."); },
+  get no_contact() { return t("Kontakten med den som fjärrstyr saknades. Inga nya tågvägar gick under tiden. Läs om läget och försök igen."); },
 };
 
 export const reasonText = (reason: string | null | undefined): string => (reason ? (REASONS[reason] ?? reason) : t("Nej."));
@@ -79,6 +79,10 @@ export const ROW_STEP = 1.8;
 /** The columns a train number of five digits takes, and its distance from the track's end. */
 const NUMBER_WIDTH = 3.4;
 const NUMBER_END = 0.6;
+/** The overview has smaller cells than the station. Prefer its larger type, down to the
+ * station's own size when several numbers share the same track (FR35, FR47). */
+export const NUMBER_SIZE = SKIN.numbers.size * 1.25;
+const NUMBER_GAP = 0.2;
 const ROW_GAP = 2.4;
 /** A station without an overview (no catalogue, or an older TKL): its name over a short line. */
 const PLAIN = { columns: 8, rows: 1 };
@@ -92,7 +96,8 @@ export type Point = [number, number];
 export type DrawnTrack = { id: string; x1: number; x2: number; y: number; state: PieceState; track: string | null; label: string | null; labelX: number; platform: boolean; target: boolean; mine: string | null };
 export type DrawnLink = { id: string; x1: number; y1: number; x2: number; y2: number; state: PieceState; mine: string | null };
 export type DrawnSignal = { name: string; x: number; y: number; towards: 1 | -1; aspect: "stop" | "proceed"; end: boolean; arrow: "remote" | "automat" | null; start: boolean; chosen: boolean; target: boolean };
-export type DrawnNumber = { text: string; x: number; y: number; expected: boolean };
+type TrackNumber = { text: string; track: string; expected: boolean };
+export type DrawnNumber = TrackNumber & { x: number; y: number; size: number };
 export type DrawnCode = { code: string; on: boolean; local: boolean };
 export type DrawnExit = { exit: string; x: number; y: number; start: boolean };
 export type DrawnStation = {
@@ -104,6 +109,7 @@ export type DrawnStation = {
   width: number;
   height: number;
   mode: PlaceMode;
+  gaps: NonNullable<OverviewPlace["route_state"]>["gaps"];
   nameColour: string;
   modeText: string;
   codes: DrawnCode[];
@@ -113,6 +119,7 @@ export type DrawnStation = {
   links: DrawnLink[];
   signals: DrawnSignal[];
   numbers: DrawnNumber[];
+  below: TrackNumber[];
   exits: DrawnExit[];
 };
 export type DrawnLine = { id: string; points: Point[]; occupied: boolean; number: { text: string; x: number; y: number } | null; label: { text: string; x: number; y: number; anchor: "start" | "end" } | null; arrow: { x: number; y: number; towards: 1 | -1; down?: boolean } | null };
@@ -598,14 +605,41 @@ function station(block: Block, fjarr: Fjarr | null, choice: Choice | null): Draw
     const [x, y] = at(e.column, e.row);
     return { exit: e.exit, x, y, start: mine && startsAtExit(place, e.exit).some((s) => routesFrom(place, s).length > 0) };
   });
-  // The train numbers: red where the train is, green for the one expected (FR35), over the
-  // longest piece of its track.
+  // Keep the train already there next to the track end. A second train on its way must
+  // not cover the track number, or appear to be on the next track (FR35).
   const numbers: DrawnNumber[] = [];
-  for (const train of place.trains ?? []) {
-    const longest = tracks.find((t) => t.track === train.track && t.label !== null);
-    if (!longest) continue;
-    const over = numbers.filter((n) => Math.abs(n.y - (longest.y - 0.35)) < 0.1 && n.x > longest.x1 && n.x <= longest.x2).length;
-    numbers.push({ text: train.train_number, x: longest.x2 - NUMBER_END - over * NUMBER_WIDTH, y: longest.y - 0.35, expected: train.expected });
+  const below: TrackNumber[] = [];
+  for (const piece of tracks) {
+    if (!piece.label) continue;
+    const here = (place.trains ?? []).filter((train) => train.track === piece.track);
+    if (!here.length) continue;
+    here.sort((a, b) => Number(a.expected) - Number(b.expected));
+    const end = piece.x2 - NUMBER_END;
+    const labelSpace = Array.from(piece.label).length * 0.25 + 0.15;
+    const available = end - (piece.x1 + 1 + labelSpace);
+    const onTrack: (TrackNumber & { em: number })[] = [];
+    let em = 0;
+    for (const train of here) {
+      const number = { text: train.train_number, track: train.track, expected: train.expected };
+      // The same monospaced digits as in Panelen. Keep the whole number, even on a short
+      // piece. What cannot fit at 95's size is listed by place and track below the drawing.
+      const width = Array.from(SKIN.numberText(number.text)).length * 0.63;
+      if ((em + width) * SKIN.numbers.size + onTrack.length * NUMBER_GAP > available) {
+        below.push(number);
+        continue;
+      }
+      em += width;
+      onTrack.push({ ...number, em: width });
+    }
+    if (!onTrack.length) continue;
+    const gaps = (onTrack.length - 1) * NUMBER_GAP;
+    const size = Math.min(NUMBER_SIZE, (available - gaps) / em);
+    piece.labelX = Math.min(piece.labelX, end - size * em - gaps - labelSpace);
+    let x = end;
+    for (const { em: width, ...number } of onTrack) {
+      numbers.push({ ...number, x, y: piece.y - 0.35, size });
+      x -= width * size + NUMBER_GAP;
+    }
   }
   const on = new Set((state?.automats ?? []).map((a) => a.code));
   const codes = (place.outside?.automats ?? []).map((a) => ({ code: a.code, on: on.has(a.code), local: a.kind === "local_release" }));
@@ -618,6 +652,8 @@ function station(block: Block, fjarr: Fjarr | null, choice: Choice | null): Draw
     width: block.columns,
     height: block.rows,
     mode,
+    // A disconnected station or an old server cannot tell us how a switch lies.
+    gaps: mode === "no_contact" || fjarr?.stale ? undefined : state?.gaps,
     nameColour: nameColour(mode),
     modeText: modeText(place, me),
     codes,
@@ -627,6 +663,7 @@ function station(block: Block, fjarr: Fjarr | null, choice: Choice | null): Draw
     links,
     signals,
     numbers,
+    below,
     exits,
   };
 }

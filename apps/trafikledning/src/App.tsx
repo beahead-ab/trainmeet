@@ -1,3 +1,4 @@
+import type { Language } from "@trainmeet/design";
 import { DRIFT_TABS, hub, Sidhuvud, tabLabel, useHub } from "@trainmeet/hubben";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type AiService, type AiServiceChange, type ClockControl, type NewDay, type TakeOver } from "./api";
@@ -12,7 +13,7 @@ import { NuPage } from "./Nu";
 import { SwitchPanel } from "./SwitchPanel";
 import { ProvbananPage } from "./Provbanan";
 import { DeltagarePage, TEXT } from "./Deltagare";
-import { LANGUAGE, t } from "./i18n";
+import { LANGUAGE, t, useLanguage } from "./i18n";
 import { ForarePage } from "./Forare";
 import { StartPage } from "./StartPage";
 
@@ -54,6 +55,7 @@ const ADDRESS: Record<Page, string> = {
 const MAIN: Partial<Record<Page, string>> = { start: "startsida", klienter: "klientsida", logg: "loggsida", deltagare: "deltagare", provbanan: "provsida", installningar: "installningssida" };
 
 export function App() {
+  useLanguage();
   const [path, setPath] = useState(() => window.location.pathname);
   const page = pageOf(path);
   const hubState = useHub();
@@ -139,6 +141,11 @@ export function App() {
     if (kept) say(t("AI-tjänsten är inkopplad. Modellen läste provbilden."));
     await readAi();
     return kept;
+  };
+  const onDefaultLanguage = async (value: Language | null) => {
+    const saved = await act(() => hub.defaultLanguage(value));
+    await readInfo();
+    return saved;
   };
   const onRename = async (name: string) => {
     const kept = await act(() => hub.rename(name));
@@ -302,7 +309,8 @@ export function App() {
         )}
         {page === "provbanan" && <ProvbananPage />}
         {page === "installningar" && (
-          <SettingsPage admin={admin && !settings.denied} owner={owner} now={now} hubName={info?.name ?? t("Hubben")} version={hubState.version} meetScope={settings.scope} automation={automation} onAutomation={settings.onAutomation} onDay={settings.onDay} phones={settings.phones} onPhones={settings.onPhones} ai={ai} onAi={onAi} onAiOff={() => void onAiOff()} onRename={onRename} onPin={onPin} />
+          <SettingsPage admin={admin && !settings.denied} owner={owner} now={now} hubName={info?.name ?? t("Hubben")} version={hubState.version} meetScope={settings.scope} automation={automation} onAutomation={settings.onAutomation} onDay={settings.onDay} phones={settings.phones} onPhones={settings.onPhones} ai={ai} onAi={onAi} onAiOff={() => void onAiOff()} onRename={onRename} onPin={onPin}
+            defaultLanguage={info?.default_language} onDefaultLanguage={onDefaultLanguage} />
         )}
         {!byLeader && (isDrift(page) || page === "installningar") && notice}
       </main>

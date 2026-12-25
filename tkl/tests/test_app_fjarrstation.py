@@ -311,6 +311,23 @@ def test_the_outside_tkl_connects_with_has_the_catalogue(client: TestClient) -> 
     assert [(a.code, a.default) for a in outside.automats] == [("A3", True), ("L1", False)]
 
 
+def test_the_overview_follows_a_local_lever_without_a_route(
+    client: TestClient, hub: PretendHub, home: Place
+) -> None:
+    """FR48: moving just one switch is enough to send the new drawing, once."""
+    step(client)
+    assert home.state is not None and not home.state.locked
+    before = home.state.gaps
+    assert before
+    total = len(hub.sent(station.Action.ROUTE_STATE))
+    assert TklAnswer.model_validate(client.post(S + "/lever", json={"switch": "1"}).json()).accepted
+    step(client)
+    assert home.state.gaps and home.state.gaps != before
+    assert not home.state.locked
+    step(client)
+    assert len(hub.sent(station.Action.ROUTE_STATE)) == total + 1
+
+
 def test_offer_withdraw_accept_and_take_back(
     client: TestClient, hub: PretendHub, home: Place
 ) -> None:

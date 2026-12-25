@@ -9,15 +9,12 @@
 // request with Godkänn and Neka, and Klara att skicka each station's list, moved with ▲ ▼ and
 // marked Skickat, as the clearer's box in Ställverket.
 import type { KeyboardEvent, ReactNode } from "react";
-import { clockText, COLOURS, localAsks, myRoutes, partAsks, partRings, pieceColour, pieceWidth, readyLists, readyStep, readyText, reasonText, routeLabel, routeOf, routesFrom, SKIN, timeLeft, type Choice, type Drawn, type DrawnSignal, type DrawnStation, type Hit, type Sent, sentState } from "./fjarr";
+import { clockText, COLOURS, localAsks, myRoutes, NUMBER_SIZE, partAsks, partRings, pieceColour, pieceWidth, readyLists, readyStep, readyText, reasonText, routeLabel, routeOf, routesFrom, SKIN, timeLeft, type Choice, type Drawn, type DrawnSignal, type DrawnStation, type Hit, type Sent, sentState } from "./fjarr";
 import type { Fjarr } from "./fjarrapi";
 import type { Shape } from "./skal";
 import { t } from "./i18n";
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
-/** The train numbers in 95's font and weight, a size up from the station's picture: the overview's
- * cells are smaller than the station picture's. */
-const NUMBER = SKIN.numbers.size * 1.25;
 
 function placed(shapes: Shape[], x: number, y: number, towards: 1 | -1, key: string): ReactNode[] {
   return shapes.map((shape, i) => {
@@ -79,8 +76,25 @@ function Signal({ station, signal, onHit }: { station: DrawnStation; signal: Dra
   );
 }
 
-function Station({ station, onHit, onCode }: { station: DrawnStation; onHit: (hit: Hit) => void; onCode?: (place: string, code: string, on: boolean, local: boolean) => void }) {
+/** FR48. Only shorten the visible stroke. Its hit area, numbers and colours stay where they were.
+ * Apply skin 95's gap along a diagonal too, including a short stroke with a switch at each end. */
+function stroke(gaps: DrawnStation["gaps"], id: string, x1: number, y1: number, x2: number, y2: number) {
+  const end = gaps?.[id];
+  const length = Math.hypot(x2 - x1, y2 - y1);
+  if (!end || !length) return { x1, x2, y1, y2 };
+  const fraction = Math.min(SKIN.gap / length, 0.45);
+  const a = end === "left" || end === "both" ? fraction : 0;
+  const b = end === "right" || end === "both" ? fraction : 0;
+  return {
+    x1: x1 + (x2 - x1) * a, x2: x2 - (x2 - x1) * b,
+    y1: y1 + (y2 - y1) * a, y2: y2 - (y2 - y1) * b,
+    "data-gap": a || b ? end : undefined,
+  };
+}
+
+function Station({ station, onHit, onCode, stale }: { station: DrawnStation; stale: boolean; onHit: (hit: Hit) => void; onCode?: (place: string, code: string, on: boolean, local: boolean) => void }) {
   const top = station.y - 1.5;
+  const gaps = stale ? undefined : station.gaps;
   const canSwitch = station.mine && !!onCode;
   return (
     <g className="fj-station" data-place={station.place} data-mode={station.mode} data-mine={station.mine ? "ja" : undefined}>
@@ -136,10 +150,7 @@ function Station({ station, onHit, onCode }: { station: DrawnStation; onHit: (hi
           className={l.state === "chosen" ? "fj-blink" : undefined}
           data-piece={l.id}
           data-state={l.state}
-          x1={l.x1}
-          y1={l.y1}
-          x2={l.x2}
-          y2={l.y2}
+          {...stroke(gaps, l.id, l.x1, l.y1, l.x2, l.y2)}
           stroke={pieceColour(l.state)}
           strokeWidth={pieceWidth(l.state)}
         />
@@ -148,7 +159,7 @@ function Station({ station, onHit, onCode }: { station: DrawnStation; onHit: (hi
         const work = () => onHit({ kind: "track", place: station.place, piece: track.id, track: track.track });
         return (
           <g key={track.id}>
-            <line className={track.state === "chosen" ? "fj-blink" : undefined} data-piece={track.id} data-track={track.track ?? undefined} data-state={track.state} x1={track.x1} x2={track.x2} y1={track.y} y2={track.y} stroke={pieceColour(track.state)} strokeWidth={pieceWidth(track.state)} />
+            <line className={track.state === "chosen" ? "fj-blink" : undefined} data-piece={track.id} data-track={track.track ?? undefined} data-state={track.state} {...stroke(gaps, track.id, track.x1, track.y, track.x2, track.y)} stroke={pieceColour(track.state)} strokeWidth={pieceWidth(track.state)} />
             {track.label ? (
               <text x={track.labelX} y={track.y - 0.32} fill={SKIN.trackName} fontSize={0.62} textAnchor="middle" fontFamily={SKIN.font}>
                 {track.label}
@@ -170,7 +181,7 @@ function Station({ station, onHit, onCode }: { station: DrawnStation; onHit: (hi
         })}
       {station.numbers.map((n) => (
         <text
-          key={`${n.text}${n.x}`}
+          key={`${n.text}:${n.x}:${n.y}`}
           data-number={n.text}
           data-expected={n.expected ? "ja" : "nej"}
           x={n.x}
@@ -179,7 +190,7 @@ function Station({ station, onHit, onCode }: { station: DrawnStation; onHit: (hi
           fill={n.expected ? (SKIN.numbers.green ?? SKIN.numbers.red) : SKIN.numbers.red}
           fontFamily={SKIN.numbers.font}
           fontWeight={SKIN.numbers.weight}
-          fontSize={NUMBER}
+          fontSize={n.size}
           stroke={SKIN.numbers.edge ?? undefined}
           strokeWidth={0.02}
         >
@@ -192,7 +203,8 @@ function Station({ station, onHit, onCode }: { station: DrawnStation; onHit: (hi
 
 /** The picture itself, in cells: a station's grid cell is one unit. */
 export function FjarrbildView({ drawn, onHit, onCode, stale = false }: { drawn: Drawn; onHit: (hit: Hit) => void; onCode?: (place: string, code: string, on: boolean, local: boolean) => void; stale?: boolean }) {
-  return (
+  const extra = drawn.stations.flatMap((s) => s.below.map((number) => ({ ...number, name: s.name, place: s.place })));
+  const picture = (
     <svg className={`fjarrbild${stale ? " gammal-bild" : ""}`} viewBox={`${r2(drawn.x0)} 0 ${r2(drawn.width)} ${r2(drawn.height)}`} role="group" aria-label={t("Fjärrbilden")} preserveAspectRatio="xMidYMin meet">
       <rect x={drawn.x0} y={0} width={drawn.width} height={drawn.height} fill={SKIN.ground} />
       {drawn.lines.map((line) => (
@@ -218,7 +230,7 @@ export function FjarrbildView({ drawn, onHit, onCode, stale = false }: { drawn: 
             />
           ) : null}
           {line.number ? (
-            <text data-number={line.number.text} x={line.number.x} y={line.number.y} textAnchor="middle" fill={SKIN.numbers.red} fontFamily={SKIN.numbers.font} fontWeight={SKIN.numbers.weight} fontSize={NUMBER}>
+            <text data-number={line.number.text} x={line.number.x} y={line.number.y} textAnchor="middle" fill={SKIN.numbers.red} fontFamily={SKIN.numbers.font} fontWeight={SKIN.numbers.weight} fontSize={NUMBER_SIZE}>
               {line.number.text}
             </text>
           ) : null}
@@ -230,9 +242,23 @@ export function FjarrbildView({ drawn, onHit, onCode, stale = false }: { drawn: 
         </g>
       ))}
       {drawn.stations.map((s) => (
-        <Station key={s.place} station={s} onHit={onHit} onCode={onCode} />
+        <Station key={s.place} station={s} stale={stale} onHit={onHit} onCode={onCode} />
       ))}
     </svg>
+  );
+  if (!extra.length) return picture;
+  return (
+    <>
+      {picture}
+      <ul className={`fj-fler-tag${stale ? " gammal-bild" : ""}`} aria-label={t("Tågnummer")}>
+        {extra.map((n, i) => (
+          <li key={`${n.place}:${n.track}:${n.text}:${i}`}>
+            {n.name} · {t("spår {track}", { track: n.track })} · {n.expected ? t("På väg hit") : t("På spåret")}{" "}
+            <b className="tm-mono" style={{ color: n.expected ? SKIN.numbers.green ?? SKIN.numbers.red : SKIN.numbers.red }}>{n.text}</b>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 
@@ -419,7 +445,7 @@ export function Vantar({ fjarr, choice, sent, notices, heardAt, now, busy, onLay
           {chosen ? (
             <>
               <span>
-                <b>{routeLabel(chosen, choice.route ?? "")}</b> {t("vid {name}", { name: name(choice.place) })} <span className="chip fj-blinkar">{t("blinkar")}</span>
+                <b>{routeLabel(chosen, choice.route ?? "")}</b> {t("vid {name}", { name: name(choice.place) })} <span className="chip fj-vald">{t("Vald väg")}</span>
               </span>
               <span className="tm-fyll" />
               <button type="button" className="primar" disabled={busy} onClick={onLay}>

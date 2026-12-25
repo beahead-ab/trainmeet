@@ -179,8 +179,11 @@ export function UnknownView({
   }
   const newVehicle = `${PATHS.newVehicle}?tagg=${encodeURIComponent(uid)}`;
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-  const hits = (vehicles ?? []).filter((vehicle) => words.every((word) => `${title(t, vehicle)} ${vehicle.number ?? ""} ${vehicle.operator ?? ""}`.toLowerCase().includes(word)));
-  const picked = (vehicles ?? []).find((vehicle) => vehicle.id === chosen);
+  const hits = (vehicles ?? [])
+    .filter((vehicle) => words.every((word) => `${title(t, vehicle)} ${vehicle.number ?? ""} ${vehicle.operator ?? ""}`.toLowerCase().includes(word)))
+    .slice(0, SHOWN);
+  // Only a choice with a visible radio button can be offered for confirmation (CAT-83).
+  const picked = hits.find((vehicle) => vehicle.id === chosen);
   return (
     <div className="cat-smal">
       <span className="cat-taggikon" aria-hidden="true">
@@ -200,7 +203,7 @@ export function UnknownView({
       {vehicles && vehicles.length > 0 ? (
         <fieldset className="cat-valkort">
           <legend className="cat-dold">{t("chooseVehicle")}</legend>
-          {hits.slice(0, SHOWN).map((vehicle) => {
+          {hits.map((vehicle) => {
             const current = tagIn(vehicle, uid);
             const waits = vehicle.id === pending?.vehicle_id;
             return (
@@ -253,8 +256,33 @@ export function UnknownView({
   );
 }
 
-export function TagPage({ ctx, uid, account }: { ctx: Ctx; uid: string; account: Account | null }) {
-  const { t } = ctx;
+// These reads may be retried. Never repeat a link, replacement or message on a timeout.
+function readTag(load: (signal: AbortSignal) => Promise<void>, failed: (failure: unknown) => void) {
+  const request = new AbortController();
+  const timer = window.setTimeout(() => request.abort(), 15_000);
+  let current = true;
+  load(request.signal)
+    .catch(failure => {
+      if (current) failed(failure);
+      request.abort();
+    })
+    .finally(() => window.clearTimeout(timer));
+  return () => {
+    current = false;
+    window.clearTimeout(timer);
+    request.abort();
+  };
+}
+
+export function TagPage({ ctx, uid, account, retryFleets }: {
+  ctx: Ctx;
+  uid: string;
+  account: Account | null;
+  retryFleets?: () => void;
+}) {
+  const { t, workIn, fleets, replace } = ctx;
+  const [attempt, setAttempt] = useState(0);
+  const [unread, setUnread] = useState<{ failure: unknown } | null>(null);
   const [found, setFound] = useState<Lookup | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingState["pending"]>(null);
@@ -263,64 +291,49 @@ export function TagPage({ ctx, uid, account }: { ctx: Ctx; uid: string; account:
   const [ask, setAsk] = useState<Ask>(null);
   const [told, setTold] = useState(false);
 
+  // Shell creates a new translator on each render. A change of language or the arrival
+  // of the fleet list must not count as another tap (CAT-98).
   useEffect(() => {
-    api.lookup(uid).then(
-      (answer) => {
-        // The card opens in the fleet it is in: the person's own, or the one shared (#49).
-        if (answer.outcome === "mine") ctx.workIn?.(null);
-        if (answer.outcome === "fleet") ctx.workIn?.(answer.owner);
-        setFound(answer);
-      },
-      (failure) => setError(problemText(t, failure)),
-    );
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per tag
-  }, [uid, t]);
+    if (found) return;
+    return readTag(async signal => {
+      const answer = await api.lookup(uid, signal);
+      signal.throwIfAborted();
+      if (answer.outcome === "mine") workIn?.(null);
+      if (answer.outcome === "fleet") workIn?.(answer.owner);
+      setFound(answer);
+    }, failure => setUnread({ failure }));
+  }, [uid, workIn, found, attempt]);
 
-  // An unknown tag can be waited for in the person's own fleet or in a club's where they have
-  // the owner's right (C39). The latest wait wins, and its fleet is worked in.
-  const tagFleets = (ctx.fleets ?? []).slice(1).filter((f) => f.right === "owner").map((f) => f.owner);
-  const fleetKey = tagFleets.join(",");
   const unknown = found?.outcome === "unknown";
   const tagUid = (found?.outcome === "unknown" ? found.tag_uid : null) ?? uid;
   useEffect(() => {
-    if (!account || !unknown) return;
-    let gone = false;
-    const asks = [null, ...tagFleets].map((fleet) =>
-      api.pending(fleet).then(
-        (state) => (state.pending ? { fleet, pending: state.pending } : null),
-        () => null,
-      ),
-    );
-    Promise.all(asks).then((answers) => {
-      if (gone) return;
+    if (!account || !unknown || !fleets) return;
+    // The latest wait wins (CAT-94, C39). A missing answer cannot be treated as no wait.
+    const clubs = fleets.slice(1).filter(f => f.right === "owner").map(f => f.owner);
+    return readTag(async signal => {
+      const answers = await Promise.all([null, ...clubs].map(async fleet => {
+        const { pending } = await api.pending(fleet, signal);
+        return pending && { fleet, pending };
+      }));
+      signal.throwIfAborted();
       const latest = answers
-        .filter((answer) => answer !== null)
+        .filter(answer => answer !== null)
         .sort((a, b) => b.pending.expires_at.localeCompare(a.pending.expires_at))[0];
-      if (latest) ctx.workIn?.(latest.fleet);
+      if (latest) workIn?.(latest.fleet);
       const waits = latest?.pending ?? null;
+      const list = await api.vehicles({}, signal);
+      signal.throwIfAborted();
+      const choices = linkable(list.vehicles, tagUid, waits);
       setPending(waits);
-      // Read after workIn: the vehicles are those of the fleet that waits for the tag.
-      return api.vehicles().then(
-        (list) => {
-          if (gone) return;
-          const choices = linkable(list.vehicles, tagUid, waits);
-          setVehicles(choices);
-          setChosen(choices[0]?.id ?? null);
-        },
-        () => (gone ? undefined : setVehicles([])),
-      );
-    });
-    return () => {
-      gone = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- per person and their fleets
-  }, [account, unknown, fleetKey]);
+      setVehicles(choices);
+      setChosen(choices[0]?.id ?? null);
+    }, failure => setUnread({ failure }));
+  }, [account, unknown, fleets, tagUid, workIn, attempt]);
 
   useEffect(() => {
     // Mine: the card opens directly (CAT-99), at its own address, in place of the tag's.
-    if (found?.outcome === "mine" || found?.outcome === "fleet") ctx.replace?.(vehiclePath(found.vehicle_id));
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per answer
-  }, [found]);
+    if (found?.outcome === "mine" || found?.outcome === "fleet") replace?.(vehiclePath(found.vehicle_id));
+  }, [found, replace]);
 
   const doLink = async (vehicle: Vehicle, replace: VehicleTag | null) => {
     try {
@@ -332,8 +345,22 @@ export function TagPage({ ctx, uid, account }: { ctx: Ctx; uid: string; account:
     }
   };
 
-  if (error && !found) return <ErrorLine text={error} />;
-  if (!found) return <p className="cat-laddar">{t("loading")}</p>;
+  const missingFleets = account && unknown && fleets === null;
+  if (unread || missingFleets) {
+    const retry = () => {
+      if (missingFleets) retryFleets?.();
+      setUnread(null);
+      setAttempt(n => n + 1);
+    };
+    return (
+      <section className="tm-kort cat-tomt">
+        <h1>{t("tagTitle")}</h1>
+        <ErrorLine text={unread?.failure instanceof ApiError ? problemText(t, unread.failure) : t("tagReadFailed")} />
+        <button type="button" className="tm-knapp" onClick={retry}>{t("retryPlaces")}</button>
+      </section>
+    );
+  }
+  if (!found || (account && unknown && !vehicles)) return <p className="cat-laddar">{t("loading")}</p>;
   if (found.outcome === "mine" || found.outcome === "fleet") return <VehicleCardPage ctx={ctx} id={found.vehicle_id} />;
   if (found.outcome === "shared" || found.outcome === "private") {
     return (
@@ -376,7 +403,12 @@ export function TagPage({ ctx, uid, account }: { ctx: Ctx; uid: string; account:
           const vehicle = await api.vehicle(pending.vehicle_id);
           const current = tagIn(vehicle, tagUid);
           // Ersätt tagg on the card carried the link seen there (CAT-89).
-          setAsk({ vehicle, replace: current && current.assignment === pending.replace ? current : null });
+          if ((current?.assignment ?? null) !== pending.replace) {
+            setChosen(null);
+            setError(t("problem_tag_changed"));
+            return;
+          }
+          setAsk({ vehicle, replace: current ?? null });
         } catch (failure) {
           setError(problemText(t, failure));
           if (failure instanceof ApiError && failure.code === "not_found") setPending(null);

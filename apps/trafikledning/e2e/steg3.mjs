@@ -97,6 +97,7 @@ try {
   const phone = await second.newPage();
   const otherPin = String((Number(pin) % 900000) + 100000);
   await phone.goto("/");
+  await phone.getByRole("heading", { name: "Hubbens namn", exact: true }).waitFor();
   await phone.locator("#pin").fill(otherPin);
   await phone.locator("#pin-again").fill(otherPin);
   await phone.locator("#hub-name").fill("Ett annat namn");

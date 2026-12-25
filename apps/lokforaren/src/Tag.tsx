@@ -454,6 +454,8 @@ export function TjanstKort({ lok, state, now, initialPackage }: { lok: Lok; stat
   const isMine = Boolean(me?.service && refKey(me.service.service) === refKey(offer.service));
   const paper = isMine ? lok.paperOf(offer) : state.paper;
   const takenByOther = offer.taken && !isMine;
+  const hasOriginal = offer.service.kind === "duty" &&
+    Boolean(pkg?.duties?.find(duty => duty.id === offer.service.id)?.original_sha256);
   // Instead of the paper that waits for Trafikledningen (LF16): the paper is let go.
   const instead = !isMine && me?.service?.paper === "waiting";
   const back = () => lok.navigate(isMine ? "korplan" : instead || state.comparison ? "papper" : "tag");
@@ -507,8 +509,7 @@ export function TjanstKort({ lok, state, now, initialPackage }: { lok: Lok; stat
               {Icon.chevron}
             </button>
           </li>
-          {isMine && me?.assignment && offer.service.kind === "duty" &&
-            pkg?.duties?.find(duty => duty.id === offer.service.id)?.original_sha256 && (
+          {isMine && me?.assignment && hasOriginal && (
               <li>
                 <a href={"/api/drift/1/drivers/original.pdf?assignment=" + encodeURIComponent(me.assignment)} download="koruppdrag.pdf">
                   {Icon.paper}
@@ -540,6 +541,9 @@ export function TjanstKort({ lok, state, now, initialPackage }: { lok: Lok; stat
       </div>
       <section ref={details} className="lok-hela" id="lok-hela" aria-label={text.readAll} tabIndex={-1}>
         {!pkg && me?.driver.id && <p className="lok-upplysning" role="status">{text.loadingPlan}</p>}
+        {hasOriginal && !isMine && !takenByOther && !offer.done && !state.planUnavailable && (
+          <p className="lok-not">{text.originalAfterClaim}</p>
+        )}
         <Fordon pkg={pkg} offer={offer} text={text} />
         <Tidtabell pkg={pkg} offer={offer} paper={isMine ? me?.paper : null} text={text} />
         {line}

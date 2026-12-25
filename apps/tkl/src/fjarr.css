@@ -42,6 +42,15 @@ main.tkl.fjarr-sida {
   border: 1px solid #2a2d30;
   padding: 6px;
 }
+/* Panning stays within the picture. Keep the codes, offers and route buttons in view. */
+.fj-bild.fj-forstorad {
+  overflow: auto;
+  max-height: 65vh;
+}
+.fj-forstorad svg.fjarrbild {
+  min-width: max(150%, var(--fj-bredd));
+  max-height: none;
+}
 svg.fjarrbild {
   display: block;
   width: 100%;
@@ -49,7 +58,17 @@ svg.fjarrbild {
   max-height: calc(100vh - 230px);
   user-select: none;
 }
-.fj-bild svg.gammal-bild {
+.fj-fler-tag {
+  display: flex;
+  gap: 6px 24px;
+  flex-wrap: wrap;
+  margin: 8px 0 0;
+  padding: 4px 8px;
+  list-style: none;
+  color: #fff;
+  overflow-wrap: anywhere;
+}
+.fj-bild .gammal-bild {
   opacity: 0.6;
 }
 .fj-bild + .fj-automater,
@@ -92,9 +111,15 @@ svg.fjarrbild .fj-klick:focus-visible {
     opacity: 0.12;
   }
 }
-svg.fjarrbild .fj-blink,
-.fj-blinkar {
+/* Only the track flashes. The message and the command stay readable throughout. */
+svg.fjarrbild .fj-blink {
   animation: fj-blink 0.9s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  svg.fjarrbild .fj-blink {
+    animation: none;
+    stroke-dasharray: 0.45 0.18;
+  }
 }
 .fj-tecken {
   display: flex;

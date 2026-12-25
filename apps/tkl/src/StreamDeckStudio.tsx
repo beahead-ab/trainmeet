@@ -45,7 +45,7 @@ import {
 } from "./api";
 import { DeckKey as DeckKeyFace, hidApi } from "./Deck.tsx";
 import { REMOTE_ROLE } from "./deck";
-import { connect, hasHid, notConnected, NOT_HERE, OWNED, type HidDeck } from "./deckhid";
+import { connect, hasHid, notConnected, browserSupport, usbConnection, type HidDeck } from "./deckhid";
 import { PanelView } from "./Sparplan.tsx";
 import {
   ACTION_NAMES,
@@ -54,14 +54,14 @@ import {
   checkText,
   connectionText,
   deckChange,
-  DEFAULT_GESTURE,
+  defaultGestures,
   dropped,
   edited,
   freeCell,
   fullKey,
-  GROUPS,
+  groupLabels,
   HOLD,
-  HOLDS,
+  holdLabels,
   keyId,
   keyWords,
   MODE_NAMES,
@@ -79,8 +79,8 @@ import {
   removed,
   routeKey,
   sizeOfModel,
-  SLEEPS,
-  SUGGESTIONS,
+  sleepLabels,
+  suggestionLabels,
   TYPE_NAMES,
   whereToCheck,
   type Dragged,
@@ -95,7 +95,7 @@ const POLL_MS = 400;
 const DECKS_MS = 3000;
 const SHOWN_PROBLEMS = 20;
 
-export const TABS: [Tab, string][] = [
+export const tabLabels = (): [Tab, string][] => [
   ["sidor", t("Sidor")],
   ["deck", t("Deck")],
   ["prova", t("Prova")],
@@ -358,7 +358,7 @@ function Knappar({ studio, filter, listed, onFilter, onChooseButton }: SidorProp
       <h2>{t("Knappar")}</h2>
       <input aria-label={t("Sök bland stationens vägar och funktioner")} placeholder={t("21, spår 3, lös ut")} value={filter} onChange={(e) => onFilter(e.target.value)} />
       <p className="liten">{t("Dra en knapp till decket, eller välj den och klicka en ruta.")}</p>
-      {GROUPS.map(([group, title]) => {
+      {groupLabels().map(([group, title]) => {
         const rows = buttons.map((b, i) => [b, i] as const).filter(([b]) => b.group === group && (!wanted || `${b.text} ${b.where}`.toLowerCase().includes(wanted)));
         if (!rows.length) return null;
         return (
@@ -408,7 +408,7 @@ function Properties({ studio, page, chosen, busy, onEdit, onRemove }: SidorProps
   const press = fixed ? undefined : PRESS[key.type];
   const hold = fixed ? undefined : HOLD[key.type];
   const locked = busy || fixed;
-  const gesture = DEFAULT_GESTURE[key.type];
+  const gesture = defaultGestures()[key.type];
   const choice = (title: string, value: string | null | undefined, allowed: typeof press, fallback: string | undefined, field: "press" | "hold") => (
     <label>
       {title}
@@ -530,7 +530,7 @@ function Footer(props: SidorProps & { pedal: boolean }) {
           </button>
           <span className="sds-foresla">
             {t("Föreslå sidan:")}
-            {SUGGESTIONS.map(([rule, name]) => (
+            {suggestionLabels().map(([rule, name]) => (
               <button key={rule} type="button" disabled={busy} onClick={() => props.onSuggest(rule)}>
                 {name}
               </button>
@@ -653,7 +653,7 @@ export function DeckTab(props: DeckTabProps) {
         </div>
         {decks?.usb ? <p className="liten">{t("TKL sköter deck över USB på den här datorn. Ett deck som sitter i USB kopplas in av sig självt.")}</p> : null}
         {decks?.usb_problem ? <p className="fel-text liten">{decks.usb_problem}</p> : null}
-        {!props.hid && !decks?.usb ? <p className="liten">{NOT_HERE}</p> : null}
+        {!props.hid && !decks?.usb ? <p className="liten">{browserSupport()}</p> : null}
         {props.said.map((line, i) => (
           <p key={i} className="liten" role="status">
             {line}
@@ -686,7 +686,7 @@ export function DeckTab(props: DeckTabProps) {
                     <td className="tm-mono liten">{d.serial}</td>
                     <td>
                       <span className={`tm-chip ${how.on ? "gron" : "gul"}`}>{how.text}</span>{" "}
-                      {d.connection === "usb" ? <span className="liten">{OWNED}</span> : null}
+                      {d.connection === "usb" ? <span className="liten">{usbConnection()}</span> : null}
                       {!d.tried ? <span className="tm-chip gul">{t("Inte provad")}</span> : null}
                     </td>
                     <td>
@@ -748,7 +748,7 @@ function DeckSettingsView({ deck, decks, pages, busy, onChange, onForget }: Deck
       <label>
         {t("Håll in räknas efter")}
         <select aria-label={t("Hålltid")} value={s?.hold ?? "normal"} disabled={busy} onChange={(e) => set({ hold: e.target.value as DeckChange["hold"] })}>
-          {HOLDS.map(([value, name]) => (
+          {holdLabels().map(([value, name]) => (
             <option key={value} value={value}>
               {name}
             </option>
@@ -758,7 +758,7 @@ function DeckSettingsView({ deck, decks, pages, busy, onChange, onForget }: Deck
       <label>
         {t("Släck decket")}
         <select aria-label={t("Släckning")} value={s?.sleep ?? 0} disabled={busy} onChange={(e) => set({ sleep: Number(e.target.value) })}>
-          {SLEEPS.map(([value, name]) => (
+          {sleepLabels().map(([value, name]) => (
             <option key={value} value={value}>
               {name}
             </option>
@@ -809,7 +809,11 @@ export type ProvaTabProps = {
   onGo: (page: number, cell: number) => void;
 };
 
-export const RESULT: Record<string, string> = { gick: t("Gick"), nej: t("Nej"), inget: t("Inget") };
+export const RESULT: Record<string, string> = {
+  get gick() { return t("Gick"); },
+  get nej() { return t("Nej"); },
+  get inget() { return t("Inget"); },
+};
 
 export function ProvaTab({ roles = [], part = null, onRole, size, sizes, prova, pages, favourites, onSize, onStart, onStop, onGo }: ProvaTabProps) {
   const running = !!prova?.running;
@@ -1325,7 +1329,7 @@ export function StreamDeckStudio({ calls = api }: { calls?: Calls }) {
         <p className="liten">{t("Profilerna följer stationspaketet. Decket gör inget som panelen inte kan. Förvalet räknas fram ur stationen, och ändringarna här läggs på det (SD39, SD40).")}</p>
       </div>
       <nav className="sds-flikrad" role="tablist" aria-label="Stream Deck">
-        {TABS.map(([key, name]) => (
+        {tabLabels().map(([key, name]) => (
           <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}>
             {name}
           </button>

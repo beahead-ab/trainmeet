@@ -74,8 +74,18 @@ describe("an empty Catalog", () => {
     expect(html).toContain(">Svenska<");
   });
 
-  it("says so when Catalog does not answer", () => {
-    expect(render({ offline: true, session: null })).toContain('role="alert"');
+  it("explains the internet requirement and offers a fresh read (CAT-41)", () => {
+    const failed = render({ offline: true, session: null });
+    expect(failed).toContain('role="alert"');
+    expect(failed).toContain("Du behöver internet");
+    expect(failed).toContain("Hämta inloggningen igen");
+    expect(failed).not.toContain("utloggad");
+    expect(render({ page: "help", language: "en" })).toContain("internet connection");
+    expect(render({ offline: true, logoutUnknown: "id", session: null })).toContain("Kontrollera även TrainMeet ID");
+    const busy = render({ offline: true, checking: true, logoutUnknown: "trial", session: null });
+    expect(busy).toContain("innan du lämnar enheten");
+    expect(busy).toContain("Kontrollerar inloggningen");
+    expect(busy).toContain('aria-disabled="true"');
   });
 
   it("has a skip link to the main area", () => {
@@ -87,6 +97,14 @@ describe("an empty Catalog", () => {
 
 describe("the app switcher", () => {
   const t = (key: Parameters<typeof text>[1]) => text("sv", key);
+
+  it("links to Lokföraren on the Hub only with the role from ID (KONTO-38)", () => {
+    const driver = (apps: ReturnType<typeof switcherApps>) => apps.find((a) => a.product === "LOKFÖRAREN");
+    expect(driver(switcherApps(t, "catalog.trainmeet.se", ["driver"]))?.href).toBe("https://hub.trainmeet.se/lokforaren/");
+    expect(driver(switcherApps(t, "catalog.trainmeet.se", ["catalog", "id"]))).toBeUndefined();
+    expect(driver(switcherApps(t, "catalog.trainmeet.se", null))?.href).toBeUndefined();
+    expect(driver(switcherApps(t, "private.example.org", ["driver"]))?.href).toBeUndefined();
+  });
 
   it("has the seven apps as drawn, with links to the other hosted apps", () => {
     const apps = switcherApps(t, "catalog.trainmeet.se");

@@ -509,6 +509,30 @@ async function falt(page) {
   check(next === await current(2), "Vi kom inte tillbaka till det andra fältet.");
   await panel.locator('[data-start="1/1"]').waitFor();
   await panel.locator('[data-goal="1/11"]').waitFor();
+  // The engine's plan is taller than the screen grid. Moving along a
+  // field must reveal both ends of the drawing without losing the route.
+  const overview = page.getByRole("button", { name: "Översikt av hela stationen" });
+  check(before.plan.panel.height > 45, "Provet behöver en högre spårplan än skärmen.");
+  for (const [width, height] of [[320, 568], [390, 844], [768, 1024], [1920, 1080]]) {
+    await page.setViewportSize({ width, height });
+    await field(2).click();
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Sidan blev bredare än skärmen.");
+    const steps = await frame.evaluate(div => Math.ceil(div.scrollHeight / (0.8 * div.clientHeight)));
+    for (const key of ["ArrowDown", "ArrowUp"]) {
+      for (let i = 0; i < steps; i++) await overview.press(key);
+      await page.waitForFunction(bottom => {
+        const div = document.querySelector(".stv-ram:has(svg.stv-panel)");
+        const box = document.querySelector(".stv-oversikt svg").viewBox.baseVal;
+        const seen = document.querySelector(".stv-oversikt rect").getBBox();
+        return seen.height > 0 && seen.height < box.height && (bottom
+          ? Math.abs(div.scrollTop + div.clientHeight - div.scrollHeight) <= 1 && Math.abs(seen.y + seen.height - box.y - box.height) <= 1
+          : div.scrollTop <= 1 && Math.abs(seen.y - box.y) <= 1);
+      }, key === "ArrowDown");
+      if (key === "ArrowDown") await screenshot(page, `falt-nederkant-${width}`);
+    }
+    await panel.locator('[data-start="1/1"]').waitFor();
+    await panel.locator('[data-goal="1/11"]').waitFor();
+  }
   check((await read()).revision === before.revision, "Ett fältval ändrade stationen.");
   await page.setViewportSize(size);
 }

@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { DrawingJob, DrawingQuestion, DrawingRead, Upload } from "./api";
 import { UploadView, type UploadProps } from "./LaddaUpp.tsx";
-import { inOrder, OFFLINE, open, priceText, summaryText, wayIn } from "./laddaupp";
+import { inOrder, uploadUnavailable, open, priceText, summaryText, wayIn } from "./laddaupp";
 import { Canvas, WaysIn } from "./Rita.tsx";
 import { changed, confirm, confirmAll, editor, proposals, proposed, READ, undo, type FullDrawing } from "./rita";
 import { provby } from "./ritaprov";
@@ -88,7 +88,7 @@ function props(change: Partial<UploadProps>): UploadProps {
 
 describe("Ladda upp ritning", () => {
   it("is grey without internet or a login with TrainMeet ID, with the reason, and Rita still works", () => {
-    expect(wayIn(null, false)).toEqual({ open: false, reason: OFFLINE });
+    expect(wayIn(null, false)).toEqual({ open: false, reason: uploadUnavailable() });
     const said = "Ladda upp ritning kräver inloggning med TrainMeet ID: logga in under Inställningar. Rita går alltid.";
     const grey = wayIn({ available: false, reason: said, job: null, underlay: null }, true);
     expect(grey).toEqual({ open: false, reason: said });

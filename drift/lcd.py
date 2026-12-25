@@ -42,9 +42,30 @@ def cells(value: str) -> str:
     return normalize("NFC", value)
 
 
+def _custom(char: str) -> bool:
+    return char in GLYPHS or not 32 <= ord(char) <= 126
+
+
+def display_code(code: str, room: int, plain: bool) -> str:
+    """Keep a station code whole whenever possible. Mark an omission explicitly.
+    On a second pass the keys, arrow and place sharing the display need the glyphs.
+    Never change the station identifier in the frame or the command."""
+    code = cells(code)
+    if room < 1:
+        return ""
+    prefix = code[:room]
+    for i, char in enumerate(prefix):
+        if _custom(char) and (plain or char not in GLYPHS):
+            prefix = prefix[:i]
+            break
+    if prefix == code:
+        return code
+    return prefix[: max(room - 3, 0)] + "." * min(room, 3)
+
+
 def custom_characters(lines: list[str]) -> list[str]:
     found = {char for line in lines for char in cells(line)}
-    return sorted(char for char in found if char in GLYPHS or not 32 <= ord(char) <= 126)
+    return sorted(char for char in found if _custom(char))
 
 
 def fits(lines: list[str]) -> bool:

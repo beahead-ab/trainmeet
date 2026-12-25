@@ -71,7 +71,10 @@ a {
 .tm-hoppa {
   position: absolute;
   left: 12px;
-  top: -60px;
+  /* The link can wrap at large text sizes. Hide its full height until Tab. */
+  bottom: 100%;
+  max-width: calc(100% - 24px);
+  overflow-wrap: anywhere;
   z-index: 50;
   padding: 10px 16px;
   border-radius: 10px;
@@ -81,6 +84,12 @@ a {
 }
 .tm-hoppa:focus {
   top: 12px;
+  bottom: auto;
+}
+/* Main follows the sticky header in normal flow. Jump to the top of
+   the page so even a multi-line header leaves the start of main in view. */
+:where(.tm-hoppa ~ main#innehall):target {
+  scroll-margin-block-start: 100vh;
 }
 /* The other language, in the page's foot. */
 .tm-sprak {

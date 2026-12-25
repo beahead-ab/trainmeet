@@ -5,7 +5,11 @@ import { browserStorage } from "./browserStorage";
 import { t } from "./i18n";
 
 export type Sounds = Record<Sound, boolean>;
-export const SOUND_NAMES: Record<Sound, string> = { request: t("Begäran"), coming: t("Tåg på väg hit"), alarm: t("Larm") };
+export const SOUND_NAMES: Record<Sound, string> = {
+  get request() { return t("Begäran"); },
+  get coming() { return t("Tåg på väg hit"); },
+  get alarm() { return t("Larm"); },
+};
 const LEGACY = "tkl-ljud";
 const ALL_ON: Sounds = { request: true, coming: true, alarm: true };
 

@@ -19,6 +19,7 @@ from fastapi.testclient import TestClient
 from hub.app import create_app
 from hub.build_info import BuildInfo
 from hub.tests.test_id_login import ISSUER, SETTINGS, PretendId
+from synk.stations import Stations
 from synk.tests.test_stations import outside, package
 
 ROUTE = "/api/sync/1/stations"
@@ -87,3 +88,100 @@ def test_a_token_the_hub_cannot_trust_owns_nothing(
         cloud.get(f"{ROUTE}/{station}/versions", headers={"Authorization": "Bearer x"}).status_code
         == 401
     )
+
+
+def test_an_old_login_cannot_save_after_account_removal(tmp_path: Path, pretend: PretendId) -> None:
+    """KONTO-31: ID can remove the account while TKL still has a valid access token.
+    Check with ID, also after a restart. Another user must still see their own stations."""
+    kim, sara = str(uuid.uuid4()), str(uuid.uuid4())
+    theirs = token(pretend, sara)
+    mine = token(pretend, kim)
+    calls = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/protocol/openid-connect/userinfo"):
+            calls.append(request.url.path)
+            if request.headers["authorization"] == theirs["Authorization"]:
+                return httpx.Response(200, json={"sub": sara})
+            return httpx.Response(401)
+        return pretend.handle(request)
+
+    def start() -> TestClient:
+        return TestClient(
+            create_app(
+                BuildInfo(version="0.1.0"),
+                preview_db=tmp_path / "p.db",
+                id_settings=SETTINGS,
+                id_http=httpx.Client(transport=httpx.MockTransport(handle)),
+            )
+        )
+
+    route = f"{ROUTE}/{outside()['station_id']}/versions?base=0"
+    with start() as cloud:
+        assert cloud.post(route, content=package(), headers=mine).status_code == 201
+        assert calls == []
+        assert Stations(tmp_path / "planering.sqlite3").remove_owner(kim) == 1
+        assert cloud.get(ROUTE, headers=mine).status_code == 401
+    with start() as again:
+        assert again.post(route, content=package(), headers=mine).status_code == 401
+        assert again.post(route, content=package(), headers=theirs).status_code == 201
+        assert len(again.get(ROUTE, headers=theirs).json()["stations"]) == 1
+    assert calls
+
+
+def test_removal_during_a_first_save_never_brings_the_station_back(
+    cloud: TestClient, pretend: PretendId, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    kim = str(uuid.uuid4())
+    route = f"{ROUTE}/{outside()['station_id']}/versions?base=0"
+    real_owner = Stations.owner
+    second = Stations(tmp_path / "planering.sqlite3")
+
+    def during(stations: Stations, station: str) -> str | None:
+        owner = real_owner(stations, station)
+        second.remove_owner(kim)
+        return owner
+
+    monkeypatch.setattr(Stations, "owner", during)
+    answer = cloud.post(route, content=package(), headers=token(pretend, kim))
+    assert answer.status_code == 409
+    assert second.owned(kim) == []
+
+
+@pytest.mark.parametrize("response", ["busy", "redirect", "wrong", "unknown"])
+def test_a_recheck_uses_only_id_and_never_accepts_another_person(
+    tmp_path: Path, pretend: PretendId, response: str
+) -> None:
+    person = str(uuid.uuid4())
+    before = token(pretend, person)
+    looked = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/protocol/openid-connect/userinfo"):
+            looked.append(request.url.host)
+            assert str(request.url) == f"{SETTINGS.internal}/protocol/openid-connect/userinfo"
+            assert request.headers["authorization"] == before["Authorization"]
+            if response == "busy":
+                raise httpx.ReadTimeout("ID")
+            if response == "redirect":
+                return httpx.Response(307, headers={"location": "https://example.org/"})
+            if response == "unknown":
+                return httpx.Response(503)
+            return httpx.Response(200, json={"sub": str(uuid.uuid4())})
+        return pretend.handle(request)
+
+    made = create_app(
+        BuildInfo(version="0.1.0"),
+        preview_db=tmp_path / "p.db",
+        id_settings=SETTINGS,
+        id_http=httpx.Client(transport=httpx.MockTransport(handle), follow_redirects=True),
+    )
+    stations = Stations(tmp_path / "planering.sqlite3")
+    stations.remove_owner(person)
+    with TestClient(made) as cloud:
+        route = f"{ROUTE}/{outside()['station_id']}/versions?base=0"
+        answer = cloud.post(route, content=package(), headers=before)
+        assert answer.status_code == (401 if response == "wrong" else 503)
+        assert before["Authorization"] not in answer.text
+        assert len(looked) == 1
+        assert stations.owned(person) == []

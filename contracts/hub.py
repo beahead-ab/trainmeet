@@ -13,7 +13,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, StringConstraints
 
-from contracts.common import Contract, Text
+from contracts.common import Contract, HubLanguage, Text
 from contracts.id import MeetRole
 
 PIN = Field(pattern=r"^[0-9]{6,12}$", description="6–12 siffror. Skrivs aldrig ut i loggen.")
@@ -21,6 +21,10 @@ PIN = Field(pattern=r"^[0-9]{6,12}$", description="6–12 siffror. Skrivs aldrig
 
 class HubInfo(Contract):
     name: Text
+    default_language: HubLanguage | None = Field(
+        default_factory=lambda: None,
+        description="Hubbens grundspråk, om ett har valts. Annars används webbläsarens språk.",
+    )
     set_up: bool = Field(description="Har hubben fått namn och PIN vid första start?")
     logged_in: bool
     admin: bool = Field(
@@ -129,6 +133,12 @@ class Rename(Contract):
     """På den här hubben (SYNK-07): hubbens namn, som det syns i sidhuvudet och för molnet."""
 
     name: str = Field(min_length=1, max_length=40)
+
+
+class LanguageChange(Contract, extra="forbid"):
+    """Grundspråk på den här hubben (SYNK-07, ST10). Tomt värde återgår till webbläsarens språk."""
+
+    language: HubLanguage | None
 
 
 class PinChange(Contract):

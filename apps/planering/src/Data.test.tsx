@@ -569,7 +569,9 @@ describe("Lägg till underlag", () => {
     expect(describePreview(preview)).toBe("2 tåg nya · 3 tåg ändrade · 1 sträcka borta · 5 tider ändrade · 1 fråga. 2 ändringar från Planering står kvar.");
     expect(describePreview({ ...preview, first: true, trains: { added: 228 }, places: { added: 12 }, sections: { added: 11 } } as unknown as ImportPreview)).toBe("Allt är nytt: 228 tåg, 12 driftplatser, 11 sträckor.");
     const html = renderToStaticMarkup(<Underlag meet="varnamo" onClose={go} onApplied={go} initial={{ name: "varnamo.json", state: "read", preview }} />);
-    expect(html).toContain("Tellurians plan · 228 tåg · 12 driftplatser · 11 sträckor");
+    expect(html).toContain("Planeringsfil · 228 tåg · 12 driftplatser · 11 sträckor");
+    expect(html).toContain("Planeringsfilen (JSON)");
+    expect(html).not.toContain("Tellurian");
     expect((html.match(/class="fylld"/g) ?? []).length).toBe(4);
     expect(html).toContain('id="apply" type="button" class="primar">Lägg in i utkastet');
     expect(renderToStaticMarkup(<Underlag meet="varnamo" onClose={go} onApplied={go} />)).toContain('id="apply" type="button" class="primar" disabled=""');
