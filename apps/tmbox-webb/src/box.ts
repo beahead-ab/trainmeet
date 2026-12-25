@@ -37,7 +37,8 @@ export function webDetails(frame: Frame | null): WebDetails | null {
 export function shownLines(frame: Frame | null, entry: string | null): string[] {
   if (!frame) return ["", ""];
   if (entry === null || !frame.entry?.lines) return frame.lines;
-  const rows = frame.entry.lines.map((line) => [...line]);
+  // A ring or diaeresis must not move the first digit one cell to the left.
+  const rows = frame.entry.lines.map((line) => [...line.normalize("NFC")]);
   const row = frame.entry.row ?? 0;
   const column = frame.entry.column ?? 5;
   const digits = entry.padEnd(frame.entry.max_length ?? 5, "_");
