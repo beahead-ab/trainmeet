@@ -156,7 +156,9 @@ function Waiting({ provbanan, hubName, session, frame, stale, onLeave }: BoxPage
         </p>
         {provbanan ? null : <p className="boxlage">Ansluten · trafikledningen ser boxen under Väntar</p>}
       </div>
-      <Display lines={displayLines(frame, null, null)} />
+      <div className="boxskarm">
+        <Display lines={displayLines(frame, null, null)} />
+      </div>
       <Steps provbanan={provbanan} />
       <footer className="boxfot">
         <a href={provbanan ? "/provbanan" : "/"}>{provbanan ? "Provbanan" : "Hubben"}</a>
