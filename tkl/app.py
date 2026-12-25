@@ -320,6 +320,7 @@ from contracts.cad import (
     StudioSourceKind,
 )
 from contracts.hub import Version
+from contracts.language import HEADER, EnglishAnswers
 from contracts.station_model import StationModel, StationPart
 from contracts.station_outside import StationOutside
 from contracts.sync import RelayWay, StationPackage, StationVersionInfo
@@ -357,6 +358,7 @@ from contracts.tkl import (
     TklDeckStatus,
     TklDeckSuggest,
     TklDeckTouch,
+    TklDeckView,
     TklDelaEdit,
     TklDelaState,
     TklDrawing,
@@ -439,6 +441,7 @@ from tkl import (
     track_plan,
 )
 from tkl.deck import deviations as deck_deviations
+from tkl.deck import english as deck_english
 from tkl.deck import logic as deck_logic
 from tkl.deck import look as deck_look
 from tkl.deck import remote as deck_remote
@@ -652,6 +655,8 @@ def create_app(
     app = FastAPI(
         title="TrainMeet TKL", version=VERSION, docs_url=None, redoc_url=None, lifespan=lifespan
     )
+    # The owner's own keys on a deck are sent back when they are saved, and so is the profile.
+    app.add_middleware(EnglishAnswers, kept={"deviations", "profile"})
     app.state.store = store
     if software.managed and program.read(software.directory).get("state") == "testing":
         # A candidate must actually open the old station and its roles before it can
@@ -4107,10 +4112,17 @@ def create_app(
         starting.append(usb.start)
         stopping.append(usb.stop)
 
+    def in_english(request: Request) -> bool:
+        """The page that asks is shown in English (ST10)."""
+        return request.headers.get(HEADER) == "en"
+
+    def deck_words(request: Request, view: TklDeckView) -> TklDeckView:
+        return deck_english.view(view) if in_english(request) else view
+
     def picture_answer(request: Request, tag: str, draw: Callable[[], bytes]) -> Response:
         """A picture with its ETag: the same picture again is a 304, so that a deck in the
         browser may ask after every change."""
-        headers = {"ETag": tag, "Cache-Control": "no-cache"}
+        headers = {"ETag": tag, "Cache-Control": "no-cache", "Vary": HEADER}
         if tag in request.headers.get("if-none-match", ""):
             return Response(status_code=304, headers=headers)
         return Response(draw(), media_type="image/png", headers=headers)
@@ -4150,6 +4162,8 @@ def create_app(
         """Ingen kontakt as a key (SD21): fetched once by a deck in the browser, which shows it
         on every key when TKL does not answer, never an old state."""
         face = deck_look.no_contact()
+        if in_english(request):
+            face = deck_english.face(face)
         tall = height or size
         tag = deck_render.key_etag(face, size, tall, 0)
         return picture_answer(
@@ -4205,7 +4219,7 @@ def create_app(
         same_site(request)
         no_store(response)
         found = unlocked(slot, session)
-        return deck_opened(found, serial, given).view.model_dump(mode="json")
+        return deck_words(request, deck_opened(found, serial, given).view).model_dump(mode="json")
 
     @routes.post("/deck/{serial}/close", status_code=204)
     def deck_close(
@@ -4223,12 +4237,16 @@ def create_app(
 
     @routes.get("/deck/{serial}")
     def deck_state(
-        serial: str, response: Response, slot: SlotCookie = None, session: SessionCookie = None
+        serial: str,
+        request: Request,
+        response: Response,
+        slot: SlotCookie = None,
+        session: SessionCookie = None,
     ) -> Any:
         """Every key's face for the deck now: the locked TKL shows only the clock (SD30)."""
         no_store(response)
         found, locked = deck_found(slot, session)
-        return deck_view(found, serial, locked).view.model_dump(mode="json")
+        return deck_words(request, deck_view(found, serial, locked).view).model_dump(mode="json")
 
     @routes.get("/deck/{serial}/key/{index}.png")
     def deck_key_picture(
@@ -4247,7 +4265,7 @@ def create_app(
         WebHID as over USB. `phase` 1 is a blinking key's other colour."""
         found, locked = deck_found(slot, session)
         shown = deck_shown(found, serial, locked)
-        faces = shown.view.keys
+        faces = deck_words(request, shown.view).keys
         face = faces[index] if index < len(faces) else deck_look.EMPTY
         tall = height or size
         tag = deck_render.key_etag(face, size, tall, phase)
@@ -4268,16 +4286,29 @@ def create_app(
     ) -> Response:
         """The touch strip of + and + XL (SD33, SD83): a segment per dial."""
         found, locked = deck_found(slot, session)
-        view = deck_shown(found, serial, locked).view
+        view = deck_words(request, deck_shown(found, serial, locked).view)
         dials = view.settings.grid.dials
         parts = view.strip
         tag = deck_render.etag(
-            "strip", [p.model_dump() for p in parts], view.said, view.contact, dials, width, height
+            "strip",
+            [p.model_dump() for p in parts],
+            view.said,
+            view.contact,
+            dials,
+            width,
+            height,
+            in_english(request),
         )
 
         def draw() -> bytes:
             image = deck_render.strip(
-                parts, dials, width, height, said=view.said, contact=view.contact
+                parts,
+                dials,
+                width,
+                height,
+                said=view.said,
+                contact=view.contact,
+                english=in_english(request),
             )
             return deck_render.png(image)
 
@@ -4294,11 +4325,15 @@ def create_app(
     ) -> Response:
         """Neo's info line (SD34, SD82): the clock and the page, and the latest no."""
         found, locked = deck_found(slot, session)
-        view = deck_shown(found, serial, locked).view
-        tag = deck_render.etag("info", view.info, view.contact, width, height)
+        view = deck_words(request, deck_shown(found, serial, locked).view)
+        tag = deck_render.etag("info", view.info, view.contact, width, height, in_english(request))
 
         def draw() -> bytes:
-            return deck_render.png(deck_render.info(view.info, width, height, contact=view.contact))
+            return deck_render.png(
+                deck_render.info(
+                    view.info, width, height, contact=view.contact, english=in_english(request)
+                )
+            )
 
         return picture_answer(request, tag, draw)
 
@@ -4315,7 +4350,9 @@ def create_app(
         same_site(request)
         no_store(response)
         found, locked = deck_found(slot, session)
-        return deck_press(found, serial, locked, ask.key, ask.hold).view.model_dump(mode="json")
+        return deck_words(
+            request, deck_press(found, serial, locked, ask.key, ask.hold).view
+        ).model_dump(mode="json")
 
     @routes.post("/deck/{serial}/dial")
     def deck_dial(
@@ -4330,7 +4367,9 @@ def create_app(
         same_site(request)
         no_store(response)
         found, locked = deck_found(slot, session)
-        return deck_turn(found, serial, locked, ask).view.model_dump(mode="json")
+        return deck_words(request, deck_turn(found, serial, locked, ask).view).model_dump(
+            mode="json"
+        )
 
     @routes.post("/deck/{serial}/touch")
     def deck_touch(
@@ -4345,7 +4384,9 @@ def create_app(
         same_site(request)
         no_store(response)
         found, locked = deck_found(slot, session)
-        return deck_touched(found, serial, locked, ask.point).view.model_dump(mode="json")
+        return deck_words(request, deck_touched(found, serial, locked, ask.point).view).model_dump(
+            mode="json"
+        )
 
     @routes.get("/deck/{serial}/wait")
     async def deck_wait(

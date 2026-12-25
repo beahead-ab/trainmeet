@@ -37,7 +37,7 @@ function mm(value: number): string {
 
 function partValue(part: NonNullable<LockProposal["parts"]>[number]): string {
   if (part.kind === "arc") return `R ${mmText(part.radius ?? 0)} mm`;
-  if (part.label === "Rakt") return `${mmText(part.length)} mm · ${Math.round(part.angle)}°`;
+  if (part.label === t("Rakt")) return `${mmText(part.length)} mm · ${Math.round(part.angle)}°`;
   return `${mmText(part.length)} mm`;
 }
 
@@ -89,7 +89,7 @@ function Picture({ module, proposal }: { module: Module; proposal: LockProposal 
           const below = part.kind === "arc";
           return (
             <text key={`p${i}`} x={mid[0]} y={mid[1] + (below ? unit * 5.5 : -unit * 2)} fontSize={unit * 2.6} textAnchor="middle" className="cad-del">
-              {part.kind === "arc" ? `R ${mmText(part.radius ?? 0)}` : part.label === "Rakt" ? t("rakt {mmText} · {v}°", { mmText: mmText(part.length), v: Math.round(part.angle) }) : t("rakt {mmText}", { mmText: mmText(part.length) })}
+              {part.kind === "arc" ? `R ${mmText(part.radius ?? 0)}` : part.label === t("Rakt") ? t("rakt {mmText} · {v}°", { mmText: mmText(part.length), v: Math.round(part.angle) }) : t("rakt {mmText}", { mmText: mmText(part.length) })}
             </text>
           );
         })}

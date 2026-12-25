@@ -17,7 +17,7 @@
 import type { StreamDeck, StreamDeckButtonControlDefinition, StreamDeckControlDefinition, StreamDeckEncoderControlDefinition, StreamDeckLcdSegmentControlDefinition } from "@elgato-stream-deck/webhid";
 import type { DeckFace, DeckGrid, DeckModelId, DeckOpen, Decks, DeckView, InterlockingWait } from "./api";
 import { Holds } from "./deck";
-import { t } from "./i18n";
+import { languageHeaders, t } from "./i18n";
 
 /** What the bridge uses of a deck: @elgato-stream-deck/webhid's StreamDeck, or a fake one. */
 export type HidDeck = Pick<StreamDeck, "modelInfo" | "getSerialNumber" | "fillKeyBuffer" | "fillKeyColor" | "fillLcd" | "clearPanel" | "close" | "on" | "removeAllListeners" | "setBrightness">;
@@ -382,7 +382,7 @@ export class Bridge {
 /** A picture fetched from TKL and decoded to RGBA in the browser. The ETag lets the browser keep
  * a picture it has: the same picture again is a 304. */
 export async function fetchPixels(path: string): Promise<Pixels> {
-  const response = await fetch(path, { credentials: "same-origin", cache: "no-cache" });
+  const response = await fetch(path, { headers: languageHeaders(), credentials: "same-origin", cache: "no-cache" });
   if (!response.ok) throw Object.assign(new Error(t("Bilden kom inte: {status}", { status: response.status })), { status: response.status });
   const bitmap = await createImageBitmap(await response.blob());
   const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);

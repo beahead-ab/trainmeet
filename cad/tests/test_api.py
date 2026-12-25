@@ -28,6 +28,8 @@ from cad.tests.conftest import (
     straight,
 )
 from contracts.cad import CadVersion, LoginKind
+from contracts.english import TEXTS
+from contracts.language import HEADER
 
 
 def test_health_version_and_the_web_apps_pages(world: World) -> None:
@@ -50,6 +52,34 @@ def test_without_a_session_the_library_asks_for_a_login(world: World) -> None:
     assert refused.status_code == 401 and refused.json()["code"] == "login"
     assert refused.headers["cache-control"] == "private, no-store"
     assert client.post(f"{API}/modules", json=straight()).status_code == 401
+
+
+def test_an_english_page_gets_cads_no_in_english(world: World) -> None:
+    """ST10: the header the web app sends. The code is the same, and so is the answer without it."""
+    client = world.browser()
+    swedish = client.get(f"{API}/modules").json()
+    english = client.get(f"{API}/modules", headers={HEADER: "en"}).json()
+    assert english == {**swedish, "message": TEXTS[swedish["message"]]}
+    assert english["message"] != swedish["message"]
+
+
+def test_an_english_page_gets_the_libraries_and_the_norms_in_english(world: World) -> None:
+    """The club's library and the own profile keep the names they have been given."""
+    world.id.join(A.id, CLUB, "Gemensamt", "admin")
+    client = world.as_(A.id)
+    client.headers[HEADER] = "en"
+    libraries = client.get(f"{API}/libraries").json()
+    assert [one["name"] for one in libraries] == [
+        "My module library",
+        "Gemensamt",
+        "All modules I can see",
+    ]
+    own = {"name": "Enkelspår", "scale": "H0", "tracks": [250]}
+    assert client.post(f"{API}/profiles", json=own).status_code == 201
+    shown = client.get(f"{API}/profiles", params={"scale": "H0"}).json()
+    assert {one["name"] for one in shown["norms"]} >= {"FREMO", "The club’s own"}
+    names = [one["name"] for one in shown["profiles"]]
+    assert "FREMO single track" in names and "Enkelspår" in names
 
 
 def test_the_trial_login_and_the_session_with_clubs_apps_and_tokens(world: World) -> None:

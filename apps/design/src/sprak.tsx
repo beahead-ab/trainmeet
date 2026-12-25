@@ -31,6 +31,9 @@ export const localeOf = (language: Language) => (language === "sv" ? "sv-SE" : "
 /** For numbers, dates and times. */
 export const LOCALE = localeOf(LANGUAGE);
 
+/** Tells our servers to answer an English page in English (contracts/language.py). */
+export const languageHeaders = (language: Language = LANGUAGE): Record<string, string> => (language === "en" ? { "X-TrainMeet-Language": "en" } : {});
+
 const fill = (text: string, values: Values) =>
   text.replace(/\{(\w+)\}/g, (whole, name: string) => (name in values ? String(values[name]) : whole));
 

@@ -158,7 +158,7 @@ export const TEXT = {
     balance: (title: string, available: number) => `${title} has ${available} tokens left.`,
     price: (perPage: number) => `With TrainMeet AI, one page costs ${perPage} tokens and four pages cost ${perPage * 4}. Using the account’s own AI costs no tokens.`,
     ownAi: (model: string) => `The hub has its own AI (${model}): it reads the photos without tokens.`,
-    noAi: "The hub has no AI of its own and does not reach TrainMeets AI. The drivers cannot have a paper read here.",
+    noAi: "The hub has no AI of its own and does not reach TrainMeet’s AI. The drivers cannot have a paper read here.",
     paperSaved: (meet: boolean): string => (meet ? "The meet's tokens read photographed duties." : "The driver's own tokens read photographed duties."),
     paperReadOnly: "Only the organiser changes the choice.",
   },

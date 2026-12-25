@@ -1,7 +1,7 @@
 // The screen's API in the hub, with the types generated from the contracts (contracts/screen.py
 // -> contracts/openapi.json -> contracts/types.d.ts). Nothing here is typed by hand.
 import type { components } from "../../../contracts/types";
-import { t } from "./i18n";
+import { languageHeaders, t } from "./i18n";
 
 type Schemas = components["schemas"];
 export type ScreenPicture = Schemas["trainmeet.screen-1.picture"];
@@ -110,7 +110,7 @@ export function outputJoinFrom(status: number, key: string | undefined, detail?:
 export async function joinOutput(output: ScreenOutput["output"], signal: AbortSignal): Promise<OutputJoin> {
   const response = await fetch("/api/screen/output", {
     method: "POST", signal,
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...languageHeaders() },
     body: JSON.stringify({ output } satisfies ScreenOutput),
   }).catch(() => null);
   if (!response) return { retry: t("Hubben svarar inte.") };
@@ -122,7 +122,7 @@ export async function joinOutput(output: ScreenOutput["output"], signal: AbortSi
 export async function join(login: ScreenLogin, signal: AbortSignal): Promise<{ key: string } | { problem: string } | null> {
   const response = await fetch("/api/screen/session", {
     method: "POST", signal,
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...languageHeaders() },
     body: JSON.stringify(login),
   }).catch(() => null);
   if (!response || response.status >= 500) return null;

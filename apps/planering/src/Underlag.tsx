@@ -507,7 +507,7 @@ export function Skriv({ pages, writing, onWrite, onPrice }: { pages: AiPages; on
     if (kind === chosen) onWrite(kind, by ?? "own");
     else onPrice?.(kind);
   };
-  const names = { lists: "stationslista", picture: "banbild", graph: t("graf") };
+  const names = { lists: t("stationslista"), picture: t("banbild"), graph: t("graf") };
   const label = (kind: Avskrift, text: string) => {
     if (chosen !== kind) return t("Visa pris för ") + names[kind];
     if (writing) return left ? t("Skriver av …") : t("Läser …");

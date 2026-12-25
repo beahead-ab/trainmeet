@@ -122,7 +122,7 @@ export const LEFT_BY: Record<string, string> = {
   lost_contact: t("tog över efter Kontakt saknas"),
 };
 /** What the automation waits with as it should is not listed: only what may need someone. */
-export const ORDINARY = new Set(["Väntar på föregående ankomst", "På väg"]);
+export const ORDINARY = new Set([t("Väntar på föregående ankomst"), t("På väg")]);
 export const LOST: [0 | 2 | 5 | 10, string][] = [
   [0, t("Aldrig")],
   [2, "2 min"],

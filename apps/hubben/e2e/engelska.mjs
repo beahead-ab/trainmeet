@@ -18,9 +18,8 @@ const SHOTS = process.env.PROV_BILDER;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const only = (process.env.PROV_SIDOR ?? "").split(",").filter(Boolean);
 
-/** Det som Hubbens svar säger på svenska med samma ord som sidorna (#1098): hubbens namn, signaturen
- * Ons, planens spårnamn och trafikkontrollens fynd. */
-const SERVERNS = /^Hubben$|^Ons$|^\d+ · Industrispår$|^Tåg .+ samtidigt \(\d\d:\d\d\)\.$|^\d+ tåg går .+ klarerar inte den biten: /;
+/** Namn: hubbens eget, signaturen Ons och planens spår. */
+const NAMN = /^Hubben$|^Ons$|^\d+ · Industrispår$/;
 
 const DRIFT = "/api/drift/1";
 const ENGLISH = () => window.localStorage.setItem("trainmeet.language", "en");
@@ -66,7 +65,7 @@ try {
   }
   // Träffarna från de andra proven heter vad proven har döpt dem till, som Standardspår i Lekby.
   const meets = new Set((await get("/api/planering/1/meets")).map((one) => one.meet.name));
-  const theirs = { test: (text) => SERVERNS.test(text) || meets.has(text) };
+  const theirs = { test: (text) => NAMN.test(text) || meets.has(text) };
   const page = await context.newPage();
   page.setDefaultTimeout(20000);
   page.on("pageerror", (error) => errors.push(error.message));

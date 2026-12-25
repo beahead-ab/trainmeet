@@ -9,6 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from contracts import hub as contract
+from contracts.language import HEADER
 from hub import local
 from hub.app import create_app
 from hub.build_info import BuildInfo
@@ -28,6 +29,15 @@ def info(hub: TestClient) -> contract.HubInfo:
 def test_a_new_hub_asks_for_a_name_and_a_pin(hub: TestClient) -> None:
     assert info(hub) == contract.HubInfo(name="Hubben", set_up=False, logged_in=False)
     assert hub.post("/api/hub/login", json={"pin": PIN}).status_code == 409
+
+
+def test_an_english_page_gets_the_hubs_no_in_english(hub: TestClient) -> None:
+    """ST10: the header the apps send, and without it the answer as before."""
+    swedish = hub.post("/api/hub/login", json={"pin": PIN})
+    english = hub.post("/api/hub/login", json={"pin": PIN}, headers={HEADER: "en"})
+    assert (swedish.status_code, english.status_code) == (409, 409)
+    assert swedish.json() == {"detail": "Hubben har ingen PIN-kod än. Välj en först."}
+    assert english.json() == {"detail": "The Hub has no PIN code yet. Choose one first."}
 
 
 def test_first_start_names_the_hub_and_logs_in(hub: TestClient) -> None:
