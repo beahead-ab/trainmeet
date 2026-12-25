@@ -12,6 +12,7 @@ try {
   for (const [width, rows, cols] of [[320, 2, 16], [390, 4, 20]]) {
     const page = await browser.newPage({ viewport: { width, height: 844 } });
     page.setDefaultTimeout(5000);
+    await page.clock.install();
     // Cover both localhost and the phone on the meet's HTTP network.
     if (width === 320) await page.addInitScript(() => { delete Crypto.prototype.randomUUID; });
     await page.addInitScript(() => sessionStorage.setItem("trainmeet-tmbox", JSON.stringify({
@@ -72,11 +73,19 @@ try {
     console.log(width, "Ny plats, sökning, gammal bild, nytt tågnummer OK");
     // Same picture while two drivers exchange the duty. The stamp changes
     // with the meet's history even if nothing on this box has changed.
+    // Keep the 500 ms guard independent of how fast the browser and the test runner
+    // exchange messages. Advance the clock only when a new state should be reached.
+    await page.clock.pauseAt(new Date(Date.now() + 2000));
     const show = async next => {
       current = next;
-      const event = await page.waitForResponse(r => r.url().endsWith("/events"));
-      await event.finished();
-      await page.waitForTimeout(70);
+      const received = page.waitForResponse(async response => {
+        if (!response.url().endsWith("/events")) return false;
+        return (await response.text()).includes(`"view_token":"${next.view_token}"`);
+      });
+      // The simulated event stream reconnects once a second.
+      await page.clock.fastForward(1000);
+      await received;
+      await page.locator("#lcd").filter({ hasText: next.lines[0].trim() }).waitFor();
     };
     const incoming = {
       ...second, revision: 12, view_token: "12", lines: lines("Nby>101", "#In B:Sp"),
@@ -94,9 +103,10 @@ try {
     assert.equal(sent.length, 3, "Byte av förare ska inte spärra en oförändrad bild");
     assert.equal(sent[2].view_token, "15");
     await show({...incoming, revision: 16, view_token:"16", lines:lines("Nby>201","#In B:Sp")});
+    await page.clock.fastForward(499);
     await press();
     assert.equal(sent.length, 3, "Ett nytt tåg ska alltid ha spärr");
-    await page.waitForTimeout(520);
+    await page.clock.fastForward(1);
     await press();
     assert.equal(sent.length, 4);
     assert.equal(sent[3].view_token, "16");
@@ -110,7 +120,7 @@ try {
       const firstPress = keySent();
       await page.keyboard.down("Enter");
       await (await firstPress).finished();
-      await page.waitForTimeout(600);
+      await page.clock.fastForward(600);
       await page.keyboard.down("Enter");  // The key is still down. The browser marks it repeat.
       await page.keyboard.up("Enter");
       const nextPress = keySent();
