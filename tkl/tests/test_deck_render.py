@@ -56,6 +56,8 @@ def faces() -> dict[str, TklDeckFace]:
             top="Ö1 → 2",
             text="102",
             under="väntar · lägg infart",
+            kind="Pt",
+            small="06:14",
             bg="#1d1a0b",
             fg="#fde68a",
             frame="#f5c518",
@@ -154,6 +156,11 @@ def picture_of_provby() -> render.Picture:
     return render.picture(panel, it.view())
 
 
+def ground(image: Image.Image) -> object:
+    """The colour most of the key has: its background."""
+    return max(image.getcolors(image.width * image.height) or [])[1]
+
+
 @pytest.mark.parametrize("size", SIZES, ids=[f"{w}x{h}" for w, h in SIZES])
 def test_every_key_type_renders_at_every_size(size: tuple[int, int]) -> None:
     """Drawn at the size asked for, never a bitmap scaled; both colours of a blinking key."""
@@ -163,9 +170,7 @@ def test_every_key_type_renders_at_every_size(size: tuple[int, int]) -> None:
         for phase in (0, 1):
             image = render.key(face, w, h, found, phase)
             assert image.size == (w, h) and image.mode == "RGB", name
-    inside = (round(w * 0.12), h // 2)
-    on = render.key(faces()["train"], w, h, None, 0).getpixel(inside)
-    off = render.key(faces()["train"], w, h, None, 1).getpixel(inside)
+    on, off = (ground(render.key(faces()["train"], w, h, None, phase)) for phase in (0, 1))
     assert on != off, "a blinking key has its other colour every other half second"
 
 

@@ -17886,7 +17886,7 @@ export interface components {
          * DeckPageKind
          * @enum {string}
          */
-        "trainmeet.tkl-1.deck-profile.DeckPageKind": "nu" | "dagens" | "favoriter" | "platser" | "delar" | "del" | "signaler" | "alla" | "hela" | "utsnitt" | "egen" | "bangard" | "fjarr";
+        "trainmeet.tkl-1.deck-profile.DeckPageKind": "nu" | "dagens" | "favoriter" | "platser" | "delar" | "del" | "signaler" | "alla" | "skivan" | "hela" | "utsnitt" | "egen" | "bangard" | "fjarr";
         /**
          * DeckPan
          * @enum {string}
@@ -18118,6 +18118,11 @@ export interface components {
              * @default null
              */
             part: number | null;
+            /**
+             * Turntable
+             * @description Vändskivan sidan gäller; ratten för spår vrider den (SKIVAN, SD33).
+             */
+            turntable?: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -18437,6 +18442,12 @@ export interface components {
              * @default
              */
             small: string;
+            /**
+             * Kind
+             * @description Tågslaget på tågknappen (SD7).
+             * @default
+             */
+            kind: string;
             /**
              * Bg
              * @default #0d0f11
@@ -19151,7 +19162,7 @@ export interface components {
          * DeckPageKind
          * @enum {string}
          */
-        "trainmeet.tkl-1.deck-deviations.DeckPageKind": "nu" | "dagens" | "favoriter" | "platser" | "delar" | "del" | "signaler" | "alla" | "hela" | "utsnitt" | "egen" | "bangard" | "fjarr";
+        "trainmeet.tkl-1.deck-deviations.DeckPageKind": "nu" | "dagens" | "favoriter" | "platser" | "delar" | "del" | "signaler" | "alla" | "skivan" | "hela" | "utsnitt" | "egen" | "bangard" | "fjarr";
         /**
          * DeckPageRef
          * @description A page by its kind and its name, never by its place among the pages (SD40): a page the
@@ -19493,7 +19504,7 @@ export interface components {
          * DeckPageKind
          * @enum {string}
          */
-        "trainmeet.tkl-1.deck-studio.DeckPageKind": "nu" | "dagens" | "favoriter" | "platser" | "delar" | "del" | "signaler" | "alla" | "hela" | "utsnitt" | "egen" | "bangard" | "fjarr";
+        "trainmeet.tkl-1.deck-studio.DeckPageKind": "nu" | "dagens" | "favoriter" | "platser" | "delar" | "del" | "signaler" | "alla" | "skivan" | "hela" | "utsnitt" | "egen" | "bangard" | "fjarr";
         /**
          * DeckPageRef
          * @description A page by its kind and its name, never by its place among the pages (SD40): a page the
@@ -19700,6 +19711,12 @@ export interface components {
              * @default
              */
             small: string;
+            /**
+             * Kind
+             * @description Tågslaget på tågknappen (SD7).
+             * @default
+             */
+            kind: string;
             /**
              * Bg
              * @default #0d0f11
@@ -20004,6 +20021,11 @@ export interface components {
              * @default null
              */
             part: number | null;
+            /**
+             * Turntable
+             * @description Vändskivan sidan gäller; ratten för spår vrider den (SKIVAN, SD33).
+             */
+            turntable?: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -21000,7 +21022,7 @@ export interface components {
          * DeckPageKind
          * @enum {string}
          */
-        "trainmeet.tkl-1.deck-edit.DeckPageKind": "nu" | "dagens" | "favoriter" | "platser" | "delar" | "del" | "signaler" | "alla" | "hela" | "utsnitt" | "egen" | "bangard" | "fjarr";
+        "trainmeet.tkl-1.deck-edit.DeckPageKind": "nu" | "dagens" | "favoriter" | "platser" | "delar" | "del" | "signaler" | "alla" | "skivan" | "hela" | "utsnitt" | "egen" | "bangard" | "fjarr";
         /**
          * DeckPageRef
          * @description A page by its kind and its name, never by its place among the pages (SD40): a page the
@@ -21302,7 +21324,7 @@ export interface components {
          * DeckPageKind
          * @enum {string}
          */
-        "trainmeet.tkl-1.deck-suggest.DeckPageKind": "nu" | "dagens" | "favoriter" | "platser" | "delar" | "del" | "signaler" | "alla" | "hela" | "utsnitt" | "egen" | "bangard" | "fjarr";
+        "trainmeet.tkl-1.deck-suggest.DeckPageKind": "nu" | "dagens" | "favoriter" | "platser" | "delar" | "del" | "signaler" | "alla" | "skivan" | "hela" | "utsnitt" | "egen" | "bangard" | "fjarr";
         /**
          * DeckPageRef
          * @description A page by its kind and its name, never by its place among the pages (SD40): a page the

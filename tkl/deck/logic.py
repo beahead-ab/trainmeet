@@ -72,7 +72,7 @@ from contracts.tkl import (
     TklTarget,
     TklTargets,
 )
-from tkl.deck import alarm, look, yard
+from tkl.deck import alarm, look, turntable, yard
 from tkl.deck.alarm import Case
 from tkl.deck.places import Geography
 from tkl.deck.profile import cut_size
@@ -114,6 +114,8 @@ FAMILIES: Final = {
     DeckPageKind.YARD: "yard",
 }
 """The pages ▶ turns between on the bigger decks: those of the same kind."""
+TRACK_DIALS: Final = frozenset({DeckDial.TRACK, DeckDial.GOAL})
+"""The dials that choose a track or a goal: on the page Skivan they turn the bridge (TKL72)."""
 MOST_FAVOURITES: Final = 10
 """The most used routes on Favoriter, after the pinned ones (TKL70)."""
 
@@ -134,6 +136,10 @@ class Hands(Protocol):
     def step(self, route: int) -> Said: ...
     def arrive(self, route: int) -> Said: ...
     def function(self, name: str, on: bool) -> Said: ...
+    def turn(self, name: str, piece: str) -> Said:
+        """Vändskivan: the bridge turned to a track, as from the panel (SD33, TKL72)."""
+        ...
+
     def command(
         self,
         action: station.Action,
@@ -247,6 +253,8 @@ class Deck:
     second press sends it (#36 del d, SD37)."""
     sent_routes: dict[str, tuple[str, str]] = field(default_factory=dict)
     """Fjärr: the routes the deck asked for, by request id, until the station has answered."""
+    bridge: dict[str, str] = field(default_factory=dict)
+    """Skivan: the track the dial last turned each bridge to (SD33)."""
     answered: dict[tuple[str | None, ...], float] = field(default_factory=dict)
     """The cases answered from afar, by case, and until when they are not asked for again
     while the station does them (SD15)."""
@@ -731,14 +739,16 @@ def _way(turn: Turn, deck: Deck, entry: bool) -> str:
 
 
 def _train_face(d: Deck, world: World, turn: Turn | None) -> TklDeckFace:
-    """The train key (SD7): the way at the top, the number, and the next step under; a train
-    that is ready to send has the green mark (SD62)."""
+    """The train key (SD7): its type and its time in the corners, the way at the top, the
+    number, and the next step under; a train that is ready to send has the green mark (SD62)."""
     if turn is None:
         return look.EMPTY
     face = _train_step_face(d, world, turn)
-    if not turn.ready:
-        return face
-    return face.model_copy(update={"ready": True, "label": f"{face.label}, klart att skicka"})
+    told = turn.step == Step.LEFT or face.under == turn.time
+    more: dict[str, object] = {"kind": turn.kind[:8], "small": "" if told else turn.time}
+    if turn.ready:
+        more |= {"ready": True, "label": f"{face.label}, klart att skicka"}
+    return face.model_copy(update=more)
 
 
 def _train_step_face(d: Deck, world: World, turn: Turn) -> TklDeckFace:
@@ -1212,6 +1222,9 @@ def _quick_face(deck: Deck, world: World, key: TklDeckKey) -> TklDeckFace:
     found = _route_face(
         world, route.start, route.end, route.kind, text, "", "route", key.dim is not False
     )
+    named = turntable.named(world.plant, route)
+    if named is not None:
+        found = found.model_copy(update={"top": named[0], "text": named[1]})
     if key.number is False:
         return found
     place = place_of(world, deck, world.geo.end_place.get(route.end))
@@ -1699,6 +1712,9 @@ def _strip_part(
         shunter = yard.strip_part(deck, world, dial, at)
         if shunter is not None:
             return shunter
+    table_page = _table_page(deck)
+    if table_page is not None and dial in TRACK_DIALS:
+        return turntable.strip(deck, world, table_page)
     state = world.state
     match dial:
         case DeckDial.TRAIN:
@@ -1706,7 +1722,9 @@ def _strip_part(
             if turn is None:
                 return TklDeckStrip(label="Tåg", value="Inga")
             return TklDeckStrip(
-                label="Tåg", value=f"{turn.number}", under=turn.time or turn.step.value
+                label="Tåg",
+                value=turn.number,
+                under=f"{turn.kind} {turn.time or turn.step.value}".strip(),
             )
         case DeckDial.TRACK | DeckDial.GOAL:
             choice = _dial_goal(deck, selection, world, at)
@@ -1749,6 +1767,13 @@ def _strip_part(
             point = _dial_signal(deck, at)
             return TklDeckStrip(label="Signal", value=point or "–")
     return TklDeckStrip(label=dial.value)
+
+
+def _table_page(deck: Deck) -> TklDeckPage | None:
+    """The page Skivan, when the deck shows it: the dial for the track turns the bridge there
+    (SD33, TKL72)."""
+    page = current(deck)
+    return page if page is not None and page.kind == DeckPageKind.TURNTABLE else None
 
 
 def _dial_goal(deck: Deck, selection: Selection, world: World, at: int) -> Goal | None:
@@ -2010,7 +2035,8 @@ def _press_quick(
     route = key.route
     if route is None:
         return
-    text = f"{route.start}\N{RIGHTWARDS ARROW}{route.end}"
+    named = turntable.named(world.plant, route)
+    text = named[1] if named is not None else f"{route.start}\N{RIGHTWARDS ARROW}{route.end}"
     laid = next(
         (r for r in world.state.routes if r.start == route.start and r.end == route.end), None
     )
@@ -2701,6 +2727,10 @@ def dial(
     deck.dials[number] = at
     if deck.mode == DeckMode.YARD and yard.dial(deck, world, hands, what, at, turn, pushed):
         return
+    table_page = _table_page(deck)
+    if table_page is not None and what in TRACK_DIALS:
+        _dial_bridge(deck, world, hands, table_page, turn, pushed)
+        return
     state = world.state
     match what:
         case DeckDial.TRAIN:
@@ -2771,6 +2801,30 @@ def dial(
             point = _dial_signal(deck, at)
             if pushed and point is not None:
                 _choose_point(deck, selection, world, hands, point, -1)
+
+
+def _dial_bridge(
+    deck: Deck, world: World, hands: Hands, page: TklDeckPage, step: int, pushed: bool
+) -> None:
+    """Skivan (SD33): a step per track turns the bridge, and a press lays the route there."""
+    function = turntable.function_of(world, page)
+    if function is None or page.turntable is None:
+        return
+    if pushed:
+        here = turntable.stand(deck, world, page)
+        if here is None:
+            _say(deck, world, f"Vrid {function.name} till ett spår först.")
+        elif here.end is None:
+            _say(deck, world, f"Ingen väg från {page.turntable} till {here.name}.")
+        else:
+            _set(deck, world, hands, page.turntable, here.end, here.kind, None, here.end)
+        return
+    piece = turntable.after(deck, world, page, step) if step else None
+    if (
+        piece is not None
+        and _said(deck, world, hands.turn(function.name, piece), None, function.name).accepted
+    ):
+        deck.bridge[page.turntable] = piece
 
 
 def touch(deck: Deck, world: World, point: int) -> None:

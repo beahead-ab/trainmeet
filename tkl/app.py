@@ -3522,6 +3522,11 @@ def create_app(
             action = TklFunctionAction.ON if on else TklFunctionAction.OFF
             return self.answer(lambda made: made.function(name, action, None, confirm=False))
 
+        def turn(self, name: str, piece: str) -> deck_logic.Said:
+            return self.answer(
+                lambda made: made.function(name, TklFunctionAction.SET, piece, confirm=False)
+            )
+
         def command(
             self,
             action: station.Action,

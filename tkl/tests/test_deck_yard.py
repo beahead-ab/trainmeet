@@ -116,6 +116,9 @@ class Hands:
     def function(self, name: str, on: bool) -> Said:
         return Said(False, "Ingen funktion.")
 
+    def turn(self, name: str, piece: str) -> Said:
+        return Said(False, "Ingen vändskiva.")
+
     def command(
         self, action: station.Action, payload: dict[str, object], revision: station.Revision | None
     ) -> Said:

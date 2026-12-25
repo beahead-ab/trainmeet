@@ -83,8 +83,6 @@ WAITING_BLINK: Final = "#422006"
 OFFER_BG: Final = "#a16207"
 OFFER_BLINK: Final = "#422006"
 NOT_MINE: Final = "Stationen styrs inte härifrån."
-MOST: Final = 60
-"""A key's text and label hold at most this many characters (KeyText)."""
 
 
 @dataclass(frozen=True)
@@ -618,11 +616,6 @@ def _overlay_pages(deck: Deck) -> dict[int, int]:
     return dict(zip(cells, range(len(deck.profile.pages)), strict=False))
 
 
-def _label(text: str) -> str:
-    """What a screen reader says of a key: as much as a key's label holds."""
-    return text if len(text) <= MOST else text[: MOST - 1] + "\N{HORIZONTAL ELLIPSIS}"
-
-
 def route_face(deck: Deck, world: RemoteWorld, key: TklDeckKey) -> TklDeckFace:
     place = world.place(key.place)
     code = place.place.code if place is not None else ""
@@ -636,7 +629,7 @@ def route_face(deck: Deck, world: RemoteWorld, key: TklDeckKey) -> TklDeckFace:
             bg=ROUTE_BG,
             fg=look.DIM_FG,
             dim=True,
-            label=_label(f"{label}, styrs inte härifrån"),
+            label=f"{label}, styrs inte härifrån",
         )
     if deck.chosen_route == (key.place, key.remote):
         return TklDeckFace(
@@ -648,7 +641,7 @@ def route_face(deck: Deck, world: RemoteWorld, key: TklDeckKey) -> TklDeckFace:
             fg="#ffffff",
             frame=look.LIGHT_BLUE,
             blink="#0b1220",
-            label=_label(f"{label}, vald: tryck igen för att lägga den"),
+            label=f"{label}, vald: tryck igen för att lägga den",
         )
     if _locked(world, key):
         return TklDeckFace(
@@ -659,7 +652,7 @@ def route_face(deck: Deck, world: RemoteWorld, key: TklDeckKey) -> TklDeckFace:
             bg=look.GREEN,
             fg="#ffffff",
             band=look.GREEN_BAND,
-            label=_label(f"{label}, låst"),
+            label=f"{label}, låst",
         )
     asked = _asked(world, key)
     if asked is not None:
@@ -671,7 +664,7 @@ def route_face(deck: Deck, world: RemoteWorld, key: TklDeckKey) -> TklDeckFace:
             bg=WAITING_BG,
             fg="#ffffff",
             blink=WAITING_BLINK,
-            label=_label(f"{label}, begärd: väntar på stationen"),
+            label=f"{label}, begärd: väntar på stationen",
         )
     return TklDeckFace(
         type="remote",
@@ -680,7 +673,7 @@ def route_face(deck: Deck, world: RemoteWorld, key: TklDeckKey) -> TklDeckFace:
         under=key.under,
         bg=ROUTE_BG,
         fg=ROUTE_FG,
-        label=_label(label),
+        label=label,
     )
 
 
@@ -702,13 +695,13 @@ def offer_face(world: RemoteWorld) -> TklDeckFace:
     more = f" +{len(offers) - 1}" if len(offers) > 1 else ""
     return TklDeckFace(
         type="offer",
-        text=name[:MOST],
+        text=name,
         top=f"erbjuden{more}",
         under=f"ta emot · {left}",
         bg=OFFER_BG,
         fg="#ffffff",
         blink=OFFER_BLINK,
-        label=_label(f"{name} erbjuds, {left} kvar: tryck tar emot, håll avböjer"),
+        label=f"{name} erbjuds, {left} kvar: tryck tar emot, håll avböjer",
     )
 
 
@@ -741,7 +734,7 @@ def face(deck: Deck, world: RemoteWorld, key: TklDeckKey | None) -> TklDeckFace:
                 under=f"{deck.page + 1}/{len(pages)}" if pages else "",
                 bg=look.TAB_BG,
                 fg="#ffffff",
-                label=_label(f"Nästa sida, nu {page.name if page else ''}"),
+                label=f"Nästa sida, nu {page.name if page else ''}",
             )
         case K.MODE:
             return TklDeckFace(

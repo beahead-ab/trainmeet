@@ -102,6 +102,9 @@ class Direct:
         action = TklFunctionAction.ON if on else TklFunctionAction.OFF
         return self._said(self.it.function(name, action, None, confirm=False))
 
+    def turn(self, name: str, piece: str) -> logic.Said:
+        return self._said(self.it.function(name, TklFunctionAction.SET, piece, confirm=False))
+
     def command(
         self,
         action: station.Action,

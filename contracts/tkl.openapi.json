@@ -35912,6 +35912,7 @@
           "del",
           "signaler",
           "alla",
+          "skivan",
           "hela",
           "utsnitt",
           "egen",
@@ -36392,6 +36393,20 @@
             "default": null,
             "description": "Delen sidan visar (SD79).",
             "title": "Part"
+          },
+          "turntable": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Vändskivan sidan gäller; ratten för spår vrider den (SKIVAN, SD33).",
+            "title": "Turntable"
           }
         },
         "required": [
@@ -37001,6 +37016,13 @@
             "title": "Small",
             "type": "string"
           },
+          "kind": {
+            "default": "",
+            "description": "Tågslaget på tågknappen (SD7).",
+            "maxLength": 60,
+            "title": "Kind",
+            "type": "string"
+          },
           "bg": {
             "default": "#0d0f11",
             "pattern": "^#[0-9a-f]{6}$",
@@ -37154,7 +37176,7 @@
           "label": {
             "default": "",
             "description": "För skärmläsare: vad knappen är.",
-            "maxLength": 60,
+            "maxLength": 200,
             "title": "Label",
             "type": "string"
           }
@@ -38276,6 +38298,7 @@
           "del",
           "signaler",
           "alla",
+          "skivan",
           "hela",
           "utsnitt",
           "egen",
@@ -39091,6 +39114,7 @@
           "del",
           "signaler",
           "alla",
+          "skivan",
           "hela",
           "utsnitt",
           "egen",
@@ -39507,6 +39531,13 @@
             "title": "Small",
             "type": "string"
           },
+          "kind": {
+            "default": "",
+            "description": "Tågslaget på tågknappen (SD7).",
+            "maxLength": 60,
+            "title": "Kind",
+            "type": "string"
+          },
           "bg": {
             "default": "#0d0f11",
             "pattern": "^#[0-9a-f]{6}$",
@@ -39660,7 +39691,7 @@
           "label": {
             "default": "",
             "description": "För skärmläsare: vad knappen är.",
-            "maxLength": 60,
+            "maxLength": 200,
             "title": "Label",
             "type": "string"
           }
@@ -40099,6 +40130,20 @@
             "default": null,
             "description": "Delen sidan visar (SD79).",
             "title": "Part"
+          },
+          "turntable": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Vändskivan sidan gäller; ratten för spår vrider den (SKIVAN, SD33).",
+            "title": "Turntable"
           }
         },
         "required": [
@@ -41936,6 +41981,7 @@
           "del",
           "signaler",
           "alla",
+          "skivan",
           "hela",
           "utsnitt",
           "egen",
@@ -42659,6 +42705,7 @@
           "del",
           "signaler",
           "alla",
+          "skivan",
           "hela",
           "utsnitt",
           "egen",

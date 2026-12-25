@@ -290,7 +290,7 @@ def face(found: list[Case], clock: TklDeckFace) -> TklDeckFace:
         frame=frame,
         dashed=True,
         blink=blink,
-        label=f"Larm: {first.text} {first.under}"[:80],
+        label=f"Larm: {first.text} {first.under}",
     )
 
 
@@ -306,7 +306,7 @@ def page(case: Case, size: int, back: TklDeckFace) -> list[TklDeckFace]:
         bg=ground,
         fg=ink,
         frame=frame,
-        label=f"{case.top}: {case.text} {case.under}"[:80],
+        label=f"{case.top}: {case.text} {case.under}",
     )
     for i, text in enumerate(case.answers[: max(0, size - 2)]):
         faces[i + 1] = _answer_face(i, text)

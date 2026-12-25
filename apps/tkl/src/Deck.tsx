@@ -98,6 +98,7 @@ function isPlace(face: DeckFace) {
 
 function keyDetails(face: DeckFace) {
   if (face.type === "clock") return face.under || undefined;
+  if (face.type === "train") return [face.kind, face.small].filter(Boolean).join(", ") || undefined;
   if (!isPlace(face)) return undefined;
   const state = face.chip_colour === "red" ? " står här" : face.chip_colour === "green" ? " väntas" : "";
   return [
@@ -115,6 +116,8 @@ export function DeckKey({ face, now, plan, size = KEY }: { face: DeckFace; now: 
   const small = face.small ?? "";
   const place = isPlace(face);
   const marked = small || face.dot || face.star;
+  // The train key (SD7) has the train's type and time in a row of their own at the top.
+  const corners = !!top && !!(face.kind || small);
   const children: ReactNode[] = [];
   if (face.band) children.push(<span key="band" className="sd-band" style={{ background: face.band }} />);
   if (face.type === "fika") children.push(<Cup key="cup" />);
@@ -133,13 +136,16 @@ export function DeckKey({ face, now, plan, size = KEY }: { face: DeckFace; now: 
   if (face.chip) children.push(<span key="chip" className={`sd-chip ${face.chip_colour === "red" ? "rod" : face.chip_colour === "green" ? "gron" : ""}`}>{face.chip}</span>);
   if (under) {
     const station = face.type === "clock";
-    const fontSize = station ? size * Math.max(0.10, Math.min(0.14, 1.45 / [...under].length)) : undefined;
+    const length = [...under].length;
+    // The next step on a train key is read in full, smaller when it is long, as on a real deck.
+    const fontSize = station ? size * Math.max(0.10, Math.min(0.14, 1.45 / length)) : top && length > 13 ? size * Math.max(0.09, 1.8 / length) : undefined;
     children.push(
-      <span key="under" className={`sd-under${top ? " med-top" : ""}`} style={station ? { fontSize } : undefined} title={station ? under : undefined}>
+      <span key="under" className={`sd-under${top ? " med-top" : ""}`} style={fontSize ? { fontSize } : undefined} title={station ? under : undefined}>
         {under}
       </span>,
     );
   }
+  if (face.kind) children.push(<span key="kind" className="sd-kind">{face.kind}</span>);
   if (small) children.push(<span key="small" className="sd-small">{small}</span>);
   if (face.dot) children.push(<span key="dot" className="sd-dot" style={{ background: face.dot }} />);
   // Klart att skicka (SD62): the green mark on the train key.
@@ -148,7 +154,7 @@ export function DeckKey({ face, now, plan, size = KEY }: { face: DeckFace; now: 
   if (face.line) children.push(<span key="line" className="sd-line" style={{ background: face.line }} />);
   if (face.bar) children.push(<span key="bar" className={`sd-bar${face.bar_dashed ? " streckad" : ""}`} style={{ color: face.bar, background: face.bar_dashed ? undefined : face.bar }} />);
   return (
-    <span className={`sd-face${face.dim ? " dim" : ""}${place ? " sd-plats" : ""}`} style={keyStyle(face, now, size)} data-type={face.type} data-blink={face.blink ? "ja" : undefined}>
+    <span className={`sd-face${face.dim ? " dim" : ""}${place ? " sd-plats" : ""}${corners ? " sd-horn" : ""}`} style={keyStyle(face, now, size)} data-type={face.type} data-blink={face.blink ? "ja" : undefined}>
       {children}
     </span>
   );

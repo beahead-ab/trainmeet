@@ -120,6 +120,7 @@
         "del",
         "signaler",
         "alla",
+        "skivan",
         "hela",
         "utsnitt",
         "egen",
@@ -600,6 +601,20 @@
           "default": null,
           "description": "Delen sidan visar (SD79).",
           "title": "Part"
+        },
+        "turntable": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Vändskivan sidan gäller; ratten för spår vrider den (SKIVAN, SD33).",
+          "title": "Turntable"
         }
       },
       "required": [

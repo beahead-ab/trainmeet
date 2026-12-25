@@ -189,6 +189,7 @@ from tkl.stallverk.plant import (
     Way,
     not_laid,
     sign,
+    turntable_name,
 )
 from tkl.standard import PointKind, RouteKind
 
@@ -585,7 +586,9 @@ class Interlocking:
             table, piece = way.turntable
             bridge = locks.turntables.get(table)
             if bridge is not None and piece not in plant.alignment(table, bridge[0]):
-                return f"Vändskivan {table} står mot ett annat spår för vägen {bridge[1].name}."
+                return (
+                    f"{turntable_name(table)} står mot ett annat spår för vägen {bridge[1].name}."
+                )
         for part, position in way.route.positions.items():
             control = plant.control.get(part)
             if control is None:

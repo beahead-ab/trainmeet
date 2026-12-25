@@ -26,6 +26,7 @@ from contracts.tkl import (
     TklDeckKey,
     TklDeckRoute,
     TklDeckSettings,
+    TklFunctionAction,
 )
 from tkl import track_plan
 from tkl.deck import logic, look
@@ -79,6 +80,10 @@ class Hands:
     def function(self, name: str, on: bool) -> Said:
         self.calls.append(f"function {name}")
         return Said(False, "Ingen funktion.")
+
+    def turn(self, name: str, piece: str) -> Said:
+        self.calls.append(f"turn {piece}")
+        return self.said(self.it.function(name, TklFunctionAction.SET, piece))
 
     def command(
         self, action: station.Action, payload: dict[str, object], revision: station.Revision | None
@@ -310,6 +315,63 @@ def test_the_train_key_lays_the_entry_asks_for_clearance_and_lays_the_exit() -> 
     [out] = s.it.view().routes
     assert out.leaves == "V", "the exit towards the next station"
     assert turn_of(s, "41").step == Step.EXIT
+
+
+def test_the_train_key_has_the_trains_type_and_its_time() -> None:
+    """SD7: number, type, line, planned track, time and the next step, on one key."""
+    s = provbanan()
+    s.snapshot = snapshot()
+    deck = s.deck()
+    waiting = s.faces(deck)[0]
+    assert (waiting.text, waiting.kind, waiting.top) == ("41", "Pt", "O → 2")
+    assert "06:14" in (waiting.under, waiting.small)
+    s.it.put_train("41", exit="O")
+    coming = s.faces(deck)[0]
+    assert (coming.kind, coming.small) == ("Pt", "06:14"), "the time it is due here"
+
+    s = provbanan()
+    s.it.put_train("41", exit="O")
+    s.snapshot = snapshot()
+    for _ in range(8):
+        if turn_of(s, "41").step == Step.ARRIVE:
+            break
+        s.press(deck, 0)
+    s.press(deck, 0)
+    s.snapshot = snapshot(arrived=True)
+    standing = s.faces(deck)[0]
+    assert standing.under == "begär klart"
+    assert (standing.kind, standing.small) == ("Pt", "06:16"), "then the time it leaves"
+
+
+def test_the_time_stands_once_on_the_train_key() -> None:
+    """A train that is only expected has its time as the text under: not in the corner too."""
+    s = provbanan()
+    later = station.CallHere(
+        call="c43",
+        train="t43",
+        train_number="43",
+        train_label="IC 43",
+        train_type="IC",
+        from_place="ost",
+        to_place="vby",
+        planned_track="2",
+        arrival="06:40",
+        departure="06:42",
+        revision=1,
+    )
+    s.snapshot = snapshot(calls=[later]).model_copy(update={"on_the_way": []})
+    face = s.faces(s.deck())[0]
+    assert (face.under, face.small) == ("06:40", "")
+    assert face.kind == "IC", "the type alone: the number stands on the key"
+
+
+def test_a_train_without_a_type_has_none_on_its_key() -> None:
+    s = provbanan()
+    s.snapshot = snapshot()
+    assert s.snapshot.calls
+    call = s.snapshot.calls[0].model_copy(update={"train_type": None})
+    s.snapshot = s.snapshot.model_copy(update={"calls": [call]})
+    assert s.faces(s.deck())[0].kind == ""
 
 
 def test_hold_on_the_train_key_chooses_another_track_with_a_star_on_the_planned() -> None:

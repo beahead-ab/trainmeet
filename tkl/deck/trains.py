@@ -64,7 +64,8 @@ class Turn:
     number: str
     step: Step
     call: station.CallHere | None = None
-    kind: str | None = None
+    kind: str = ""
+    """Tågslaget (SD7), without the number: the key has that."""
     time: str = ""
     origin: str | None = None
     """The place it comes in at: an exit."""
@@ -206,7 +207,7 @@ def _turns(
             number=call.train_number,
             step=Step.WAITING,
             call=call,
-            kind=call.train_label or call.train_type,
+            kind=_kind(call),
             time=_time(call),
             origin=origin,
             goal=goal,
@@ -231,6 +232,14 @@ def _turns(
         else:
             found.append((3, base.time, base))
     return [t for _, _, t in sorted(found, key=lambda f: (f[0], f[1]))]
+
+
+def _kind(call: station.CallHere | None) -> str:
+    if call is None:
+        return ""
+    if call.train_type:
+        return call.train_type
+    return (call.train_label or "").replace(call.train_number, "").strip()
 
 
 def _time(call: station.CallHere | None) -> str:
@@ -271,7 +280,7 @@ def _in_interlocking(
         number=number,
         step=Step.WAITING,
         call=call,
-        kind=(call.train_label or call.train_type) if call else None,
+        kind=_kind(call),
         time=_time(call),
         goal=goal,
         planned=planned,
