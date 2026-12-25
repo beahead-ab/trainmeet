@@ -93,10 +93,23 @@ describe("Fota pappret: the price and who pays before anything is read (LOK-33)"
     const own = draw({ me: me({ service: null, start: null }), route: "papper", pages: [page(1)], price: price({ pages: 1, price: 0, per_page: 0, paid_by: "hub", payer: "Hubbens egen AI", available: null }) }).html;
     expect(own).toContain("Hubbens egen AI läser, utan tokens.");
     expect(own).toContain("</svg> Läs pappret</button>");
+    expect(own).not.toContain("Anthropic");
     const english = draw({ me: me({ service: null, start: null }), route: "papper", pages: [page(1), page(2)], price: price(), language: "en" }).html;
     expect(english).toContain("2 pages · 12 tokens a page");
     expect(english).toContain("Paid by Provbanans klubb · 480 tokens left");
     expect(english).toContain("Read the paper · 24 tokens");
+  });
+
+  it("says who reads the photos, and where, before anything is sent (TOKEN-31)", () => {
+    const at = (given: Parameters<typeof price>[0], language: "sv" | "en" = "sv") => draw({ me: me({ service: null, start: null }), route: "papper", pages: [page(1)], price: price({ pages: 1, price: 12, ...given }), language }).html;
+    const html = at({});
+    expect(html).toContain("Fotona läses av Claude hos Anthropic, utanför EU.");
+    expect(html.indexOf("utanför EU")).toBeLessThan(html.indexOf("Läs pappret · 12 tokens"));
+    expect(at({}, "en")).toContain("The photos are read by Claude at Anthropic, outside the EU.");
+    // The payer's own AI reads: the photos go there, and nothing to Anthropic.
+    const own = at({ price: 0, per_page: 0, own_ai: "min-modell" });
+    expect(own).toContain("Fotona läses av kontots egen AI (min-modell), utan tokens.");
+    expect(own).not.toContain("Anthropic");
   });
 
   it("does not offer the reading when it cannot be read, and says why, with the login where it helps", () => {

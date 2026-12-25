@@ -148,7 +148,7 @@ export function PaperBanner({ state }: { state: LokState }) {
   );
 }
 
-/** Läsningen (LOK-33, TOKEN-14): the price, who pays and the balance, before anything is read;
+/** Läsningen (LOK-33, TOKEN-14, TOKEN-31): the price, who pays, the balance and who reads the photos, before anything is read;
  * or why it cannot be read, and the login with TrainMeet ID when that would help. */
 function PriceCard({ lok, state, text }: { lok: Lok; state: LokState; text: Text }) {
   const price = state.price;
@@ -178,6 +178,7 @@ function PriceCard({ lok, state, text }: { lok: Lok; state: LokState; text: Text
         {price.paid_by && <span className="lok-betalare">{text.paidBy[price.paid_by]}</span>}
       </div>
       <p className="lok-pris-summa">{free ? text.noTokens : pages ? text.tokens(price.price) : text.perPage(price.per_page)}</p>
+      {!hub && <p>{price.own_ai ? text.readByAccount(price.own_ai) : text.readByClaude}</p>}
       {hub ? <p>{text.ownAi}</p> : !free && pages > 0 && <p>{text.pagesPrice(pages, price.per_page)}</p>}
       {!hub && price.payer && <p>{[text.payer(price.payer), price.available !== null && price.available !== undefined ? text.left(price.available) : null].filter(Boolean).join(" · ")}</p>}
     </section>

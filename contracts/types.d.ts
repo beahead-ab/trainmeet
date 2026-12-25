@@ -20493,6 +20493,12 @@ export interface components {
              */
             available: number | null;
             /**
+             * Own Ai
+             * @description Modellen i betalarens egen AI, som då läser fotona. Annars, när inte hubbens egen AI läser, är det TrainMeets AI: Claude hos Anthropic, utanför EU (TOKEN-31).
+             * @default null
+             */
+            own_ai: string | null;
+            /**
              * Ready
              * @description Går att läsa nu.
              */
