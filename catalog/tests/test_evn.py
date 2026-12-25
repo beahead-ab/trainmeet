@@ -62,3 +62,25 @@ def test_other_numbers_are_not_evn(number: str) -> None:
 def test_check_digit_wants_eleven_digits() -> None:
     with pytest.raises(ValueError, match="eleven digits"):
         evn.check_digit("123")
+
+
+@pytest.mark.parametrize(
+    ("litt", "number", "name"),
+    [
+        ("Hbis", "21 74 245 2 253-0", "Hbis 2253"),
+        ("Rc6", "91 74 0001 340-0", "Rc6 1340"),
+        ("Zans", "33 74 785 0 412-5", "Zans 0412"),
+        ("Hbis", "21 74 245 2 253", "Hbis 2253"),
+        ("B7", "50 74 20-37 518-4", "B7 518"),
+        ("Rc6", "1340", "Rc6 1340"),
+        ("X60", "6018 035-3", "X60 6018 035-3"),
+        ("", "21 74 245 2 253-0", "21 74 245 2 253-0"),
+        ("Hbis", "", "Hbis"),
+        ("", "", ""),
+    ],
+)
+def test_a_vehicles_name_is_the_litt_and_the_running_number(
+    litt: str, number: str, name: str
+) -> None:
+    """The same names as in the web app (apps/catalog/src/names.test.ts)."""
+    assert evn.vehicle_name(litt, number) == name

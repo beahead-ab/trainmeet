@@ -4,7 +4,8 @@
 import { linkClick } from "@trainmeet/design";
 import { useEffect, useState, type ReactNode } from "react";
 import { api, ApiError, qrAddress, tellurianHref, type PendingState, type Vehicle, type VehicleEvent, type VehicleTag } from "./api";
-import { Crumbs, dateText, Dialog, ErrorLine, isOwner, kindText, mayEdit, problemText, StatePill, subtitle, timeText, title, type Ctx, type T } from "./common";
+import { Crumbs, dateText, Dialog, ErrorLine, isOwner, kindText, mayEdit, problemText, StatePill, subtitle, timeText, title, whenText, type Ctx, type T } from "./common";
+import { vehicleName } from "./names";
 import { nfcSupported, writeAddress } from "./nfc";
 import { PicturesSection } from "./Pictures";
 import { TransferPanel } from "./Transfer";
@@ -12,12 +13,13 @@ import { PrototypeSection } from "./PrototypeBlock";
 import { editPath, labelsPath, lendPath, PATHS } from "./routes";
 import { MoveDialog } from "./VehiclesPage";
 
-function Row({ label, value, extra, mono }: { label: string; value: string; extra?: ReactNode; mono?: boolean }) {
+/** A field and its value. What is not filled in says so at the side, never as the value. */
+function Row({ label, value, extra, mono, missing }: { label: string; value: string; extra?: ReactNode; mono?: boolean; missing?: string }) {
   return (
     <tr>
       <th scope="row">{label}</th>
       <td className={mono ? "tm-mono" : undefined}>{value}</td>
-      <td className="cat-extra">{extra}</td>
+      <td className="cat-extra">{missing ? <span className="cat-under">{missing}</span> : extra}</td>
     </tr>
   );
 }
@@ -99,17 +101,17 @@ export function TagSection({
             <b>{tag.name}</b> <span className="cat-under">{t("linkedAt", { date: dateText(language, tag.linked_at) })}</span>
           </p>
           <p className="tm-mono cat-adress">{tag.address.replace(/^https:\/\//, "")}</p>
-          {tag.kind === "qr" ? <img className="cat-qr" src={qrAddress(tag.uid)} alt={t("qrAlt", { address: tag.address })} width={132} height={132} /> : null}
+          {tag.kind === "qr" ? (
+            <details className="cat-vik">
+              <summary>{t("showQr")}</summary>
+              <img className="cat-qr" src={qrAddress(tag.uid)} alt={t("qrAlt", { address: tag.address })} width={132} height={132} />
+            </details>
+          ) : null}
           <div className="cat-knappar">
             {tag.kind === "qr" ? (
-              <>
-                <a className="tm-knapp" href={labelsPath([vehicle.id])} onClick={linkClick(ctx.navigate, labelsPath([vehicle.id]))}>
-                  {t("labelsPrintThis")}
-                </a>
-                <button type="button" className="tm-knapp" onClick={() => onNewLabel?.(tag)}>
-                  {t("replaceLabel")}
-                </button>
-              </>
+              <button type="button" className="tm-knapp" onClick={() => onNewLabel?.(tag)}>
+                {t("replaceLabel")}
+              </button>
             ) : (
               <button type="button" className="tm-knapp" onClick={() => onWait?.(tag)}>
                 {t("replaceTag")}
@@ -142,7 +144,15 @@ export function TagSection({
             <button type="button" className="tm-knapp" onClick={() => onNewLabel?.(null)}>
               {t("newLabel")}
             </button>
-          ) : null}
+          ) : (
+            <a className="tm-knapp" href={labelsPath([vehicle.id])} onClick={linkClick(ctx.navigate, labelsPath([vehicle.id]))}>
+              {t("labelsPrintThis")}
+            </a>
+          )}
+          {/* A file for the card app, with the EVN split (CAT-185): the owner's. */}
+          <a className="tm-knapp" href={tellurianHref(vehicle.id)} download>
+            {t("tellurianExport")}
+          </a>
         </div>
       )}
     </section>
@@ -194,11 +204,94 @@ export function Notices({ ctx, vehicle, onClear }: { ctx: Ctx; vehicle: Vehicle;
   );
 }
 
+/** DCC, only for what has a decoder (CAT-66): the address as on the hand controller, and what each
+ * function does. */
+export function DccSection({ t, vehicle }: { t: T; vehicle: Vehicle }) {
+  if (vehicle.kind !== "locomotive" && vehicle.kind !== "multiple_unit") return null;
+  const functions = vehicle.functions ?? [];
+  return (
+    <section className="tm-kort cat-dcckort" aria-labelledby="dcc-rubrik">
+      <div className="cat-kortrubrik">
+        <h2 id="dcc-rubrik">{t("dccTitle")}</h2>
+        <span className="cat-under cat-dccvem">{t("dccOnly")}</span>
+      </div>
+      {vehicle.dcc_address ? (
+        <p>
+          <strong className="tm-mono cat-dccadress">{vehicle.dcc_address}</strong> <span className="cat-under">{t("fDcc")}</span>
+        </p>
+      ) : (
+        <p className="cat-under">{t("dccMissing")}</p>
+      )}
+      {functions.length > 0 ? (
+        <ul className="cat-dccfunktioner" aria-label={t("fFunctions")}>
+          {functions.map((f) => (
+            <li key={f.number}>
+              <b className="tm-mono">F{f.number}</b> {f.name}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="cat-under">{t("dccNoFunctions")}</p>
+      )}
+    </section>
+  );
+}
+
+/** Where the vehicle is, first on the phone and at the top of the side column (CAT-72): the meet
+ * and the place there, the borrower, or the place at home. */
+export function WhereSection({ ctx, vehicle, now, onMove, onGiveBack }: { ctx: Ctx; vehicle: Vehicle; now?: Date; onMove?: () => void; onGiveBack?: () => void }) {
+  const { t, language, navigate } = ctx;
+  const { state, trip, lending } = vehicle;
+  const away = state === "at_meet" || state === "packed";
+  const heading =
+    state === "home"
+      ? vehicle.place_name
+        ? t("homeAt", { place: vehicle.place_name })
+        : t("homeNoPlace")
+      : state === "lent" && lending
+        ? lending.to
+        : trip
+          ? [trip.name, trip.spot].filter(Boolean).join(" · ")
+          : t(`state_${state}`);
+  const when = trip ? whenText(t, language, trip.at, now) : "";
+  const said = [
+    state === "lent" && lending ? t("lentTo", { name: lending.to, date: dateText(language, lending.since) }) : null,
+    state === "lent" && lending?.until ? t("lentUntil", { date: dateText(language, lending.until) }) : null,
+    away && trip ? (state === "packed" ? t("packedAt", { when }) : t("tickedInAt", { how: t(trip.tapped ? "tappedIn" : "pressedIn"), when })) : null,
+    state !== "home" && vehicle.place_name ? t("livesIn", { place: vehicle.place_name }) : null,
+  ].filter(Boolean);
+  return (
+    <section className={`tm-kort cat-laget cat-laget-${state}`} aria-labelledby="laget-rubrik">
+      <StatePill t={t} state={state} />
+      <h2 id="laget-rubrik">{heading}</h2>
+      {said.length > 0 ? <p>{said.join(" ")}</p> : null}
+      {isOwner(ctx) ? (
+        <div className="cat-knappar">
+          <button type="button" className="tm-knapp cat-bara-dator" onClick={onMove}>
+            {t("move")}
+          </button>
+          {state === "lent" ? (
+            <button type="button" className="tm-knapp" onClick={onGiveBack}>
+              {t("giveBack")}
+            </button>
+          ) : state === "home" && vehicle.status === "ready" ? (
+            <a className="tm-knapp" href={lendPath(vehicle.id)} onClick={linkClick(navigate, lendPath(vehicle.id))}>
+              {t("lend")}
+            </a>
+          ) : null}
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
 export type CardViewProps = {
   ctx: Ctx;
   vehicle: Vehicle;
   events: VehicleEvent[];
   error: string | null;
+  /** The time the texts are read against, for the tests. */
+  now?: Date;
   pending?: PendingState["pending"];
   onMove?: () => void;
   onGiveBack?: () => void;
@@ -222,15 +315,22 @@ export function CardView(props: CardViewProps) {
   const { ctx, vehicle, events, error, onMove, onGiveBack, onRemove } = props;
   const { t, language, navigate } = ctx;
   const name = title(t, vehicle);
-  const missing = t("notFilled");
   const evn = evnLine(t, vehicle);
   const model = [vehicle.maker, vehicle.article_number].filter(Boolean).join(" · ");
   const engine = vehicle.kind === "locomotive" || vehicle.kind === "multiple_unit";
-  const functions = (vehicle.functions ?? []).map((f) => `F${f.number} ${f.name}`).join(", ");
+  // The name is enough when the whole number stands in the EVN row; otherwise as it is painted.
+  const painted = `${vehicle.litt ?? ""} ${vehicle.number ?? ""}`.trim();
+  const whole = vehicle.evn?.valid && vehicle.evn.given !== null;
+  const missing = (value: string | null | undefined) => (value ? undefined : t("notFilled"));
+  const change = mayEdit(ctx) ? (
+    <a className="tm-knapp" href={editPath(vehicle.id)} onClick={linkClick(navigate, editPath(vehicle.id))}>
+      {t("edit")}
+    </a>
+  ) : null;
   return (
     <>
       <Crumbs ctx={ctx} items={[{ href: PATHS.vehicles, label: t("vehicles") }, { label: name }]} />
-      <p className="tm-overrubrik">{t("cardEyebrow")}</p>
+      <p className="tm-overrubrik">{[t("cardEyebrow"), engine ? kindText(t, vehicle.kind) : null].filter(Boolean).join(" · ")}</p>
       <h1>
         {name} {vehicle.status === "draft" ? <span className="cat-pill">{t("draft")}</span> : null}
       </h1>
@@ -240,27 +340,15 @@ export function CardView(props: CardViewProps) {
       <div className="cat-kortet">
         <div className="cat-huvudkolumn">
           {props.pictures}
-          <section className="tm-kort" aria-labelledby="kortet-rubrik">
+          <section className="tm-kort cat-falten" aria-labelledby="kortet-rubrik">
             <div className="cat-kortrubrik">
               <h2 id="kortet-rubrik">{t("card")}</h2>
-              <div className="cat-knappar">
-                {isOwner(ctx) ? (
-                  // A file for Tellurian's card app, with the EVN split (CAT-185): the owner's.
-                  <a className="tm-knapp" href={tellurianHref(vehicle.id)} download>
-                    {t("tellurianExport")}
-                  </a>
-                ) : null}
-                {mayEdit(ctx) ? (
-                  <a className="tm-knapp" href={editPath(vehicle.id)} onClick={linkClick(navigate, editPath(vehicle.id))}>
-                    {t("edit")}
-                  </a>
-                ) : null}
-              </div>
+              <div className="cat-bara-dator">{change}</div>
             </div>
             <table className="cat-falttabell">
               <tbody>
-                <Row label={t("fKind")} value={kindText(t, vehicle.kind) || missing} />
-                <Row label={t("fLittNumber")} value={`${vehicle.litt ?? ""} ${vehicle.number ?? ""}`.trim() || missing} />
+                <Row label={t("fKind")} value={kindText(t, vehicle.kind)} missing={missing(vehicle.kind)} />
+                <Row label={t("fLittNumber")} value={whole ? vehicleName(vehicle) : painted} missing={missing(painted)} />
                 <Row
                   label={t("fEvn")}
                   value={evn.value}
@@ -272,93 +360,58 @@ export function CardView(props: CardViewProps) {
                     </span>
                   }
                 />
-                <Row label={t("fOperator")} value={vehicle.operator || missing} />
-                <Row label={t("fEpoch")} value={vehicle.epoch || missing} />
-                <Row label={t("fScale")} value={vehicle.scale || missing} />
-                <Row label={t("fModel")} value={model || missing} />
-                {engine ? <Row label={t("fDcc")} value={vehicle.dcc_address || missing} mono /> : null}
-                {engine ? <Row label={t("fFunctions")} value={functions || missing} /> : null}
-                <Row label={t("fNote")} value={vehicle.note || missing} />
+                <Row label={t("fOperator")} value={vehicle.operator ?? ""} missing={missing(vehicle.operator)} />
+                <Row label={t("fEpoch")} value={vehicle.epoch ?? ""} missing={missing(vehicle.epoch)} />
+                <Row label={t("fScale")} value={vehicle.scale ?? ""} missing={missing(vehicle.scale)} />
+                <Row label={t("fModel")} value={model || t("fModelWhat")} missing={missing(model)} />
+                <Row label={t("fNote")} value={vehicle.note ?? ""} missing={missing(vehicle.note)} />
               </tbody>
             </table>
           </section>
           <LegacySection t={t} vehicle={vehicle} />
-          {props.prototype}
         </div>
 
         <div className="cat-sidokolumn">
           <Notices ctx={ctx} vehicle={vehicle} onClear={props.onClearNotice} />
-          <section className={`tm-kort cat-laget cat-laget-${vehicle.state}`} aria-labelledby="laget-rubrik">
-            <StatePill t={t} state={vehicle.state} />
-            <h2 id="laget-rubrik">
-              {vehicle.state === "home"
-                ? vehicle.place_name
-                  ? t("homeAt", { place: vehicle.place_name })
-                  : t("homeNoPlace")
-                : vehicle.state === "lent" && vehicle.lending
-                  ? vehicle.lending.to
-                  : t(`state_${vehicle.state}`)}
-            </h2>
-            {vehicle.state === "lent" && vehicle.lending ? (
-              <p>
-                {t("lentTo", { name: vehicle.lending.to, date: dateText(language, vehicle.lending.since) })}
-                {vehicle.lending.until ? ` ${t("lentUntil", { date: dateText(language, vehicle.lending.until) })}` : ""}
-              </p>
-            ) : null}
-            {vehicle.state !== "home" && vehicle.place_name ? <p>{t("livesIn", { place: vehicle.place_name })}</p> : null}
-            {isOwner(ctx) ? (
-            <div className="cat-knappar">
-              <button type="button" className="tm-knapp" onClick={onMove}>
-                {t("move")}
-              </button>
-              {vehicle.state === "lent" ? (
-                <button type="button" className="tm-knapp" onClick={onGiveBack}>
-                  {t("giveBack")}
-                </button>
-              ) : vehicle.state === "home" && vehicle.status === "ready" ? (
-                <a className="tm-knapp" href={lendPath(vehicle.id)} onClick={linkClick(navigate, lendPath(vehicle.id))}>
-                  {t("lend")}
-                </a>
-              ) : null}
-            </div>
-            ) : null}
-          </section>
+          <WhereSection ctx={ctx} vehicle={vehicle} now={props.now} onMove={onMove} onGiveBack={onGiveBack} />
+          <DccSection t={t} vehicle={vehicle} />
+          {props.prototype}
 
           {isOwner(ctx) ? (
-          <>
-          <TagSection
-            ctx={ctx}
-            vehicle={vehicle}
-            pending={props.pending ?? null}
-            onWait={props.onWait}
-            onStopWaiting={props.onStopWaiting}
-            onUnlink={props.onUnlink}
-            onNewLabel={props.onNewLabel}
-          />
+            <>
+              <TagSection
+                ctx={ctx}
+                vehicle={vehicle}
+                pending={props.pending ?? null}
+                onWait={props.onWait}
+                onStopWaiting={props.onStopWaiting}
+                onUnlink={props.onUnlink}
+                onNewLabel={props.onNewLabel}
+              />
 
-          <section className="tm-kort" aria-labelledby="handelser-rubrik">
-            <h2 id="handelser-rubrik">{t("history")}</h2>
-            {events.length === 0 ? (
-              <p className="cat-under">{t("historyEmpty")}</p>
-            ) : (
-              <ol className="cat-handelser">
-                {events.map((event, index) => (
-                  <li key={index}>
-                    <span>{eventText(t, event)}</span>
-                    <time className="cat-under" dateTime={event.at}>
-                      {timeText(language, event.at)}
-                    </time>
-                  </li>
-                ))}
-              </ol>
-            )}
-          </section>
+              <section className="tm-kort" aria-labelledby="handelser-rubrik">
+                <h2 id="handelser-rubrik">{t("history")}</h2>
+                {events.length === 0 ? (
+                  <p className="cat-under">{t("historyEmpty")}</p>
+                ) : (
+                  <ol className="cat-handelser">
+                    {events.map((event, index) => (
+                      <li key={index}>
+                        <span>{eventText(t, event)}</span>
+                        <time className="cat-under" dateTime={event.at}>
+                          {timeText(language, event.at)}
+                        </time>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </section>
 
-          {props.transfer}
-          <button type="button" className="tm-knapp cat-fara" onClick={onRemove}>
-            {t("remove")}
-          </button>
-          </>
+              {props.transfer}
+              <button type="button" className="tm-knapp cat-fara" onClick={onRemove}>
+                {t("remove")}
+              </button>
+            </>
           ) : vehicle.tagged ? (
             <section className="tm-kort">
               <h2>{t("tagTitle")}</h2>
@@ -367,6 +420,17 @@ export function CardView(props: CardViewProps) {
           ) : null}
         </div>
       </div>
+      {mayEdit(ctx) ? (
+        // On the phone the two things one does with the card in the other hand.
+        <div className="cat-bottenknappar">
+          {isOwner(ctx) ? (
+            <button type="button" className="tm-knapp primar" onClick={onMove}>
+              {t("move")}
+            </button>
+          ) : null}
+          {change}
+        </div>
+      ) : null}
     </>
   );
 }

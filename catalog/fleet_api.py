@@ -18,6 +18,7 @@ from catalog.access import Access, Right, Work, shown, shown_list
 from catalog.fleet import Fleet, Refused
 from contracts.catalog import (
     Account,
+    Clubmate,
     Lend,
     Move,
     NewVehicle,
@@ -155,6 +156,15 @@ def router(
     def clear_notice(vehicle: UUID, notice: UUID, work: Own) -> Removed:
         fleet.clear_notice(work.owner, vehicle, notice)
         return Removed(id=notice)
+
+    @routes.get("/clubmates")
+    def clubmates(me: Person) -> list[Clubmate]:
+        """The people in the person's clubs, to lend a vehicle to (CAT-74). Empty when ID does
+        not answer: the name can always be written by hand."""
+        try:
+            return access.clubmates(me)
+        except Refused:
+            return []
 
     @routes.get("/settings")
     def settings(me: Person) -> OwnerSettings:

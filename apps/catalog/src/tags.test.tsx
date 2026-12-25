@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Vehicle } from "./api";
 import type { Ctx } from "./common";
 import { text } from "./i18n";
-import { MiniCardView, slotOf, UnknownView } from "./TagPage";
+import { linkable, MiniCardView, slotOf, UnknownView } from "./TagPage";
 import { TagSection } from "./VehicleCard";
 
 const ctx: Ctx = { t: (key, vars) => text("sv", key, vars), language: "sv" };
@@ -37,6 +37,7 @@ function vehicle(change: Partial<Vehicle> = {}): Vehicle {
     tagged: false,
     picture: null,
     prototype: null,
+    trip: null,
     created_at: NOW,
     updated_at: NOW,
     ...change,
@@ -46,11 +47,21 @@ function vehicle(change: Partial<Vehicle> = {}): Vehicle {
 describe("someone else's vehicle", () => {
   it("shows exactly the mini card, without the owner", () => {
     const html = renderToStaticMarkup(<MiniCardView t={ctx.t} found={{ outcome: "private", card }} />);
-    expect(html).toContain("Någon annans fordon");
-    expect(html).toContain("Hbis 2253");
-    expect(html).toContain("Godsvagn · Green Cargo · H0");
-    expect(html).not.toContain("Ägare");
+    expect(html).toContain("Blippat · inte ditt");
+    expect(html).toContain("<h1>Hbis 2253</h1>");
+    expect(html).toContain("Minikortet: det alla ser. Ägaren visas inte.");
+    expect(html).toContain("<dt>Bolag</dt><dd>Green Cargo</dd>");
+    expect(html).toContain("<dt>Slag</dt><dd>Godsvagn</dd>");
+    expect(html).toContain("<dt>Skala</dt><dd>H0</dd>");
+    expect(html).not.toContain("<dt>Nummer</dt>");
+    expect(html).not.toContain("<dt>Ägare</dt>");
     expect(html).not.toContain("<img");
+  });
+
+  it("has the whole number in its own row when the name is short", () => {
+    const html = renderToStaticMarkup(<MiniCardView t={ctx.t} found={{ outcome: "private", card: { ...card, number: "21 74 245 2 253-0" } }} />);
+    expect(html).toContain("<h1>Hbis 2253</h1>");
+    expect(html).toContain('<dt>Nummer</dt><dd class="tm-mono">21 74 245 2 253-0</dd>');
   });
 
   it("shows the thumbnail when the vehicle has a picture (CAT-100)", () => {
@@ -63,35 +74,65 @@ describe("someone else's vehicle", () => {
 
   it("shows the owner's name when the owner shows it", () => {
     const html = renderToStaticMarkup(<MiniCardView t={ctx.t} found={{ outcome: "shared", owner_name: "Provkonto A", card }} />);
-    expect(html).toContain("Ägare: Provkonto A");
+    expect(html).toContain("<dt>Ägare</dt><dd>Provkonto A</dd>");
+    expect(html).toContain("Ägaren har valt att visa sitt namn.");
   });
 });
 
 describe("an unknown tag", () => {
+  const nfc = { assignment: "11111111-1111-4111-8111-111111111111", tag: "22222222-2222-4222-8222-222222222222", uid: "04d4e5f6", name: "NFC D4E5F6", kind: "nfc" as const, address: "https://trainmeet.app/t/04d4e5f6", linked_at: NOW };
+  const view = (change: Partial<Parameters<typeof UnknownView>[0]> = {}) =>
+    renderToStaticMarkup(<UnknownView ctx={ctx} uid="04a1b2c3" account={account} pending={null} vehicles={[]} chosen={null} ask={null} error={null} {...change} />);
+
   it("asks a visitor to log in and comes back to the tag (CAT-103, CAT-106)", () => {
-    const html = renderToStaticMarkup(
-      <UnknownView ctx={ctx} uid="04a1b2c3" account={null} pending={null} choosing={false} vehicles={[]} ask={null} error={null} />,
-    );
+    const html = view({ account: null });
     expect(html).toContain("Taggen är inte kopplad till något fordon.");
     expect(html).toContain('href="/logga-in?next=%2Ft%2F04a1b2c3"');
-    expect(html).not.toContain("Lägg till nytt fordon");
+    expect(html).not.toContain("Nytt fordon");
   });
 
-  it("offers to add a new vehicle or link one the owner has (CAT-105)", () => {
-    const html = renderToStaticMarkup(
-      <UnknownView ctx={ctx} uid="04a1b2c3" account={account} pending={null} choosing={true} vehicles={[vehicle()]} ask={null} error={null} />,
-    );
+  it("offers the owner's vehicles without a tag, or a new vehicle (CAT-105)", () => {
+    const zans = vehicle({ id: "2b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed", litt: "Zans", number: "0412" });
+    const html = view({ vehicles: [vehicle(), zans], chosen: zans.id });
+    expect(html).toContain("<h1>En ny tagg</h1>");
+    expect(html).toContain("trainmeet.app/t/04a1b2c3");
     expect(html).toContain('href="/fordon/nytt?tagg=04a1b2c3"');
-    expect(html).toContain("Koppla till ett fordon jag redan har");
-    expect(html).toContain(">Hbis 2253<");
+    expect(html).toContain("Nytt fordon med den här taggen");
+    expect(html).toMatch(/<input type="radio"[^>]*checked=""[^>]*value="2b9d6bcd/);
+    expect(html).toContain("utan tagg · koppla hit");
+    expect(html).toContain("Koppla till Zans 0412");
   });
 
-  it("offers the vehicle that waits for a tag first (CAT-94)", () => {
+  it("starts with the vehicle that waits for a tag (CAT-94)", () => {
     const pending = { vehicle_id: vehicle().id, title: "Hbis 2253", replace: null, expires_at: NOW };
-    const html = renderToStaticMarkup(
-      <UnknownView ctx={ctx} uid="04a1b2c3" account={account} pending={pending} choosing={false} vehicles={[]} ask={null} error={null} />,
-    );
-    expect(html).toContain("Koppla till Hbis 2253");
+    const other = vehicle({ id: "2b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed", litt: "Zans", number: "0412" });
+    expect(linkable([other, vehicle()], "04a1b2c3", pending).map((v) => v.litt)).toEqual(["Hbis", "Zans"]);
+    expect(view({ pending, vehicles: [other, vehicle()], chosen: vehicle().id })).toContain("Koppla till Hbis 2253");
+  });
+
+  it("puts the vehicles without a tag of this kind first, and keeps the drafts out", () => {
+    const tagged = vehicle({ id: "3", litt: "Rc6", number: "1391", tags: [nfc] });
+    const draft = vehicle({ id: "4", status: "draft" });
+    expect(linkable([tagged, draft, vehicle()], "04a1b2c3", null).map((v) => v.litt)).toEqual(["Hbis", "Rc6"]);
+    // The QR label has a place of its own, so a vehicle with an NFC tag has none of this kind.
+    expect(linkable([tagged], "qabcdefghjk2", null)).toHaveLength(1);
+    const html = view({ vehicles: [tagged], chosen: "3" });
+    expect(html).toContain("har NFC D4E5F6");
+  });
+
+  it("asks before it links (CAT-83)", () => {
+    expect(view({ vehicles: [vehicle()], chosen: vehicle().id, ask: { vehicle: vehicle(), replace: nfc } })).toContain("Hbis 2253 har redan NFC D4E5F6. Ersätta den med den här taggen?");
+  });
+
+  it("has a search field when the vehicles are many", () => {
+    const many = Array.from({ length: 9 }, (_, n) => vehicle({ id: `v${n}`, number: `100${n}` }));
+    expect(view({ vehicles: many })).toContain('type="search"');
+    expect(view({ vehicles: many }).match(/type="radio"/g)).toHaveLength(6);
+    expect(view({ vehicles: many.slice(0, 3) })).not.toContain('type="search"');
+  });
+
+  it("says so when there is no vehicle to link", () => {
+    expect(view()).toContain("Du har inga klara fordon att koppla taggen till.");
   });
 
   it("knows a QR label's slot from an NFC tag's", () => {

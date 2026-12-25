@@ -235,6 +235,14 @@ class Club(Contract):
     role: ClubRole = Field(description="The person's role in the club.")
 
 
+class Clubmate(Contract):
+    """Someone else in one of the person's clubs, for an app's list of people: the name and the
+    club, never an e-mail address or an id."""
+
+    name: str
+    club: ClubNameText
+
+
 class Member(Contract):
     person: Person
     role: ClubRole

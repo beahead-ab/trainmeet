@@ -70,6 +70,7 @@ function reading(change: Partial<Reading> = {}): Reading {
     cost: 24,
     model: "Claude",
     prototype: null,
+    trip: null,
     ...change,
   };
 }
@@ -100,6 +101,7 @@ function vehicle(change: Partial<Vehicle> = {}): Vehicle {
     tagged: false,
     picture: null,
     prototype: null,
+    trip: null,
     created_at: NOW,
     updated_at: NOW,
     ...change,
@@ -142,17 +144,17 @@ describe("Lägg till med foto on the vehicles page (CAT-134, CAT-46)", () => {
   const list: VehicleList = { vehicles: [], counts: { home: 0, packed: 0, at_meet: 0, lent: 0 }, total: 0 };
   const view = (c: Ctx) => renderToStaticMarkup(<VehiclesView ctx={c} account={account} list={list} q="" state={null} group="all" selected={new Map()} error={null} />);
 
-  it("is the owner's main button, beside Lägg till för hand", () => {
+  it("is the first of the owner's ways to add", () => {
     const html = view(ctx());
-    expect(html).toContain('<a class="tm-knapp primar cat-huvudknapp" href="/fordon/nytt/foto">Lägg till med foto</a>');
-    expect(html).toContain('<a class="tm-knapp" href="/fordon/nytt">Lägg till för hand</a>');
+    expect(html).toContain('<li><a href="/fordon/nytt/foto">Lägg till med foto</a></li><li>');
+    expect(html).toContain('<a href="/fordon/nytt">Lägg till för hand</a>');
   });
 
   it("an editor sees no AI button, only Lägg till för hand", () => {
     const html = view(editor);
     expect(html).not.toContain("Lägg till med foto");
     expect(html).not.toContain("/fordon/nytt/foto");
-    expect(html).toContain('<a class="tm-knapp primar cat-huvudknapp" href="/fordon/nytt">Lägg till för hand</a>');
+    expect(html).toContain('<a href="/fordon/nytt">Lägg till för hand</a>');
     // The address itself sends an editor to the form.
     const page = renderToStaticMarkup(<PhotoFlowPage ctx={editor} />);
     expect(page).toContain("Bara ägaren läser av med AI.");
@@ -178,6 +180,10 @@ describe("Fota (CAT-135, CAT-19)", () => {
     expect(html).toContain(">Läs av 2 bilder<");
     expect(html).toContain(">Hoppa över, fyll i själv<");
     expect(html).toContain('aria-current="step">Foto');
+  });
+
+  it("does not read before there is a photo, and speaks of one picture until then", () => {
+    expect(photoStep(newFlow())).toContain('<button type="button" class="tm-knapp primar" disabled="">Läs av 1 bild</button>');
   });
 
   it("costs nothing with the account's own AI, and offers the form when the AI cannot be used", () => {
