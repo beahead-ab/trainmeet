@@ -27,7 +27,7 @@ const PRODUCTS: Record<AppKey, string> = { hub: "HUB", tkl: "TKL", cad: "CAD", c
 
 /** With the person's apps from ID, only those they have something in (KONTO-38, ID11). */
 export function switcherApps(t: T, host: string, apps?: AppKey[] | null): SwitcherApp[] {
-  const all = everyApp(t, host);
+  const all = everyApp(t, host, apps?.includes("driver"));
   if (!apps?.length) return all;
   const shown = new Set(apps.map((app) => PRODUCTS[app]));
   return all.filter((app) => shown.has(app.product));
@@ -39,7 +39,7 @@ export function helpHref(helpUrl: string, path: string, version: CatalogVersion 
   return `${helpUrl}?${new URLSearchParams({ app: "catalog", sida: path, version: built })}`;
 }
 
-function everyApp(t: T, host: string): SwitcherApp[] {
+function everyApp(t: T, host: string, driver?: boolean): SwitcherApp[] {
   const at = hostedLinks(host);
   return [
     { product: "HUB", label: "TrainMeet Hub", what: t("appHub"), href: at("hub") },
@@ -47,7 +47,7 @@ function everyApp(t: T, host: string): SwitcherApp[] {
     { product: "CAD", label: "TrainMeet CAD", what: t("appCad"), href: at("cad") },
     { product: "CATALOG", label: "TrainMeet Catalog", what: t("appCatalog") },
     { product: "TMBOX", label: "TMBox", what: t("appTmbox") },
-    { product: "LOKFÖRAREN", label: "Lokföraren", what: t("appDriver") },
+    { product: "LOKFÖRAREN", label: "Lokföraren", what: t("appDriver"), href: driver ? at("driver") : undefined },
     { product: "ID", label: "TrainMeet ID", what: t("appId"), href: at("id") },
   ];
 }

@@ -49,7 +49,7 @@ export function switcherApps(t: T, host: string, apps?: AppKey[] | null): Switch
     { product: "TKL", label: "TrainMeet TKL", what: t("appTkl"), href: at("tkl") },
     { product: "CAD", label: "TrainMeet CAD", what: t("appCad"), href: at("cad") },
     { product: "CATALOG", label: "TrainMeet Catalog", what: t("appCatalog"), href: at("catalog") },
-    { product: "LOKFÖRAREN", label: "Lokföraren", what: t("appDriver") },
+    { product: "LOKFÖRAREN", label: "Lokföraren", what: t("appDriver"), href: apps?.includes("driver") ? at("driver") : undefined },
     { product: "ID", label: "TrainMeet ID", what: t("appId") },
   ];
   if (!apps?.length) return all;
