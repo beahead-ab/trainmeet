@@ -131,7 +131,7 @@ from datetime import UTC, datetime
 from typing import Final
 
 from contracts.station import ExitSignalAspect, RouteBy
-from contracts.station_model import PanelFunctionType, PartOwner, Position, SwitchControl
+from contracts.station_model import NodeType, PanelFunctionType, PartOwner, Position, SwitchControl
 from contracts.tkl import (
     PART_REFUSALS,
     AddressState,
@@ -157,6 +157,7 @@ from contracts.tkl import (
     TklPartRouteOut,
     TklPartShown,
     TklPartStreet,
+    TklPartWay,
     TklPieceShown,
     TklPieceState,
     TklReady,
@@ -487,6 +488,7 @@ class Interlocking:
         self._saved: TklInterlocking | None = None
         self.field: _Field | None = None
         self.parts: dict[str, _PartState] = {p: _PartState() for p in plant.parts}
+        self._part_ways = {part.id: self._ways_inside(part) for part in plant.parts.values()}
         self.ready: list[TklReady] = []
         self.fjarr = TklFjarrState()
         """Who remote-controls the station, the automats that are on and the magazine (#36)."""
@@ -1682,6 +1684,33 @@ class Interlocking:
                 elif switch not in part.own and switch in way.route.switches:
                     return _not_parts(part, switch)
         return None
+
+    def _ways_inside(self, part: Part) -> list[Chain]:
+        """The shunting routes a part sets itself with one press (RANG-01). A move inside a
+        dead end is no way anywhere, and a track only the turntable reaches is the turntable's."""
+        plant = self.plant
+        pairs = [(a, b) for (kind, a, b) in plant.paths if kind == RouteKind.SHUNTING]
+        tables = {t.node for t in plant.model.turntables}
+        elsewhere = {n for pair in pairs if not tables & set(pair) for n in pair}
+        found: list[Chain] = []
+        for start, end in pairs:
+            if plant.graph.node_type.get(end) == NodeType.BUFFER_STOP:
+                continue
+            if tables & {start, end} and not elsewhere & {start, end}:
+                continue
+            chain = plant.candidates(RouteKind.SHUNTING, start, end)[0]
+            if len(chain) == 1 and self._part_hindrance(part, chain) is None:
+                found.append(chain)
+        return found
+
+    def _track_at(self, point: str) -> str | None:
+        """The name of the track a route starts or ends on: the station track before the signal,
+        or a stop point's own name."""
+        signal = self.plant.signals.get(point)
+        if signal is None:
+            return point
+        tracks = self.plant.model.station_tracks
+        return next((t.id for t in tracks if signal.approach in t.pieces), None)
 
     def _border_for_station(self, chain: Chain) -> str | None:
         """A border switch a part owns: the station's own routes lay it only towards the
@@ -3224,6 +3253,22 @@ class Interlocking:
                     state=asked.state if asked is not None else None,
                 )
             )
+        ways = []
+        for chain in self._part_ways[part.id]:
+            way = chain[0]
+            already = self._already(RouteKind.SHUNTING, way.start, way.end)
+            _, why = self._settable([chain], already)
+            ways.append(
+                TklPartWay(
+                    start=way.start,
+                    end=way.end,
+                    from_track=self._track_at(way.start),
+                    to_track=self._track_at(way.end),
+                    possible=already is None and why is None,
+                    reason=why,
+                    route=already.id if already is not None else None,
+                )
+            )
         return TklPartShown(
             id=part.id,
             name=part.name,
@@ -3235,6 +3280,7 @@ class Interlocking:
             border=list(part.spec.border),
             rules=part.rules,
             streets=streets,
+            ways=ways,
             routes_out=routes_out,
             requests=[
                 TklPartRequest(

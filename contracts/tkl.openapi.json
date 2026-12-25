@@ -29846,7 +29846,7 @@
       },
       "trainmeet.tkl-1.interlocking.TklPartShown": {
         "additionalProperties": true,
-        "description": "Ett delställverk (TKL97–TKL103) as both screens show it: the area, the border, the\nswitch streets and the routes out, with the requests, the ring and Fika.",
+        "description": "Ett delställverk (TKL97–TKL103) as both screens show it: the area, the border, the\nswitch streets, the ways inside it and the routes out, with the requests, the ring and\nFika.",
         "properties": {
           "id": {
             "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
@@ -29921,6 +29921,14 @@
               "$ref": "#/components/schemas/trainmeet.tkl-1.interlocking.TklPartStreet"
             },
             "title": "Streets",
+            "type": "array"
+          },
+          "ways": {
+            "description": "Växlingsvägarna inne i området (RANG-01).",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.tkl-1.interlocking.TklPartWay"
+            },
+            "title": "Ways",
             "type": "array"
           },
           "routes_out": {
@@ -30050,6 +30058,93 @@
           "track"
         ],
         "title": "TklPartStreet",
+        "type": "object"
+      },
+      "trainmeet.tkl-1.interlocking.TklPartWay": {
+        "additionalProperties": true,
+        "description": "A shunting route inside the area, which the part sets itself with one press (RANG-01).",
+        "properties": {
+          "start": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Start",
+            "type": "string"
+          },
+          "end": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "End",
+            "type": "string"
+          },
+          "from_track": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Spåret eller platsen vägen går från, när den har ett namn.",
+            "title": "From Track"
+          },
+          "to_track": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Spåret eller platsen vägen går till, när den har ett namn.",
+            "title": "To Track"
+          },
+          "possible": {
+            "default": true,
+            "title": "Possible",
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Varför vägen inte kan läggas nu.",
+            "title": "Reason"
+          },
+          "route": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Den lagda vägen, när den ligger.",
+            "title": "Route"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ],
+        "title": "TklPartWay",
         "type": "object"
       },
       "trainmeet.tkl-1.interlocking.TklPieceShown": {
@@ -32160,7 +32255,7 @@
       },
       "trainmeet.tkl-1.interlocking-answer.TklPartShown": {
         "additionalProperties": true,
-        "description": "Ett delställverk (TKL97–TKL103) as both screens show it: the area, the border, the\nswitch streets and the routes out, with the requests, the ring and Fika.",
+        "description": "Ett delställverk (TKL97–TKL103) as both screens show it: the area, the border, the\nswitch streets, the ways inside it and the routes out, with the requests, the ring and\nFika.",
         "properties": {
           "id": {
             "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
@@ -32235,6 +32330,14 @@
               "$ref": "#/components/schemas/trainmeet.tkl-1.interlocking-answer.TklPartStreet"
             },
             "title": "Streets",
+            "type": "array"
+          },
+          "ways": {
+            "description": "Växlingsvägarna inne i området (RANG-01).",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.tkl-1.interlocking-answer.TklPartWay"
+            },
+            "title": "Ways",
             "type": "array"
           },
           "routes_out": {
@@ -32364,6 +32467,93 @@
           "track"
         ],
         "title": "TklPartStreet",
+        "type": "object"
+      },
+      "trainmeet.tkl-1.interlocking-answer.TklPartWay": {
+        "additionalProperties": true,
+        "description": "A shunting route inside the area, which the part sets itself with one press (RANG-01).",
+        "properties": {
+          "start": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Start",
+            "type": "string"
+          },
+          "end": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "End",
+            "type": "string"
+          },
+          "from_track": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Spåret eller platsen vägen går från, när den har ett namn.",
+            "title": "From Track"
+          },
+          "to_track": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Spåret eller platsen vägen går till, när den har ett namn.",
+            "title": "To Track"
+          },
+          "possible": {
+            "default": true,
+            "title": "Possible",
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Varför vägen inte kan läggas nu.",
+            "title": "Reason"
+          },
+          "route": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Den lagda vägen, när den ligger.",
+            "title": "Route"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ],
+        "title": "TklPartWay",
         "type": "object"
       },
       "trainmeet.tkl-1.interlocking-answer.TklPieceShown": {

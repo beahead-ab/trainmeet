@@ -52,6 +52,7 @@ export type PanelTable = Schemas["trainmeet.tkl-1.track-plan.PanelTable"];
 export type PartShown = Schemas["trainmeet.tkl-1.interlocking.TklPartShown"];
 export type PartRequest = Schemas["trainmeet.tkl-1.interlocking.TklPartRequest"];
 export type PartStreet = Schemas["trainmeet.tkl-1.interlocking.TklPartStreet"];
+export type PartWay = Schemas["trainmeet.tkl-1.interlocking.TklPartWay"];
 export type PartRouteOut = Schemas["trainmeet.tkl-1.interlocking.TklPartRouteOut"];
 export type PartSide = Schemas["trainmeet.tkl-1.interlocking.PartSide"];
 export type Ready = Schemas["trainmeet.tkl-1.interlocking.TklReady"];
