@@ -31,22 +31,41 @@ try {
     { ...shared, owner: { kind: "person", id: kim.id }, title: kim.name, available: 1240, free_left: 64, free_monthly: 100, bought: 1176 },
     { ...shared, owner: { kind: "club", id: A }, title: autumn.club_name, available: 310, free_left: 300, free_monthly: 300, bought: 10 },
   ];
+  const shop = { mode: "off", packages: [{ tokens: 500, price_sek: 49 }, { tokens: 1500, price_sek: 129 }, { tokens: 5000, price_sek: 399 }] };
+  const own = { owner: { kind: "person", id: kim.id }, title: kim.name }, clubs = { owner: { kind: "club", id: A }, title: autumn.club_name };
+  const use = {
+    draws: [
+      { ...own, at: "2026-11-11T06:42:00Z", app: "cad", what: "Fotokontroll av en modul i CAD", drawn: 12 },
+      { ...clubs, at: "2026-11-08T18:05:00Z", app: "hub", what: "4 sidor i importen", drawn: 48 },
+    ],
+    caps: [{ ...own, used_today: 12, daily_cap: 240 }, { ...clubs, used_today: 0, daily_cap: 1200 }],
+  };
+  const sara = { id: C, name: "Sara Holm", initials: "SH" };
+  // A club with members to show, where Kim is the administrator.
+  let members = [];
+  const sent = [];
   const reply = (path, method) => {
     const [resource, id] = path.split("/");
     const letter = id === A ? "A" : "B";
     switch (resource) {
       case "session": return { account: method === "GET" ? kim : null, logout_url: null, owner: false, apps: method === "GET" ? ["hub", "catalog", "id"] : [] };
       case "invitations": return [];
-      case "tokens": return id === "shop" ? { mode: "off", packages: [] } : balances;
+      case "tokens": return id === "shop" ? shop : id === "use" ? use : id === "purchases" ? { url: new URL("/tokens?kop=klart", origin).href } : balances;
       case "clubs":
         if (method === "POST") return club(A);
-        return id ? { club: club(id), invitations: [], members: [], meets: [] } : [
-          { id: A, name: autumn.club_name, role: fleets[0]?.role === "owner" ? "admin" : "member" },
+        return id ? { club: club(id), invitations: [], members, meets: members.length ? [autumn] : [] } : [
+          { id: A, name: autumn.club_name, role: members.length || fleets[0]?.role === "owner" ? "admin" : "member" },
         ];
       case "fleets": return id ? { title: "Ägare " + letter, owner: { kind: "fleet", id }, invitations: [], grants: [] } : fleets;
       case "meets": return !id ? [autumn, { ...autumn, id: A, name: "Utan roll", roles: [] }] : {
         meet: { id, name: "Träff " + letter, club: A, club_name: "MJK", starts_on: "2026-11-13", ends_on: "2026-11-15", roles: [] },
-        grants: [], members: [], may_give: [], may_change: false, may_remove: false,
+        grants: members.map(({ person }, i) => ({ id: "5555555" + i + B.slice(8), person, role: ["organizer", "loco_lead"][i], resource: { kind: "meet", id }, at: "2026-10-02T10:00:00Z" })),
+        members: members.map(({ person }) => person), may_give: members.length ? ["dispatcher", "loco_lead"] : [], may_change: false, may_remove: false,
+      };
+      case "owner": return id ? [] : {
+        settings: { ai_factor: 2, storage_factor: 10, monthly_budget_sek: 1000, daily_cap_person: 240, daily_cap_club: 1200, usd_sek: 9.7, price_in_usd: 2, price_out_usd: 10 },
+        page_tokens: 12, cost_per_page_sek: 0.43, factor_page_tokens: 11, search_tokens: 24, cost_per_search_sek: null, factor_search_tokens: null, budget_used: 85,
+        months: [{ month: "2026-11", revenue_sek: 49, test_revenue_sek: 129, cost_sek: 1.29, pages: 3, searches: 0, free_used: 36 }],
       };
       default: errors.push(path); return {};
     }
@@ -58,6 +77,7 @@ try {
     const method = route.request().method();
     const key = method + " " + path;
     requests.push(key);
+    if (method !== "GET" && route.request().postData()) sent.push([key, route.request().postDataJSON()]);
     if (pending?.key === key) {
       const current = pending;
       pending = undefined;
@@ -132,7 +152,8 @@ try {
     await save.release(200);
     if (next === "stanna") {
       await shown("Klubb A");
-      assert.deepEqual(requests.slice(before), ["GET clubs/" + A]);
+      // The club, and its balance beside the members (bild Klubb).
+      assert.deepEqual(requests.slice(before), ["GET clubs/" + A, "GET tokens"]);
     } else {
       assert.deepEqual(requests.slice(before), []);
       assert.equal(new URL(page.url()).pathname, next === "sidbyte" ? "/klubbar/" + B : "/klubbar");
@@ -169,6 +190,59 @@ try {
     }
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Konto för brett vid " + width);
   }
+  await main.getByRole("link", { name: "Visa tokens" }).press("Enter");
+  await main.getByText("310 tokens", { exact: true }).waitFor();
+  // The club (bild Klubb): the forms open from the headings, and Ändra what the admin can do.
+  const picture = async name => {
+    for (const width of [1440, 390, 320]) {
+      await page.setViewportSize({ width, height: width === 1440 ? 934 : 844 });
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name + " för bred vid " + width);
+      if (process.env.PROV_BILDER && width !== 320) await page.screenshot({ path: `${process.env.PROV_BILDER}/${name}-${width}.png`, fullPage: true });
+    }
+  };
+  members = [{ person: kim, role: "admin", since: "2026-11-09T10:00:00Z" }, { person: sara, role: "member", since: "2024-01-02T10:00:00Z" }];
+  await visit("/klubbar/" + A);
+  await main.getByText("310 tokens", { exact: true }).waitFor();
+  const email = main.getByLabel("E-post");
+  assert.equal(await email.isVisible(), false);
+  assert.equal(await main.getByRole("button", { name: "Ta bort Sara Holm" }).isVisible(), false);
+  await picture("klubb");
+  await main.getByRole("button", { name: "Bjud in", exact: true }).press("Enter");
+  await email.fill("maja@example.org");
+  await main.getByRole("button", { name: "Ny träff" }).press("Enter");
+  await main.getByLabel("Träffens namn").waitFor();
+  await main.getByRole("button", { name: "Ändra Sara Holm" }).press("Enter");
+  await main.getByRole("button", { name: "Gör till administratör: Sara Holm" }).waitFor();
+  await picture("klubb-oppen");
+  await email.press("Enter");
+  await page.waitForFunction(() => document.querySelector("#inbjudan-epost").value === "");
+  assert.equal(sent.at(-1)[1].email, "maja@example.org");
+  // Köp on the club's page: Tokens with the club chosen, one package, and the price on the button.
+  shop.mode = "test";
+  await main.getByRole("link", { name: "Köp tokens till Klubb A" }).press("Enter");
+  assert.equal(await main.getByLabel("Till").inputValue(), "club:" + A);
+  await main.getByRole("button", { name: "Köp 1\u00a0500 för 129 kr" }).waitFor();
+  await main.getByRole("radio", { name: /^5\s000/ }).press("Space");
+  await picture("tokens");
+  await main.getByRole("button", { name: "Köp 5\u00a0000 för 399 kr" }).press("Enter");
+  await main.getByText("Tack! De köpta tokens kommer så snart betalningen är klar.").waitFor();
+  assert.deepEqual(sent.at(-1), ["POST tokens/purchases", { owner: { kind: "club", id: A }, tokens: 5000 }]);
+  assert.deepEqual(await main.locator(".id-dragningar b").allTextContents(), ["\u221212", "\u221248"]);
+  // The meet, Hjälp och fel and the owner's page, as the club.
+  await visit("/traffar/" + B);
+  await main.getByRole("button", { name: "Lägg till person" }).press("Enter");
+  assert.ok(await main.getByLabel("Person", { exact: true }).evaluate(field => field === document.activeElement));
+  await main.getByRole("button", { name: "Ändra rollerna för Sara Holm" }).press("Enter");
+  await main.getByRole("button", { name: "Ta bort lokledare, Sara Holm" }).waitFor();
+  await picture("traff");
+  await visit("/hjalp?app=tkl&sida=%2Fstallverk");
+  await main.getByText("Bra att veta").waitFor();
+  await picture("hjalp");
+  await visit("/agare");
+  await main.getByText("85 % använt").waitFor();
+  await picture("agarsidan");
+  members = [];
+  await visit("/");
   await main.getByRole("link", { name: "Visa tokens" }).press("Enter");
   await main.getByText("310 tokens", { exact: true }).waitFor();
   // A missing list must not turn an earlier result into a present right.
@@ -216,6 +290,7 @@ try {
   await signedOut.release(401);
   await page.locator(".id-inloggning").waitFor();
   assert.equal(await main.locator(".id-konto").count(), 0);
+  await picture("logga-in");
   assert.deepEqual(errors, []);
   console.log("Skapa klubb, sidbyte, utloggning och aktuell 401. Konto, roller, saldon och appväxlare vid 320–1 440 pixlar.");
 } finally {

@@ -76,6 +76,7 @@ export type AnyRailImport = Schemas["trainmeet.cad-1.anyrail-import"];
 export type AnyRailMeasures = Schemas["trainmeet.cad-1.anyrail-measures"];
 export type AnyRailSettings = Schemas["trainmeet.cad-1.anyrail-settings"];
 export type AnyRailStart = Schemas["trainmeet.cad-1.anyrail-start"];
+export type AnyRailStats = AnyRailImport["stats"];
 export type AnyRailCreate = Schemas["trainmeet.cad-1.anyrail-create"];
 export type AnyRailCreated = Schemas["trainmeet.cad-1.anyrail-created"];
 export type AnyRailModule = NonNullable<AnyRailImport["modules"]>[number];

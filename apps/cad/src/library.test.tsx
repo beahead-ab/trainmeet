@@ -49,6 +49,8 @@ describe("Tomt bibliotek", () => {
     expect(html).toContain("+ Lägg till första modulen");
     expect(html).toContain('href="/gavelprofiler"');
     expect(html).toContain("FÖRSLAG TILLS DU GODKÄNT");
+    // The phone is one tap away already here (bild tomt).
+    expect(html).toContain("Visa QR-koden");
     expect(html).not.toContain("Kommer i nästa steg");
     expect(html).not.toContain("Kommer med fotot");
   });

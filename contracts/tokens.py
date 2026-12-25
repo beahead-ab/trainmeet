@@ -34,6 +34,7 @@ Egen AI på kontot (TOKEN-03), för personen eller klubbens administratör:
     PUT    /api/id/1/owner/settings                       TokenSettings -> OwnerPage
 
 Köpen (TOKEN-02, TOKEN-11), för personen:
+    GET    /api/id/1/tokens/use                           TokenUse
     GET    /api/id/1/tokens/shop                          TokenShop
     POST   /api/id/1/tokens/purchases                     TokenPurchase -> TokenCheckout
 
@@ -103,6 +104,34 @@ class TokenBalance(Contract):
     ai_revision: AiRevision | None = Field(
         default=None, description="Vilken AI och vilket pris förhandsbeskedet gäller."
     )
+
+
+class TokenDrawn(Contract):
+    """En dragning: det som ett arbete kostade och vems saldo det togs från. Vem i klubben som
+    gjorde arbetet står inte."""
+
+    at: datetime = Field(description="När det drogs.")
+    owner: TokenOwner
+    title: Text = Field(description="Vems saldo, som i TokenBalance.")
+    app: Text
+    what: Text = Field(description="Vad arbetet var, som appen sa när den reserverade.")
+    drawn: int = Field(ge=1)
+
+
+class TokenCap(Contract):
+    """Taket per dygn för ett saldo och det som är använt i dag, i svensk tid (TOKEN-18)."""
+
+    owner: TokenOwner
+    title: Text
+    used_today: int = Field(ge=0, description="Draget eller reserverat i dag.")
+    daily_cap: int = Field(ge=0)
+
+
+class TokenUse(Contract):
+    """Senaste dragningarna och taken, för personens eget saldo och klubbarnas."""
+
+    draws: list[TokenDrawn] = Field(max_length=20, description="De senaste först.")
+    caps: list[TokenCap]
 
 
 class TokenReservationState(StrEnum):
@@ -487,6 +516,7 @@ class TokenMonth(Contract):
     cost_sek: float = Field(description="Vad TrainMeets AI kostade, uppmätt.")
     pages: int = Field(description="Sidor och bilder som TrainMeets AI läste.")
     searches: int = Field(default=0, description="Webbsökningar som mätaren gjorde (TOKEN-30).")
+    free_used: int = Field(default=0, description="Använt av alla saldons gratiskvoter.")
 
 
 class OwnerPage(Contract):

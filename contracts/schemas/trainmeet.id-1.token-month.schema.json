@@ -34,6 +34,12 @@
       "description": "Webbsökningar som mätaren gjorde (TOKEN-30).",
       "title": "Searches",
       "type": "integer"
+    },
+    "free_used": {
+      "default": 0,
+      "description": "Använt av alla saldons gratiskvoter.",
+      "title": "Free Used",
+      "type": "integer"
     }
   },
   "required": [

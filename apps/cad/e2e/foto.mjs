@@ -33,14 +33,14 @@ function syntheticPhoto() {
 export async function foto(page, { base, shot, check }) {
   const photo = syntheticPhoto();
   try {
-    // 1. Ny modul → Ladda upp foto.
+    // 1. Ny modul: fotot dras hit eller väljs, och följer med till sidan för måtten.
     await page.goto(`${base}/moduler/ny`);
     await page.getByRole("heading", { name: "Ny modul", exact: true }).waitFor();
-    await page.getByRole("link", { name: "Ladda upp foto", exact: true }).click();
+    await page.getByLabel("Välj foto att ladda upp").setInputFiles(photo.file);
     await page.getByRole("heading", { name: "Ny modul ur ett foto" }).waitFor();
+    await page.getByRole("status").getByText("1 foto").waitFor();
     await page.locator('input[name="foto-namn"]').fill("Fotostation");
     await page.locator('input[name="foto-bredd"]').fill("600");
-    await page.locator('input[name="foton"]').setInputFiles(photo.file);
     await page.getByText("12 tokens", { exact: true }).first().waitFor();
     await shot(page, "20-ladda-upp-foto");
     await page.getByRole("button", { name: "Ladda upp", exact: true }).click();

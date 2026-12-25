@@ -125,6 +125,8 @@ def test_the_cap_per_day_stops_an_account(owned: Owned) -> None:
         "Taket för i dag är nått: 24 tokens per dygn. Försök i morgon, eller använd egen AI.",
     )
     assert reserve(owned.world, kim.id, mine, 0, "dag-4").status_code == 201, "own AI goes on"
+    page = OwnerPage.model_validate(owned.as_(kim).get("/api/id/1/owner").json())
+    assert [month.free_used for month in page.months] == [24, 0], "the month's free quota in use"
 
 
 def test_the_budget_raises_the_alarm_at_80_and_stops_at_100(owned: Owned) -> None:

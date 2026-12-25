@@ -6,14 +6,14 @@ describe("Ny modul", () => {
   it("has four ways in: Fota med mobilen (#90), Ladda upp ett foto, Från en skiss and Bara mått", () => {
     const html = renderToStaticMarkup(<NewModulePage tokens={86} />);
     for (const way of ["Fota med mobilen", "Ladda upp ett foto", "Från en skiss", "Bara mått"]) expect(html).toContain(way);
-    expect(html).toContain('<a class="tm-knapp primar" href="/moduler/ny/foto">Ladda upp foto</a>');
+    expect(html).toContain('<a href="/moduler/ny/foto">Fyll i måtten först</a>');
     expect(html).toContain("12 tokens per mätbild");
     expect(html).toContain("Utan AI gratis");
     expect(html).not.toContain("Kommer med CAD i mobilen");
     expect(html).toContain('<article class="cad-kort cad-vag-aktiv" id="fota-med-mobilen">');
     expect(html).toContain('<button type="button" class="tm-knapp primar">Visa QR-koden</button>');
     expect(html).not.toContain("Kommer i nästa steg av bildkedjan");
-    expect(html).toContain('<a class="tm-knapp primar" href="/moduler/ny/skiss">Ladda upp skiss</a>');
+    expect(html).toContain('<a class="tm-knapp" href="/moduler/ny/skiss">Ladda upp skiss</a>');
     expect(html).toContain("12 tokens per skiss");
     expect(html).toContain("± 20 mm");
     expect(html).not.toContain("Kommer med foto och kontroll");
@@ -22,6 +22,14 @@ describe("Ny modul", () => {
     expect(html).toContain('href="/moduler/ny/kurva"');
     expect(html).toContain('href="/moduler/ny/trapets"');
     expect(html).toContain("◎ 86 tokens kvar");
+  });
+
+  it("recommends the phone, and only the phone, and takes a photo dropped on Ladda upp ett foto (bild ny-modul)", () => {
+    const html = renderToStaticMarkup(<NewModulePage />);
+    expect(html.match(/cad-vag-aktiv/g)?.length).toBe(1);
+    expect(html.match(/Rekommenderas/g)?.length).toBe(1);
+    expect(html).toContain("Dra hit fotot");
+    expect(html).toContain("Alla fyra hörnen ska synas");
   });
 
   it("offers TrainMeet and DXF file pickers alongside AnyRail (#479, #91)", () => {

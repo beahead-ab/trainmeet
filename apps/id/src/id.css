@@ -6,6 +6,8 @@
   padding: 40px 32px 48px;
   outline: none;
 }
+/* Before every display of its own: a folded form stays folded. */
+.id-sida [hidden] { display: none; }
 .id-sida h1 {
   margin: 0 0 16px;
   font-size: 32px;
@@ -18,20 +20,27 @@
 }
 .id-raster {
   display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.87fr) minmax(0, 1fr);
   gap: 24px;
   align-items: start;
 }
+/* The page's name and what it is for, over both columns. */
+.id-ingress { grid-column: 1 / -1; }
+.id-sida .tm-kort > p:last-child { margin-bottom: 0; }
+.id-raster > .tm-kort .id-formular { max-width: none; }
+.id-sida h1.id-ingress, .id-ingress > :last-child { margin-bottom: 0; }
+.id-ingress > h1 { margin-bottom: 8px; }
+.id-ingress > p:not(.id-overrubrik, .tm-kort) { max-width: 76ch; margin-top: 0; }
 .id-kolumn {
   display: grid;
   gap: 24px;
   min-width: 0;
 }
 /* Konto (bild 08). Keep every action reachable when names or balances wrap. */
-.id-sida:has(.id-konto) {
+.id-sida:has(.id-raster), .id-sida:has(.id-raster) ~ .id-fot {
   max-width: 1540px;
-  padding-top: 30px;
 }
+.id-sida:has(.id-raster) { padding-top: 30px; }
 .id-konto {
   grid-template-columns: minmax(0, 1.74fr) minmax(0, 1fr);
   overflow-wrap: anywhere;
@@ -65,20 +74,24 @@ html:has(.id-konto) { scroll-padding-block: 74px; }
   border-radius: 12px;
 }
 .id-symbol svg { width: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; }
-.id-tokensrubrik {
+/* A card's heading with what can be done beside it (bild Klubb): Bjud in, Ny träff, Köp. */
+.id-rubrikrad {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  margin-bottom: 12px;
 }
-.id-konto .id-tokensrubrik h2 { margin: 0; }
-.id-tokensrubrik a { background: var(--tm-blue-soft); color: var(--tm-blue-text); border: 0; }
+.id-sida .tm-kort .id-rubrikrad h2 { margin: 0; }
+.tm-knapp.mjuk { background: var(--tm-blue-soft); color: var(--tm-blue-text); border-color: transparent; }
+.id-rubrikrad + [id]:not([hidden]) { margin-bottom: 16px; padding-bottom: 20px; border-bottom: 1px solid var(--tm-line); }
 .id-konto .id-saldon li { padding: 8px 0; }
 .id-konto .id-saldon :is(.id-saldo, strong) { font-size: 15px; font-weight: 500; color: var(--tm-mute); white-space: normal; }
 .id-konto .id-saldo b { font-size: clamp(26px, 3vw, 44px); font-weight: 700; color: var(--tm-text); }
 .id-konto .id-saldon .id-detalj { margin-top: 1px; }
 .id-konto .id-saldon + p { padding-top: 12px; border-top: 1px solid var(--tm-line); }
+.id-familj ul,
 .id-appar ul {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(126px, 100%), 1fr));
@@ -87,6 +100,7 @@ html:has(.id-konto) { scroll-padding-block: 74px; }
   padding: 0;
   list-style: none;
 }
+.id-familj .tm-app,
 .id-appar .tm-app {
   min-height: 96px;
   height: 100%;
@@ -94,8 +108,8 @@ html:has(.id-konto) { scroll-padding-block: 74px; }
   padding: 12px;
   border-color: var(--tm-line);
 }
-.id-appar a:hover { border-color: var(--tm-blue-text); }
-.id-appar :is(.tm-namn-liten, .tm-vad) { color: var(--tm-mute); }
+:is(.id-appar, .id-familj) a:hover { border-color: var(--tm-blue-text); }
+:is(.id-appar, .id-familj) :is(.tm-namn-liten, .tm-vad) { color: var(--tm-mute); }
 @media (min-width: 761px) and (max-width: 960px) {
   .tm-sidhuvud :is(.tm-streck, .tm-plats) { display: none; }
   .tm-flikar { margin-left: 0; gap: 4px; }
@@ -164,10 +178,143 @@ html:has(.id-konto) { scroll-padding-block: 74px; }
 .id-lista a {
   font-weight: 600;
 }
-/* Tokens (#79): the number that can be used now, beside what it is made of. */
-/* The packages under a balance the person may buy for (TOKEN-02). */
+.id-lista a.id-namn { color: inherit; text-decoration: none; }
+.id-lista a.id-namn:hover { text-decoration: underline; }
+/* What a row is about: its symbol or the person's initials, then the text, then the roles. */
+.id-lista :is(.id-symbol, .id-initialer) + div {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+@media (max-width: 540px) {
+  .id-lista :is(.id-symbol, .id-initialer) ~ .id-knappar { flex-basis: 100%; margin-left: 56px; }
+}
+.id-initialer.liten {
+  width: 40px;
+  height: 40px;
+  font-size: 15px;
+  color: #fff;
+}
+.nyans-0 { background: #2a63cf; }
+.nyans-1 { background: #1c6a96; }
+.nyans-2 { background: #b8400e; }
+.nyans-3 { background: #7443c9; }
+/* Tokens (bild Tokens, #79): the number that can be used now, over what it is made of. */
+.id-saldorutnat {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: 24px 32px;
+}
+.id-sida h3 {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+.id-stort {
+  margin: 0;
+  color: var(--tm-mute);
+  font-size: 17px;
+}
+.id-stort b {
+  color: var(--tm-text);
+  font-size: 44px;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.id-stapel {
+  display: flex;
+  overflow: hidden;
+  height: 10px;
+  margin-top: 14px;
+  border-radius: 999px;
+  background: var(--tm-line);
+}
+.id-stapel .gratis { background: #1c8240; }
+.id-stapel .kopt { background: var(--tm-blue); }
+.id-stapel .larm { background: #b26a00; }
+.id-stapel .slut { background: #c2281b; }
+.id-siffra + .id-detalj { margin-top: 14px; }
+/* Köp tokens (TOKEN-02): one package is chosen, and the button says its price. */
+.id-formular.id-kop { max-width: none; gap: 12px; }
+.id-kop select { max-width: 420px; }
 .id-paket {
-  flex-basis: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.id-paket legend { color: var(--tm-mute); font-weight: 600; }
+.id-formular .id-paket label {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  padding: 16px 20px;
+  border: 1px solid var(--tm-line);
+  border-radius: 14px;
+  color: var(--tm-mute);
+  font-weight: 400;
+  cursor: pointer;
+}
+.id-paket label:has(:checked) { border-color: var(--tm-blue-text); background: var(--tm-blue-soft); }
+.id-paket b { color: var(--tm-text); font-size: 28px; line-height: 1.2; }
+.id-paket strong { margin-top: 6px; color: var(--tm-text); }
+
+/* The radio button fills its choice and is drawn by it: the ring, the colour and the dot. */
+.id-formular :is(.id-paket, .id-val) input[type="radio"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+:is(.id-paket, .id-val) label:has(:focus-visible) { outline: 3px solid var(--tm-focus); outline-offset: 2px; }
+.id-lista.id-dragningar li {
+  display: grid;
+  grid-template-columns: 116px minmax(0, 1fr) minmax(0, 160px) auto;
+  gap: 4px 16px;
+}
+.id-dragningar :is(time, .id-vems) { color: var(--tm-mute); }
+.id-dragningar b { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+@media (max-width: 640px) {
+  .id-lista.id-dragningar li { grid-template-columns: minmax(0, 1fr) auto; }
+  .id-dragningar .id-vad { grid-area: 1 / 1; }
+  .id-dragningar b { grid-area: 1 / 2; }
+  .id-dragningar time { grid-area: 2 / 1; }
+  .id-dragningar .id-vems { grid-area: 2 / 2; text-align: right; }
+}
+.id-egen-ai { padding: 14px 0; border-top: 1px solid var(--tm-line); }
+.id-egen-ai summary { min-height: 44px; display: list-item; align-content: center; color: var(--tm-blue-text); font-weight: 600; cursor: pointer; }
+/* Ägarsidan (bild): the month in three figures, and the budget with its two marks (TK15). */
+.id-nyckeltal {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  gap: 16px;
+}
+.id-nyckeltal .tm-kort h2 {
+  margin: 0;
+  color: var(--tm-mute);
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.id-tal { margin: 4px 0 0; font: 700 26px/1.3 var(--tm-mono); }
+.id-budget { position: relative; padding-bottom: 30px; }
+.id-budget .id-stapel { height: 16px; }
+.id-budget > :is(.larm, .slut) { position: absolute; top: -6px; padding-top: 32px; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.id-budget > :is(.larm, .slut)::before { content: ""; position: absolute; top: 0; right: 0; width: 2px; height: 28px; background: currentColor; }
+.id-budget > .larm { right: 20%; color: #8a5200; }
+.id-budget > .slut { right: 0; color: #b42318; }
+@media (max-width: 640px) {
+  /* Too narrow for both marks on one line: the alarm stands over the bar. */
+  .id-budget { margin-top: 34px; }
+  .id-budget > .larm { top: -28px; padding: 0 0 22px; }
+  .id-budget > .larm::before { top: 22px; }
+}
+@media (prefers-color-scheme: dark) {
+  .id-budget > .larm { color: #f2c46d; }
+  .id-budget > .slut { color: #ff8a80; }
 }
 .id-saldo {
   font-size: 20px;
@@ -221,12 +368,12 @@ html:has(.id-konto) { scroll-padding-block: 74px; }
 }
 .id-lista li.id-rollrad {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
 }
 .id-rollrad-topp {
   display: flex;
   flex-wrap: wrap;
-  justify-content: space-between;
   align-items: center;
   gap: 8px 16px;
 }
@@ -277,6 +424,7 @@ html:has(.id-konto) { scroll-padding-block: 74px; }
   gap: 8px;
   max-width: 520px;
 }
+.id-val legend, .id-paket legend { padding: 0; margin-bottom: 8px; }
 .id-formular label,
 .id-val legend {
   color: var(--tm-mute);
@@ -298,20 +446,34 @@ html:has(.id-konto) { scroll-padding-block: 74px; }
   justify-self: start;
   margin-top: 8px;
 }
+.id-formular .id-knappar { margin-top: 8px; gap: 8px 16px; }
+.id-formular .id-knappar .tm-knapp { margin-top: 0; }
 .id-val {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 24px;
+  gap: 8px;
   margin: 8px 0 0;
   padding: 0;
   border: 0;
 }
-.id-val label {
+.id-formular .id-val label {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 8px;
   min-height: 44px;
+  padding: 6px 18px;
+  border: 1px solid var(--tm-line);
+  border-radius: 999px;
+  color: var(--tm-text);
+  cursor: pointer;
 }
+.id-formular .id-val label:has(:checked) {
+  border-color: var(--tm-blue-text);
+  background: var(--tm-blue-soft);
+  color: var(--tm-blue-text);
+}
+.id-val label:has(:checked)::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .id-fel {
   color: #b42318;
   font-weight: 600;
@@ -329,6 +491,25 @@ html:has(.id-konto) { scroll-padding-block: 74px; }
 }
 .id-inloggning p {
   margin: 0;
+}
+/* Before logging in (bild Logga in): what the account is for, and the way in. */
+.id-valkommen {
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 32px 72px;
+  align-items: center;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding-block: 40px;
+}
+.id-valkommen h1 { margin-bottom: 16px; font-size: clamp(34px, 5vw, 54px); line-height: 1.1; letter-spacing: -0.02em; }
+.id-familj { margin-top: 24px; }
+.id-familj .tm-app { background: var(--tm-panel); }
+.id-familj ul { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.id-valkommen .id-inloggning { padding: 32px; }
+.id-valkommen .id-inloggning .tm-knapp { width: 100%; justify-content: center; text-align: center; margin-top: 8px; }
+@media (max-width: 860px) {
+  .id-valkommen { padding-block: 0; }
+  .id-familj { display: none; } /* the login comes first on a phone, as in the login itself */
 }
 .id-fot {
   max-width: 1200px;

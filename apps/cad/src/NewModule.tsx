@@ -3,6 +3,8 @@
 import { linkClick, type Navigate } from "@trainmeet/design";
 import { useEffect, useRef, useState } from "react";
 import { api, SCALES, type Scale } from "./api";
+import { PhotoDrop } from "./Foto";
+import { Icon } from "./Icon";
 import { MobileHandoffPanel } from "./Mobilkod";
 import { ANYRAIL_PATH, formPath, modulePath, PATHS, SKETCH_PATH, UPLOAD_PATH } from "./routes";
 
@@ -11,9 +13,13 @@ type NewModuleProps = {
   navigate?: Navigate;
   scale?: Scale;
   onBalanceChange?: () => void;
+  /** The photos dropped on Ladda upp ett foto, on to its page. */
+  onPhotos?: (files: File[]) => void;
 };
 
-export function NewModulePage({ tokens, navigate, scale = "H0", onBalanceChange }: NewModuleProps) {
+export function NewModulePage({ tokens, navigate, scale = "H0", onBalanceChange, onPhotos }: NewModuleProps) {
+  // Photos dropped earlier and left are not taken along the next time.
+  useEffect(() => onPhotos?.([]), [onPhotos]);
   return (
     <section className="cad-sida" aria-labelledby="rubrik">
       <nav className="cad-brodsmulor" aria-label="Var du är">
@@ -35,41 +41,69 @@ export function NewModulePage({ tokens, navigate, scale = "H0", onBalanceChange 
       </div>
       <div className="cad-vagar">
         <article className="cad-kort cad-vag-aktiv" id="fota-med-mobilen">
-          <h2>Fota med mobilen</h2>
+          <h2 className="cad-vagrubrik">
+            <span className="cad-vagikon">
+              <Icon name="kamera" />
+            </span>
+            Fota med mobilen
+          </h2>
           <p>Mät längd, bredd och gavlar vid modulen och ta en bild rakt ovanifrån. AI:n ritar spåren och jämför med dina mått.</p>
           <p className="cad-taggar">
-            <span className="cad-tagg">12 tokens</span> <span className="cad-tagg">ca 10 min vid modulen</span>
+            <span className="cad-tagg bla">Rekommenderas</span> <span className="cad-tagg">12 tokens</span>{" "}
+            <span className="cad-tagg">ca 10 min vid modulen</span>
           </p>
           <p className="cad-dampad">Skanna QR-koden med mobilen. Mobilen hjälper dig att fota rakt, skarpt och i jämnt ljus, och tar bilden själv.</p>
           <MobileHandoffPanel navigate={navigate} onBalanceChange={onBalanceChange} />
         </article>
-        <article className="cad-kort cad-vag-aktiv" id="ladda-upp-foto">
-          <h2>Ladda upp ett foto</h2>
-          <p>Har du redan en bild rakt ovanifrån? Ladda upp den, eller 2–4 bilder av en lång modul, och fyll i bredden. Längden kan räknas fram ur fotot.</p>
+        <article className="cad-kort" id="ladda-upp-foto">
+          <h2 className="cad-vagrubrik">
+            <span className="cad-vagikon">
+              <Icon name="upp" />
+            </span>
+            Ladda upp ett foto
+          </h2>
+          <p>Har du redan en bild rakt ovanifrån? Dra in den, eller 2–4 bilder av en lång modul, och fyll i bredden. Längden kan räknas fram ur fotot.</p>
           <p className="cad-taggar">
             <span className="cad-tagg">12 tokens per mätbild</span> <span className="cad-tagg gron">Utan AI gratis</span> <span className="cad-tagg">JPG, PNG</span>
           </p>
-          <div className="cad-knapprad">
-            <a className="tm-knapp primar" href={UPLOAD_PATH} onClick={linkClick(navigate, UPLOAD_PATH)}>
-              Ladda upp foto
+          <PhotoDrop
+            label="Välj foto att ladda upp"
+            onFiles={(files) => {
+              onPhotos?.(files);
+              navigate?.(UPLOAD_PATH);
+            }}
+          />
+          <p>
+            <a href={UPLOAD_PATH} onClick={linkClick(navigate, UPLOAD_PATH)}>
+              Fyll i måtten först
             </a>
-          </div>
+          </p>
         </article>
-        <article className="cad-kort cad-vag-aktiv" id="fran-skiss">
-          <h2>Från en skiss</h2>
+        <article className="cad-kort" id="fran-skiss">
+          <h2 className="cad-vagrubrik">
+            <span className="cad-vagikon">
+              <Icon name="skiss" />
+            </span>
+            Från en skiss
+          </h2>
           <p>En handritad spårplan med modulramarna utritade. Skalan tas från modulens längd. Måtten blir ungefärliga tills du fotar.</p>
           <p className="cad-taggar">
             <span className="cad-tagg">12 tokens per skiss</span> <span className="cad-tagg gron">Utan AI gratis</span>{" "}
             <span className="cad-tagg gul">± 20 mm</span>
           </p>
           <div className="cad-knapprad">
-            <a className="tm-knapp primar" href={SKETCH_PATH} onClick={linkClick(navigate, SKETCH_PATH)}>
+            <a className="tm-knapp" href={SKETCH_PATH} onClick={linkClick(navigate, SKETCH_PATH)}>
               Ladda upp skiss
             </a>
           </div>
         </article>
-        <article className="cad-kort cad-vag-aktiv" id="bara-matt">
-          <h2>Bara mått</h2>
+        <article className="cad-kort" id="bara-matt">
+          <h2 className="cad-vagrubrik">
+            <span className="cad-vagikon">
+              <Icon name="matt" />
+            </span>
+            Bara mått
+          </h2>
           <p>
             Längd, bredd och gavlar räcker för att modulen ska passa i en anläggning. Spåren mellan gavlarna ritas ur måtten när
             gavlarna är lika, annars när du fotar.

@@ -12555,6 +12555,11 @@ export interface components {
              */
             checks?: components["schemas"]["trainmeet.cad-1.anyrail-import.CheckItem"][];
             stats: components["schemas"]["trainmeet.cad-1.anyrail-import.AnyRailStats"];
+            /**
+             * @description Vad som ändras: what the defaults find, when the measures are others.
+             * @default null
+             */
+            default_stats: components["schemas"]["trainmeet.cad-1.anyrail-import.AnyRailStats"] | null;
             /** @description The whole station in the drawing's mm. */
             graph?: components["schemas"]["trainmeet.cad-1.anyrail-import.TrackGraph"];
             /**
