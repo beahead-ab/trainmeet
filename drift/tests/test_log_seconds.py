@@ -31,6 +31,7 @@ def test_old_and_new_log_entries_survive_a_restart(
         del original["model_second"]
         db.execute("UPDATE preview_event SET body=?", (json.dumps(original),))
         db.execute("ALTER TABLE drift_refusal DROP COLUMN model_second")
+        db.execute("ALTER TABLE drift_refusal DROP COLUMN train_number")
         db.execute(
             "INSERT INTO drift_refusal VALUES (?, ?, '06:00', 'box', 'nby', '#', NULL, 'Nej')",
             (run, clock.timestamp()),

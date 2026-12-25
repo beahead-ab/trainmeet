@@ -10,6 +10,7 @@ type Schemas = components["schemas"];
 export type HubInfo = Schemas["trainmeet.hub-1.info"];
 export type OneTimeCode = Schemas["trainmeet.hub-1.one-time-code"];
 export type LoggedOut = Schemas["trainmeet.hub-1.logged-out"];
+export type GivenCode = Schemas["trainmeet.hub-1.given-code"];
 export type LetIn = Schemas["trainmeet.hub-1.let-in"];
 export type Version = Schemas["trainmeet.hub-1.version"];
 export type AiService = Schemas["trainmeet.hub-1.ai-service"];
@@ -222,6 +223,8 @@ export const hub = {
   // Släpp in en person (H56, KONTO-19): six digits, once, for 15 minutes; never shown again.
   giveCode: (name: string, run?: string | null) =>
     call<OneTimeCode>(`${DRIFT}/codes`, name.trim() ? { name: name.trim() } : {}, runHeaders(run)),
+  /** The codes given in the meet (KONTO-19): who, role, time and state, never the code. */
+  givenCodes: (run?: string | null, signal?: AbortSignal) => call<GivenCode[]>(`${DRIFT}/codes`, undefined, runHeaders(run), undefined, signal),
   letIn: (run?: string | null, signal?: AbortSignal) => call<LetIn[]>(`${DRIFT}/let-in`, undefined, runHeaders(run), undefined, signal),
   takeAway: (person: string, run?: string | null) =>
     call<unknown>(`${DRIFT}/let-in/${encodeURIComponent(person)}/remove`, {}, runHeaders(run)),

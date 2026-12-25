@@ -20,6 +20,8 @@ from typing import Final
 from fastapi import APIRouter
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Response
 
+from contracts.build import with_build
+
 REPO = Path(__file__).resolve().parents[1]
 
 CONTENT_SECURITY_POLICY: Final = (
@@ -84,14 +86,15 @@ def _not_built(app: WebApp) -> str:
     )
 
 
-def router(root: Path | None = None) -> APIRouter:
+def router(root: Path | None = None, commit: str | None = None) -> APIRouter:
+    """commit: the change the hub is built from, which each page says it is from (#348)."""
     routes = APIRouter()
     for app in APPS:
-        _serve(routes, app, web_dir(app, root))
+        _serve(routes, app, web_dir(app, root), commit)
     return routes
 
 
-def _serve(routes: APIRouter, app: WebApp, folder: Path) -> None:
+def _serve(routes: APIRouter, app: WebApp, folder: Path, commit: str | None) -> None:
     def serve(path: str = "") -> Response:
         base = folder.resolve()
         if path:
@@ -108,7 +111,8 @@ def _serve(routes: APIRouter, app: WebApp, folder: Path) -> None:
         index = base / "index.html"
         if not index.is_file():
             return HTMLResponse(_not_built(app), headers=HEADERS)
-        return FileResponse(index, headers={**HEADERS, "Cache-Control": "no-cache"})
+        page = with_build(index.read_text(encoding="utf-8"), commit)
+        return HTMLResponse(page, headers={**HEADERS, "Cache-Control": "no-cache"})
 
     def page() -> Response:
         return serve()

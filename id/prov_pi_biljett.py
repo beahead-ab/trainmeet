@@ -4,10 +4,13 @@
     python -m id.prov_pi_biljett bort <tillstånd>
     python -m id.prov_pi_biljett utan <tillstånd>
     python -m id.prov_pi_biljett igen <tillstånd>
+    python -m id.prov_pi_biljett kontot <tillstånd>
+    python -m id.prov_pi_biljett utestangd <tillstånd>
 
 Kraven: KONTO-11 (logga in på Pi:n utan internet), KONTO-37 och ID8 (biljetten i 30 dagar, och en
 roll som tas bort i ID gäller på Pi:n tills biljetten går ut eller Pi:n får internet), KONTO-19 och
-H56 (engångskoden, sex siffror, en gång, 15 minuter) och KONTO-27 (Hubben loggar in med ID). Hubben
+H56 (engångskoden, sex siffror, en gång, 15 minuter), KONTO-27 (Hubben loggar in med ID) och
+KONTO-31 (ett borttaget konto, också när Pi:n saknade internet när det togs bort, #345). Hubben
 är riktig på båda sidor: en molnhubb som är ID:s klient hub och en Pi som följer den. ID är riktiga
 Keycloak med tillägget för koden till e-posten och ID:s eget API, som skriver under biljetten.
 Mejlen läses ur filen som den låtsade mejlservern (id/postlada.py) skriver; inget skickas på
@@ -32,6 +35,13 @@ utan, när också ID:s API och Keycloak är stoppade:
 igen, när allt är startat igen och Pi:n har hört molnhubben:
   9. Pi:n frågar ID genom molnhubben, och Saras roll är borta utan ny inloggning (ID8).
  10. Logga ut glömmer biljetten, och en ny inloggning med internet ger en biljett utan rollen.
+
+kontot, när molnhubben är stoppad igen och Pi:n saknar internet, men ID svarar:
+ 11. Sara tar bort sitt konto i ID:s webbapp. Pi:n kan inte veta det, och Sara är kvar där.
+
+utestangd, när molnhubben är startad igen och Pi:n har hört den:
+ 12. Pi:n har frågat ID genom molnhubben innan den säger att den har kontakt: Sara är utloggad utan
+     att någon sida har frågat, och biljetten släpper inte in Sara igen.
 
 Tillståndet (adresserna och kakorna) sparas mellan delarna i tillståndsfilen. Körs lokalt och av
 kontrollen "ID:s bild".
@@ -269,6 +279,7 @@ def fore(
                 "sara_address": sara_address,
                 "sara_pi": jar(on_pi),
                 "sara_id": jar(sara_id_app.id.client),
+                "sara_app": jar(sara_id_app.app),
                 "kim_app": jar(kim.app),
                 "owner": jar(owner),
             }
@@ -402,6 +413,35 @@ def igen(state: Path) -> None:
     check(claims["roles"] == {kept["id_meet"]: []}, f"Rollerna i nya biljetten: {claims['roles']}")
     check(fresh["may_run"] is False, "Den nya biljetten ger rollen.")
     print("10. Logga ut glömmer biljetten, och nya biljetten har inte rollen: ok")
+    kept["sara_pi"] = jar(browser.site(kept["pi"]))
+    state.write_text(json.dumps(kept), encoding="utf-8")
+
+
+def kontot(state: Path) -> None:
+    """11. The Pi without internet again, ID still up: the account is removed."""
+    kept = json.loads(state.read_text(encoding="utf-8"))
+    check(unreachable(kept["cloud"] + "/api/hub"), "Molnhubben svarar fortfarande.")
+    link_is(client(kept["pi"], kept["owner"]), up=False)
+    in_id = client(kept["id_app"], kept["sara_app"])
+    gone = in_id.post("/api/id/1/account/remove", json={"confirm": True})
+    check(gone.status_code == 200, f"Borttagningen svarade {gone.status_code}: {gone.text[:200]}")
+    check(info(client(kept["pi"], kept["sara_pi"]))["logged_in"] is True, "Pi:n gissade.")
+    print("11. Utan internet på Pi:n: Saras konto borttaget i ID, och Pi:n kan inte veta det: ok")
+
+
+def utestangd(state: Path) -> None:
+    """12. Contact again: the Pi has asked before it says so, and no page has asked anything."""
+    kept = json.loads(state.read_text(encoding="utf-8"))
+    link_is(client(kept["pi"], kept["owner"]), up=True)
+    on_pi = client(kept["pi"], kept["sara_pi"])
+    now = info(on_pi)
+    check(now["logged_in"] is False, f"Sara är kvar på Pi:n fast kontot är borta: {now}")
+    check(now["ticket_name"] is None, "Pi:n erbjuder Logga in igen för ett borttaget konto.")
+    ticket = cookie(on_pi, TICKET)
+    check(ticket is not None, "Webbläsaren har ingen biljett att prova med.")
+    again = on_pi.post("/api/hub/id/again")
+    check(again.status_code == 401, f"Biljetten släppte in ett borttaget konto: {again.text}")
+    print("12. Med internet igen: Sara är utloggad, och biljetten gäller inte (KONTO-31): ok")
 
 
 def main(argv: list[str]) -> int:
@@ -414,6 +454,10 @@ def main(argv: list[str]) -> int:
             utan(Path(argv[2]))
         elif argv[1:2] == ["igen"]:
             igen(Path(argv[2]))
+        elif argv[1:2] == ["kontot"]:
+            kontot(Path(argv[2]))
+        elif argv[1:2] == ["utestangd"]:
+            utestangd(Path(argv[2]))
         else:
             print(__doc__)
             return 2

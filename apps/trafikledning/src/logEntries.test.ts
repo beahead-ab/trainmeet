@@ -67,7 +67,7 @@ describe("Logg (TRAFIK-07, TRAFIK-20)", () => {
     const first = event(1, "clock.started");
     const second = event(2, "clock.jump");
     const previous = { run, events: [first], eventCursor: "1", refusals: [refusal] };
-    const log = vi.spyOn(api, "log").mockImplementation(async (_place, _number, identify) => {
+    vi.spyOn(api, "log").mockImplementation(async (_place, _number, identify) => {
       const headers = new Headers({ "X-TrainMeet-Run": run });
       if (after) {
         headers.set("X-TrainMeet-Cursor", "2");
@@ -75,6 +75,10 @@ describe("Logg (TRAFIK-07, TRAFIK-20)", () => {
       }
       identify?.(headers);
       return [second];
+    });
+    vi.spyOn(api, "refusals").mockImplementation(async identify => {
+      identify?.(new Headers({ "X-TrainMeet-Run": run }));
+      return [refusal];
     });
     try {
       const next = await readLog(null, "41", previous);
@@ -88,7 +92,7 @@ describe("Logg (TRAFIK-07, TRAFIK-20)", () => {
       await expect(readLog(null, "41", previous)).rejects.toMatchObject({ status: 409 });
       after = "";
       expect((await readLog(null, "41", previous)).events).toEqual([second]);
-    } finally { log.mockRestore(); }
+    } finally { vi.restoreAllMocks(); }
   });
 
   it("preserves sequence across jumps and keeps unknown seconds distinct from zero", () => {
@@ -117,8 +121,21 @@ describe("Logg (TRAFIK-07, TRAFIK-20)", () => {
     expect(selectEntries(list(), "ankomst 116", "train").selected).toHaveLength(1);
   });
 
+  it("shows and exports the train a refused command named, and a dash when it is not known (#372)", () => {
+    const named = { ...refusal, train_number: "9715" };
+    const rows = entries({ events: [event(1, "train.departed")], refusals: [named, refusal] }, now, [], null);
+    expect(rows.filter(r => r.refusal).map(r => r.train)).toEqual(["9715", ""]);
+    expect(selectEntries(rows, "9715", "all").selected.map(r => r.refusal)).toEqual([named]);
+    const alone = exportText(rows.filter(r => r.refusal), "csv", now, [], null).split("\r\n");
+    expect(alone[0]).toContain("Tid;Vad;Svar;Tåg;Driftplats;");
+    expect(alone[1]).toContain(";;Östby;");
+    expect(alone[2]).toContain(";9715;Östby;");
+    expect(exportText(rows, "csv", now, [], null)).toContain(";;9715;Östby;box1;");
+  });
+
   it("lets Drift decide both ends of a leg and never guesses a train for a refusal", async () => {
     const arrival = event(1, "train.arrived");
+    const named = { ...refusal, train_number: "9715" };
     const marker = new Headers({ "X-TrainMeet-Run": "one" });
     const log = vi.spyOn(api, "log").mockImplementation(async (_place, _train, identify) => {
       identify?.(marker);
@@ -126,14 +143,16 @@ describe("Logg (TRAFIK-07, TRAFIK-20)", () => {
     });
     const refused = vi.spyOn(api, "refusals").mockImplementation(async (identify) => {
       identify?.(marker);
-      return [refusal];
+      return [refusal, named];
     });
     try {
       expect(await readLog("other", "a")).toEqual({ run: "one", events: [arrival], refusals: [] });
       expect(log).toHaveBeenCalledWith("other", "a", expect.any(Function), undefined);
-      expect(refused).not.toHaveBeenCalled();
+      // Two trains at one place: only the refusal that names the train follows its filter.
+      expect((await readLog("oby", "9715")).refusals).toEqual([named]);
+      expect((await readLog("oby", "41")).refusals).toEqual([]);
       expect((await readLog("other", null)).refusals).toEqual([]);
-      expect((await readLog("oby", null)).refusals).toEqual([refusal]);
+      expect((await readLog("oby", null)).refusals).toEqual([refusal, named]);
       log.mockImplementation(async (_place, _train, identify) => {
         identify?.(new Headers({ "X-TrainMeet-Run": "two" }));
         return [];

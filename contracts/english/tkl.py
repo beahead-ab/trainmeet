@@ -1018,6 +1018,9 @@ TEXTS: dict[str, str] = {
     "{len} saker {where} är inte bekräftade. Bekräfta dem en och en, eller alla med Bekräfta förslaget.": "{len} things {where} have not been confirmed. Confirm them one by one, or all with Confirm the suggestion.",
     "Spåret slutar utan att nå något{where}. Rita vidare och koppla ihop det, eller sätt en stoppbock eller en linjeutfart.": "The track ends without reaching anything{where}. Keep drawing and connect it, or place a buffer stop or a line exit.",
     "Ritningen {v}, läst av TrainMeet CAD: ett förslag att bekräfta.": "The drawing {v}, read by TrainMeet CAD: a suggestion to confirm.",
+    "TKL når inte Network Dock på nätverket: mDNS gick inte att läsa ({name}).": (
+        "TKL does not reach Network Dock on the network: mDNS could not be read ({name})."
+    ),
     "TKL når inte USB: libhidapi saknas eller kan inte läsas ({name}).": "TKL does not reach USB: libhidapi is missing or cannot be read ({name}).",
     "Uppdateringen misslyckades. TKL använder den förra versionen.": "The update failed. TKL uses the previous version.",
     "Uppdateringen avbröts. Den förra versionen är kvar.": "The update was stopped. The previous version is still here.",
@@ -1304,6 +1307,11 @@ TEXTS: dict[str, str] = {
     "TKL är inte ansluten till en träff.": "TKL is not connected to a meet.",
     "Ingen kontakt med hubben.": "No contact with the hub.",
     "Decket sköts av TKL över USB.": "The deck is run by TKL over USB.",
+    "Decket sköts av TKL genom Network Dock.": "The deck is run by TKL through Network Dock.",
+    "Decket sitter inte i någon Network Dock här.": "The deck is not in any Network Dock here.",
+    "En annan TKL tog decket samtidigt, eller svarar inte. Försök igen.": (
+        "Another TKL took the deck at the same time, or does not answer. Try again."
+    ),
     "Logga in med TrainMeet ID.": "Log in with TrainMeet ID.",
     "Ladda upp ritning kräver internet och inloggning med TrainMeet ID. Rita går alltid.": "Upload drawing needs the internet and a login with TrainMeet ID. Draw always works.",
     "Utsidan eller stationspaketet har ändrats. Granska Utsidan och välj igen.": "The outside or the station package has changed. Check Outside and choose again.",

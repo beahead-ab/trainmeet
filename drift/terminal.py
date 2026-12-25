@@ -136,6 +136,18 @@ class LineState(StrEnum):
     OCCUPIED = "occupied"
 
 
+@dataclass(frozen=True)
+class RefusedPress:
+    """A key a box was told no to, for Logg (B15). The train only when the refused command
+    was about one (#372), never the one an old picture showed."""
+
+    client_id: str
+    place: str | None
+    key: str
+    message: str
+    train_number: str | None
+
+
 @dataclass
 class Box:
     """One box: where it stands and what it shows. Kept between key presses."""
@@ -273,7 +285,8 @@ class Boxes:
         self.now = now
         self.t = now.timestamp()
         # Presses the box said no to, for Logg (B15): client, place, key and why.
-        self.refusals: list[tuple[str, str | None, str, str]] = []
+        self.refusals: list[RefusedPress] = []
+        self._refused_train: str | None = None
         package = drift.package
         self.places: dict[str, Place] = {p.id: p for p in package.places}
         order = package.display.graph_order or [p.id for p in package.places]
@@ -1313,17 +1326,26 @@ class Boxes:
                 if cached_signature != signature:
                     return self._answer(box, command_id, False, "Kommando-ID har redan använts")
                 return self._answer(box, command_id, accepted, message, duplicate=True)
+        train: str | None = None
         if box.place is None:
             result = (False, "Boxen väntar på tilldelning")
         elif body.get("view_token") != _view_token(self.epoch, box, len(self.drift.history)):
             result = (False, "Läget ändrades. Läs displayen och försök igen.")
         else:
+            self._refused_train = None
             result = self._dispatch(box, body)
+            train = self._refused_train
         box.processed = [*box.processed, [command_id, signature, *result]][-PROCESSED_LIMIT:]
         if not result[0]:
             key = body.get("key")
             self.refusals.append(
-                (box.client_id, box.place, key if isinstance(key, str) else "?", result[1])
+                RefusedPress(
+                    box.client_id,
+                    box.place,
+                    key if isinstance(key, str) else "?",
+                    result[1],
+                    train,
+                )
             )
         self.catch_up()
         return self._answer(box, command_id, *result)
@@ -1499,6 +1521,7 @@ class Boxes:
         try:
             self.drift.command(command, self.now)
         except Refused as error:
+            self._refused_train = self.drift.train_of(command)
             return error.reason
         return None
 

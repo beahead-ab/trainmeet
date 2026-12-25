@@ -65,6 +65,7 @@ def test_organizers_archive_survives_restart_without_mutating_the_clock(tmp_path
     state = old.state(run)
     with old._transaction() as db:
         old._refused(db, run, state, event.wall_time, "box", "nby", "a", None, "A nekad")
+        old._refused(db, run, state, event.wall_time, "tkl", "nby", "b", None, "B nekad", "41")
     before = old.log(run)
     running.start("b", 1, None, 1, expected_run=run_key(run))
     # The current file is B after restart. A is never opened for writing, even on first read.
@@ -89,12 +90,16 @@ def test_organizers_archive_survives_restart_without_mutating_the_clock(tmp_path
     assert data.context.meet_id == "a" and data.context.version == 1
     assert any(p.name == "Äppelby" for p in data.context.places)
     assert any(leg.train_number == "41" for leg in data.context.legs)
-    assert [r.message for r in data.refusals] == ["A nekad"]
+    refused = [(r.message, r.train_number) for r in data.refusals]
+    assert refused == [("B nekad", "41"), ("A nekad", None)]
     for end in ("nby", "asn"):
         filtered = client.get(url, params={"place": end, "number": "41"}).json()
         assert [e["kind"] for e in filtered["events"]] == ["clearance.requested"]
-        assert not filtered["refusals"]
-    assert client.get(url, params={"number": "116"}).json()["events"] == []
+        # A command that names the train goes with it (#372), at the place it was made for.
+        named = [r["message"] for r in filtered["refusals"]]
+        assert named == (["B nekad"] if end == "nby" else [])
+    other = client.get(url, params={"number": "116"}).json()
+    assert other["events"] == [] and other["refusals"] == []
     assert client.post(url, json={"action": "undo_jump"}).status_code == 405
     assert client.get(BASE + "/log").status_code == 403
     assert ("a", 1) not in restarted.state.running._stores
@@ -128,10 +133,15 @@ def test_new_run_of_same_plan_and_old_file_without_seconds(tmp_path: Path) -> No
     running.start("provbanan", 1, None, 2, expected_run=run_key(run))
     with store._transaction() as db:
         db.execute("ALTER TABLE drift_refusal DROP COLUMN model_second")
+        db.execute("ALTER TABLE drift_refusal DROP COLUMN train_number")
     (choice,) = owner.get(ARCHIVE).json()
     report = owner.get(ARCHIVE + "/" + choice["key"])
     assert report.is_success and report.json()["context"]["game_day"] == 1
     assert "model_second" not in report.json()["refusals"][0]
+    assert report.json()["refusals"][0]["train_number"] is None
+    assert (
+        owner.get(ARCHIVE + "/" + choice["key"], params={"number": "101"}).json()["refusals"] == []
+    )
     with store._reading() as db:
         assert "model_second" not in {r[1] for r in db.execute("PRAGMA table_info(drift_refusal)")}
 

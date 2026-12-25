@@ -189,6 +189,20 @@ class IdRoles:
         roles = body.get("roles", []) if isinstance(body, dict) else []
         return {str(role) for role in roles}
 
+    def gone(self, people: list[UUID]) -> list[UUID]:
+        """Those whose account is gone in ID (KONTO-31). An ID from before this question says
+        nothing, and then no one is."""
+        if not people:
+            return []
+        body = id_contract.PeopleAsk(people=people).model_dump(mode="json")
+        answer = self.call("POST", "gone", body=body)
+        if answer.status_code == 404:
+            return []
+        if answer.status_code != 200:
+            LOGGER.warning("ID:s API svarade %s.", answer.status_code)
+            raise unavailable()
+        return id_contract.PeopleGone.model_validate(answer.json()).gone
+
     def meets(self, person: str) -> list[id_contract.Meet]:
         """The meets of the person's clubs, with the person's roles at each (ID10)."""
         body = self._get("meets", {"person": person})

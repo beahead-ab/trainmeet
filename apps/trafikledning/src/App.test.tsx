@@ -513,11 +513,16 @@ describe("Inställningar under the gear (TRAFIK-30, TRAFIK-31)", () => {
   });
 
   it("links the Pi to the cloud by logging in, or with a code, and shows how the synk goes (SYNK-02, F16)", () => {
-    const cloud = { address: "https://test.hub.trainmeet.app", meet: "varnamo", meet_name: "Värnamo Moduldagar", cloud_name: "Testhubben", linked: "2026-11-16T04:00:00Z", heard: "2026-11-16T04:01:00Z", versions: 2, problem: "Molnhubben svarar inte.", home_here: false, home_pending: false };
+    const cloud = { address: "https://test.hub.trainmeet.app", meet: "varnamo", meet_name: "Värnamo Moduldagar", cloud_name: "Testhubben", linked: "2026-11-16T04:00:00Z", heard: "2026-11-16T04:01:00Z", versions: 2, problem: "Molnhubben svarar inte.", home_here: false, home_pending: false, same_build: true };
     const linked = renderToStaticMarkup(<Molnet admin initial={[cloud]} />);
     expect(linked).toContain("<b>Värnamo Moduldagar</b>");
     expect(linked).toContain("Testhubben · https://test.hub.trainmeet.app · 2 versioner");
     expect(linked).toContain("Molnhubben svarar inte.");
+    // The same version on both during a meet (#348): only a known difference is told.
+    const differ = "De ska köra samma under en träff.";
+    expect(linked).not.toContain(differ);
+    expect(renderToStaticMarkup(<Molnet admin initial={[{ ...cloud, same_build: null }]} />)).not.toContain(differ);
+    expect(renderToStaticMarkup(<Molnet admin initial={[{ ...cloud, same_build: false }]} />)).toContain(differ);
     expect(linked).toContain("Koppla bort");
     expect(linked).toContain('id="cloud-connect" type="button" disabled=""');
     // Logga in och välj träff (F16) first, the code as the reserve.

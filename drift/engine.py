@@ -3256,6 +3256,34 @@ class Drift:
             )
         )
 
+    def train_of(self, command: station.Command) -> str | None:
+        """The number of the train a command names, for a refusal in Logg (#372): by its call,
+        its clearance, its line message or its route, or a number only one train has. None when
+        the command does not surely say which; never guessed from the place or the time. A
+        command made for another meet or version can use the same ids for something else."""
+        if command.context != self.context:
+            return None
+        payload = command.payload
+        number = payload.get("train_number")
+        if number is not None:
+            same = {train.id for train, _ in self.calls.values() if train.number == number}
+            return str(number) if len(same) == 1 else None
+        call = payload.get("call")
+        if call is None and command.action in {
+            station.Action.CLEARANCE_RESPONSE,
+            station.Action.CLEARANCE_CANCEL,
+        }:
+            case = self.cases.get(str(payload.get("clearance_id")))
+            return case.leg.train.number if case else None
+        if command.action == station.Action.LINE_AVAILABLE_ACKNOWLEDGE:
+            line = self.lines.get(str(payload.get("message_id")))
+            call = line.call if line else None
+        elif command.action in {station.Action.ROUTE_CANCEL, station.Action.ROUTE_RESPONSE}:
+            asked = self.route_asks.get((command.place, str(payload.get("request_id"))))
+            call = asked.call if asked else None
+        found = self.calls.get(str(call))
+        return found[0].number if found else None
+
     def _place_revision(self, place: str) -> station.Revision:
         return station.Revision(
             scope=station.RevisionScope.PLACE, key=place, value=self.place_revision.get(place, 0)

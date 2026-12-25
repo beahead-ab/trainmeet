@@ -223,11 +223,12 @@ try {
       const section = page.locator(role === "dispatcher" ? "#slapp-in" : "#slapp-in-lokledare");
       const button = section.locator("button[type=submit]");
       const code = section.locator(".koden");
+      const help = section.getByText("Vilken behörighet får personen?");
       const complete = (seconds) => page.evaluate((s) => window.complete(s), seconds);
       await open(role);
       await button.waitFor();
       if (role === "dispatcher") {
-        await section.locator("summary").press("Enter");
+        await help.press("Enter");
         assert.match(await section.innerText(), /högst sju dygn/);
         assert.match(await section.innerText(), /enda driftplats/);
         assert.match(await section.innerText(), /TrainMeet ID/);
@@ -239,7 +240,7 @@ try {
         if (process.env.PROV_BILDER) {
           await section.screenshot({path:join(process.env.PROV_BILDER, "hjalp-" + width + ".png")});
         }
-        await section.locator("summary").press("Enter");
+        await help.press("Enter");
       } else {
         assert.match(await section.innerText(), role === "en" ? /seven days/ : /sju dygn/);
       }

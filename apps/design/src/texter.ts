@@ -7,6 +7,10 @@ export const en = {
   "Köp fler tokens i TrainMeet ID": "Buy more tokens in TrainMeet ID",
   eller: "or",
   "koppla in egen AI": "connect your own AI",
+  // NewVersion.tsx
+  "TrainMeet har fått en ny version sedan du öppnade sidan. Spara det du håller på med och ladda om.":
+    "TrainMeet has a new version since you opened this page. Save what you are working on and reload.",
+  "Ladda om": "Reload",
   // TrackQuestions.tsx
   "Koppla planens spår": "Connect the tracks of the plan",
   "Det första svaret i TKL eller Klienter gäller hela träffen.": "The first answer in TKL or Clients applies to the whole meet.",
