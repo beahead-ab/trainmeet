@@ -1411,6 +1411,11 @@ class Module(ModuleBrief):
     created_at: datetime
     used_in: list[UsedIn] = Field(default_factory=list)
     may_edit: bool = Field(description="The person may change it (CAD-21).")
+    may_share: bool = Field(
+        default=False,
+        description="The person hands out its roles in TrainMeet ID: the owner, or the "
+        "administrator of the club that owns it (KONTO-36).",
+    )
     latest: int = Field(ge=1, description="The newest version; version is the one shown.")
     drawing: DrawingState = Field(default_factory=DrawingState)
     checks: list[CheckItem] = Field(
@@ -1427,12 +1432,19 @@ class Module(ModuleBrief):
     )
 
 
-class Library(Contract):
-    """Ett modulbibliotek: the person's own, a club's, or everything the person sees."""
+class ModuleShare(Contract):
+    """Where the module is shared with a person: its page in TrainMeet ID (KONTO-36)."""
 
-    id: Annotated[str, StringConstraints(pattern=r"^(mine|all|club:[0-9a-f-]{36})$")]
+    page: str
+
+
+class Library(Contract):
+    """Ett modulbibliotek: the person's own, a club's, what others have shared with the person,
+    or everything the person sees."""
+
+    id: Annotated[str, StringConstraints(pattern=r"^(mine|shared|all|club:[0-9a-f-]{36})$")]
     name: Text
-    kind: Literal["mine", "club", "all"]
+    kind: Literal["mine", "club", "shared", "all"]
     club: UUID | None = None
     may_add: bool = Field(description="New modules can be added here.")
 

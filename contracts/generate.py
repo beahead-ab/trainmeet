@@ -490,6 +490,7 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     "trainmeet.cad-1.module-change": cad.ModuleChange,
     "trainmeet.cad-1.module-approval": cad.ModuleApproval,
     "trainmeet.cad-1.visibility-change": cad.VisibilityChange,
+    "trainmeet.cad-1.module-share": cad.ModuleShare,
     "trainmeet.cad-1.module-event": cad.ModuleEvent,
     "trainmeet.cad-1.module-removed": cad.ModuleRemoved,
     "trainmeet.cad-1.profile-list": cad.ProfileList,
@@ -3266,6 +3267,13 @@ def cad_openapi() -> str:
         "module",
         "visibility-change",
         problems=write,
+    )
+    route(
+        "post",
+        a + "/modules/{module}/share",
+        "cadShareModule",
+        "module-share",
+        problems=(401, 403, 404, 503),
     )
     route(
         "post",
