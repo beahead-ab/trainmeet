@@ -4234,6 +4234,48 @@
         ]
       }
     },
+    "/api/planering/1/meets/{meet}/sections": {
+      "post": {
+        "operationId": "addSections",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.planning-1.draft"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/trainmeet.planning-1.add-sections"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "clientKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "meet",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
     "/api/planering/1/meets/{meet}/answers": {
       "post": {
         "operationId": "answerQuestion",
@@ -16701,6 +16743,34 @@
         "title": "LocalArea",
         "type": "object"
       },
+      "trainmeet.station-1.overview.LocalRequestHere": {
+        "additionalProperties": true,
+        "description": "A local area the people on the station have asked for and not yet been answered (FR20).",
+        "properties": {
+          "code": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "all_day": {
+            "default": false,
+            "title": "All Day",
+            "type": "boolean"
+          },
+          "asked_at": {
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "title": "Asked At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "asked_at"
+        ],
+        "title": "LocalRequestHere",
+        "type": "object"
+      },
       "trainmeet.station-1.overview.LockedRoute": {
         "additionalProperties": true,
         "description": "A catalogue route the station's interlocking holds locked. It stays until the train has\ngone, also when the station is taken back (FR15).",
@@ -17064,6 +17134,14 @@
               "$ref": "#/components/schemas/trainmeet.station-1.overview.SectionOverview"
             },
             "title": "Sections",
+            "type": "array"
+          },
+          "local_requests": {
+            "description": "Lokala områden stationen har bett om, utan svar än (FR20).",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.station-1.overview.LocalRequestHere"
+            },
+            "title": "Local Requests",
             "type": "array"
           }
         },
@@ -38409,6 +38487,15 @@
         "title": "DriverSettings",
         "type": "object"
       },
+      "trainmeet.driver-1.korplan.ExitSignalAspect": {
+        "enum": [
+          "stop",
+          "proceed",
+          "unknown"
+        ],
+        "title": "ExitSignalAspect",
+        "type": "string"
+      },
       "trainmeet.driver-1.korplan.KorplanRow": {
         "additionalProperties": true,
         "description": "Ett tågbesök i körplanen.",
@@ -38563,6 +38650,18 @@
               }
             ],
             "default": null
+          },
+          "exit_signal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.driver-1.korplan.RowExitSignal"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Utfartssignalens senaste besked från TKL, när stationen har skickat det (LOK-08). Saknas tills TKL har sagt vad signalen visar."
           }
         },
         "required": [
@@ -38699,6 +38798,27 @@
           "to_place"
         ],
         "title": "RowClearance",
+        "type": "object"
+      },
+      "trainmeet.driver-1.korplan.RowExitSignal": {
+        "additionalProperties": true,
+        "description": "Utfartssignalens besked för avgången härifrån (LOK-08): stopp, kör eller okänt.\nAvgång ger tågklareraren eller signalen, aldrig appen (LOK-11).",
+        "properties": {
+          "aspect": {
+            "$ref": "#/components/schemas/trainmeet.driver-1.korplan.ExitSignalAspect",
+            "description": "Vad utfartssignalen visar mot sträckan."
+          },
+          "to_place": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+            "title": "To Place",
+            "type": "string"
+          }
+        },
+        "required": [
+          "aspect",
+          "to_place"
+        ],
+        "title": "RowExitSignal",
         "type": "object"
       },
       "trainmeet.driver-1.korplan.RowReality": {
@@ -45394,6 +45514,19 @@
             "default": null,
             "description": "Tokens i TrainMeet ID, där saldot syns och fler köps.",
             "title": "Tokens Url"
+          },
+          "help_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Hjälp och fel i TrainMeet ID (KONTO-06), för den som är inloggad med ID.",
+            "title": "Help Url"
           }
         },
         "required": [
@@ -49601,6 +49734,14 @@
             "title": "Changes",
             "type": "array"
           },
+          "added_sections": {
+            "description": "Sträckor skapade i Bana. Behåll vid ny import om platserna stämmer.",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.planning-1.draft.Section"
+            },
+            "title": "Added Sections",
+            "type": "array"
+          },
           "taken": {
             "description": "Förslagen från Drift som tagits med, i ordning.",
             "items": {
@@ -49656,6 +49797,35 @@
             },
             "title": "Lengths",
             "type": "array"
+          },
+          "source_layout": {
+            "anyOf": [
+              {
+                "patternProperties": {
+                  "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$": {
+                    "$ref": "#/components/schemas/trainmeet.planning-1.draft.MapPoint"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Planens ursprungliga lägen när CAD anger kartan i paketet (PLAN-02).",
+            "title": "Source Layout"
+          },
+          "cad_places": {
+            "description": "Driftplatsens id till motsvarande plats i CAD, även efter granskning.",
+            "patternProperties": {
+              "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$": {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              }
+            },
+            "title": "Cad Places",
+            "type": "object"
           }
         },
         "required": [
@@ -54952,6 +55122,52 @@
         ],
         "title": "YardChange",
         "type": "object"
+      },
+      "trainmeet.planning-1.add-sections": {
+        "additionalProperties": true,
+        "description": "Granskad väg i Bana (H84). Hubben delar vid varje plats med egen klarering.",
+        "properties": {
+          "revision": {
+            "description": "Utkastets granskade revision.",
+            "minimum": 0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "places": {
+            "description": "Från, eventuella mellanplatser i ordning och till.",
+            "items": {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+              "type": "string"
+            },
+            "minItems": 2,
+            "title": "Places",
+            "type": "array"
+          },
+          "tracks": {
+            "description": "Ett spårval per klareringssträcka, i samma ordning.",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.planning-1.add-sections.TrackKind"
+            },
+            "minItems": 1,
+            "title": "Tracks",
+            "type": "array"
+          }
+        },
+        "required": [
+          "revision",
+          "places",
+          "tracks"
+        ],
+        "title": "AddSections",
+        "type": "object"
+      },
+      "trainmeet.planning-1.add-sections.TrackKind": {
+        "enum": [
+          "single",
+          "double"
+        ],
+        "title": "TrackKind",
+        "type": "string"
       },
       "trainmeet.planning-1.clock-check": {
         "additionalProperties": true,
@@ -61360,6 +61576,14 @@
             "title": "Changes",
             "type": "array"
           },
+          "added_sections": {
+            "description": "Sträckor skapade i Bana. Behåll vid ny import om platserna stämmer.",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.sync-1.home-bundle.Section"
+            },
+            "title": "Added Sections",
+            "type": "array"
+          },
           "taken": {
             "description": "Förslagen från Drift som tagits med, i ordning.",
             "items": {
@@ -61415,6 +61639,35 @@
             },
             "title": "Lengths",
             "type": "array"
+          },
+          "source_layout": {
+            "anyOf": [
+              {
+                "patternProperties": {
+                  "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$": {
+                    "$ref": "#/components/schemas/trainmeet.sync-1.home-bundle.MapPoint"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Planens ursprungliga lägen när CAD anger kartan i paketet (PLAN-02).",
+            "title": "Source Layout"
+          },
+          "cad_places": {
+            "description": "Driftplatsens id till motsvarande plats i CAD, även efter granskning.",
+            "patternProperties": {
+              "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$": {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$",
+                "type": "string"
+              }
+            },
+            "title": "Cad Places",
+            "type": "object"
           }
         },
         "required": [
@@ -69207,6 +69460,14 @@
               "$ref": "#/components/schemas/trainmeet.sync-1.relay-answer.SectionOverview"
             },
             "title": "Sections",
+            "type": "array"
+          },
+          "local_requests": {
+            "description": "Lokala områden stationen har bett om, utan svar än (FR20).",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.sync-1.relay-answer.LocalRequestHere"
+            },
+            "title": "Local Requests",
             "type": "array"
           }
         },

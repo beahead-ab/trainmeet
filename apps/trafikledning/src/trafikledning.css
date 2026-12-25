@@ -961,6 +961,39 @@ main.deltagare {
 }
 .paminnelse strong { color: #f5b925; }
 .paminnelse button { max-width: 100%; }
+#leader:not(.varning) {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  padding-block: 12px;
+}
+#leader:not(.varning) :is(h2, p) { margin: 0; overflow-wrap: anywhere; }
+#leader:not(.varning) p { flex: 1 1 28rem; color: var(--tm-mute); }
+.bana-svep.hela-linjen .banoversikt { height: 100%; }
+.banrubrik .forstora-spar {
+  margin-left: auto;
+  padding: 6px 12px;
+  background: var(--tm-bg);
+  color: var(--tm-blue-text);
+  border: 1px solid var(--tm-line);
+  border-radius: 9px;
+  font-size: 0.9375rem;
+}
+.banrubrik .forstora-spar + .oppna-bana { margin-left: 0; }
+.nu-bana .bantecken {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--tm-line);
+  color: var(--tm-mute);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+.nu-bana .bantecken > span:first-child { flex: 1 1 29rem; }
 .nu-bana .strecka:focus, #cases li:focus {
   outline: 3px solid var(--tm-focus);
   outline-offset: 3px;
@@ -1155,6 +1188,7 @@ html:has(.stor-bana[open]) { overflow: hidden; }
   height: auto;
 }
 @media (prefers-color-scheme: light) {
+  body:not(.kontrollrummet) .nu-bana .bantecken,
   body:not(.kontrollrummet) :is(.bana-svep, .stor-karta) .banoversikt {
     --bana-bg: var(--tm-panel);
     --bana-ruta: var(--tm-bg);
@@ -1220,6 +1254,8 @@ html:has(.stor-bana[open]) { overflow: hidden; }
 .deltagarsida :is(h1, .handelser li) { overflow-wrap: anywhere; }
 .deltagarsida .kort > h2:first-child { margin-top: 0; }
 .deltagarsida #deltagare-handelser:focus-visible { outline: 2px solid var(--tm-focus); outline-offset: 3px; }
+/* Keep the focused notice or login button in place when the clock changes height. */
+.deltagarsida:has(.deltagare-anslut:focus, #deltagare-logga-in:focus-visible) { overflow-anchor: none; }
 .deltagarsida .deltagare-anslut { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
 .deltagarsida .qr-par { justify-content: center; }
 .tidtabell {
@@ -1235,6 +1271,8 @@ html:has(.stor-bana[open]) { overflow: hidden; }
   padding: 14px 0 8px;
   min-height: 44px;
 }
+/* The browser can anchor another element when the events above the focused row change. */
+.deltagarsida:has(.tidtabell :focus-visible) { overflow-anchor: none; }
 .tidtabell > summary b { font-size: 1.0625rem; }
 .tidtabell .liten { font-size: 0.875rem; }
 .tidtabell summary:focus-visible { outline: 2px solid var(--tm-focus); outline-offset: 2px; }
@@ -1286,7 +1324,9 @@ html:has(.stor-bana[open]) { overflow: hidden; }
 .tidtabell thead { color: var(--tm-mute); }
 .tidtabell mark { background: var(--tm-blue-soft); color: var(--tm-blue-text); font-weight: 700; }
 .tidtabell .tm-knapp { color: var(--tm-blue-text); min-height: 44px; margin-left: auto; }
-@container (max-width: 43em) {
+/* The timetable uses 1rem. Use that same reference when text is enlarged
+   while the list is closed, before the first row is laid out. */
+@container (max-width: 43rem) {
   .tidtabell-tag > summary {
     grid-template-columns: minmax(0, 24%) minmax(0, 1fr) 1em;
     gap: 4px 8px;
@@ -1299,7 +1339,7 @@ html:has(.stor-bana[open]) { overflow: hidden; }
   .tidtabell-tag > summary::after { grid-row: 1 / 3; }
   .tidtabell .tm-knapp { width: 100%; }
 }
-@container (max-width: 17em) {
+@container (max-width: 17rem) {
   .tidtabell-tag > summary { grid-template-columns: minmax(0, 1fr) 1em; }
   .tidtabell-tag > summary::after, .tidtabell-nr { grid-row: 1; }
   .tidtabell-plats, .tidtabell-lage, .tidtabell-via { grid-column: 1 / -1; }
@@ -1307,7 +1347,7 @@ html:has(.stor-bana[open]) { overflow: hidden; }
 }
 /* Two times with day offsets can otherwise leave one letter per line
    for the name of the stop at 200% text size. Keep the table headers. */
-@container (max-width: 14em) {
+@container (max-width: 14rem) {
   .tidtabell table, .tidtabell tbody, .tidtabell tbody tr { display: block; }
   .tidtabell thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
   .tidtabell tbody th { display: block; width: auto; font-weight: 650; padding: 8px 6px 2px; }

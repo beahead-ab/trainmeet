@@ -41,6 +41,20 @@ En box med firmware 0.7 eller senare hittar Pi:n på träffens nät och hamnar u
 uv run python deploy/tmbox_prov.py --host trainmeet.local --box prov-1 --seconds 60
 ```
 
+För att prova samma två bildstorlekar som boxarna använder, kör en gång per storlek.
+Ge boxen en driftplats i **Klienter** medan den är ansluten.
+
+```sh
+uv run python deploy/tmbox_prov.py --host trainmeet.local --box prov-1 --seconds 60 --strict
+uv run python deploy/tmbox_prov.py --host trainmeet.local --box prov-2 --display 20x4 --seconds 60 --strict
+```
+
+Med `--strict` måste första bilden komma inom tio sekunder och Hubben måste svara på
+ett livstecken från just den boxen. Provet granskar varje bild, även före tilldelning.
+Det kontrollerar profilnamn, vald storlek, tecken, specialtecken och platsen för tågnumret.
+En verklig box kan även visa en mindre bild på en stor skärm. Här kräver vi den storlek vi valde.
+Prova sedan tangentbord, skärm och ljud på de riktiga boxarna enligt [Hemmaprovet](HEMMAPROVET.md).
+
 Varje box har en egen kö i hubben, så en box som hänger tar aldrig de andra med sig (H73).
 
 ## Skärmarna

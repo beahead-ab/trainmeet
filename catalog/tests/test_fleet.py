@@ -33,6 +33,7 @@ def make_client(database_url: str, tmp_path: Path) -> TestClient:
         database_url=database_url,
         migrate="auto",
         trial_login=True,
+        simulated_tags=True,
         web_dir=tmp_path,
         build=CatalogVersion(version="0.1.0"),
     )
@@ -238,6 +239,17 @@ def test_filters_on_kind_scale_state_and_place(client: TestClient) -> None:
     assert [v.litt for v in search(client, scale="N").vehicles] == ["Rc6"]
     assert [v.litt for v in search(client, place=box["id"]).vehicles] == ["Hbis"]
     assert [v.litt for v in search(client, place="none").vehicles] == ["Rc6"]
+
+
+def test_filter_on_whether_the_vehicle_has_a_tag(client: TestClient) -> None:
+    """CAT-65: filter on whether the vehicle has a tag."""
+    tagged = add(client)
+    add(client, litt="Gbs", number="3112")
+    uid = client.post(API + "/tags/simulated").json()["uid"]
+    linked = client.post(f"{API}/tags/{uid}/link", json={"vehicle": tagged["id"], "confirm": True})
+    assert linked.status_code == 200, linked.text
+    assert [v.litt for v in search(client, tagged=True).vehicles] == ["Hbis"]
+    assert [v.litt for v in search(client, tagged=False).vehicles] == ["Gbs"]
     everything = search(client)
     assert everything.total == 2
     assert everything.counts[VehicleState.HOME] == 2

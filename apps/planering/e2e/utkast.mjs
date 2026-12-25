@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
+import { loseReceipt } from "./brutet.mjs";
+import { newMeet } from "./nytraff.mjs";
 
 const baseURL = process.env.PROV_ADRESS;
 assert.match(baseURL ?? "", /^http:\/\/(?:127\.0\.0\.1|localhost):\d+$/);
@@ -76,6 +78,12 @@ try {
   await send(b, "answers", 200, () => choice(b, "2").click());
   await b.locator("#detail").waitFor({ state: "detached" });
 
+  const snapshot = async name => {
+    if (process.env.PROV_BILDER) {
+      await b.evaluate(() => document.fonts.ready);
+      await b.screenshot({ path: join(process.env.PROV_BILDER, name + ".png"), animations: "disabled" });
+    }
+  };
   // A stale upload cannot displace the other planner's PDF, and the same file can be chosen again.
   await open("forarna");
   const input = tab => tab.locator('#forarna-instruktioner input[type="file"]:enabled');
@@ -84,9 +92,29 @@ try {
   });
   await Promise.all([a, b].map(tab => input(tab).waitFor({ state: "attached" })));
   await send(a, "instructions.pdf", 200, () => choose(a, "Första"));
+  const pdfWrites = [];
+  b.on("request", request => {
+    if (request.method() === "POST" && new URL(request.url()).pathname === path + "/instructions.pdf") pdfWrites.push(request);
+  });
+  const reviewPdf = async (name, count, message) => {
+    const notice = b.locator("#pdf-review:focus");
+    await notice.filter({ hasText: message }).waitFor();
+    await b.locator("#instruktioner-pdf a").filter({ hasText: name + ".pdf" }).waitFor();
+    assert.ok(await notice.evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      return rect.top >= document.querySelector(".hubbhuvud").getBoundingClientRect().bottom
+        && rect.bottom <= innerHeight && document.documentElement.scrollWidth <= innerWidth;
+    }));
+    await b.keyboard.press("Enter");
+    assert.equal(pdfWrites.length, count);
+  };
   await send(b, "instructions.pdf", 412, () => choose(b, "Andra"));
-  await b.locator("#instruktioner-pdf a").filter({ hasText: "Första.pdf" }).waitFor();
+  await reviewPdf("Första", 1, "Ditt val sparades inte");
+  await snapshot("pdf-forsta");
+  await loseReceipt(b, path + "/instructions.pdf");
   await send(b, "instructions.pdf", 200, () => choose(b, "Andra"));
+  await reviewPdf("Andra", 2, "Sparningen kunde inte bekräftas");
+  await snapshot("pdf-andra");
 
   // No number is allocated for an old review. Only the next explicit click publishes the new draft.
   await open("versioner");
@@ -98,6 +126,8 @@ try {
   } });
   await send(b, "versions", 412, () => publish.click());
   await b.locator("#publish-text").filter({ hasText: "revision " + changed.revision }).waitFor();
+  await b.locator("#review-decision:focus").waitFor();
+  await b.keyboard.press("Enter");
   assert.deepEqual(await (await b.request.get(path + "/versions")).json(), []);
   const version = await send(b, "versions", 201, () => publish.click());
   assert.equal((await version.json()).number, 1);
@@ -108,12 +138,6 @@ try {
   console.log("H81 · två planerare, tre konflikter, tre nya val, en publicerad version");
 
   // Applying an old preview must not merge it into someone else's draft.
-  const snapshot = async name => {
-    if (process.env.PROV_BILDER) {
-      await b.evaluate(() => document.fonts.ready);
-      await b.screenshot({ path: join(process.env.PROV_BILDER, name + ".png"), animations: "disabled" });
-    }
-  };
   await b.goto("/planering/" + meet + "/data?block=places&sok=Lekby");
   const file = {
     name: "asen.station.json", mimeType: "application/json",
@@ -167,8 +191,8 @@ try {
   await send(b, applyPath, 412, () => applyPreview.click());
   await b.locator("#drawer").waitFor({ state: "detached" });
   const notice = b.locator("#source-review");
-  const checkReview = async revision => {
-    await b.locator("#add-source:focus").waitFor();
+  const checkReview = async (revision, focus = "#add-source") => {
+    await b.locator(focus + ":focus").waitFor();
     await notice.filter({ hasText: "Granska revision " + revision }).waitFor();
     for (const item of [notice, upload]) {
       assert.equal(await item.evaluate(el => {
@@ -191,7 +215,29 @@ try {
   assert.equal(await notice.count(), 0);
   assert.equal(second.review.revision, saved.revision);
   assert.notEqual(first.review.fingerprint, second.review.fingerprint);
-  const added = await (await send(b, applyPath, 200, () => applyPreview.press("Enter"))).json();
+  // The first POST applied the exact comparison. Losing the body after
+  // HTTP 200 must send the planner back to Data, never back to Lägg in.
+  await b.route("**" + path + "/" + applyPath, async route => {
+    const result = await route.fetch({ maxRedirects: 0 });
+    assert.equal(result.status(), 200);
+    assert.equal((await result.json()).revision, saved.revision + 1);
+    await route.fulfill({ status: 200, contentType: "application/json", body: '{"meet":' });
+  }, { times: 1 });
+  await send(b, applyPath, 200, () => applyPreview.press("Enter"));
+  await b.locator("#source-review:focus").filter({ hasText: "Det gick inte att bekräfta" }).waitFor();
+  const added = await (await a.request.get(path)).json();
+  await checkReview(added.revision, "#source-review");
+  await b.keyboard.press("Enter");
+  assert.equal(await b.locator("#drawer").count(), 0);
+  await snapshot("underlag-brutet");
+  await notice.getByRole("button", { name: "Visa filen i Data" }).press("Enter");
+  const matching = b.locator('[aria-labelledby="block-sources"] tbody tr');
+  await matching.filter({ hasText: file.name }).waitFor();
+  assert.equal(await matching.count(), 1);
+  await b.locator('[aria-labelledby="block-sources"] tbody tr:focus').waitFor();
+  assert.equal(await b.locator("#filter-source").inputValue(), second.source.id);
+  assert.equal(await b.locator("#search").inputValue(), "");
+  await snapshot("underlag-hittat");
   assert.equal(attempts.length, 4);
   assert.deepEqual(attempts[3].postDataJSON(), second.review);
   assert.equal(added.revision, saved.revision + 1);
@@ -326,6 +372,109 @@ try {
   assert.deepEqual(await (await a.request.get(path)).json(), later);
   assert.deepEqual(await (await a.request.get(path + "/versions/1")).json(), pkg);
   console.log("Förarna · ny text, borttagning, eget val, norsk text kvar lokalt och version 1 orörd");
+
+  // A receipt can be lost even though the exact translation is in the draft.
+  const textWrites = [];
+  b.on("request", r => {
+    if (r.method() === "POST" && new URL(r.url()).pathname === path + "/changes") textWrites.push(r);
+  });
+  await language.selectOption("nb");
+  await loseReceipt(b, path + "/changes");
+  const norwegian = await (await send(b, "changes", 200, () => save.press("Enter"))).json();
+  assert.equal(norwegian.package.about.nb.instructions, "Før avgang");
+  await b.locator("#text-review:focus").filter({ hasText: "Samma text finns i utkastet" }).waitFor();
+  await b.keyboard.press("Enter");
+  assert.ok(await save.isDisabled());
+  assert.equal(await b.locator("#osparat-sprak").count(), 0);
+  assert.equal(textWrites.length, 1);
+  assert.match(await b.locator("#text-review").innerText(), /Norska/);
+  assert.ok(await field.evaluate(el => {
+    const rect = el.getBoundingClientRect();
+    return rect.top > document.querySelector(".hubbhuvud").getBoundingClientRect().bottom &&
+      rect.top + 40 < innerHeight && document.documentElement.scrollWidth <= innerWidth;
+  }));
+  await snapshot("sprak-brutet");
+
+  // A competing save can also land between the interrupted POST and our GET.
+  await language.selectOption("de");
+  await field.fill(theirs);
+  const competing = "Abfahrt erst nach Freigabe.";
+  await b.route("**" + path, async route => {
+    assert.equal(route.request().method(), "GET");
+    await otherText(norwegian.revision + 1, competing);
+    await route.continue();
+  }, { times: 1 });
+  await loseReceipt(b, path + "/changes");
+  await send(b, "changes", 200, () => save.click());
+  await b.locator("#jamfor-instruktioner:focus").filter({ hasText: competing }).waitFor();
+  assert.match(await reviewText.innerText(), /Sparningen kunde inte bekräftas/);
+  assert.equal(await field.inputValue(), theirs);
+  assert.ok(await save.isDisabled());
+  await b.keyboard.press("Enter");
+  assert.equal(textWrites.length, 2);
+  await snapshot("sprak-nyare");
+  await reviewText.getByRole("button").first().click();
+  assert.equal(await field.inputValue(), competing);
+  assert.ok(await save.isDisabled());
+  assert.equal((await (await a.request.get(path)).json()).package.about.de.instructions, competing);
+  console.log("Förarna · norska texten återfunnen, nyare tysk text skyddad efter förlorat svar");
+
+  // The server can have finished a publication even if the body of the 201
+  // never arrives. Never say which version we published from a broken reply.
+  await open("versioner");
+  await publish.waitFor();
+  let publications = 0;
+  await b.route("**" + path + "/versions", async route => {
+    if (route.request().method() !== "POST") return route.continue();
+    publications++;
+    const result = await route.fetch({ maxRedirects: 0 });
+    assert.equal(result.status(), 201);
+    assert.equal((await result.json()).number, 2);
+    await route.fulfill({ status: 201, contentType: "application/json", body: '{"number":' });
+  });
+  await publish.press("Enter");
+  const uncertain = b.locator("#review-decision:focus");
+  await uncertain.waitFor();
+  assert.match(await uncertain.innerText(), /Publiceringen kunde inte bekräftas/);
+  assert.doesNotMatch(await b.locator("#message").innerText(), /undefined|är publicerad/);
+  assert.ok(await uncertain.evaluate(el => {
+    const r = el.getBoundingClientRect();
+    return r.top >= document.querySelector(".hubbhuvud").getBoundingClientRect().bottom && r.bottom <= innerHeight;
+  }));
+  await b.keyboard.press("Enter");
+  assert.equal(publications, 1);
+  assert.match(await publish.innerText(), /version 3/);
+  await uncertain.getByRole("link", { name: "Granska versionslistan" }).press("Enter");
+  await b.locator("#versioner-rubrik:focus").waitFor();
+  const listed = await (await a.request.get(path + "/versions")).json();
+  assert.deepEqual(listed.map(item => item.number), [1, 2]);
+  assert.deepEqual(await (await a.request.get(path + "/versions/1")).json(), pkg);
+  assert.equal(publications, 1);
+  console.log("Versioner · avbruten kvittens, v2 finns en gång, v1 är orörd");
+
+  await newMeet(await page(320), api);
+
+  // A removal may have reached the Hub, even if the next read also fails.
+  await b.goto("/planering/" + meet + "/forarna");
+  const remove = b.getByRole("button", { name: "Ta bort PDF:en" });
+  await remove.waitFor();
+  await loseReceipt(b, path + "/changes", path);
+  await send(b, "changes", 200, () => remove.press("Enter"));
+  await b.locator("#unverified:focus").waitFor();
+  await b.keyboard.press("Enter");
+  assert.equal(await remove.count(), 0);
+  assert.equal(await input(b).count(), 0);
+  assert.equal(await save.count(), 0);
+  assert.match(await b.locator("#instruktioner-pdf").innerText(), /Tidigare fil · Andra.pdf/);
+  assert.equal(await b.locator("#instruktioner-pdf a").count(), 0);
+  const actual = await (await a.request.get(path)).json();
+  assert.ok(!actual.package.attachments?.some(item => item.kind === "instructions"));
+  assert.deepEqual(await (await a.request.get(path + "/versions/1")).json(), pkg);
+  await snapshot("pdf-gammal");
+  await b.reload();
+  await input(b).waitFor({ state: "attached" });
+  assert.equal(await b.locator("#instruktioner-pdf a").count(), 0);
+  console.log("PDF · Första avvisar gammalt val, Andra sparad en gång, borttagen ur utkastet efter två avbrott");
 } finally {
   await browser.close();
 }

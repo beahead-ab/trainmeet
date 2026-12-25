@@ -65,6 +65,9 @@ export type HeaderProps = {
   /** Saldot (TOKEN-01): the tokens left on the person's account in ID, with Tokens there. */
   tokens?: number | null;
   tokensUrl?: string | null;
+  /** Hjälp och fel in TrainMeet ID (KONTO-06), when the person is logged in with ID. */
+  helpUrl?: string | null;
+  build?: string | null;
   now: Now | null;
   nowStatus?: "loading" | "ready" | "stale";
   startNotice?: string;
@@ -79,6 +82,7 @@ export type HeaderProps = {
   elapsedMs: number;
   waiting: number;
   choices: MeetChoice[];
+  retryMeets?: (() => void) | undefined;
   asked: string | null;
   menu: Menu;
   joining: (Joining & { run: string }) | null;
@@ -141,7 +145,7 @@ function useVisibleTab(current: string, plan: string | null | undefined) {
 }
 
 export function Sidhuvud(props: HeaderProps) {
-  const { current, viewed, bottom, hubName, admin, owner = admin, loggedIn = admin, person, tokens, tokensUrl, now, elapsedMs, waiting, menu, navigate, onMenu } = props;
+  const { current, viewed, bottom, hubName, admin, owner = admin, loggedIn = admin, person, tokens, tokensUrl, helpUrl, build, now, elapsedMs, waiting, menu, navigate, onMenu } = props;
   const toggle = (which: Menu) => onMenu(menu === which ? null : which);
   const tabs = useVisibleTab(current, viewed === undefined ? now?.meet_id : viewed);
   const lockOutput = useOutputLock(props.leave ?? goTo);
@@ -238,6 +242,11 @@ export function Sidhuvud(props: HeaderProps) {
                 {tokens.toLocaleString("sv-SE")} tokens
               </a>
             ) : null}
+            {helpUrl ? (
+              <a id="hjalp" className="hknapp" href={`${helpUrl}?${new URLSearchParams({ app: "hub", sida: current, version: build ?? "" })}`}>
+                {en ? "Help and faults" : "Hjälp och fel"}
+              </a>
+            ) : null}
             {loggedIn ? (
               <button id="logout" type="button" className="hknapp" title={person ? (en ? `Logged in as ${person}` : `Inloggad som ${person}`) : undefined} onClick={props.onLogOut}>
                 {person ? <span className="tm-person">{person} · </span> : null}{en ? "Log out" : "Logga ut"}
@@ -276,8 +285,21 @@ function runningSince(now: Now) {
   return `Drift kör ${meetTitle(now)}, ${dayName(now.traffic_day)}, dag ${now.game_day}.${started ? " Startad " + started + "." : ""}`;
 }
 
+/** A broken read must not suggest starting an unrelated meet. */
+export function LoadingMeets({ retryMeets }: Pick<HeaderProps, "retryMeets">) {
+  return (
+    <p role="status" className="hamta-traffar">
+      {retryMeets ? <>
+        Träfflistan kunde inte hämtas.
+        <button type="button" className="tm-knapp primar" onClick={retryMeets}>Hämta träffarna igen</button>
+      </>
+        : "Hämtar träffar och versioner …"}
+    </p>
+  );
+}
+
 /** Byt träff (TRAFIK-29): one click changes the meet, and Drift runs the one chosen (H40). */
-function BytTraff({ now, nowStatus = "ready", choices, asked, onStart }: HeaderProps) {
+function BytTraff({ now, nowStatus = "ready", choices, retryMeets, asked, onStart }: HeaderProps) {
   const running = now ? `${now.meet_id}:${now.version}` : null;
   const [day, setDay] = useState<Weekday | "">("");
   const planned = choices.some(choice => choice.startDay);
@@ -292,35 +314,37 @@ function BytTraff({ now, nowStatus = "ready", choices, asked, onStart }: HeaderP
       </div>
       {nowStatus !== "ready" ? <p role="status">Hämtar pågående körning …</p> :
         now?.run_started && <p className="liten" role="status">{runningSince(now)}</p>}
-      <ul className="traffar">
-        {choices.map((choice) => {
-          const runs = choice.value === running;
-          return (
-            <li key={choice.value}>
-              <button type="button" className={"traff" + (choice.value === asked ? " vald" : "")} aria-current={runs ? "true" : undefined} disabled={runs || nowStatus !== "ready"} onClick={() => onStart(choice, firstDay(choice))}>
-                <span className="vad">
-                  <b>{choice.name}</b>
-                  <span>{choice.note}{choice.startDay && <> · {runs ? "omstart" : "start"} {dayName(firstDay(choice))}</>}</span>
-                </span>
-                {runs && <span className="kor">Drift kör</span>}
-                {!runs && choice === PROVBANAN && <span className="prov">Prov</span>}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-      <label className="dag">
-        Trafikdag{" "}
-        <select id="new-day" value={day || (planned ? "" : fallback)} onChange={(event) => { setArmed(false); setDay(event.target.value as Weekday | ""); }}>
-          {planned && <option value="">Enligt planen</option>}
-          {WEEKDAYS.map(([key, name]) => (
-            <option key={key} value={key}>
-              {name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <p className="liten">Ett klick byter träff, och Drift kör den du väljer. Den gamla arkiveras, och boxar och klienter ansluter med den nya koden. Versionerna publiceras i Planering.</p>
+      {!choices.length ? <LoadingMeets retryMeets={retryMeets} /> : <>
+        <ul className="traffar">
+          {choices.map((choice) => {
+            const runs = choice.value === running;
+            return (
+              <li key={choice.value}>
+                <button type="button" className={"traff" + (choice.value === asked ? " vald" : "")} aria-current={runs ? "true" : undefined} disabled={runs || nowStatus !== "ready"} onClick={() => onStart(choice, firstDay(choice))}>
+                  <span className="vad">
+                    <b>{choice.name}</b>
+                    <span>{choice.note}{choice.startDay && <> · {runs ? "omstart" : "start"} {dayName(firstDay(choice))}</>}</span>
+                  </span>
+                  {runs && <span className="kor">Drift kör</span>}
+                  {!runs && choice === PROVBANAN && <span className="prov">Prov</span>}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        <label className="dag">
+          Trafikdag{" "}
+          <select id="new-day" value={day || (planned ? "" : fallback)} onChange={(event) => { setArmed(false); setDay(event.target.value as Weekday | ""); }}>
+            {planned && <option value="">Enligt planen</option>}
+            {WEEKDAYS.map(([key, name]) => (
+              <option key={key} value={key}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <p className="liten">Ett klick byter träff, och Drift kör den du väljer. Den gamla arkiveras, och boxar och klienter ansluter med den nya koden. Versionerna publiceras i Planering.</p>
+      </>}
       <div className="panelfot">
         <a href="/planering">Alla träffar</a>
         {current && !now?.withdrawn && (

@@ -26,8 +26,9 @@ const go = () => undefined;
 describe("Nu, Klienter and Logg (S6)", () => {
   it("draws the shared line only for the current authorized package (SKARM-21)", () => {
     const pkg = provbanan as unknown as Package;
-    const show = (admin: boolean, meet: string) => renderToStaticMarkup(
-      <NuPage admin={admin} now={{ ...now, meet_id: meet }} pkg={pkg} clients={[]} choices={meetChoices([])} asked={null} automation={null} />
+    const show = (admin: boolean, meet: string, lineFailed = false) => renderToStaticMarkup(
+      <NuPage admin={admin} now={{ ...now, meet_id: meet }} pkg={lineFailed ? null : pkg} lineFailed={lineFailed}
+        clients={[]} choices={meetChoices([])} asked={null} automation={null} />
     );
     const html = show(true, "provbanan");
     expect(html).toContain("Banan just nu");
@@ -35,6 +36,10 @@ describe("Nu, Klienter and Logg (S6)", () => {
     expect(html).toContain("Norrby");
     expect(show(false, "provbanan")).not.toContain("Banan just nu");
     expect(show(true, "annan")).not.toContain("Banan just nu");
+    const retry = "Det gick inte att hämta banan. Sidan försöker igen.";
+    expect(show(true, "provbanan", true)).toContain(retry);
+    expect(show(false, "provbanan", true)).not.toContain(retry);
+    expect(html).not.toContain(retry);
   });
 
   it("shows a followed map to traffic control without unlocking the controls (#501)", () => {
@@ -629,6 +634,21 @@ describe("Nu: en del av en station som egen driftplats (TRAFIK-35, PLAN-34)", ()
     ],
     trains: [],
   } as unknown as Automation;
+
+  it("explains the track markings and the local automatic stabling delay in Nu (H41, H47)", () => {
+    const show = (minutes: number, enabled = true, stabling = true, stale = false) => renderToStaticMarkup(
+      <NuPage admin now={now} pkg={provbanan as unknown as Package} stale={stale}
+        clients={[]} choices={meetChoices([])} asked={null}
+        automation={{ ...automation, settings: { ...automation.settings, enabled, stabling, stabling_minutes: minutes } }} />
+    );
+    const html = show(7);
+    for (const label of ["klart", "belagt", "begärt", "på väg hit", "slutar här"]) expect(html).toContain(`>${label}</span>`);
+    expect(html).toContain("Automatisk undanställning efter 7 spelminuter.");
+    expect(show(1)).toContain("efter 1 spelminut.");
+    expect(show(5, false)).not.toContain("Automatisk undanställning efter");
+    expect(show(5, true, false)).not.toContain("Automatisk undanställning efter");
+    expect(show(5, true, true, true)).not.toContain("Automatisk undanställning efter");
+  });
 
   it("shows the part as its own row, right after its station and marked with it", () => {
     const html = renderToStaticMarkup(<NuPage admin now={lekby} clients={[]} choices={meetChoices([])} asked={null} automation={automation} />);

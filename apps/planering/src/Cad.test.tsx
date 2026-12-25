@@ -120,9 +120,9 @@ describe("Lägg till underlag: Anläggning från CAD (CAD-11)", () => {
     const calls: unknown[] = [];
     vi.stubGlobal("fetch", (url: string, init: RequestInit) => {
       calls.push([url, init.method, JSON.parse(String(init.body))]);
-      return Promise.resolve(new Response("{}"));
+      return Promise.resolve(Response.json({ meet: { id: "höst", name: "Höstträffen" }, revision: 9 }));
     });
-    await planning.apply("höst", "U Åsen", preview.review);
+    expect((await planning.apply("höst", "U Åsen", preview.review)).revision).toBe(9);
     expect(calls).toEqual([["/api/planering/1/meets/h%C3%B6st/sources/U%20%C3%85sen/apply", "POST", preview.review]]);
   });
 
@@ -130,7 +130,7 @@ describe("Lägg till underlag: Anläggning från CAD (CAD-11)", () => {
     const asked: { url: string; method: string }[] = [];
     vi.stubGlobal("fetch", (url: string, init: RequestInit) => {
       asked.push({ url, method: init.method ?? "GET" });
-      return Promise.resolve(new Response(JSON.stringify(url.endsWith("/cad") ? listed : preview), { status: url.endsWith("/cad") ? 200 : 201 }));
+      return Promise.resolve(new Response(JSON.stringify(url.endsWith("/cad") ? listed : { ...preview, cad: { name: "Provträffen", revision: 3, scale: "H0", modules: [] } }), { status: url.endsWith("/cad") ? 200 : 201 }));
     });
     expect((await planning.cadAssemblies("höst")).assemblies?.[0]?.name).toBe("Provträffens anläggning");
     expect((await planning.readCad("höst", "00000000-0000-4000-8000-0000000000aa")).lengths).toBe(2);
@@ -185,10 +185,26 @@ describe("Bana: the lengths from CAD's assembly, with their origin (CAD-11, IMPO
     expect(renderToStaticMarkup(<BanaPage admin={false} meet="m" draft={draft} initialChoice={{ kind: "section", id: "s1" }} />)).not.toContain('id="confirm-length"');
   });
 
-  it("says when a section is not in the assembly, and how to get lengths at all", () => {
-    expect(renderToStaticMarkup(<BanaPage admin meet="m" draft={draft} initialChoice={{ kind: "section", id: "s2" }} />)).toContain("Sträckan finns inte i anläggningen från CAD.");
+  it("does not infer a missing section from a missing measurement", () => {
+    expect(renderToStaticMarkup(<BanaPage admin meet="m" draft={draft} initialChoice={{ kind: "section", id: "s2" }} />)).toContain("Ingen längd från CAD för sträckan.");
     const without = { ...draft, assembly: null, lengths: [], facts: [] } as unknown as Draft;
     expect(renderToStaticMarkup(<BanaPage admin meet="m" draft={without} initialChoice={{ kind: "section", id: "s1" }} />)).toContain("Lägg till anläggningen från CAD under Data för exakta längder.");
+  });
+
+  it("distinguishes unpaired endpoints from a missing continuous track without offering confirmation", () => {
+    const show = (data: Partial<Draft>) => renderToStaticMarkup(
+      <BanaPage admin meet="m" draft={{...draft, ...data}} initialChoice={{kind:"section", id:"s2"}} />
+    );
+    expect(show({cad_places:{a:"ax", b:"bx"}})).toContain("Cby saknar koppling till anläggningen.");
+    expect(show({cad_places:{a:"ax"}})).toContain("Bby och Cby saknar koppling till anläggningen.");
+    const paired = {a:"ax", b:"bx", c:"cx"};
+    const question = {id:"cad-stracka-s2", cause:"cad_section", refs:["section:s2"], message:"Bby – Cby", alternatives:[], answer:null};
+    const html = show({cad_places:paired, questions:[question]});
+    expect(html).toContain("Ingen sammanhängande väg genom de valda platserna i CAD.");
+    expect(html).not.toContain('id="confirm-length"');
+    const elsewhere = show({cad_places:paired, questions:[{...question, refs:["section:s1"]}]});
+    expect(elsewhere).toContain("Ingen längd från CAD för sträckan.");
+    expect(elsewhere).not.toContain("Ingen sammanhängande väg");
   });
 
   it("stands where the assembly has the places, before the track picture", () => {

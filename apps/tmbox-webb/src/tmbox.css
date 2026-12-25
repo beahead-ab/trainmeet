@@ -142,6 +142,17 @@ body {
 .falt button {
   cursor: pointer;
 }
+.falt button:disabled {
+  cursor: wait;
+}
+#login-error {
+  scroll-margin-block: 12px;
+}
+#login-error:focus {
+  outline: 2px solid currentColor;
+  outline-offset: 4px;
+  border-radius: 2px;
+}
 .fel {
   color: #b42318;
   min-height: 1.5em;
@@ -249,6 +260,19 @@ body:has(.ansluten) { background: #0e1114; }
   margin-inline: -16px;
   font-weight: 600;
 }
+.boxkvitto {
+  margin: 0 0 12px;
+  padding: 10px 14px 0;
+  color: #ffe3df;
+  background: #351917;
+  border: 1px solid #a34d46;
+  border-radius: 9px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.boxkvitto strong { display: block; color: #ffafa3; }
+.boxkvitto.avbrott { margin-top: 10px; padding-bottom: 10px; }
+.boxkvitto button { min-height: 44px; text-decoration: underline; }
 .boxko:empty {
   display: none;
 }

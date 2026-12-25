@@ -96,12 +96,11 @@ class Pusher:
                 break
             if self.running.store is not store or store.current() != run or store.leader(run):
                 break
-            if sent:
-                # The previous call may have taken seconds. Re-read permissions and
-                # invalidate notices already answered, cancelled or superseded.
-                targets = store.push_targets(run)
-                if store.notice_events(run, through, 1):
-                    through, notices = store.notices(run, after)
+            # The snapshot itself or a previous call may have taken seconds.
+            # Check for changed permissions and events even before the first send.
+            targets = store.push_targets(run)
+            if store.notice_events(run, through, 1):
+                through, notices = store.notices(run, after)
             if push.notice not in notices or now_utc() >= expiry[push.notice.seq]:
                 continue
             if not any(t == push.token and push.notice.place in places for t, places in targets):

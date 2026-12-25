@@ -93,7 +93,7 @@ from contracts.drift import (
 )
 from contracts.driver_card import DriverCard
 from contracts.meet import DriverLevel
-from contracts.station import Clock, DriverMessageKind
+from contracts.station import Clock, DriverMessageKind, ExitSignalAspect
 
 PROTOCOL: Final = "trainmeet.driver/1"
 KEY_HEADER: Final = "X-Driver-Key"
@@ -448,6 +448,14 @@ class RowClearance(Contract):
     track: Text | None = Field(default=None, description="Spåret tåget tas in på.")
 
 
+class RowExitSignal(Contract):
+    """Utfartssignalens besked för avgången härifrån (LOK-08): stopp, kör eller okänt.
+    Avgång ger tågklareraren eller signalen, aldrig appen (LOK-11)."""
+
+    aspect: ExitSignalAspect = Field(description="Vad utfartssignalen visar mot sträckan.")
+    to_place: Id
+
+
 class RowChange(Contract):
     """Senaste ändringen av en uppgift vid just det här tågbesöket (LF11)."""
 
@@ -487,6 +495,11 @@ class KorplanRow(Contract):
     )
     real: RowReality | None = None
     clearance: RowClearance | None = None
+    exit_signal: RowExitSignal | None = Field(
+        default=None,
+        description="Utfartssignalens senaste besked från TKL, när stationen har skickat det "
+        "(LOK-08). Saknas tills TKL har sagt vad signalen visar.",
+    )
 
 
 class ArrivalReports(Contract):
@@ -792,6 +805,7 @@ __all__ += [
     "PaperService",
     "RowChange",
     "RowClearance",
+    "RowExitSignal",
     "RowReality",
     "ServiceEnd",
     "ServiceList",

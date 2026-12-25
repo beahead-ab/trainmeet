@@ -50,6 +50,15 @@ describe("someone else's vehicle", () => {
     expect(html).toContain("Hbis 2253");
     expect(html).toContain("Godsvagn · Green Cargo · H0");
     expect(html).not.toContain("Ägare");
+    expect(html).not.toContain("<img");
+  });
+
+  it("shows the thumbnail when the vehicle has a picture (CAT-100)", () => {
+    const html = renderToStaticMarkup(
+      <MiniCardView t={ctx.t} found={{ outcome: "private", card: { ...card, thumbnail: "/api/catalog/1/tags/04a1b2c3d4e5f6/miniatyr" } }} />,
+    );
+    expect(html).toContain('src="/api/catalog/1/tags/04a1b2c3d4e5f6/miniatyr"');
+    expect(html).not.toContain("Privat");
   });
 
   it("shows the owner's name when the owner shows it", () => {

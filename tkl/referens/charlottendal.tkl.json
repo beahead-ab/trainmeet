@@ -8017,7 +8017,7 @@
    "name": "Lastspår 3",
    "pieces": ["p45.0", "p45.1"],
    "at": "Lastspår 3",
-   "note": "Knappen gör spåret till programmeringsspår (TKL106). Vad den kopplar om är inte bestämt."
+   "note": "Knappen kopplar bara om spåret. Ställverket spärrar inga vägar (STV-53, TKL106)."
   }
  ],
  "parts": [

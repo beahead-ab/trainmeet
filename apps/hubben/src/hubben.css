@@ -181,6 +181,14 @@ button.traffval[aria-expanded="true"] {
   white-space: nowrap;
 }
 
+.hamta-traffar {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+}
+
+.hamta-traffar .tm-knapp.primar { min-height: 44px; }
+
 /* Byt träff: a light menu, as every menu (design.css), under the meet's name. */
 .bytpanel {
   left: 0;

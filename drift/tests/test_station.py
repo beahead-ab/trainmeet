@@ -137,7 +137,7 @@ def test_detection_waits_for_tkl_level_3(drift: Drift) -> None:
 def test_the_exit_signal_is_taken_at_any_level_and_kept(drift: Drift) -> None:
     """DRIFT-10, STV-10: signal.exit comes from TKL at level 1–2 too; only section.occupancy
     waits for level 3. The latest aspect per place and exit is a Drift event, so a restart
-    reads it back (LOK-08 reads it later)."""
+    reads it back so Lokföraren's körplan can show it (LOK-08)."""
     outcome = send(
         drift, "asn", Action.SIGNAL_EXIT, exit="v", section="s-nby-asn", aspect="proceed"
     )

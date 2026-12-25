@@ -30,6 +30,24 @@ export function DeladeSpar({ pkg, traffic, language }: Pick<BanoversiktProps, "p
   return rows.length ? <dl className="delade-spar">{rows}</dl> : null;
 }
 
+// H47. The room screen and a follower only know the observed traffic. In Nu
+// the leading hub can also explain the current automatic stabling delay.
+export function Bantecken({ minutes }: { minutes?: number | null }) {
+  return (
+    <footer className="bana-fot bantecken" aria-label="Tecken på banan">
+      <span>
+        Utan detektering följer tågnumret knapparna. Det flyttas från startspåret till sträckan vid avgång och till målspåret vid ankomst.
+        {minutes != null && ` Automatisk undanställning efter ${minutes} ${minutes === 1 ? "spelminut" : "spelminuter"}.`}
+      </span>
+      <span className="teckning klar">klart</span>
+      <span className="teckning belagt">belagt</span>
+      <span className="teckning begard">begärt</span>
+      <span className="teckning kommer">på väg hit</span>
+      <span className="teckning slutar">slutar här</span>
+    </footer>
+  );
+}
+
 // H49. The line scrolls at its natural size. The buttons use the same coordinates
 // as the track fields, in Nu, Deltagarna and the narrow overview.
 export function BanaSvep({ trimEmpty, ...props }: Omit<BanoversiktProps, "strip" | "aspect"> & { trimEmpty?: boolean }) {
@@ -62,8 +80,10 @@ export function BanaSvep({ trimEmpty, ...props }: Omit<BanoversiktProps, "strip"
 function fitStrip(pan: HTMLElement, map: SVGSVGElement, setWidth?: (width: number) => void) {
   const phone = matchMedia("(max-width: 760px)");
   let placeRequests: () => void;
+  let showNumbers: () => void;
   const update = () => {
     placeRequests();
+    showNumbers();
     if (!setWidth || !phone.matches) return;
     const view = pan.getBoundingClientRect();
     const bounds = map.getBoundingClientRect();
@@ -84,6 +104,7 @@ function fitStrip(pan: HTMLElement, map: SVGSVGElement, setWidth?: (width: numbe
   const resize = () => {
     setWidth?.(phone.matches ? pan.clientWidth : 0);
     placeRequests = measureRequests(pan, map);
+    showNumbers = measureNumbers(pan, map);
     update();
   };
   window.addEventListener("resize", resize);
@@ -94,6 +115,25 @@ function fitStrip(pan: HTMLElement, map: SVGSVGElement, setWidth?: (width: numbe
     window.removeEventListener("resize", resize);
     document.fonts.removeEventListener("loadingdone", resize);
     pan.removeEventListener("scroll", update);
+  };
+}
+
+// A fragment such as "042" at the edge can be mistaken for another train.
+// Keep the field and the map description, but show the number as a whole.
+// Measure once per picture or resize. Scrolling only compares positions.
+function measureNumbers(pan: HTMLElement, map: SVGSVGElement) {
+  const offset = pan.scrollLeft - pan.getBoundingClientRect().left;
+  const labels = Array.from(map.querySelectorAll<SVGTextElement>(".tagnummer"), label => {
+    const box = label.getBoundingClientRect();
+    return { label, left: offset + box.left, right: offset + box.right };
+  });
+  return () => {
+    const start = pan.scrollLeft;
+    const end = start + pan.clientWidth;
+    for (const { label, left, right } of labels) {
+      const partial = left < end && right > start && (left < start || right > end);
+      label.toggleAttribute("data-klippt", partial);
+    }
   };
 }
 

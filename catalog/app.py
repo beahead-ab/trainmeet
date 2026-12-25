@@ -499,6 +499,7 @@ def create_app(
         base=settings.tag_base,
         simulated=settings.simulated_tags,
         shared_with=access.shared_with,
+        store=pictures.store,
     )
     trips = Trips(db, fleet)
 

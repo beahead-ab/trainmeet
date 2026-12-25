@@ -41,7 +41,7 @@ export async function testBanan(browser, origin) {
       calls++;
       return r.fulfill({ json: answer });
     });
-    await page.goto(origin + "apps/lokforaren/e2e/banbyte.html");
+    await page.goto(origin + "apps/lokforaren/e2e/banbyte.html", { timeout: 30000 });
     const shot = async name => {
       if (process.env.PROV_BILDER) await page.screenshot({ path: join(process.env.PROV_BILDER, "bana-" + name + "-" + width + ".png") });
     };
@@ -122,9 +122,16 @@ export async function testBanan(browser, origin) {
     assert.match(await map.locator(".lok-topologi-ram > svg").getAttribute("aria-label"), /Charlottendal · KE/);
     await shot("incheckad");
     const atStation = await mark.getAttribute("transform");
-    await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+    // The local Pi is reachable over the meet Wi-Fi even if the device
+    // reports no internet. Hide first and require a fresh authorised map.
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "onLine", { value: false, configurable: true });
+      window.dispatchEvent(new Event("offline"));
+    });
     await icons.waitFor({ state: "detached" });
     assert.equal(await mark.getAttribute("transform"), atStation);
+    if (width === 390) await icons.getByText("KE", { exact: true }).waitFor({ timeout: 8500 });
+    await page.evaluate(() => { delete navigator.onLine; });
     answer = { revision: "other", icons: [icon] };
     const other = page.waitForResponse("**/drivers/map");
     await page.evaluate(() => window.dispatchEvent(new Event("online")));
@@ -142,6 +149,16 @@ export async function testBanan(browser, origin) {
       });
     });
     assert.ok(clear, "Förarna ska ha egen plats under stationsnamnet");
+    // The topology omits intermediate halts. Keep a check-in there beside
+    // the map, never at the adjacent station or in place of the train.
+    answer = { revision: "v1", icons: [{ ...icon, place: "v", initials: "VA" }] };
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await icons.getByText("VA", { exact: true }).waitFor();
+    assert.equal(await map.locator(".lok-topologi-ram .forarikoner").count(), 0);
+    assert.equal(await map.locator("g[data-place]").count(), 8);
+    assert.equal(await mark.getAttribute("transform"), atStation);
+    assert.match(await map.locator(".lok-incheckningar").innerText(), /Väster/);
+    await shot("hallplats");
     answer = { revision: null, icons: [] };
     await page.evaluate(() => {
       const channel = new BroadcastChannel("trainmeet.hub.login");
@@ -149,6 +166,7 @@ export async function testBanan(browser, origin) {
       channel.close();
     });
     await icons.waitFor({ state: "detached" });
+    assert.equal(await map.locator(".lok-incheckningar").count(), 0);
     // Even a response that has left the network layer before abort() must not
     // restore a private icon after the session has ended.
     if (width === 390) {

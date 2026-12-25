@@ -889,6 +889,22 @@ section > .lok-lista {
   fill: var(--tm-text);
   font-weight: 700;
 }
+.lok-incheckningar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  padding: 0;
+  margin: 10px 0 0;
+  list-style: none;
+}
+.lok-incheckningar li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.lok-incheckningar svg { flex: none; }
 .lok-topologi-forklaring {
   display: flex;
   flex-wrap: wrap;
@@ -1448,6 +1464,17 @@ section > .lok-lista {
 }
 .lok-klarering.waiting,
 .lok-klarering.rejected {
+  color: var(--lok-amber);
+}
+.lok-utfart {
+  margin: 8px 0;
+  color: var(--tm-text);
+}
+.lok-utfart.proceed {
+  color: var(--lok-green);
+}
+.lok-utfart.stop,
+.lok-utfart.unknown {
   color: var(--lok-amber);
 }
 .lok-incheckad {

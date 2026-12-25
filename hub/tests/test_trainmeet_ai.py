@@ -523,7 +523,10 @@ def test_the_header_shows_the_persons_balance_from_id(tmp_path: Any) -> None:
     owner, person = hub_with(pretend, tmp_path)
     info = person.get("/api/hub").json()
     assert (info["tokens"], info["tokens_url"]) == (100, f"{ISSUER.split('/realms/')[0]}/tokens")
-    assert (owner.get("/api/hub").json()["tokens"], owner.get("/api/hub").json()["tokens_url"]) == (
+    assert info["help_url"] == f"{ISSUER.split('/realms/')[0]}/hjalp"
+    owner_info = owner.get("/api/hub").json()
+    assert (owner_info["tokens"], owner_info["tokens_url"], owner_info["help_url"]) == (
+        None,
         None,
         None,
     )

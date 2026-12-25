@@ -11,6 +11,8 @@ try {
   for (const width of [1920, 390, 320]) {
     const page = await browser.newPage({ viewport: { width, height: width === 390 ? 844 : 1200 } });
     page.setDefaultTimeout(4500);
+    // Vite compiles the first page on demand.
+    page.setDefaultNavigationTimeout(20000);
     page.on("pageerror", console.error);
     await page.goto(server.resolvedUrls.local[0] + "apps/planering/e2e/import.html");
     await page.locator("#add-source").click();
@@ -214,6 +216,78 @@ try {
     assert.equal(await page.locator("#ai-pages").count(), 0);
     assert.equal(await page.evaluate(() => window.readCount), reads);
     assert.equal(await page.evaluate(() => window.applyCount), 2);
+
+    // HTTP success with a broken body, then no usable copy on the GET.
+    // Reading another tab must not make the old draft writable again.
+    await choose(current);
+    await reply(current);
+    await page.locator("#apply").press("Enter");
+    await page.waitForFunction(() => window.applyCount === 3);
+    await page.evaluate(() => window.failApply(502));
+    await page.locator("#unverified:focus").waitFor();
+    await page.keyboard.press("Enter");
+    assert.equal(await page.locator("#drawer, #add-source").count(), 0);
+    const tabs = page.locator(".tm-flikar");
+    await tabs.getByText("Versioner", { exact: true }).press("Enter");
+    await page.locator("#versions").waitFor();
+    assert.equal(await page.locator("#publish:enabled").count(), 0);
+    await tabs.getByText("Data", { exact: true }).press("Enter");
+    await page.locator("#data").waitFor();
+    assert.equal(await page.locator("#add-source").count(), 0);
+    assert.deepEqual(await page.evaluate(() => [window.applyCount, window.rereads]), [3, 1]);
+
+    // Use the real API client for truncated replies, including a paid
+    // transcription that might have finished. Nothing goes to an AI.
+    await page.route("**/grimslov/cad", route => route.fulfill({ json: {
+      available: false, reason: "CAD är inte anslutet.", assemblies: [],
+    } }));
+    await page.goto(server.resolvedUrls.local[0] + "apps/planering/e2e/data.html");
+    let uploads = 0, writes = 0;
+    const quote = "a".repeat(64);
+    const headers = { "X-TrainMeet-Quote": quote, "X-TrainMeet-Quote-For": "lists", "X-TrainMeet-Page-Count": "3" };
+    await page.route("**/sources?*", async route => {
+      const request = route.request();
+      const params = new URL(request.url()).searchParams;
+      uploads++;
+      if (params.has("transcribe")) {
+        assert.equal(params.get("ai"), "trainmeet");
+        assert.equal(request.headers()["x-trainmeet-quote"], quote);
+        writes++;
+        return route.fulfill({ status: 201, contentType: "application/json", body: '{"source":' });
+      }
+      if (uploads === 1) return route.fulfill({ status: 202, headers, contentType: "application/json", body: '{"pages":' });
+      return route.fulfill({ status: 202, headers, json: {
+        filename: pdf, pages: 3, saved: writes ? 3 : 2,
+        trainmeet_ai: { available: 36, price: writes ? 0 : 12, payer: "Exempelklubben", where: "Provtjänsten" },
+      } });
+    });
+    await page.locator("#add-source").click();
+    const selectPdf = () => page.locator("#file").setInputFiles({ name: pdf, mimeType: "application/pdf", buffer: Buffer.from("test") });
+    await selectPdf();
+    const warning = page.locator("#drawer-problem:focus");
+    await warning.filter({ hasText: "Prisbeskedet är ofullständigt" }).waitFor();
+    assert.equal(await page.locator("#ai-pages").count(), 0);
+    assert.ok(await page.locator("#apply").isDisabled());
+    await selectPdf();
+    await page.locator('[value="trainmeet"]').check();
+    assert.match(await page.locator("#ai-count").innerText(), /1 sida att skriva av · 12 tokens.*2 redan avskrivna/);
+    await page.locator("#transcribe").press("Enter");
+    await warning.filter({ hasText: "Avskriften kunde inte bekräftas" }).waitFor();
+    assert.ok(await warning.evaluate(el => {
+      const r = el.getBoundingClientRect();
+      return r.top >= 0 && r.bottom <= innerHeight && r.width <= innerWidth;
+    }));
+    await page.keyboard.press("Enter");
+    assert.equal(await page.locator("#transcribe, #preview").count(), 0);
+    assert.ok(await page.locator("#apply").isDisabled());
+    assert.deepEqual([uploads, writes], [3, 1]);
+    await shot("avbruten");
+    await selectPdf();
+    await page.locator("#ai-pages").filter({ hasText: "Inget skickas till AI:n" }).waitFor();
+    assert.deepEqual([uploads, writes], [4, 1]);
+    assert.equal(await page.locator("#ai-count").innerText(), "3 sidor redan avskrivna · kostar inget");
+    assert.doesNotMatch(await page.locator("#message").innerText(), /Avskriften kunde inte|Prisbeskedet är ofullständigt/);
+    await shot("inlast");
     await page.close();
   }
 } finally {

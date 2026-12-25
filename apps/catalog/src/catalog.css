@@ -161,6 +161,15 @@
   flex: 1 1 260px;
   max-width: 420px;
 }
+.cat-filter {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--tm-line);
+  border-radius: 12px;
+  background: var(--tm-panel);
+  color: var(--tm-text);
+  font: inherit;
+}
 .cat-chips {
   display: flex;
   flex-wrap: wrap;
@@ -729,6 +738,9 @@
   margin: 0;
   color: var(--tm-blue-text);
   font-weight: 600;
+}
+.cat-minikort .cat-listbild {
+  margin: 0 0 12px;
 }
 .cat-minikort .cat-ingress {
   margin: 0 0 8px;

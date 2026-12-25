@@ -23,6 +23,7 @@ export const da: Text = {
   code: "Koden under QR-koden",
   codeNote: "Seks cifre. Scan QR-koden på træffet, eller indtast koden nedenunder.",
   start: "Begynd at køre",
+  help: "Hjælp og fejl",
   idLogin: "Log ind med TrainMeet ID",
   idLoggedIn: (name: string) => `Logget ind med TrainMeet ID som ${name}.`,
   joinNote: "Du behøver ingen konto. Tjenester på dit niveau vises først. Med TrainMeet ID kan du tage din profil med til næste træf.",
@@ -180,6 +181,8 @@ export const da: Text = {
   clearRejected: (from: string, to: string) => `Stationsbestyreren i ${from} fik afslag på fri bane til ${to}. Afvent ny besked.`,
   clearTrack: (place: string, train: string, track: string) => `Stationsbestyreren i ${place} tager ${train} ind på spor ${track}.`,
   departureNote: "Kun stationsbestyreren eller signalet kan give tilladelse til afgang. Appen viser kun oplysninger.",
+  exitSignal: (aspect: "stop" | "proceed" | "unknown") =>
+    `Udkørselssignalet viser ${aspect === "proceed" ? "kør" : aspect === "stop" ? "stop" : "ukendt"}.`,
   changed: "Ændret",
   changedAt: (time: string) => `Køreplanen blev ændret kl. ${time}. Ændringer er markeret.`,
   previousValue: (current: string, previous: string) => `${current} (tidligere ${previous})`,

@@ -716,6 +716,11 @@ def create_app(
             remote=roles.role(slot) if found is not None else None,
             login=bound,
             account=account_of(slot, found, copy),
+            help_url=(
+                f"{id_settings.id_public}/hjalp"
+                if id_settings is not None and account_of(slot, found, copy) is not None
+                else None
+            ),
         ).model_dump(mode="json")
 
     def opened(request: Request, response: Response, token: str) -> None:
@@ -1590,6 +1595,7 @@ def create_app(
                 local=copy.local,
                 bound=True,
                 changed=roles.role(found) is None and copy.changed,
+                help_url=f"{id_settings.id_public}/hjalp" if id_settings is not None else None,
             ).model_dump(mode="json")
         local = store.local_copy(found)
         return TklIdState(
@@ -1601,6 +1607,11 @@ def create_app(
             revision=local.revision if with_id else None,
             bound=False,
             changed=False,
+            help_url=(
+                f"{id_settings.id_public}/hjalp"
+                if id_settings is not None and with_id is not None and local.name
+                else None
+            ),
         ).model_dump(mode="json")
 
     def slot_cookie(request: Request, response: Response, given: str) -> None:

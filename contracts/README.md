@@ -38,6 +38,18 @@ Vid spårbyte, Uppställt och Föraren på plats sparas tågets nummer och strä
 
 En äldre händelse kan sakna fälten. Ett senare paket kan ha andra platser på samma id. Logg får bara slå upp en äldre plats i ett paket för samma träff och version. Ett saknat historiskt tågnummer ska inte ersättas med dagens nummer. Planering skriver aldrig ut det nya utkastets namn eller nummer som om de hörde till ett äldre förslag.
 
+## Egna sträckor i Bana (H84, PLAN-02, PLAN-29)
+
+Skicka POST till `/api/planering/1/meets/{meet}/sections` med `revision` från det granskade utkastet, `places` med befintliga driftplats-id:n i färdordning och `tracks` med ett spårval per klareringssträcka. För vägen från Mellby via Torp och Östby till Sjöhagen är bara Torp en hållplats. Exemplet ger två klareringssträckor och tre delsträckor.
+
+```json
+{"revision":4,"places":["Mly","Trp","Oby","Sjo"],"tracks":["double","single"]}
+```
+
+Klareringen följer träffens grundläge. Hubben kontrollerar hela vägen, delar vid varje plats med egen klarering och ger sträckorna och delsträckorna egna id:n. Både en befintlig sträcka i omvänd riktning och en delsträcka som redan ingår stoppar sparningen. Efter HTTP 412 måste klienten hämta och visa utkastet på nytt. Vid tappat svar ska klienten kontrollera utkastet innan en ny väg läggs till.
+
+`added_sections` i utkastet sparar planerarens ursprungliga sträckor. Uppgifter från CAD och senare spårval tillämpas vid varje ny läsning. Vid ny import visas det i rapporten om en plats har bytt signatur eller typ, om en plats saknas eller om underlaget redan innehåller sträckan. I träffpaketet får Drift resultatet i vanliga `sections` med `parts`. Kartläge och val av underlag tillhör endast vyn.
+
 ## Lägg in efter granskning av underlag (PLAN-37, PLAN-38)
 
 En förhandsvisning i Planering innehåller `review` med utkastets revision och ett avtryck av just den läsningen. Det gäller även stationens utsida, en avskrift och en anläggning från CAD. Skicka hela `review` som JSON i POST till `/api/planering/1/meets/{meet}/sources/{source}/apply`. Avtrycket ersätter ingen behörighetskontroll.
