@@ -232,6 +232,8 @@ describe("the start page (S1, H52)", () => {
     expect(html.match(/<form /g)).toHaveLength(1);
     expect(html.match(/Ruta [123] av 3/g)).toEqual(["Ruta 1 av 3", "Ruta 2 av 3", "Ruta 3 av 3"]);
     expect(html).toMatch(/id="pin".*id="pin-again".*id="hub-name".*Spara och logga in.*href="\/provbanan"/s);
+    expect(html).toContain('<h2 id="namn-rubrik">Hubbens namn</h2>');
+    expect(html).toContain("välja nät under kugghjulet");
     expect(html).toContain("Övningen hör till din webbläsare");
     expect(html).toContain("Starta provkörning");
     expect(html).not.toContain('id="start"');
