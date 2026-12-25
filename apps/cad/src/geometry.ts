@@ -1,3 +1,4 @@
+import { locale } from "@trainmeet/design";
 // The module's geometry in the web app, the same maths as cad/geometry.py and cad/graph.py: the
 // curve from the string and the sagitta, the lines of a curve, and a preview of the track graph
 // while the measures are typed. Coordinates are the module's own, as the station model's: x from
@@ -98,11 +99,11 @@ export function preview(shape: Shape, a: number[], b: number[]): Preview {
 
 /** A length for people: 1 500 mm, 10,1 m. */
 export function mm(value: number): string {
-  return `${Math.round(value).toLocaleString("sv-SE")} mm`;
+  return `${Math.round(value).toLocaleString(locale())} mm`;
 }
 
 export function metres(value: number): string {
-  return `${(value / 1000).toLocaleString("sv-SE", { maximumFractionDigits: 1 })} m`;
+  return `${(value / 1000).toLocaleString(locale(), { maximumFractionDigits: 1 })} m`;
 }
 
 // --- Ritningen (#89 del b): the gables as lines, distances along the module, and the segments.
@@ -223,5 +224,5 @@ export function arcThrough(a: Point, m: Point, b: Point): Arc | null {
 
 /** "308", or "1 213" for a length in mm. */
 export function mmText(value: number): string {
-  return Math.round(value).toLocaleString("sv-SE");
+  return Math.round(value).toLocaleString(locale());
 }

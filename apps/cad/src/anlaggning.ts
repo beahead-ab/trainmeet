@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 // Anläggningar and Till TKL Studio (#89 del d2, CAD-06, CAD-10, CAD-15, CAD-21): the assembly as
 // CAD's API gives it, and the changes the page makes to it, as pure functions so that the tests
 // read them without a browser. CAD places the modules, checks the joints and joins the graph
@@ -106,8 +107,8 @@ export function rename(assembly: Assembly, name: string): AssemblyChange {
 
 /** A module's name as the page writes it: "M-001 Linje 1", or that it is not seen. */
 export function title(part: AssemblyModule | undefined): string {
-  if (!part) return "Modulen";
-  return part.seen ? `${part.number ?? ""} ${part.name ?? ""}`.trim() : "En modul du inte ser";
+  if (!part) return tr("Modulen");
+  return part.seen ? `${part.number ?? ""} ${part.name ?? ""}`.trim() : tr("En modul du inte ser");
 }
 
 export type FreeGable = { end: JointEnd; text: string; at: Point };
@@ -119,7 +120,7 @@ export function freeGables(assembly: Assembly): FreeGable[] {
       .filter((g) => !g.joined && part.seen)
       .map((g) => ({
         end: { module: part.module, gable: g.end },
-        text: `${title(part)} · gavel ${g.end} · ${g.label}`,
+        text: tr("{0} · gavel {1} · {2}", title(part), g.end, g.label),
         at: middle(g.tracks?.length ? g.tracks : [g.corner, g.far]),
       })),
   );

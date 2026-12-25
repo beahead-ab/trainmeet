@@ -1,10 +1,12 @@
+import { locale } from "@trainmeet/design";
+import { tr } from "./i18n";
 // Foto och kontroll, CAD-02. Label coordinates are on the module, not on the
 // perspective photo. The end of every leader stays at its real millimetre value.
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { Module, PhotoMeasure } from "./api";
 import { gableLine, onGable, type Point } from "./geometry";
 
-const number = (n: number) => n.toLocaleString("sv-SE", { maximumFractionDigits: 1, useGrouping: false });
+const number = (n: number) => n.toLocaleString(locale(), { maximumFractionDigits: 1, useGrouping: false });
 
 type Mark = { key: string; owner?: number; photo?: number; kind: "owner" | "photo"; at: Point; text: string; y: number };
 
@@ -24,8 +26,8 @@ export function dimensions(module: Module, measures: PhotoMeasure[], end: "A" | 
       const at = onGable(line, value);
       labels.push({ key, owner: owner ?? undefined, photo: m?.photo, kind, at, text, y: at[1] });
     };
-    if (owner != null) mark(owner, "owner", m && !m.agrees ? `du ${number(owner)}` : number(owner));
-    if (m && (!m.agrees || owner == null)) mark(m.photo, "photo", `foto ${number(m.photo)}`);
+    if (owner != null) mark(owner, "owner", m && !m.agrees ? tr("du {0}", number(owner)) : number(owner));
+    if (m && (!m.agrees || owner == null)) mark(m.photo, "photo", tr("foto {0}", number(m.photo)));
   }
   labels.sort((a, b) => a.at[1] - b.at[1]);
   // Equal or closely spaced ends must still have distinct baselines. Centring
@@ -84,14 +86,14 @@ export function DrawingView({ width, height, unit, children }: {
   return (
     <>
       {small && (
-        <div className="cad-visa-gavel" role="group" aria-label="Förstoring av ritningen">
-          <button className="tm-knapp" type="button" aria-label="Förstora gavel A" onClick={() => show("A")}>Gavel A</button>
-          <button className="tm-knapp" type="button" aria-label="Visa hela ritningen" disabled={!enlarged} onClick={() => setEnd(null)}>Hela</button>
-          <button className="tm-knapp" type="button" aria-label="Förstora gavel B" onClick={() => show("B")}>Gavel B</button>
+        <div className="cad-visa-gavel" role="group" aria-label={tr("Förstoring av ritningen")}>
+          <button className="tm-knapp" type="button" aria-label={tr("Förstora gavel A")} onClick={() => show("A")}>{tr("Gavel A")}</button>
+          <button className="tm-knapp" type="button" aria-label={tr("Visa hela ritningen")} disabled={!enlarged} onClick={() => setEnd(null)}>{tr("Hela")}</button>
+          <button className="tm-knapp" type="button" aria-label={tr("Förstora gavel B")} onClick={() => show("B")}>{tr("Gavel B")}</button>
         </div>
       )}
       <div ref={viewport} className="cad-mattvy"
-        role={enlarged ? "region" : undefined} aria-label={enlarged ? "Förstorad ritning" : undefined}
+        role={enlarged ? "region" : undefined} aria-label={enlarged ? tr("Förstorad ritning") : undefined}
         tabIndex={enlarged ? 0 : undefined}>
         <div style={enlarged ? { minWidth: Math.ceil(width * 16 / font) } : undefined}>{children}</div>
       </div>

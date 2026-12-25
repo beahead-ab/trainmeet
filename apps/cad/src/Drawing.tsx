@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 // The module drawn from its track graph in SVG: the board, Kant 1, the tracks and the gables with
 // their norm. A curve is turned so that its string lies level, as in the view Kurvmodul.
 import type { GableLabel, Shape, TrackGraph } from "./api";
@@ -173,13 +174,13 @@ function Measures({ shape, tracks, unit, bottom, turn }: { shape: Shape; tracks:
       <circle className="cad-mattpunkt" cx={f(a[0])} cy={f(a[1])} r={unit * 0.6} />
       <circle className="cad-mattpunkt" cx={f(b[0])} cy={f(b[1])} r={unit * 0.6} />
       <text x={f(b[0] + unit * 1.6)} y={f(b[1] + unit * 0.8)} textAnchor="start" {...text}>
-        {`snöre ${whole(string)}`}
+        {tr("snöre {0}", whole(string))}
       </text>
       <text x={f(top[0] + unit * 1.2)} y={f(top[1] - down * unit * 1.2)} textAnchor="start" {...text}>
-        {`pilhöjd ${whole(sagitta)}`}
+        {tr("pilhöjd {0}", whole(sagitta))}
       </text>
       <text x={f(far[0])} y={f(far[1] - down * unit * 2.6)} textAnchor="middle" {...text}>
-        {`R ${whole(shape.radius)} till spår 1`}
+        {tr("R {0} till spår 1", whole(shape.radius))}
       </text>
       <text x={f(far[0])} y={f(far[1] + down * unit * 3)} textAnchor="middle" {...text}>
         {`${whole(shape.angle)}°`}
@@ -230,7 +231,7 @@ export function ModuleDrawing({ shape, tracks, graph, gables, small = false, mea
       className={small ? "cad-ritning liten" : "cad-ritning"}
       viewBox={view}
       role="img"
-      aria-label={title ?? "Modulen ovanifrån"}
+      aria-label={title ?? tr("Modulen ovanifrån")}
       preserveAspectRatio="xMidYMid meet"
     >
       <path className="cad-skiva" d={poly(board, turn, true)} strokeWidth={unit * (small ? 0.6 : 0.25)} />
@@ -261,18 +262,18 @@ export function ModuleDrawing({ shape, tracks, graph, gables, small = false, mea
         <g className="cad-texter" fontSize={unit * 2.6}>
           {shape.kind === "curve" ? (
             <text x={minX + w / 2} y={minY - unit * 2.4} textAnchor="middle" className="cad-kant1-text">
-              KANT 1
+              {tr("KANT 1")}
             </text>
           ) : (
             <text x={gableA[0]} y={gableA[1] - unit * 2.4} textAnchor="start" className="cad-kant1-text">
-              KANT 1
+              {tr("KANT 1")}
             </text>
           )}
           <text x={gableA[0]} y={below} textAnchor="start" className="cad-gavel-text">
-            GAVEL A{labelA ? ` · ${labelA}` : ""}
+            {tr("GAVEL A")}{labelA ? ` · ${labelA}` : ""}
           </text>
           <text x={gableB[0]} y={below} textAnchor="end" className="cad-gavel-text">
-            GAVEL B{labelB ? ` · ${labelB}` : ""}
+            {tr("GAVEL B")}{labelB ? ` · ${labelB}` : ""}
           </text>
         </g>
       ) : null}
@@ -290,7 +291,7 @@ export function GableView({ end, width, tracks }: { end: "A" | "B"; width: numbe
   const x = (offset: number) => (end === "A" ? offset : width - offset);
   const steps = tracks.map((t, i) => ({ from: i === 0 ? 0 : (tracks[i - 1] ?? 0), to: t }));
   return (
-    <svg className="cad-gavelbild" viewBox={`${-pad} ${-height * 1.9} ${width + 2 * pad} ${height * 3.7}`} role="img" aria-label={`Gavel ${end} sedd utifrån`}>
+    <svg className="cad-gavelbild" viewBox={`${-pad} ${-height * 1.9} ${width + 2 * pad} ${height * 3.7}`} role="img" aria-label={tr("Gavel {0} sedd utifrån", end)}>
       <rect className="cad-skiva" x={0} y={0} width={width} height={height} strokeWidth={width * 0.004} />
       <rect className="cad-kant1-fyllning" x={end === "A" ? 0 : width - width * 0.012} y={0} width={width * 0.012} height={height} />
       {steps.map((step, i) => {
@@ -317,7 +318,7 @@ export function GableView({ end, width, tracks }: { end: "A" | "B"; width: numbe
         </g>
       ))}
       <text x={end === "A" ? 0 : width} y={height * 1.5} fontSize={font} textAnchor={end === "A" ? "start" : "end"} className="cad-kant1-text">
-        KANT 1
+        {tr("KANT 1")}
       </text>
     </svg>
   );
@@ -331,7 +332,7 @@ export function ProfileBar({ width, positions }: { width: number; positions: (nu
   const open = positions.length - known.length;
   const start = known.length ? Math.max(...known) + span * 0.12 : span * 0.4;
   return (
-    <svg className="cad-profilbar" viewBox={`0 0 ${span} 60`} role="img" aria-label={`${positions.length} spår`} preserveAspectRatio="none">
+    <svg className="cad-profilbar" viewBox={`0 0 ${span} 60`} role="img" aria-label={tr("{0} spår", positions.length)} preserveAspectRatio="none">
       <rect className="cad-skiva" x={0} y={14} width={span} height={32} rx={4} />
       <rect className="cad-kant1-fyllning" x={0} y={14} width={span * 0.012} height={32} />
       {positions.map((p, i) => {

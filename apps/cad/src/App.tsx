@@ -1,3 +1,6 @@
+import { libraryName } from "./display";
+import { LanguageChoice, useLanguage } from "@trainmeet/design";
+import { tr } from "./i18n";
 // TrainMeet CAD's web app: the header and the pages from the state (Shell), and the state from
 // CAD's API (App). Shell fetches nothing, so the tests can render it.
 import { AccountMenu, AppSwitcher, hostedLinks, Header, linkClick, TokensUrl, type App as SwitcherApp, type Navigate } from "@trainmeet/design";
@@ -62,12 +65,12 @@ export function helpHref(helpUrl: string, path: string, version: CadVersion | nu
 export function switcherApps(host: string, apps?: AppKey[] | null): SwitcherApp[] {
   const at = hostedLinks(host);
   const all: SwitcherApp[] = [
-    { product: "HUB", label: "TrainMeet Hub", what: "Träffen: planering och drift", href: at("hub") },
-    { product: "TKL", label: "TrainMeet TKL", what: "Ställverket och Studio", href: at("tkl") },
-    { product: "CAD", label: "TrainMeet CAD", what: "Modulbiblioteket" },
-    { product: "CATALOG", label: "TrainMeet Catalog", what: "Fordonen och resan till träffen", href: at("catalog") },
-    { product: "LOKFÖRAREN", label: "Lokföraren", what: "Köruppdraget i telefonen" },
-    { product: "ID", label: "TrainMeet ID", what: "Konto, klubbar och tokens", href: at("id") },
+    { product: "HUB", label: "TrainMeet Hub", what: tr("Träffen: planering och drift"), href: at("hub") },
+    { product: "TKL", label: "TrainMeet TKL", what: tr("Ställverket och Studio"), href: at("tkl") },
+    { product: "CAD", label: "TrainMeet CAD", what: tr("Modulbiblioteket") },
+    { product: "CATALOG", label: "TrainMeet Catalog", what: tr("Fordonen och resan till träffen"), href: at("catalog") },
+    { product: "LOKFÖRAREN", label: "Lokföraren", what: tr("Köruppdraget i telefonen") },
+    { product: "ID", label: "TrainMeet ID", what: tr("Konto, klubbar och tokens"), href: at("id") },
   ];
   if (!apps?.length) return all;
   const shown = new Set([...apps.map((app) => PRODUCTS[app]), "CAD"]);
@@ -149,20 +152,20 @@ function Place({ libraries, library, scale, onLibrary, onScale }: Pick<ShellProp
     <span className="cad-bibliotek">
       {libraries && libraries.length > 1 ? (
         <label>
-          <span className="cad-dold">Bibliotek</span>
+          <span className="cad-dold">{tr("Bibliotek")}</span>
           <select value={library} onChange={(event) => onLibrary?.(event.currentTarget.value)}>
             {libraries.map((l) => (
               <option key={l.id} value={l.id}>
-                {l.name}
+                {libraryName(l)}
               </option>
             ))}
           </select>
         </label>
       ) : (
-        <b>{current?.name ?? "Mitt modulbibliotek"}</b>
+        <b>{current ? libraryName(current) : tr("Mitt modulbibliotek")}</b>
       )}
       <label>
-        <span className="cad-dold">Skala</span>
+        <span className="cad-dold">{tr("Skala")}</span>
         <select className="cad-skala" value={scale} onChange={(event) => onScale?.(event.currentTarget.value as Scale)}>
           {SCALES.map((s) => (
             <option key={s} value={s}>
@@ -182,17 +185,17 @@ function LoginPage({ session, trialAccounts, search = "", onLogIn }: Pick<ShellP
   return (
     <section className="cad-sida cad-inloggning" aria-labelledby="rubrik">
       <div className="cad-kort">
-        <h1 id="rubrik">Logga in i TrainMeet CAD</h1>
-        <p className="cad-ingress">Modulbiblioteket hör till ditt konto i TrainMeet ID, samma konto som i de andra apparna.</p>
+        <h1 id="rubrik">{tr("Logga in i TrainMeet CAD")}</h1>
+        <p className="cad-ingress">{tr("Modulbiblioteket hör till ditt konto i TrainMeet ID, samma konto som i de andra apparna.")}</p>
         {query.get("inloggning") === "fel" ? (
           <p className="cad-fel" role="alert">
-            Inloggningen gick inte. Försök igen.
+            {tr("Inloggningen gick inte. Försök igen.")}
           </p>
         ) : null}
         {session?.login === "trial" ? (
           <>
-            <h2>Välj ett provkonto</h2>
-            <p className="cad-dampad">Provinloggning i testmiljön. Provkontona är gemensamma för alla som provar.</p>
+            <h2>{tr("Välj ett provkonto")}</h2>
+            <p className="cad-dampad">{tr("Provinloggning i testmiljön. Provkontona är gemensamma för alla som provar.")}</p>
             <div className="cad-knapprad">
               {(trialAccounts ?? []).map((account) => (
                 <button key={account.id} type="button" className="tm-knapp" onClick={() => onLogIn?.(account)}>
@@ -203,7 +206,7 @@ function LoginPage({ session, trialAccounts, search = "", onLogIn }: Pick<ShellP
           </>
         ) : (
           <a className="tm-knapp primar" href={idLoginHref(safe)}>
-            Logga in med TrainMeet ID
+            {tr("Logga in med TrainMeet ID")}
           </a>
         )}
       </div>
@@ -213,7 +216,7 @@ function LoginPage({ session, trialAccounts, search = "", onLogIn }: Pick<ShellP
 
 function owners(session: Session | null): Owner[] {
   if (!session?.account) return [];
-  return [{ id: "", name: `Jag, ${session.account.name}` }, ...(session.clubs ?? []).filter((c) => c.admin).map((c) => ({ id: c.id, name: c.name }))];
+  return [{ id: "", name: tr("Jag, {0}", session.account.name) }, ...(session.clubs ?? []).filter((c) => c.admin).map((c) => ({ id: c.id, name: c.name }))];
 }
 
 function Page(props: ShellProps) {
@@ -222,15 +225,15 @@ function Page(props: ShellProps) {
   if (route.page === "missing") {
     return (
       <section className="cad-sida">
-        <h1>Sidan finns inte</h1>
+        <h1>{tr("Sidan finns inte")}</h1>
         <a href={PATHS.library} onClick={linkClick(navigate, PATHS.library)}>
-          Till modulerna
+          {tr("Till modulerna")}
         </a>
       </section>
     );
   }
   if (route.page === "library") {
-    return props.list ? <LibraryPage list={props.list} navigate={navigate} onSearch={props.onSearch} now={props.now} onBalanceChange={props.onBalanceChange} /> : <p className="cad-sida">Hämtar modulerna …</p>;
+    return props.list ? <LibraryPage list={props.list} navigate={navigate} onSearch={props.onSearch} now={props.now} onBalanceChange={props.onBalanceChange} /> : <p className="cad-sida">{tr("Hämtar modulerna …")}</p>;
   }
   if (route.page === "new") {
     return <NewModulePage tokens={session.tokens} navigate={navigate} scale={props.scale} onBalanceChange={props.onBalanceChange} onPhotos={props.onPhotos} />;
@@ -263,7 +266,7 @@ function Page(props: ShellProps) {
     );
   }
   if (route.page === "photo") {
-    if (props.module?.id !== route.id) return <p className="cad-sida">Hämtar modulen …</p>;
+    if (props.module?.id !== route.id) return <p className="cad-sida">{tr("Hämtar modulen …")}</p>;
     return (
       <PhotoPage
         module={props.module}
@@ -284,8 +287,8 @@ function Page(props: ShellProps) {
     );
   }
   if (route.page === "form") {
-    if (route.id && props.module?.id !== route.id) return <p className="cad-sida">Hämtar modulen …</p>;
-    if (!props.profiles) return <p className="cad-sida">Hämtar gavelprofilerna …</p>;
+    if (route.id && props.module?.id !== route.id) return <p className="cad-sida">{tr("Hämtar modulen …")}</p>;
+    if (!props.profiles) return <p className="cad-sida">{tr("Hämtar gavelprofilerna …")}</p>;
     const club = props.library?.startsWith("club:") ? props.library.slice(5) : "";
     const owner = (session.clubs ?? []).some((c) => c.id === club && c.admin) ? club : "";
     return (
@@ -306,14 +309,14 @@ function Page(props: ShellProps) {
     );
   }
   if (route.page === "module") {
-    if (props.module?.id !== route.id) return <p className="cad-sida">Hämtar modulen …</p>;
+    if (props.module?.id !== route.id) return <p className="cad-sida">{tr("Hämtar modulen …")}</p>;
     // Fota med mobilen (#90): a photo for this module, taken with the phone.
     const phone =
       route.tab === "foto" && props.module.may_edit && props.module.version === props.module.latest ? (
         <section className="cad-sida cad-mobil-dator" aria-labelledby="mobil-rubrik">
           <div className="cad-kort">
-            <h2 id="mobil-rubrik">Fota med mobilen</h2>
-            <p className="cad-dampad">Skanna QR-koden med mobilen och fota modulen där den står. Fotot hamnar här, i samma modul.</p>
+            <h2 id="mobil-rubrik">{tr("Fota med mobilen")}</h2>
+            <p className="cad-dampad">{tr("Skanna QR-koden med mobilen och fota modulen där den står. Fotot hamnar här, i samma modul.")}</p>
             <MobileHandoffPanel
               key={props.module.id}
               module={props.module}
@@ -352,14 +355,14 @@ function Page(props: ShellProps) {
   }
   if (route.page === "export") return <ExportPage key={`${route.id}-${route.version ?? ""}`} id={route.id} version={route.version} navigate={navigate} />;
   if (route.page === "drawing" || route.page === "lock") {
-    if (props.module?.id !== route.id) return <p className="cad-sida">Hämtar modulen …</p>;
+    if (props.module?.id !== route.id) return <p className="cad-sida">{tr("Hämtar modulen …")}</p>;
     if (!props.module.may_edit) {
       return (
         <section className="cad-sida">
-          <h1>Ritningen</h1>
-          <p>Bara ägaren och de med rollen redigera ändrar ritningen.</p>
+          <h1>{tr("Ritningen")}</h1>
+          <p>{tr("Bara ägaren och de med rollen redigera ändrar ritningen.")}</p>
           <a href={modulePath(route.id, "ritning")} onClick={linkClick(navigate, modulePath(route.id, "ritning"))}>
-            Visa ritningen
+            {tr("Visa ritningen")}
           </a>
         </section>
       );
@@ -399,7 +402,7 @@ function Page(props: ShellProps) {
   }
   if (route.page === "anyrail") return <AnyRailPage key={route.id ?? "ny"} id={route.id} navigate={navigate} />;
   if (route.page === "profiles") {
-    return props.profiles ? <ProfilesPage list={props.profiles} clubs={session.clubs ?? []} onCreate={props.onNewProfile} /> : <p className="cad-sida">Hämtar gavelprofilerna …</p>;
+    return props.profiles ? <ProfilesPage list={props.profiles} clubs={session.clubs ?? []} onCreate={props.onNewProfile} /> : <p className="cad-sida">{tr("Hämtar gavelprofilerna …")}</p>;
   }
   return <Assemblies route={route} host={props.host} scale={props.scale ?? "H0"} navigate={navigate} />;
 }
@@ -413,15 +416,15 @@ export function Shell(props: ShellProps) {
   return (
     <TokensUrl.Provider value={session?.tokens_url ?? null}>
       <a className="tm-hoppa" href="#innehall">
-        Hoppa till innehållet
+        {tr("Hoppa till innehållet")}
       </a>
       <Header
         product="CAD"
         productLabel="TrainMeet CAD"
-        place={account ? <Place {...props} /> : "Modulbiblioteket"}
+        place={account ? <Place {...props} /> : tr("Modulbiblioteket")}
         home={PATHS.library}
         navLabel="CAD"
-        tabs={[tab(PATHS.library, "Moduler", "library"), tab(PATHS.assemblies, "Anläggningar", "assemblies"), tab(PATHS.profiles, "Gavelprofiler", "profiles")]}
+        tabs={[tab(PATHS.library, tr("Moduler"), "library"), tab(PATHS.assemblies, tr("Anläggningar"), "assemblies"), tab(PATHS.profiles, tr("Gavelprofiler"), "profiles")]}
         navigate={navigate}
       >
         {account && session?.tokens != null ? (
@@ -436,22 +439,22 @@ export function Shell(props: ShellProps) {
         <AppSwitcher
           apps={switcherApps(host, session?.apps)}
           current="CAD"
-          title="TrainMeets appar"
-          sameAccount="Samma konto i alla"
-          buttonLabel="Byt app"
-          comingLabel="Kommer"
+          title={tr("TrainMeets appar")}
+          sameAccount={tr("Samma konto i alla")}
+          buttonLabel={tr("Byt app")}
+          comingLabel={tr("Kommer")}
         />
         {account ? (
           <AccountMenu
             name={account.name}
             initials={account.initials}
-            detail={session?.login === "trial" ? "Provinloggning i testmiljön" : "Inloggad med TrainMeet ID"}
-            buttonLabel={`Kontomenyn, ${account.name}`}
+            detail={session?.login === "trial" ? tr("Provinloggning i testmiljön") : tr("Inloggad med TrainMeet ID")}
+            buttonLabel={tr("Kontomenyn, {0}", account.name)}
           >
             {(close) => (
               <>
                 {session?.tokens_url ? <a href={session.tokens_url}>Tokens</a> : null}
-                {session?.help_url ? <a href={helpHref(session.help_url, path ?? PATHS.library, version)}>Hjälp och fel</a> : null}
+                {session?.help_url ? <a href={helpHref(session.help_url, path ?? PATHS.library, version)}>{tr("Hjälp och fel")}</a> : null}
                 <button
                   type="button"
                   className="neutral"
@@ -460,14 +463,14 @@ export function Shell(props: ShellProps) {
                     props.onLogOut?.();
                   }}
                 >
-                  Logga ut
+                  {tr("Logga ut")}
                 </button>
               </>
             )}
           </AccountMenu>
         ) : (
           <a className="tm-knapp" href={PATHS.login} onClick={linkClick(navigate, PATHS.login)}>
-            Logga in
+            {tr("Logga in")}
           </a>
         )}
       </Header>
@@ -483,6 +486,7 @@ export function Shell(props: ShellProps) {
             · <a href={`https://github.com/beahead-ab/trainmeet/pull/${version.pr}`}>#{version.pr}</a>
           </>
         ) : null}
+        {" "}<LanguageChoice />
       </footer>
     </TokensUrl.Provider>
   );
@@ -505,11 +509,12 @@ function keep(key: string, value: string): void {
 }
 
 function message(failure: unknown): string {
-  return failure instanceof Error ? failure.message : "Något gick fel. Försök igen.";
+  return failure instanceof Error ? failure.message : tr("Något gick fel. Försök igen.");
 }
 
 /** The app: the phone's own pages under /m (#90), or the module library. */
 export function App() {
+  useLanguage();
   const [phone] = useState(() => isMobilePath(window.location.pathname));
   return phone ? <MobileApp /> : <LibraryApp />;
 }
@@ -887,7 +892,7 @@ function LibraryApp() {
       api.share(module.id).then(({ page }) => window.location.assign(page), (failure: unknown) => setError(message(failure)));
     },
     onRemove: () => {
-      if (!module || !window.confirm(`Ta bort ${module.name}? Historiken sparas.`)) return;
+      if (!module || !window.confirm(tr("Ta bort {0}? Historiken sparas.", module.name))) return;
       api.remove(module.id).then(() => navigate(PATHS.library), (failure: unknown) => setError(message(failure)));
     },
     onNewProfile: async (body) => {
@@ -993,7 +998,7 @@ function LibraryApp() {
       if (!module || !photoJob || busy || !samePhoto(module, photoJob)) return;
       const change = withMeasurement(module, measure);
       if (!change) {
-        setError("Kontrollera måttet, spårens ordning och att du är på den senaste versionen.");
+        setError(tr("Kontrollera måttet, spårens ordning och att du är på den senaste versionen."));
         return;
       }
       setBusy(true);

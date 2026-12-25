@@ -25,6 +25,7 @@ import { landskap } from "./landskap.mjs";
 import { mobil } from "./mobil.mjs";
 import { ritningen } from "./ritningen.mjs";
 import { sentSvar } from "./sentsvar.mjs";
+import { sprak } from "./sprak.mjs";
 
 const BASE = (process.env.PROV_ADRESS ?? "http://127.0.0.1:8095").replace(/\/+$/, "");
 const SHOTS = process.env.PROV_BILDER ?? "";
@@ -204,7 +205,7 @@ try {
 
   const checkBrowser = (step) => check(problems.length === 0, `Fel i webbläsaren efter ${step}: ${problems.join(" | ")}`);
   checkBrowser("biblioteket");
-  for (const step of [ritningen, foto, kurvaOchSkiss, landskap, anlaggning, mobil, anyrail, fotomatt, sentSvar]) {
+  for (const step of [ritningen, foto, kurvaOchSkiss, landskap, anlaggning, mobil, anyrail, fotomatt, sentSvar, sprak]) {
     part = step.name;
     await step(page, { base: BASE, shot, check, chrome: CHROME });
     checkBrowser(step.name);

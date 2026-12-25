@@ -1,3 +1,6 @@
+import { profileName, profileNote } from "./display";
+import { locale } from "@trainmeet/design";
+import { tr } from "./i18n";
 // Rak modul, Kurvmodul and Trapets: the measures and the gables, as in the views Modul-rak and
 // Modul-kurva. The same form changes a module: every save is a new version (CAD-08).
 import { linkClick, type Navigate } from "@trainmeet/design";
@@ -228,18 +231,18 @@ function GableFields({
   const profile = profiles.find((p) => p.id === gable.profile);
   const fixed = profile ? fixedSteps(profile) : [];
   const groups: [string, GableProfile[]][] = [
-    ["Normer", profiles.filter((p) => p.kind === "norm")],
-    ["Allmänna", profiles.filter((p) => p.kind === "general")],
-    ["Egna", profiles.filter((p) => p.kind === "own")],
+    [tr("Normer"), profiles.filter((p) => p.kind === "norm")],
+    [tr("Allmänna"), profiles.filter((p) => p.kind === "general")],
+    [tr("Egna"), profiles.filter((p) => p.kind === "own")],
   ];
   const tracks = tracksOf(gable);
   const last = tracks?.[tracks.length - 1];
   return (
     <fieldset className="cad-gavelfalt">
       <legend>
-        <span className="cad-gavelmarke">{end}</span> Gavel {end}
+        <span className="cad-gavelmarke">{end}</span> {tr("Gavel")} {end}
       </legend>
-      <Field label="Profil">
+      <Field label={tr("Profil")}>
         <select
           name={`profil-${end}`}
           value={gable.profile}
@@ -253,19 +256,19 @@ function GableFields({
               <optgroup key={title} label={title}>
                 {items.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.name}
+                    {profileName(p)}
                   </option>
                 ))}
               </optgroup>
             ) : null,
           )}
-          <option value="">Egen gavel (mät spår för spår)</option>
+          <option value="">{tr("Egen gavel (mät spår för spår)")}</option>
         </select>
       </Field>
       {profile?.kind !== "norm" && norms.length ? (
-        <Field label="Norm">
+        <Field label={tr("Norm")}>
           <select name={`norm-${end}`} value={gable.norm} onChange={(event) => onChange({ ...gable, norm: event.currentTarget.value })}>
-            <option value="">Ingen norm</option>
+            <option value="">{tr("Ingen norm")}</option>
             {norms.map((item) => (
               <option key={item.norm} value={item.norm}>
                 {item.name}
@@ -278,29 +281,29 @@ function GableFields({
         <MmInput
           key={i}
           name={`gavel-${end}-${i}`}
-          label={i === 0 ? "Kant 1 → spår 1" : `Spår ${i} → spår ${i + 1}`}
+          label={i === 0 ? tr("Kant 1 → spår 1") : tr("Spår {0} → spår {1}", i, i + 1)}
           value={step}
           readOnly={fixed[i] != null}
           onChange={(value) => onChange({ ...gable, steps: gable.steps.map((s, k) => (k === i ? value : s)) })}
         />
       ))}
       {profile ? (
-        <p className="cad-dampad">{profile.read ? profile.note : `${profile.note ?? ""}`}</p>
+        <p className="cad-dampad">{profileNote(profile)}</p>
       ) : (
         <div className="cad-knapprad">
           <button type="button" className="cad-lank" onClick={() => onChange({ ...gable, steps: [...gable.steps, "50"] })}>
-            + Lägg till spår
+            {tr("+ Lägg till spår")}
           </button>
           {gable.steps.length ? (
             <button type="button" className="cad-lank" onClick={() => onChange({ ...gable, steps: gable.steps.slice(0, -1) })}>
-              Ta bort spår
+              {tr("Ta bort spår")}
             </button>
           ) : null}
         </div>
       )}
       {last != null && tracks ? (
         <p className="cad-dampad">
-          Spår {tracks.length} ligger {Math.round(last)} mm från Kant 1
+          {tr("Spår")} {tracks.length} {tr("ligger")} {Math.round(last)} {tr("mm från Kant 1")}
         </p>
       ) : null}
     </fieldset>
@@ -322,7 +325,7 @@ export function ModuleForm({ kind, scale, profiles, module, owners = [], owner =
   const { found } = bendOf(state);
   const width = n(state.width) || 0;
   const widthB = state.kind === "trapezoid" ? n(state.widthB) || 0 : width;
-  const title = module ? module.name : state.kind === "curve" ? "Ny kurvmodul" : state.kind === "trapezoid" ? "Ny trapetsmodul" : "Ny rak modul";
+  const title = module ? module.name : state.kind === "curve" ? tr("Ny kurvmodul") : state.kind === "trapezoid" ? tr("Ny trapetsmodul") : tr("Ny rak modul");
   const ready = Boolean(shape && a && b && state.name.trim());
 
   const gableBody = (end: "A" | "B", g: GableState, tracks: number[]) => ({
@@ -352,19 +355,19 @@ export function ModuleForm({ kind, scale, profiles, module, owners = [], owner =
         });
       }
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Det gick inte att spara.");
+      setError(failure instanceof Error ? failure.message : tr("Det gick inte att spara."));
     } finally {
       setBusy(false);
     }
   }
 
-  const kantText = state.edge === "outer" ? "ytterkanten" : "innerkanten";
-  const farText = state.edge === "outer" ? "Innerkanten" : "Ytterkanten";
+  const kantText = state.edge === "outer" ? tr("ytterkanten") : tr("innerkanten");
+  const farText = state.edge === "outer" ? tr("Innerkanten") : tr("Ytterkanten");
   const rows =
     shape?.kind === "curve" && a
       ? [
-          ...a.map((t, i) => ({ line: `Spår ${i + 1}`, radius: lineRadius(shape, a[0] ?? 0, t) })),
-          { line: `Kant 1 · ${kantText}`, radius: lineRadius(shape, a[0] ?? 0, 0) },
+          ...a.map((t, i) => ({ line: tr("Spår {0}", i + 1), radius: lineRadius(shape, a[0] ?? 0, t) })),
+          { line: tr("Kant 1 · {0}", kantText), radius: lineRadius(shape, a[0] ?? 0, 0) },
           { line: farText, radius: lineRadius(shape, a[0] ?? 0, shape.width) },
         ]
       : [];
@@ -372,27 +375,27 @@ export function ModuleForm({ kind, scale, profiles, module, owners = [], owner =
 
   return (
     <section className="cad-sida" aria-labelledby="rubrik">
-      <nav className="cad-brodsmulor" aria-label="Var du är">
+      <nav className="cad-brodsmulor" aria-label={tr("Var du är")}>
         <a href={PATHS.library} onClick={linkClick(navigate, PATHS.library)}>
-          ‹ Moduler
+          {tr("‹ Moduler")}
         </a>
       </nav>
       <div className="cad-rubrikrad">
         <h1 id="rubrik">{title}</h1>
         {module ? <span className="cad-pill tm-mono">{module.number}</span> : null}
-        <span className="cad-pill">{module?.photo ? "Mått · fotad" : "Mått · inget foto"}</span>
+        <span className="cad-pill">{module?.photo ? tr("Mått · fotad") : tr("Mått · inget foto")}</span>
         <span className="cad-fyll" />
         {module && state.kind !== "curve" ? (
           <a className="tm-knapp" href={modulePath(module.id, "foto")} onClick={linkClick(navigate, modulePath(module.id, "foto"))}>
-            Fota och kontrollera
+            {tr("Fota och kontrollera")}
           </a>
         ) : !module && state.kind !== "curve" ? (
           <a className="tm-knapp" href={UPLOAD_PATH} onClick={linkClick(navigate, UPLOAD_PATH)}>
-            Ladda upp ett foto i stället
+            {tr("Ladda upp ett foto i stället")}
           </a>
         ) : (
-          <button type="button" className="tm-knapp" disabled title="Foto och kontroll tar raka moduler och trapetser än">
-            Fota och kontrollera
+          <button type="button" className="tm-knapp" disabled title={tr("Foto och kontroll tar raka moduler och trapetser än")}>
+            {tr("Fota och kontrollera")}
           </button>
         )}
       </div>
@@ -405,12 +408,12 @@ export function ModuleForm({ kind, scale, profiles, module, owners = [], owner =
           }}
         >
           <fieldset>
-            <legend className="cad-overrubrik">Modul</legend>
-            <Field label="Namn">
+            <legend className="cad-overrubrik">{tr("Modul")}</legend>
+            <Field label={tr("Namn")}>
               <input name="namn" value={state.name} required maxLength={80} onChange={(event) => set({ name: event.currentTarget.value })} />
             </Field>
             {!module && owners.length > 1 ? (
-              <Field label="Ägare">
+              <Field label={tr("Ägare")}>
                 <select name="agare" value={state.owner} onChange={(event) => set({ owner: event.currentTarget.value })}>
                   {owners.map((o) => (
                     <option key={o.id} value={o.id}>
@@ -421,7 +424,7 @@ export function ModuleForm({ kind, scale, profiles, module, owners = [], owner =
               </Field>
             ) : null}
             <div className="cad-rad cad-skalaform">
-              <Field label="Skala">
+              <Field label={tr("Skala")}>
                 <select
                   name="skala"
                   value={state.scale}
@@ -440,14 +443,14 @@ export function ModuleForm({ kind, scale, profiles, module, owners = [], owner =
                 </select>
               </Field>
               <div className="cad-falt">
-                <span>Form</span>
+                <span>{tr("Form")}</span>
                 <Segmented
-                  label="Form"
+                  label={tr("Form")}
                   value={state.kind}
                   options={[
-                    ["straight", "Rak"],
-                    ["curve", "Kurva"],
-                    ["trapezoid", "Trapets"],
+                    ["straight", tr("Rak")],
+                    ["curve", tr("Kurva")],
+                    ["trapezoid", tr("Trapets")],
                   ]}
                   onChange={(value) => set({ kind: value })}
                 />
@@ -455,11 +458,11 @@ export function ModuleForm({ kind, scale, profiles, module, owners = [], owner =
             </div>
             {state.kind !== "curve" ? (
               <div className="cad-rad">
-                <MmInput name="langd" label="Längd" value={state.length} onChange={(v) => set({ length: v })} />
-                <MmInput name="bredd" label={state.kind === "trapezoid" ? "Bredd vid A" : "Bredd"} value={state.width} onChange={(v) => set({ width: v })} />
-                {state.kind === "trapezoid" ? <MmInput name="bredd-b" label="Bredd vid B" value={state.widthB} onChange={(v) => set({ widthB: v })} /> : null}
+                <MmInput name="langd" label={tr("Längd")} value={state.length} onChange={(v) => set({ length: v })} />
+                <MmInput name="bredd" label={state.kind === "trapezoid" ? tr("Bredd vid A") : tr("Bredd")} value={state.width} onChange={(v) => set({ width: v })} />
+                {state.kind === "trapezoid" ? <MmInput name="bredd-b" label={tr("Bredd vid B")} value={state.widthB} onChange={(v) => set({ widthB: v })} /> : null}
                 {state.kind === "trapezoid" ? (
-                  <MmInput name="forskjutning" label="Förskjutning av Kant 1 vid B" value={state.offset} onChange={(v) => set({ offset: v })} />
+                  <MmInput name="forskjutning" label={tr("Förskjutning av Kant 1 vid B")} value={state.offset} onChange={(v) => set({ offset: v })} />
                 ) : null}
               </div>
             ) : null}
@@ -467,13 +470,13 @@ export function ModuleForm({ kind, scale, profiles, module, owners = [], owner =
           {state.kind === "curve" ? (
             <>
               <fieldset>
-                <legend className="cad-overrubrik">Mät kurvan</legend>
+                <legend className="cad-overrubrik">{tr("Mät kurvan")}</legend>
                 <Segmented
-                  label="Mät kurvan"
+                  label={tr("Mät kurvan")}
                   value={state.mode}
                   options={[
-                    ["chord", "Snöre och pilhöjd"],
-                    ["radius", "Radie och vinkel"],
+                    ["chord", tr("Snöre och pilhöjd")],
+                    ["radius", tr("Radie och vinkel")],
                   ]}
                   onChange={(value) => set({ mode: value })}
                 />
@@ -483,31 +486,31 @@ export function ModuleForm({ kind, scale, profiles, module, owners = [], owner =
                       <path d="M30 100Q200 -5 370 100" fill="none" className="cad-spar" strokeWidth="2" />
                       <path d="M30 100H370" className="cad-mattlinje" strokeDasharray="6 5" />
                       <path d="M200 100V48" className="cad-mattlinje" strokeWidth="3" />
-                      <text x="190" y="20" fontSize="14">spår 1</text>
-                      <text x="210" y="78" fontSize="14" className="cad-matt">pilhöjd</text>
-                      <text x="182" y="122" fontSize="14" className="cad-matt">snöre</text>
+                      <text x="190" y="20" fontSize="14">{tr("spår 1")}</text>
+                      <text x="210" y="78" fontSize="14" className="cad-matt">{tr("pilhöjd")}</text>
+                      <text x="182" y="122" fontSize="14" className="cad-matt">{tr("snöre")}</text>
                       <text x="22" y="122" fontSize="14">A</text>
                       <text x="364" y="122" fontSize="14">B</text>
                     </svg>
-                    <MmInput name="snore" label="Snöret, A → B" value={state.chord} onChange={(v) => set({ chord: v })} />
-                    <MmInput name="pilhojd" label="Pilhöjd" value={state.sagitta} onChange={(v) => set({ sagitta: v })} />
+                    <MmInput name="snore" label={tr("Snöret, A → B")} value={state.chord} onChange={(v) => set({ chord: v })} />
+                    <MmInput name="pilhojd" label={tr("Pilhöjd")} value={state.sagitta} onChange={(v) => set({ sagitta: v })} />
                     {found ? (
                       <div className="cad-utraknat" role="status">
                         <p>
-                          Uträknat: R {found.radius.toLocaleString("sv-SE", { maximumFractionDigits: 1, minimumFractionDigits: 1 })} mm ·{" "}
-                          {found.angle.toLocaleString("sv-SE", { maximumFractionDigits: 2, minimumFractionDigits: 2 })}°
+                          {tr("Uträknat: R")} {found.radius.toLocaleString(locale(), { maximumFractionDigits: 1, minimumFractionDigits: 1 })} mm ·{" "}
+                          {found.angle.toLocaleString(locale(), { maximumFractionDigits: 2, minimumFractionDigits: 2 })}°
                         </p>
-                        <p className="cad-dampad">Radien och vinkeln används som de räknas fram ur snöret och pilhöjden, utan avrundning.</p>
+                        <p className="cad-dampad">{tr("Radien och vinkeln används som de räknas fram ur snöret och pilhöjden, utan avrundning.")}</p>
                       </div>
                     ) : (
-                      <p className="cad-dampad">Spänn ett snöre mellan spår 1:s mitt vid A och B och mät snöret och pilhöjden.</p>
+                      <p className="cad-dampad">{tr("Spänn ett snöre mellan spår 1:s mitt vid A och B och mät snöret och pilhöjden.")}</p>
                     )}
                   </>
                 ) : (
                   <div className="cad-rad">
-                    <MmInput name="radie" label="Radie till spår 1" value={state.radius} onChange={(v) => set({ radius: v })} />
+                    <MmInput name="radie" label={tr("Radie till spår 1")} value={state.radius} onChange={(v) => set({ radius: v })} />
                     <label className="cad-matt-falt">
-                      <span>Vinkel</span>
+                      <span>{tr("Vinkel")}</span>
                       <span className="cad-mm">
                         <input name="vinkel" inputMode="decimal" value={state.angle} onChange={(event) => set({ angle: event.currentTarget.value })} />
                         <span aria-hidden="true">°</span>
@@ -517,28 +520,28 @@ export function ModuleForm({ kind, scale, profiles, module, owners = [], owner =
                 )}
               </fieldset>
               <fieldset>
-                <legend className="cad-overrubrik">Modulkroppen</legend>
-                <MmInput name="bredd" label="Bredd" value={state.width} onChange={(v) => set({ width: v })} />
+                <legend className="cad-overrubrik">{tr("Modulkroppen")}</legend>
+                <MmInput name="bredd" label={tr("Bredd")} value={state.width} onChange={(v) => set({ width: v })} />
                 <div className="cad-falt">
-                  <span>Kant 1 är</span>
+                  <span>{tr("Kant 1 är")}</span>
                   <Segmented
-                    label="Kant 1 är"
+                    label={tr("Kant 1 är")}
                     value={state.edge}
                     options={[
-                      ["outer", "Ytterkanten"],
-                      ["inner", "Innerkanten"],
+                      ["outer", tr("Ytterkanten")],
+                      ["inner", tr("Innerkanten")],
                     ]}
                     onChange={(value) => set({ edge: value })}
                   />
                 </div>
                 <div className="cad-falt">
-                  <span>Lådans långsidor</span>
+                  <span>{tr("Lådans långsidor")}</span>
                   <Segmented
-                    label="Lådans långsidor"
+                    label={tr("Lådans långsidor")}
                     value={state.sides}
                     options={[
-                      ["bent", "Böjda"],
-                      ["straight", "Raka"],
+                      ["bent", tr("Böjda")],
+                      ["straight", tr("Raka")],
                     ]}
                     onChange={(value) => set({ sides: value })}
                   />
@@ -549,63 +552,62 @@ export function ModuleForm({ kind, scale, profiles, module, owners = [], owner =
           <GableFields end="A" gable={state.a} profiles={scaleProfiles} norms={norms} width={width} onChange={(g) => set({ a: g })} />
           <label className="cad-kryss">
             <input type="checkbox" name="lika" checked={state.sameB} onChange={(event) => set({ sameB: event.currentTarget.checked, b: state.a })} />
-            Gavel B är likadan som gavel A
+            {tr("Gavel B är likadan som gavel A")}
           </label>
           {!state.sameB ? (
             <GableFields end="B" gable={state.b} profiles={scaleProfiles} norms={norms} width={widthB} onChange={(g) => set({ b: g })} />
           ) : null}
-          <p className="cad-info">Kant 1 är långsidan överst i ritningen. Sätt en tejpbit på den – då mäter du båda gavlarna från samma sida.</p>
+          <p className="cad-info">{tr("Kant 1 är långsidan överst i ritningen. Sätt en tejpbit på den – då mäter du båda gavlarna från samma sida.")}</p>
           {error ? (
             <p className="cad-fel" role="alert">
               {error}
             </p>
           ) : null}
           <div className="cad-sparrad">
-            <span className={dirty ? "cad-andrat" : "cad-dampad"}>{dirty ? "Ändrat · inte sparat" : "Inga ändringar"}</span>
+            <span className={dirty ? "cad-andrat" : "cad-dampad"}>{dirty ? tr("Ändrat · inte sparat") : tr("Inga ändringar")}</span>
             <span className="cad-fyll" />
             <button type="button" className="tm-knapp" onClick={() => onCancel?.()}>
-              Avbryt
+              {tr("Avbryt")}
             </button>
             <button type="submit" className="tm-knapp primar" disabled={!ready || busy || (module != null && !dirty)}>
-              Spara
+              {tr("Spara")}
             </button>
           </div>
         </form>
         <div className="cad-hoger">
           <div className="cad-kort cad-ritkort">
             <div className="cad-kortrubrik">
-              <h2>Ovanifrån</h2>
-              <span className="cad-dampad">{shape?.kind === "curve" ? `${state.edge === "outer" ? "högerkurva" : "vänsterkurva"} sedd från gavel A` : "mått i mm"}</span>
+              <h2>{tr("Ovanifrån")}</h2>
+              <span className="cad-dampad">{shape?.kind === "curve" ? tr("{0} sedd från gavel A", state.edge === "outer" ? tr("högerkurva") : tr("vänsterkurva")) : tr("mått i mm")}</span>
               <span className="cad-fyll" />
               <span className="cad-legend">
-                <i className="heldragen" /> ur måtten <i className="streckad" /> okänt
+                <i className="heldragen" /> {tr("ur måtten")} <i className="streckad" /> {tr("okänt")}
               </span>
             </div>
             {shape && a && b ? (
               <ModuleDrawing measured shape={shape} tracks={[a, b]} gables={[labelFor(state.a, scaleProfiles, a), labelFor(state.sameB ? state.a : state.b, scaleProfiles, b)]} />
             ) : (
-              <p className="cad-dampad cad-tomritning">Fyll i måtten så ritas modulen här.</p>
+              <p className="cad-dampad cad-tomritning">{tr("Fyll i måtten så ritas modulen här.")}</p>
             )}
             {shape && a && b && JSON.stringify(a) !== JSON.stringify(b) ? (
               <p className="cad-ruta">
-                <b>Spåren mellan gavlarna ritas från fotot.</b> {a.length} spår in vid A, {b.length} spår ut vid B. Hur de går emellan vet vi
-                först när modulen är fotad.
+                <b>{tr("Spåren mellan gavlarna ritas från fotot.")}</b> {a.length} {tr("spår in vid A,")} {b.length} {tr("spår ut vid B. Hur de går emellan vet vi först när modulen är fotad.")}
               </p>
             ) : null}
           </div>
           {shape?.kind === "curve" ? (
             <div className="cad-kort">
               <div className="cad-kortrubrik">
-                <h2>Uträknat</h2>
-                {Number.isInteger(Math.round(circle * 100) / 100) ? <span className="cad-dampad">{Math.round(circle)} sådana moduler blir en hel cirkel</span> : null}
+                <h2>{tr("Uträknat")}</h2>
+                {Number.isInteger(Math.round(circle * 100) / 100) ? <span className="cad-dampad">{Math.round(circle)} {tr("sådana moduler blir en hel cirkel")}</span> : null}
               </div>
               <table className="cad-tabell cad-utraknat-tabell">
                 <thead>
                   <tr>
-                    <th scope="col">Linje</th>
-                    <th scope="col">Radie</th>
-                    <th scope="col">Längd längs linjen</th>
-                    <th scope="col">Rakt avstånd A → B</th>
+                    <th scope="col">{tr("Linje")}</th>
+                    <th scope="col">{tr("Radie")}</th>
+                    <th scope="col">{tr("Längd längs linjen")}</th>
+                    <th scope="col">{tr("Rakt avstånd A → B")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -624,15 +626,15 @@ export function ModuleForm({ kind, scale, profiles, module, owners = [], owner =
             <div className="cad-gavelpar">
               <div className="cad-kort">
                 <div className="cad-kortrubrik">
-                  <h2>Gavel A</h2>
-                  <span className="cad-dampad">sedd utifrån · Kant 1 till vänster</span>
+                  <h2>{tr("Gavel A")}</h2>
+                  <span className="cad-dampad">{tr("sedd utifrån · Kant 1 till vänster")}</span>
                 </div>
                 <GableView end="A" width={width} tracks={a} />
               </div>
               <div className="cad-kort">
                 <div className="cad-kortrubrik">
-                  <h2>Gavel B</h2>
-                  <span className="cad-dampad">sedd utifrån · Kant 1 till höger</span>
+                  <h2>{tr("Gavel B")}</h2>
+                  <span className="cad-dampad">{tr("sedd utifrån · Kant 1 till höger")}</span>
                 </div>
                 <GableView end="B" width={widthB} tracks={b} />
               </div>
@@ -646,6 +648,6 @@ export function ModuleForm({ kind, scale, profiles, module, owners = [], owner =
 
 function labelFor(g: GableState, profiles: GableProfile[], tracks: number[]): string {
   const profile = profiles.find((p) => p.id === g.profile);
-  if (profile) return profile.name;
-  return tracks.length ? `Egen gavel · ${tracks.length} spår` : "Utan spår";
+  if (profile) return profileName(profile);
+  return tracks.length ? tr("Egen gavel · {0} spår", tracks.length) : tr("Utan spår");
 }

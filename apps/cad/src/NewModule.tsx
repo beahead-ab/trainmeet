@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 // Ny modul: four ways in (CAD-01): Fota med mobilen with a QR code (#90), Ladda upp ett foto, Från
 // en skiss and Bara mått; and a file: TrainMeet, DXF and AnyRail (#91, TKL16).
 import { linkClick, type Navigate } from "@trainmeet/design";
@@ -22,22 +23,21 @@ export function NewModulePage({ tokens, navigate, scale = "H0", onBalanceChange,
   useEffect(() => onPhotos?.([]), [onPhotos]);
   return (
     <section className="cad-sida" aria-labelledby="rubrik">
-      <nav className="cad-brodsmulor" aria-label="Var du är">
+      <nav className="cad-brodsmulor" aria-label={tr("Var du är")}>
         <a href={PATHS.library} onClick={linkClick(navigate, PATHS.library)}>
-          Moduler
+          {tr("Moduler")}
         </a>{" "}
-        › <span aria-current="page">Ny modul</span>
+        › <span aria-current="page">{tr("Ny modul")}</span>
       </nav>
       <div className="cad-rubrikrad">
         <div>
-          <h1 id="rubrik">Ny modul</h1>
+          <h1 id="rubrik">{tr("Ny modul")}</h1>
           <p className="cad-ingress">
-            Välj hur modulen kommer in. Allt hamnar i samma modulkort och kan kompletteras senare, till exempel med ett foto efter
-            måtten.
+            {tr("Välj hur modulen kommer in. Allt hamnar i samma modulkort och kan kompletteras senare, till exempel med ett foto efter måtten.")}
           </p>
         </div>
         <span className="cad-fyll" />
-        {tokens != null ? <span className="cad-pill">◎ {tokens} tokens kvar</span> : null}
+        {tokens != null ? <span className="cad-pill">◎ {tokens} {tr("tokens kvar")}</span> : null}
       </div>
       <div className="cad-vagar">
         <article className="cad-kort cad-vag-aktiv" id="fota-med-mobilen">
@@ -45,14 +45,14 @@ export function NewModulePage({ tokens, navigate, scale = "H0", onBalanceChange,
             <span className="cad-vagikon">
               <Icon name="kamera" />
             </span>
-            Fota med mobilen
+            {tr("Fota med mobilen")}
           </h2>
-          <p>Mät längd, bredd och gavlar vid modulen och ta en bild rakt ovanifrån. AI:n ritar spåren och jämför med dina mått.</p>
+          <p>{tr("Mät längd, bredd och gavlar vid modulen och ta en bild rakt ovanifrån. AI:n ritar spåren och jämför med dina mått.")}</p>
           <p className="cad-taggar">
-            <span className="cad-tagg bla">Rekommenderas</span> <span className="cad-tagg">12 tokens</span>{" "}
-            <span className="cad-tagg">ca 10 min vid modulen</span>
+            <span className="cad-tagg bla">{tr("Rekommenderas")}</span> <span className="cad-tagg">12 tokens</span>{" "}
+            <span className="cad-tagg">{tr("ca 10 min vid modulen")}</span>
           </p>
-          <p className="cad-dampad">Skanna QR-koden med mobilen. Mobilen hjälper dig att fota rakt, skarpt och i jämnt ljus, och tar bilden själv.</p>
+          <p className="cad-dampad">{tr("Skanna QR-koden med mobilen. Mobilen hjälper dig att fota rakt, skarpt och i jämnt ljus, och tar bilden själv.")}</p>
           <MobileHandoffPanel navigate={navigate} onBalanceChange={onBalanceChange} />
         </article>
         <article className="cad-kort" id="ladda-upp-foto">
@@ -60,14 +60,14 @@ export function NewModulePage({ tokens, navigate, scale = "H0", onBalanceChange,
             <span className="cad-vagikon">
               <Icon name="upp" />
             </span>
-            Ladda upp ett foto
+            {tr("Ladda upp ett foto")}
           </h2>
-          <p>Har du redan en bild rakt ovanifrån? Dra in den, eller 2–4 bilder av en lång modul, och fyll i bredden. Längden kan räknas fram ur fotot.</p>
+          <p>{tr("Har du redan en bild rakt ovanifrån? Dra in den, eller 2–4 bilder av en lång modul, och fyll i bredden. Längden kan räknas fram ur fotot.")}</p>
           <p className="cad-taggar">
-            <span className="cad-tagg">12 tokens per mätbild</span> <span className="cad-tagg gron">Utan AI gratis</span> <span className="cad-tagg">JPG, PNG</span>
+            <span className="cad-tagg">{tr("12 tokens per mätbild")}</span> <span className="cad-tagg gron">{tr("Utan AI gratis")}</span> <span className="cad-tagg">JPG, PNG</span>
           </p>
           <PhotoDrop
-            label="Välj foto att ladda upp"
+            label={tr("Välj foto att ladda upp")}
             onFiles={(files) => {
               onPhotos?.(files);
               navigate?.(UPLOAD_PATH);
@@ -75,7 +75,7 @@ export function NewModulePage({ tokens, navigate, scale = "H0", onBalanceChange,
           />
           <p>
             <a href={UPLOAD_PATH} onClick={linkClick(navigate, UPLOAD_PATH)}>
-              Fyll i måtten först
+              {tr("Fyll i måtten först")}
             </a>
           </p>
         </article>
@@ -84,16 +84,16 @@ export function NewModulePage({ tokens, navigate, scale = "H0", onBalanceChange,
             <span className="cad-vagikon">
               <Icon name="skiss" />
             </span>
-            Från en skiss
+            {tr("Från en skiss")}
           </h2>
-          <p>En handritad spårplan med modulramarna utritade. Skalan tas från modulens längd. Måtten blir ungefärliga tills du fotar.</p>
+          <p>{tr("En handritad spårplan med modulramarna utritade. Skalan tas från modulens längd. Måtten blir ungefärliga tills du fotar.")}</p>
           <p className="cad-taggar">
-            <span className="cad-tagg">12 tokens per skiss</span> <span className="cad-tagg gron">Utan AI gratis</span>{" "}
+            <span className="cad-tagg">{tr("12 tokens per skiss")}</span> <span className="cad-tagg gron">{tr("Utan AI gratis")}</span>{" "}
             <span className="cad-tagg gul">± 20 mm</span>
           </p>
           <div className="cad-knapprad">
             <a className="tm-knapp" href={SKETCH_PATH} onClick={linkClick(navigate, SKETCH_PATH)}>
-              Ladda upp skiss
+              {tr("Ladda upp skiss")}
             </a>
           </div>
         </article>
@@ -102,24 +102,23 @@ export function NewModulePage({ tokens, navigate, scale = "H0", onBalanceChange,
             <span className="cad-vagikon">
               <Icon name="matt" />
             </span>
-            Bara mått
+            {tr("Bara mått")}
           </h2>
           <p>
-            Längd, bredd och gavlar räcker för att modulen ska passa i en anläggning. Spåren mellan gavlarna ritas ur måtten när
-            gavlarna är lika, annars när du fotar.
+            {tr("Längd, bredd och gavlar räcker för att modulen ska passa i en anläggning. Spåren mellan gavlarna ritas ur måtten när gavlarna är lika, annars när du fotar.")}
           </p>
           <p className="cad-taggar">
-            <span className="cad-tagg gron">Gratis</span>
+            <span className="cad-tagg gron">{tr("Gratis")}</span>
           </p>
           <div className="cad-knapprad">
             <a className="tm-knapp" href={formPath("straight")} onClick={linkClick(navigate, formPath("straight"))}>
-              Rak modul
+              {tr("Rak modul")}
             </a>
             <a className="tm-knapp" href={formPath("curve")} onClick={linkClick(navigate, formPath("curve"))}>
-              Kurvmodul
+              {tr("Kurvmodul")}
             </a>
             <a className="tm-knapp" href={formPath("trapezoid")} onClick={linkClick(navigate, formPath("trapezoid"))}>
-              Trapets
+              {tr("Trapets")}
             </a>
           </div>
         </article>
@@ -154,7 +153,7 @@ function ModuleFiles({ scale, navigate }: { scale: Scale; navigate?: Navigate })
     setError("");
     setPicked(null);
     if (!file.size || file.size > 4 * 1024 * 1024) {
-      setError("Välj en fil med innehåll, högst 4 MB.");
+      setError(tr("Välj en fil med innehåll, högst 4 MB."));
       return;
     }
     setName(file.name.replace(/\.dxf$/i, "").slice(0, 80));
@@ -174,7 +173,7 @@ function ModuleFiles({ scale, navigate }: { scale: Scale; navigate?: Navigate })
       if (navigate) navigate(path);
       else window.location.assign(path);
     } catch (failure) {
-      if (active.current) setError(failure instanceof Error ? failure.message : "Det gick inte att läsa filen.");
+      if (active.current) setError(failure instanceof Error ? failure.message : tr("Det gick inte att läsa filen."));
     } finally {
       sending.current = false;
       if (active.current) setBusy(false);
@@ -183,12 +182,12 @@ function ModuleFiles({ scale, navigate }: { scale: Scale; navigate?: Navigate })
 
   return (
     <div className="cad-kort cad-filrad">
-      <h2 className="cad-overrubrik">Har du redan en fil?</h2>
+      <h2 className="cad-overrubrik">{tr("Har du redan en fil?")}</h2>
       <div className="cad-knapprad">
         <input hidden type="file" ref={json} accept=".json" onChange={(e) => choose(e.currentTarget, false)} />
         <input hidden type="file" ref={dxf} accept=".dxf" onChange={(e) => choose(e.currentTarget, true)} />
-        <button type="button" className="tm-knapp" disabled={busy} onClick={() => json.current?.click()}>TrainMeet-modul från Exportera</button>
-        <button type="button" className="tm-knapp" disabled={busy} onClick={() => dxf.current?.click()}>DXF-ritning</button>
+        <button type="button" className="tm-knapp" disabled={busy} onClick={() => json.current?.click()}>{tr("TrainMeet-modul från Exportera")}</button>
+        <button type="button" className="tm-knapp" disabled={busy} onClick={() => dxf.current?.click()}>{tr("DXF-ritning")}</button>
         <a className="tm-knapp" href={ANYRAIL_PATH} onClick={linkClick(navigate, ANYRAIL_PATH)}>AnyRail</a>
       </div>
       {picked ? (
@@ -196,29 +195,28 @@ function ModuleFiles({ scale, navigate }: { scale: Scale; navigate?: Navigate })
           <strong><bdi>{picked.file.name}</bdi></strong>
           {picked.dxf && (
             <div className="cad-rad">
-              <label className="cad-falt">Modulnamn
+              <label className="cad-falt">{tr("Modulnamn")}
                 <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} required disabled={busy} />
               </label>
-              <label className="cad-falt">Modellskala
+              <label className="cad-falt">{tr("Modellskala")}
                 <select value={chosen} onChange={(e) => setChosen(e.target.value as Scale)} disabled={busy}>
                   {SCALES.map((s) => <option key={s}>{s}</option>)}
                 </select>
               </label>
             </div>
           )}
-          <p>Du får en ny modul i ditt eget bibliotek. Version 1 är ett privat utkast. Granska ritningen och gavlarna innan du godkänner. Importen är gratis.</p>
-          {picked.dxf && <p className="cad-dampad">CAD läser modulram och spårmitt i millimeter. Kontrollera växlarna. Modellskalan ändrar inte måtten.</p>}
+          <p>{tr("Du får en ny modul i ditt eget bibliotek. Version 1 är ett privat utkast. Granska ritningen och gavlarna innan du godkänner. Importen är gratis.")}</p>
+          {picked.dxf && <p className="cad-dampad">{tr("CAD läser modulram och spårmitt i millimeter. Kontrollera växlarna. Modellskalan ändrar inte måtten.")}</p>}
           <div className="cad-knapprad">
             <button type="button" className="tm-knapp primar" onClick={create} disabled={busy || (picked.dxf && !name.trim())}>
-              {busy ? "Läser filen …" : "Skapa privat utkast"}
+              {busy ? tr("Läser filen …") : tr("Skapa privat utkast")}
             </button>
-            <button type="button" className="tm-knapp" disabled={busy} onClick={() => { setPicked(null); setError(""); }}>Avbryt</button>
+            <button type="button" className="tm-knapp" disabled={busy} onClick={() => { setPicked(null); setError(""); }}>{tr("Avbryt")}</button>
           </div>
         </div>
       ) : (
         <p className="cad-dampad">
-          Välj en TrainMeet-modul (.tm-modul.json) eller en DXF i millimeter med ram på MODUL och spårmitt på SPARMITT. Högst 4 MB.
-          Med AnyRail kan du skapa flera moduler och en anläggning. Filen stannar i CAD.
+          {tr("Välj en TrainMeet-modul (.tm-modul.json) eller en DXF i millimeter med ram på MODUL och spårmitt på SPARMITT. Högst 4 MB. Med AnyRail kan du skapa flera moduler och en anläggning. Filen stannar i CAD.")}
         </p>
       )}
       {error && <p role="alert">{error}</p>}

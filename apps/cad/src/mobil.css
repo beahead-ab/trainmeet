@@ -385,6 +385,7 @@
   color: #ffffff;
 }
 .mob-app.mork .mob-tillbaka,
+.mob-app.mork .mob-sprak,
 .mob-app.mork .mob-steg li.har {
   color: #8cb4ff;
 }
@@ -819,4 +820,16 @@
 }
 .mob-valkort .cad-tagg {
   align-self: flex-start;
+}
+
+.mob-sprak {
+  justify-self: end;
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: var(--tm-blue-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
 }

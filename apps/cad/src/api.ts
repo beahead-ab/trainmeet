@@ -1,3 +1,5 @@
+import { language } from "@trainmeet/design";
+import { tr } from "./i18n";
 // CAD's API with the types generated from the contracts (#89, contracts/cad.openapi.json ->
 // contracts/cad.d.ts). Nothing here is typed by hand.
 import type { components } from "../../../contracts/cad";
@@ -92,7 +94,7 @@ export class ApiError extends Error {
     readonly status: number,
     readonly problem: Problem | null,
   ) {
-    super(problem?.message ?? `CAD svarade ${status}.`);
+    super(problem?.message ?? tr("CAD svarade {0}.", status));
   }
 }
 
@@ -212,5 +214,5 @@ export function photoForm(data: unknown, files: File[]): FormData {
 
 /** TrainMeet ID's login, back to the page one came from. */
 export function idLoginHref(next: string): string {
-  return `${API}/id/login?${new URLSearchParams({ next, lang: "sv" })}`;
+  return `${API}/id/login?${new URLSearchParams({ next, lang: language() })}`;
 }

@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 // Ritningen's state in the web app (#89 del b): the change set on top of the version it builds on,
 // with undo and redo, the tools, the operations as CAD's API takes them (contracts/cad.py, EditOp),
 // and snapping to ends and to the gables' tracks. CAD replays the whole list on the version for
@@ -8,13 +9,13 @@ import { gableLine, gableDepth, gableOffset, onGable, projectPath, type Point, t
 export type Tool = "select" | "switch" | "line" | "arc" | "lock" | "measure" | "text";
 
 export const TOOLS: { tool: Tool; label: string; hint: string }[] = [
-  { tool: "select", label: "Välj", hint: "Klicka på en växel, ett spår eller en text. Dra en ände eller ett spår för att flytta det." },
-  { tool: "switch", label: "Flytta växel", hint: "Dra en växel längs sitt spår." },
-  { tool: "line", label: "Rakt spår", hint: "Dra från en ände, ett gavelspår eller mitt på ett spår (då blir det en växel)." },
-  { tool: "arc", label: "Båge", hint: "Dra en båge. Håll Skift för frihand: linjen jämnas ut enligt Utjämning." },
-  { tool: "lock", label: "Lås mått", hint: "Lås ett gavelmått och räkna om kurvan." },
-  { tool: "measure", label: "Mät", hint: "Dra för att mäta avståndet i mm." },
-  { tool: "text", label: "Text", hint: "Klicka på ett spår, en växel eller en plats och skriv texten." },
+  { tool: "select", get label() { return tr("Välj"); }, get hint() { return tr("Klicka på en växel, ett spår eller en text. Dra en ände eller ett spår för att flytta det."); } },
+  { tool: "switch", get label() { return tr("Flytta växel"); }, get hint() { return tr("Dra en växel längs sitt spår."); } },
+  { tool: "line", get label() { return tr("Rakt spår"); }, get hint() { return tr("Dra från en ände, ett gavelspår eller mitt på ett spår (då blir det en växel)."); } },
+  { tool: "arc", get label() { return tr("Båge"); }, get hint() { return tr("Dra en båge. Håll Skift för frihand: linjen jämnas ut enligt Utjämning."); } },
+  { tool: "lock", get label() { return tr("Lås mått"); }, get hint() { return tr("Lås ett gavelmått och räkna om kurvan."); } },
+  { tool: "measure", get label() { return tr("Mät"); }, get hint() { return tr("Dra för att mäta avståndet i mm."); } },
+  { tool: "text", label: "Text", get hint() { return tr("Klicka på ett spår, en växel eller en plats och skriv texten."); } },
 ];
 
 /** The change set: the module and the version it builds on, the operations, and those undone. */
@@ -174,14 +175,14 @@ export function snap(view: DrawingView, p: Point, tolerance: number, avoid: stri
 export function markerWord(kind: string): string {
   return (
     {
-      short_rail: "passbit?",
-      open_end: "ände?",
-      switch_radius: "radie?",
-      switch_assumed: "typ?",
-      kink: "knyck?",
-      tight_radius: "radie?",
-      gable_position: "gavelmått?",
-      question: "fråga",
+      short_rail: tr("passbit?"),
+      open_end: tr("ände?"),
+      switch_radius: tr("radie?"),
+      switch_assumed: tr("typ?"),
+      kink: tr("knyck?"),
+      tight_radius: tr("radie?"),
+      gable_position: tr("gavelmått?"),
+      question: tr("fråga"),
     } as Record<string, string>
   )[kind] ?? "?";
 }
@@ -194,9 +195,9 @@ export function drawnSwitchRadius(view: DrawingView): number {
 }
 
 export function sourceBadge(source: string | undefined): { text: string; kind: string } {
-  if (source === "photo") return { text: "AI-förslag", kind: "forslag" };
-  if (source === "sketch") return { text: "Förslag ur skissen", kind: "forslag" };
-  if (source === "drawn") return { text: "Ritad", kind: "ritad" };
-  if (source === "file") return { text: "Importerad ritning", kind: "ritad" };
-  return { text: "Ur måtten", kind: "matt" };
+  if (source === "photo") return { text: tr("AI-förslag"), kind: "forslag" };
+  if (source === "sketch") return { text: tr("Förslag ur skissen"), kind: "forslag" };
+  if (source === "drawn") return { text: tr("Ritad"), kind: "ritad" };
+  if (source === "file") return { text: tr("Importerad ritning"), kind: "ritad" };
+  return { text: tr("Ur måtten"), kind: "matt" };
 }

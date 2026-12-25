@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 // Fotohjälpen i mobilen (#90, CAD1, bildkedjan "1. Fotohjälp i mobilen"): what the phone's camera
 // view checks on every frame, as pure functions the tests can run on synthetic frames.
 //
@@ -477,17 +478,17 @@ export function verdict(seen: Seen): Verdict {
   // Without an orientation sensor (a computer, or a no to the permission) the level does not stop the
   // photo: the chain measures the tilt from the photo itself. Not yet asked, it does.
   const green = Object.values(lights).every((light) => light !== "warn");
-  let advice = "Allt är grönt. Håll stilla, bilden tas av sig själv.";
-  if (!quad || !check) advice = "Lägg modulen på golvet och stå över mitten, så att hela modulen syns.";
-  else if (!check.inside) advice = "Hela modulen syns inte. Backa eller stå högre. Går det inte: fota i delar.";
-  else if (check.fill < MIN_FILL) advice = "Gå närmare: modulen ska fylla minst 80 % av bilden på längden.";
-  else if (check.offCentre > MAX_OFF_CENTRE) advice = "Håll telefonen över modulens mitt.";
-  else if (seen.levelOff) advice = "Slå på vattenpasset, så att bilden blir tagen rakt ovanifrån.";
-  else if (lights.vinkel === "warn") advice = `Håll telefonen plant, rakt ovanför modulen. Nu ${Math.round(tilt ?? 0)}° snett.`;
-  else if (lights.stilla === "warn") advice = "Håll telefonen stilla.";
-  else if (lights.skarpa === "warn") advice = "Bilden är suddig. Håll stilla, eller tryck på modulen i bilden för att ställa skärpan.";
-  else if (seen.clipped > MAX_CLIPPED) advice = "Ljuset bländar. Släck blixten eller flytta bort reflexen.";
-  else if (seen.shadow < SHADOW_RATIO) advice = "Hård skugga över modulen. Ställ dig så att din skugga inte faller på den, och sök jämnt ljus.";
+  let advice = tr("Allt är grönt. Håll stilla, bilden tas av sig själv.");
+  if (!quad || !check) advice = tr("Lägg modulen på golvet och stå över mitten, så att hela modulen syns.");
+  else if (!check.inside) advice = tr("Hela modulen syns inte. Backa eller stå högre. Går det inte: fota i delar.");
+  else if (check.fill < MIN_FILL) advice = tr("Gå närmare: modulen ska fylla minst 80 % av bilden på längden.");
+  else if (check.offCentre > MAX_OFF_CENTRE) advice = tr("Håll telefonen över modulens mitt.");
+  else if (seen.levelOff) advice = tr("Slå på vattenpasset, så att bilden blir tagen rakt ovanifrån.");
+  else if (lights.vinkel === "warn") advice = tr("Håll telefonen plant, rakt ovanför modulen. Nu {0}° snett.", Math.round(tilt ?? 0));
+  else if (lights.stilla === "warn") advice = tr("Håll telefonen stilla.");
+  else if (lights.skarpa === "warn") advice = tr("Bilden är suddig. Håll stilla, eller tryck på modulen i bilden för att ställa skärpan.");
+  else if (seen.clipped > MAX_CLIPPED) advice = tr("Ljuset bländar. Släck blixten eller flytta bort reflexen.");
+  else if (seen.shadow < SHADOW_RATIO) advice = tr("Hård skugga över modulen. Ställ dig så att din skugga inte faller på den, och sök jämnt ljus.");
   return { lights, green, advice };
 }
 

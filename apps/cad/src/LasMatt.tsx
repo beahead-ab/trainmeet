@@ -1,3 +1,5 @@
+import { locale } from "@trainmeet/design";
+import { tr } from "./i18n";
 // Lås mått (#89 del b, CAD-24): "Lås ett mått, räkna om kurvan", as the view Las-matt. The gable
 // tracks' positions are locked, and CAD makes the curve between them straight, arc, straight, arc,
 // straight, fitted to the old line: the old line dashed in orange, the new geometry in black and
@@ -31,7 +33,7 @@ function sizeText(module: Module): string {
 
 
 function mm(value: number): string {
-  return Math.abs(value - Math.round(value)) < 0.05 ? mmText(value) : value.toLocaleString("sv-SE", { maximumFractionDigits: 1 });
+  return Math.abs(value - Math.round(value)) < 0.05 ? mmText(value) : value.toLocaleString(locale(), { maximumFractionDigits: 1 });
 }
 
 function partValue(part: NonNullable<LockProposal["parts"]>[number]): string {
@@ -67,7 +69,7 @@ function Picture({ module, proposal }: { module: Module; proposal: LockProposal 
   const a = lockAt(lockA, lineA);
   const b = lockAt(lockB, lineB);
   return (
-    <svg className="cad-ritning cad-lasbild" viewBox={`${f(minX - pad)} ${f(minY - pad)} ${f(w + 2 * pad)} ${f(h + 2 * pad)}`} role="img" aria-label="Den gamla linjen och den nya geometrin">
+    <svg className="cad-ritning cad-lasbild" viewBox={`${f(minX - pad)} ${f(minY - pad)} ${f(w + 2 * pad)} ${f(h + 2 * pad)}`} role="img" aria-label={tr("Den gamla linjen och den nya geometrin")}>
       <g transform={turnDegrees(shape) ? `rotate(${f(turnDegrees(shape))})` : undefined}>
         <path className="cad-skiva" d={poly(board, (p) => p, true)} strokeWidth={unit * 0.3} />
         <path className="cad-kant1" d={poly(kantOne(shape, track1), (p) => p, false)} strokeWidth={unit * 0.9} />
@@ -88,7 +90,7 @@ function Picture({ module, proposal }: { module: Module; proposal: LockProposal 
           const below = part.kind === "arc";
           return (
             <text key={`p${i}`} x={mid[0]} y={mid[1] + (below ? unit * 5.5 : -unit * 2)} fontSize={unit * 2.6} textAnchor="middle" className="cad-del">
-              {part.kind === "arc" ? `R ${mmText(part.radius ?? 0)}` : part.label === "Rakt" ? `rakt ${mmText(part.length)} · ${Math.round(part.angle)}°` : `rakt ${mmText(part.length)}`}
+              {part.kind === "arc" ? `R ${mmText(part.radius ?? 0)}` : part.label === "Rakt" ? tr("rakt {0} · {1}°", mmText(part.length), Math.round(part.angle)) : tr("rakt {0}", mmText(part.length))}
             </text>
           );
         })}
@@ -111,10 +113,10 @@ function Picture({ module, proposal }: { module: Module; proposal: LockProposal 
       </g>
       <g className="cad-texter" fontSize={unit * 3}>
         <text x={minX} y={minY - pad * 0.5} className="cad-gavel-text">
-          GAVEL A · {mm(module.shape.kind === "trapezoid" ? module.shape.width_a : module.shape.width)}
+          {tr("GAVEL A ·")} {mm(module.shape.kind === "trapezoid" ? module.shape.width_a : module.shape.width)}
         </text>
         <text x={minX + w} y={minY - pad * 0.5} textAnchor="end" className="cad-gavel-text">
-          GAVEL B · {mm(module.shape.kind === "trapezoid" ? module.shape.width_b : module.shape.width)}
+          {tr("GAVEL B ·")} {mm(module.shape.kind === "trapezoid" ? module.shape.width_b : module.shape.width)}
         </text>
       </g>
     </svg>
@@ -152,9 +154,9 @@ export function LasMatt({ module, proposal, busy = false, error, navigate, onCha
   const back = drawingPath(module.id);
   return (
     <section className="cad-sida cad-lasmatt" aria-labelledby="rubrik">
-      <nav className="cad-brodsmulor" aria-label="Var du är">
+      <nav className="cad-brodsmulor" aria-label={tr("Var du är")}>
         <a href={PATHS.library} onClick={linkClick(navigate, PATHS.library)}>
-          Moduler
+          {tr("Moduler")}
         </a>{" "}
         ›{" "}
         <a href={modulePath(module.id)} onClick={linkClick(navigate, modulePath(module.id))}>
@@ -162,21 +164,21 @@ export function LasMatt({ module, proposal, busy = false, error, navigate, onCha
         </a>{" "}
         ›{" "}
         <a href={back} onClick={linkClick(navigate, back)}>
-          Ritningen
+          {tr("Ritningen")}
         </a>{" "}
-        › <span aria-current="page">Lås mått</span>
+        › <span aria-current="page">{tr("Lås mått")}</span>
       </nav>
       <div className="cad-rubrikrad">
-        <h1 id="rubrik">Lås ett mått, räkna om kurvan</h1>
+        <h1 id="rubrik">{tr("Lås ett mått, räkna om kurvan")}</h1>
         <span className="cad-pill tm-mono">{sizeText(module)}</span>
         {norm ? <span className="cad-bricka">{NORM_NAMES[norm] ?? norm}</span> : null}
         <span className="cad-fyll" />
         <a className="tm-knapp" href={back} onClick={linkClick(navigate, back)}>
-          Behåll linjen
+          {tr("Behåll linjen")}
         </a>
-        {busy ? <span className="cad-dampad">Räknar om …</span> : null}
+        {busy ? <span className="cad-dampad">{tr("Räknar om …")}</span> : null}
         <button type="button" className="tm-knapp primar" disabled={!proposal?.solved || busy} onClick={() => lock && onUse?.(lock)}>
-          ✓ Använd geometrin
+          {tr("✓ Använd geometrin")}
         </button>
       </div>
       {error ? (
@@ -186,35 +188,35 @@ export function LasMatt({ module, proposal, busy = false, error, navigate, onCha
       ) : null}
       <div className="cad-laslayout">
         <div className="cad-kort cad-dukkort">
-          {proposal ? <Picture module={module} proposal={proposal} /> : <p className="cad-dampad">Räknar om kurvan …</p>}
+          {proposal ? <Picture module={module} proposal={proposal} /> : <p className="cad-dampad">{tr("Räknar om kurvan …")}</p>}
           <ul className="cad-teckenforklaring">
             <li>
-              <span className="cad-streck gammal" /> linjen nu
+              <span className="cad-streck gammal" /> {tr("linjen nu")}
             </li>
             <li>
-              <span className="cad-streck ny" /> ny geometri
+              <span className="cad-streck ny" /> {tr("ny geometri")}
             </li>
             <li>
-              <span className="cad-kryssmarke">✕</span> tangentpunkt
+              <span className="cad-kryssmarke">✕</span> {tr("tangentpunkt")}
             </li>
           </ul>
         </div>
         <div className="cad-sidokolumn">
           <section className="cad-kort" aria-labelledby="lasta-rubrik">
             <h2 id="lasta-rubrik" className="cad-overrubrik">
-              Låsta mått
+              {tr("Låsta mått")}
             </h2>
             {(proposal?.gables ?? []).map((g, i) => (
               <div key={g.gable} className="cad-lasrad">
                 <div>
                   <b>
-                    Gavel {g.gable} · spår {g.track}
+                    {tr("Gavel")} {g.gable} {tr("· spår")} {g.track}
                   </b>
-                  <span className="cad-dampad">linjen sa {mm(g.line)} mm</span>
+                  <span className="cad-dampad">{tr("linjen sa")} {mm(g.line)} mm</span>
                 </div>
                 <label className="cad-mm cad-lasfalt">
                   <span aria-hidden="true">🔒</span>
-                  <span className="cad-dold">{`Gavel ${g.gable}, spår ${g.track}, låst mått`}</span>
+                  <span className="cad-dold">{tr("Gavel {0}, spår {1}, låst mått", g.gable, g.track)}</span>
                   <input
                     name={`las-${g.gable}`}
                     inputMode="decimal"
@@ -233,13 +235,13 @@ export function LasMatt({ module, proposal, busy = false, error, navigate, onCha
           </section>
           <section className="cad-kort" aria-labelledby="kurvan-rubrik">
             <h2 id="kurvan-rubrik" className="cad-overrubrik">
-              Kurvan
+              {tr("Kurvan")}
             </h2>
-            <div className="cad-radioval" role="radiogroup" aria-label="Bågarnas radier">
+            <div className="cad-radioval" role="radiogroup" aria-label={tr("Bågarnas radier")}>
               {(
                 [
-                  ["same", "Samma radie i båda bågarna"],
-                  ["different", "Olika radier"],
+                  ["same", tr("Samma radie i båda bågarna")],
+                  ["different", tr("Olika radier")],
                 ] as [LockRadii, string][]
               ).map(([key, label]) => (
                 <label key={key} className="cad-radio">
@@ -256,8 +258,8 @@ export function LasMatt({ module, proposal, busy = false, error, navigate, onCha
                 <table className="cad-tabell cad-delar">
                   <thead>
                     <tr>
-                      <th>Del</th>
-                      <th className="tm-mono">Mått</th>
+                      <th>{tr("Del")}</th>
+                      <th className="tm-mono">{tr("Mått")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -271,15 +273,15 @@ export function LasMatt({ module, proposal, busy = false, error, navigate, onCha
                 </table>
                 {proposal.deviation ? (
                   <p className="cad-knapprad">
-                    <span className="cad-tagg gron">✓ Avviker median {proposal.deviation.median.toLocaleString("sv-SE", { maximumFractionDigits: 1 })} mm</span>
-                    <span className="cad-tagg gron">högst {proposal.deviation.max.toLocaleString("sv-SE", { maximumFractionDigits: 1 })} mm</span>
+                    <span className="cad-tagg gron">{tr("✓ Avviker median")} {proposal.deviation.median.toLocaleString(locale(), { maximumFractionDigits: 1 })} mm</span>
+                    <span className="cad-tagg gron">{tr("högst")} {proposal.deviation.max.toLocaleString(locale(), { maximumFractionDigits: 1 })} mm</span>
                   </p>
                 ) : null}
               </>
             ) : null}
           </section>
           <p className="cad-ruta cad-infobox">
-            ⓘ DXF-filen får riktiga linjer och bågar för spårmitten, så radierna går att mäta i ett CAD-program. DXF:en finns under Exportera när geometrin är sparad.
+            {tr("ⓘ DXF-filen får riktiga linjer och bågar för spårmitten, så radierna går att mäta i ett CAD-program. DXF:en finns under Exportera när geometrin är sparad.")}
           </p>
         </div>
       </div>

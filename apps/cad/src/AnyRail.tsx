@@ -1,3 +1,6 @@
+import { downloadName } from "./display";
+import { locale } from "@trainmeet/design";
+import { tr } from "./i18n";
 // Import från AnyRail (#91, TKL16, ANYRAIL-01–22): AnyRail's own file or its XML export is read in
 // CAD, and the file stays in CAD. The page shows the proposed modules on the drawing (approve each
 // or all, and name them, AR1), the switches with the assumed ones yellow to confirm (AR3), the
@@ -27,10 +30,10 @@ type Point = [number, number];
 const same = (p: Point): Point => p;
 
 function message(failure: unknown): string {
-  return failure instanceof Error ? failure.message : "Något gick fel. Försök igen.";
+  return failure instanceof Error ? failure.message : tr("Något gick fel. Försök igen.");
 }
 
-const number = (n: number, decimals = 1) => n.toLocaleString("sv-SE", { maximumFractionDigits: decimals, useGrouping: false });
+const number = (n: number, decimals = 1) => n.toLocaleString(locale(), { maximumFractionDigits: decimals, useGrouping: false });
 
 /** A measure as the page shows it: in cm or mm, as the specification gives it (AR5, AR6). */
 type MeasureKey = "track_width" | "join_distance" | "lateral" | "crossing_node" | "crossing_angle" | "backward_length" | "tight_radius";
@@ -39,13 +42,13 @@ type Measure = { key: MeasureKey; label: string; what: string; unit: "cm" | "mm"
 const valueOf = (measures: AnyRailMeasures, key: MeasureKey): number => Number(measures[key] ?? 0);
 
 export const MEASURES: Measure[] = [
-  { key: "track_width", label: "Spårets bredd", what: "Linjer med den här bredden läses som spår. Tunna linjer tolkas inte.", unit: "cm", more: false },
-  { key: "join_distance", label: "Skarvar sammanfogas inom", what: "Två spårändar närmare varandra än så blir en skarv, om de är motriktade.", unit: "cm", more: false },
-  { key: "lateral", label: "Största sidledsfel i en skarv", what: "Ligger ändarna mer i sidled än så sammanfogas de inte.", unit: "mm", more: false },
-  { key: "crossing_node", label: "Korsning: minsta avstånd från en nod", what: "Spår som korsar varandra närmare en nod än så blir ingen korsning.", unit: "cm", more: true },
-  { key: "crossing_angle", label: "Korsning: flaggas under vinkeln", what: "En flackare korsning flaggas som troligt ritfel.", unit: "°", more: true },
-  { key: "backward_length", label: "Bakåtbit: tas bort under", what: "Kortare bakåtbitar tas bort.", unit: "cm", more: true },
-  { key: "tight_radius", label: "Flexbåge: ritas om under radien", what: "En snävare flexbåge ritas om som en jämn kurva.", unit: "mm", more: true },
+  { key: "track_width", get label() { return tr("Spårets bredd"); }, get what() { return tr("Linjer med den här bredden läses som spår. Tunna linjer tolkas inte."); }, unit: "cm", more: false },
+  { key: "join_distance", get label() { return tr("Skarvar sammanfogas inom"); }, get what() { return tr("Två spårändar närmare varandra än så blir en skarv, om de är motriktade."); }, unit: "cm", more: false },
+  { key: "lateral", get label() { return tr("Största sidledsfel i en skarv"); }, get what() { return tr("Ligger ändarna mer i sidled än så sammanfogas de inte."); }, unit: "mm", more: false },
+  { key: "crossing_node", get label() { return tr("Korsning: minsta avstånd från en nod"); }, get what() { return tr("Spår som korsar varandra närmare en nod än så blir ingen korsning."); }, unit: "cm", more: true },
+  { key: "crossing_angle", get label() { return tr("Korsning: flaggas under vinkeln"); }, get what() { return tr("En flackare korsning flaggas som troligt ritfel."); }, unit: "°", more: true },
+  { key: "backward_length", get label() { return tr("Bakåtbit: tas bort under"); }, get what() { return tr("Kortare bakåtbitar tas bort."); }, unit: "cm", more: true },
+  { key: "tight_radius", get label() { return tr("Flexbåge: ritas om under radien"); }, get what() { return tr("En snävare flexbåge ritas om som en jämn kurva."); }, unit: "mm", more: true },
 ];
 
 /** The measure in the unit shown, from CAD's mm. */
@@ -62,15 +65,15 @@ export function stored(measure: Measure, text: string): number | null {
 }
 
 const KIND_TITLES: Record<string, string> = {
-  switch_assumed: "Antagna växlar",
-  switch_joint: "Växlar över en modulskarv",
-  oblique_joint: "Sneda skarvar",
-  drawing_fix: "Överlapp, glapp och bakåtbitar",
-  kink: "Knyckar",
-  tight_radius: "Snäva radier",
-  crossing_doubt: "Korsningar att kontrollera",
-  loose_part: "Lösa delar",
-  removed: "Borttagna öglor, broar och väggar",
+  get switch_assumed() { return tr("Antagna växlar"); },
+  get switch_joint() { return tr("Växlar över en modulskarv"); },
+  get oblique_joint() { return tr("Sneda skarvar"); },
+  get drawing_fix() { return tr("Överlapp, glapp och bakåtbitar"); },
+  get kink() { return tr("Knyckar"); },
+  get tight_radius() { return tr("Snäva radier"); },
+  get crossing_doubt() { return tr("Korsningar att kontrollera"); },
+  get loose_part() { return tr("Lösa delar"); },
+  get removed() { return tr("Borttagna öglor, broar och väggar"); },
 };
 
 export function grouped(checks: CheckItem[]): [string, CheckItem[]][] {
@@ -85,7 +88,7 @@ export function grouped(checks: CheckItem[]): [string, CheckItem[]][] {
 }
 
 function sideText(sw: AnyRailSwitch): string {
-  return sw.side === "y" ? "Y" : sw.side === "left" ? "vänster" : "höger";
+  return sw.side === "y" ? "Y" : sw.side === "left" ? tr("vänster") : tr("höger");
 }
 
 // --- The drawing ---------------------------------------------------------------------------
@@ -109,7 +112,7 @@ export function AnyRailDrawing({ found, chosen, confirmed }: { found: AnyRailImp
   const unit = Math.max(box.w, box.h) / 400;
   const nodes = new Map((found.graph?.nodes ?? []).map((n) => [n.id, n.at as Point]));
   return (
-    <svg className="cad-ritning cad-anyrail-bild" viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`} role="img" aria-label="Ritningen ur AnyRail med modulerna" preserveAspectRatio="xMidYMid meet">
+    <svg className="cad-ritning cad-anyrail-bild" viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`} role="img" aria-label={tr("Ritningen ur AnyRail med modulerna")} preserveAspectRatio="xMidYMid meet">
       {(found.drawing ?? []).map((line, i) => (
         <path key={`r${i}`} className="cad-anyrail-linje" d={line.map((p, k) => `${k ? "L" : "M"}${p[0]} ${p[1]}`).join("")} strokeWidth={unit * 0.4} />
       ))}
@@ -185,12 +188,12 @@ export type AnyRailViewProps = {
 };
 
 /** Vad som ändras: the file read with the defaults beside the reading with these measures. */
-const COMPARED: [string, (stats: AnyRailStats) => number][] = [
-  ["Moduler", (stats) => stats.modules],
-  ["Växlar", (stats) => stats.switches],
-  ["Korsningar", (stats) => stats.crossings],
-  ["Antagna växlar", (stats) => stats.assumed],
-  ["Växlar över en skarv", (stats) => stats.switches_over_joint],
+const compared = (): [string, (stats: AnyRailStats) => number][] => [
+  [tr("Moduler"), (stats) => stats.modules],
+  [tr("Växlar"), (stats) => stats.switches],
+  [tr("Korsningar"), (stats) => stats.crossings],
+  [tr("Antagna växlar"), (stats) => stats.assumed],
+  [tr("Växlar över en skarv"), (stats) => stats.switches_over_joint],
 ];
 
 /** Måtten för filen (AR5, AR6, bild anyrail-matt): each measure with what it does and its
@@ -212,7 +215,7 @@ function MeasuresForm({ found, busy, onMeasures }: { found: AnyRailImport; busy?
   const row = (m: Measure) => (
     <div key={m.key} className={`cad-anyrail-rad${isChanged(m) ? " andrad" : ""}`}>
       <div>
-        <label htmlFor={`matt-${m.key}`}>{m.label}</label> {isChanged(m) ? <span className="cad-tagg gul">Ändrat</span> : null}
+        <label htmlFor={`matt-${m.key}`}>{m.label}</label> {isChanged(m) ? <span className="cad-tagg gul">{tr("Ändrat")}</span> : null}
         <p className="cad-dampad" id={`vad-${m.key}`}>
           {m.what}
         </p>
@@ -231,16 +234,16 @@ function MeasuresForm({ found, busy, onMeasures }: { found: AnyRailImport; busy?
         />
         <span>{m.unit}</span>
         <span className="cad-dampad">
-          Förval {presets[m.key]} {m.unit}
+          {tr("Förval")} {presets[m.key]} {m.unit}
         </span>
         {isChanged(m) ? (
           <button
             type="button"
             className="cad-lank"
-            aria-label={`Återställ ${m.label} till förvalet ${presets[m.key]} ${m.unit}`}
+            aria-label={tr("Återställ {0} till förvalet {1} {2}", m.label, presets[m.key], m.unit)}
             onClick={() => setTyped((before) => ({ ...before, [m.key]: presets[m.key] }))}
           >
-            Återställ
+            {tr("Återställ")}
           </button>
         ) : null}
       </span>
@@ -257,12 +260,12 @@ function MeasuresForm({ found, busy, onMeasures }: { found: AnyRailImport; busy?
           if (!wrong) send(typed);
         }}
       >
-        <h2 id="matt-rubrik">Så tolkas filen</h2>
+        <h2 id="matt-rubrik">{tr("Så tolkas filen")}</h2>
         <p className="cad-dampad">
-          Ändra måtten bara när filen tolkas fel. Samma fil med samma mått ger alltid samma resultat; samplingen var 10:e mm är fast.
+          {tr("Ändra måtten bara när filen tolkas fel. Samma fil med samma mått ger alltid samma resultat; samplingen var 10:e mm är fast.")}
         </p>
         <div className="cad-anyrail-rad">
-          <label htmlFor="matt-skala">Skala</label>
+          <label htmlFor="matt-skala">{tr("Skala")}</label>
           <span className="cad-anyrail-varde">
             <select id="matt-skala" name="skala" value={scale} onChange={(event) => setScale(event.currentTarget.value as Scale)}>
               {SCALES.map((s) => (
@@ -276,45 +279,45 @@ function MeasuresForm({ found, busy, onMeasures }: { found: AnyRailImport; busy?
         {MEASURES.filter((m) => !m.more).map(row)}
         <details className="cad-anyrail-fler">
           <summary>
-            Fler mått <span className="cad-dampad">korsningar, bakåtbitar och snäva radier</span>
+            {tr("Fler mått")} <span className="cad-dampad">{tr("korsningar, bakåtbitar och snäva radier")}</span>
           </summary>
           {MEASURES.filter((m) => m.more).map(row)}
         </details>
         <p className="cad-dampad">
-          {read.length ? `Filen är läst med ändrade mått: ${read.map((m) => m.label.toLowerCase()).join(", ")}.` : "Filen är läst med förvalen."}
+          {read.length ? tr("Filen är läst med ändrade mått: {0}.", read.map((m) => m.label.toLowerCase()).join(", ")) : tr("Filen är läst med förvalen.")}
         </p>
         {wrong ? (
           <p className="cad-fel" role="alert">
-            Skriv ett tal i varje mått.
+            {tr("Skriv ett tal i varje mått.")}
           </p>
         ) : null}
         <div className="cad-knapprad">
           <button type="submit" className="tm-knapp primar" disabled={busy || wrong}>
-            Tolka om filen
+            {tr("Tolka om filen")}
           </button>
           {changed.length ? (
             <button type="button" className="tm-knapp" disabled={busy} onClick={() => (read.length ? send(presets) : setTyped(presets))}>
-              Återställ förvalen
+              {tr("Återställ förvalen")}
             </button>
           ) : null}
         </div>
       </form>
       {compare ? (
         <div className="cad-kort">
-          <h2>Vad som ändras</h2>
-          <p className="cad-dampad">Tolkningen med förvalen mot tolkningen med dina mått. Titta här innan du går vidare till kontrollerna.</p>
+          <h2>{tr("Vad som ändras")}</h2>
+          <p className="cad-dampad">{tr("Tolkningen med förvalen mot tolkningen med dina mått. Titta här innan du går vidare till kontrollerna.")}</p>
           <table className="cad-tabell cad-anyrail-jamfor">
             <thead>
               <tr>
                 <th>
-                  <span className="cad-dold">Det som tolkas</span>
+                  <span className="cad-dold">{tr("Det som tolkas")}</span>
                 </th>
-                <th>Förvalen</th>
-                <th>Dina mått</th>
+                <th>{tr("Förvalen")}</th>
+                <th>{tr("Dina mått")}</th>
               </tr>
             </thead>
             <tbody>
-              {COMPARED.map(([label, of]) => (
+              {compared().map(([label, of]) => (
                 <tr key={label} className={of(compare) === of(found.stats) ? undefined : "andrad"}>
                   <th scope="row">{label}</th>
                   <td>{of(compare)}</td>
@@ -338,23 +341,22 @@ export function AnyRailView(props: AnyRailViewProps) {
   const open = assumed.filter((s) => !(s.confirm && confirmed.has(s.confirm)));
   return (
     <section className="cad-sida cad-anyrail" aria-labelledby="rubrik">
-      <nav className="cad-brodsmulor" aria-label="Var du är">
+      <nav className="cad-brodsmulor" aria-label={tr("Var du är")}>
         <a href={PATHS.library} onClick={linkClick(navigate, PATHS.library)}>
-          Moduler
+          {tr("Moduler")}
         </a>{" "}
         ›{" "}
         <a href={PATHS.new} onClick={linkClick(navigate, PATHS.new)}>
-          Ny modul
+          {tr("Ny modul")}
         </a>{" "}
         › <span aria-current="page">AnyRail</span>
       </nav>
       <div className="cad-rubrikrad">
         <div>
-          <h1 id="rubrik">Import från AnyRail</h1>
+          <h1 id="rubrik">{tr("Import från AnyRail")}</h1>
           <p className="cad-ingress">
-            {found.name} · {found.format === "any" ? "AnyRails egen fil" : "XML-export"} · skala {found.scale}
-            {found.library ? ` · spårbibliotek ${found.library}` : ""}. Filen stannar i TrainMeet CAD. Allt nedan är förslag tills du
-            godkänner.
+            {found.name} · {found.format === "any" ? tr("AnyRails egen fil") : tr("XML-export")} {tr("· skala")} {found.scale}
+            {found.library ? tr(" · spårbibliotek {0}", found.library) : ""}{tr(". Filen stannar i TrainMeet CAD. Allt nedan är förslag tills du godkänner.")}
           </p>
         </div>
       </div>
@@ -364,9 +366,9 @@ export function AnyRailView(props: AnyRailViewProps) {
         </p>
       ) : null}
       <p className="cad-anyrail-sammanfattning">
-        {stats.parts} delar · {count(modules.length, "modul", "moduler")} · {count(stats.switches, "växel", "växlar")}, varav{" "}
-        {count(stats.assumed, "antagen", "antagna")} · {count(stats.crossings, "korsning", "korsningar")} ·{" "}
-        {stats.station_tracks} stationsspår
+        {stats.parts} {tr("delar ·")} {count(modules.length, tr("modul"), tr("moduler"))} · {count(stats.switches, tr("växel"), tr("växlar"))}{tr(", varav")}{" "}
+        {count(stats.assumed, tr("antagen"), tr("antagna"))} · {count(stats.crossings, tr("korsning"), tr("korsningar"))} ·{" "}
+        {stats.station_tracks} {tr("stationsspår")}
       </p>
 
       <div className="cad-kort">
@@ -377,33 +379,33 @@ export function AnyRailView(props: AnyRailViewProps) {
 
       <div className="cad-kort" aria-labelledby="moduler-rubrik">
         <div className="cad-rubrikrad">
-          <h2 id="moduler-rubrik">Modulerna</h2>
+          <h2 id="moduler-rubrik">{tr("Modulerna")}</h2>
           <span className="cad-fyll" />
           <button type="button" className="tm-knapp" onClick={props.onChooseAll}>
-            Godkänn alla
+            {tr("Godkänn alla")}
           </button>
         </div>
-        <p className="cad-dampad">Modulerna är byggda ur ritningens tunna linjer och kontrollerade mot standardmåtten. Godkänn dem som stämmer och döp om dem om du vill.</p>
+        <p className="cad-dampad">{tr("Modulerna är byggda ur ritningens tunna linjer och kontrollerade mot standardmåtten. Godkänn dem som stämmer och döp om dem om du vill.")}</p>
         <ul className="cad-anyrail-moduler">
           {modules.map((m: AnyRailModule) => (
             <li key={m.key} data-modul={m.key}>
               <label className="cad-anyrail-val">
                 <input type="checkbox" checked={chosen.has(m.key)} onChange={(e) => props.onChoose?.(m.key, e.currentTarget.checked)} />
-                <span>Godkänn</span>
+                <span>{tr("Godkänn")}</span>
               </label>
               <input
                 className="cad-anyrail-namn"
-                aria-label={`Namn på modul ${m.number}`}
+                aria-label={tr("Namn på modul {0}", m.number)}
                 value={names[m.key] ?? m.name}
                 onChange={(e) => props.onName?.(m.key, e.currentTarget.value)}
               />
               <span className="tm-mono">
                 {number(m.shape.length, 0)} × {number(m.shape.width, 0)}
               </span>
-              {m.standard ? <span className="cad-tagg gron">Standard {m.standard}</span> : <span className="cad-tagg gul">Inte standardmått</span>}
+              {m.standard ? <span className="cad-tagg gron">Standard {m.standard}</span> : <span className="cad-tagg gul">{tr("Inte standardmått")}</span>}
               <span className="cad-dampad">
-                {count(m.switches, "växel", "växlar")}
-                {m.assumed ? `, ${count(m.assumed, "antagen", "antagna")}` : ""}
+                {count(m.switches, tr("växel"), tr("växlar"))}
+                {m.assumed ? `, ${count(m.assumed, tr("antagen"), tr("antagna"))}` : ""}
               </span>
             </li>
           ))}
@@ -411,14 +413,13 @@ export function AnyRailView(props: AnyRailViewProps) {
       </div>
 
       <div className="cad-kort" aria-labelledby="vaxlar-rubrik">
-        <h2 id="vaxlar-rubrik">Växlarna</h2>
+        <h2 id="vaxlar-rubrik">{tr("Växlarna")}</h2>
         {assumed.length ? (
           <p>
-            {open.length ? `${count(open.length, "antagen växel står gul", "antagna växlar står gula")}.` : "Alla antagna växlar är bekräftade."} En antagen växel är där ett flexspår delar sig
-            utan växel i AnyRail; den måste bekräftas innan modulen kan godkännas.
+            {open.length ? `${count(open.length, tr("antagen växel står gul"), tr("antagna växlar står gula"))}.` : tr("Alla antagna växlar är bekräftade.")} {tr("En antagen växel är där ett flexspår delar sig utan växel i AnyRail; den måste bekräftas innan modulen kan godkännas.")}
           </p>
         ) : (
-          <p className="cad-dampad">Inga antagna växlar.</p>
+          <p className="cad-dampad">{tr("Inga antagna växlar.")}</p>
         )}
         <ul className="cad-kollista">
           {assumed.map((sw) => {
@@ -427,32 +428,32 @@ export function AnyRailView(props: AnyRailViewProps) {
             return (
               <li key={sw.number} className={done ? "" : "antagen"} data-vaxel={sw.number}>
                 <h3>
-                  Växel {sw.number}
-                  {module ? ` · modul ${module.number}` : ""} {done ? "· bekräftad" : "är antagen"}
+                  {tr("Växel")} {sw.number}
+                  {module ? tr(" · modul {0}", module.number) : ""} {done ? tr("· bekräftad") : tr("är antagen")}
                 </h3>
                 <p>
                   {sideText(sw)}
-                  {sw.radius ? `, R ${number(sw.radius, 0)} mm` : ""}, vid x {number(sw.at[0], 0)} mm
+                  {sw.radius ? `, R ${number(sw.radius, 0)} mm` : ""}{tr(", vid x")} {number(sw.at[0], 0)} mm
                 </p>
                 <label className="cad-anyrail-val">
                   <input type="checkbox" checked={done} disabled={!sw.confirm} onChange={(e) => sw.confirm && props.onConfirm?.(sw.confirm, e.currentTarget.checked)} />
-                  <span>Bekräfta växel {sw.number}</span>
+                  <span>{tr("Bekräfta växel")} {sw.number}</span>
                 </label>
               </li>
             );
           })}
         </ul>
         <details>
-          <summary>Växellistan, {switches.length} växlar från väster</summary>
+          <summary>{tr("Växellistan,")} {switches.length} {tr("växlar från väster")}</summary>
           <table className="cad-tabell">
             <thead>
               <tr>
-                <th>Nr</th>
+                <th>{tr("Nr")}</th>
                 <th>AnyRail</th>
-                <th>Typ</th>
-                <th>Radie</th>
-                <th>Modul</th>
-                <th>Antagen</th>
+                <th>{tr("Typ")}</th>
+                <th>{tr("Radie")}</th>
+                <th>{tr("Modul")}</th>
+                <th>{tr("Antagen")}</th>
               </tr>
             </thead>
             <tbody>
@@ -463,7 +464,7 @@ export function AnyRailView(props: AnyRailViewProps) {
                   <td>{sideText(sw)}</td>
                   <td>{sw.radius ? `${number(sw.radius, 0)} mm` : "–"}</td>
                   <td>{modules.find((m) => m.key === sw.module)?.number ?? "–"}</td>
-                  <td>{sw.assumed ? "ja" : "nej"}</td>
+                  <td>{sw.assumed ? tr("ja") : tr("nej")}</td>
                 </tr>
               ))}
             </tbody>
@@ -472,15 +473,15 @@ export function AnyRailView(props: AnyRailViewProps) {
       </div>
 
       <div className="cad-kort" aria-labelledby="kontroller-rubrik">
-        <h2 id="kontroller-rubrik">Kontrollerna</h2>
+        <h2 id="kontroller-rubrik">{tr("Kontrollerna")}</h2>
         <p className="cad-dampad">
-          Knyckar högst {stats.max_kink != null ? number(stats.max_kink, 1) : "–"}° · minsta radie {stats.min_radius != null ? number(stats.min_radius, 0) : "–"} mm ·{" "}
-          {stats.backward_removed} bakåtbitar borttagna · {stats.gaps} glapp och {stats.overlaps} överlapp sammanfogade ·{" "}
-          {stats.doubled_removed ? `${stats.doubled_removed} dubbelritade spår borttagna · ` : ""}
-          {stats.loose} lösa delar
+          {tr("Knyckar högst")} {stats.max_kink != null ? number(stats.max_kink, 1) : "–"}{tr("° · minsta radie")} {stats.min_radius != null ? number(stats.min_radius, 0) : "–"} mm ·{" "}
+          {stats.backward_removed} {tr("bakåtbitar borttagna ·")} {stats.gaps} {tr("glapp och")} {stats.overlaps} {tr("överlapp sammanfogade ·")}{" "}
+          {stats.doubled_removed ? tr("{0} dubbelritade spår borttagna · ", stats.doubled_removed) : ""}
+          {stats.loose} {tr("lösa delar")}
         </p>
         {grouped(found.checks ?? []).map(([title, items]) => (
-          <details key={title} className="cad-anyrail-kontroll" open={title === "Antagna växlar"}>
+          <details key={title} className="cad-anyrail-kontroll" open={title === tr("Antagna växlar")}>
             <summary>
               {title} ({items.length})
             </summary>
@@ -488,7 +489,7 @@ export function AnyRailView(props: AnyRailViewProps) {
               {items.map((c) => (
                 <li key={c.key}>
                   <b>{c.title}</b> {c.text}
-                  {c.assumed ? <span className="cad-tagg gul">Ska bekräftas</span> : null}
+                  {c.assumed ? <span className="cad-tagg gul">{tr("Ska bekräftas")}</span> : null}
                 </li>
               ))}
             </ul>
@@ -497,12 +498,12 @@ export function AnyRailView(props: AnyRailViewProps) {
       </div>
 
       <div className="cad-kort" aria-labelledby="export-rubrik">
-        <h2 id="export-rubrik">Exportera</h2>
+        <h2 id="export-rubrik">{tr("Exportera")}</h2>
         <ul className="cad-anyrail-filer">
           {(found.files ?? []).map((f) => (
             <li key={f.url}>
               <a href={f.url} download={f.file}>
-                {f.name}
+                {downloadName(f.name)}
               </a>
             </li>
           ))}
@@ -512,13 +513,13 @@ export function AnyRailView(props: AnyRailViewProps) {
       <div className="cad-kort cad-anyrail-skapa">
         {props.created ? (
           <>
-            <h2>Modulerna är skapade</h2>
+            <h2>{tr("Modulerna är skapade")}</h2>
             <p>
-              {props.created.modules.length} moduler ligger som utkast i ditt modulbibliotek, och anläggningen{" "}
+              {props.created.modules.length} {tr("moduler ligger som utkast i ditt modulbibliotek, och anläggningen")}{" "}
               <a href={assemblyPath(props.created.assembly)} onClick={linkClick(navigate, assemblyPath(props.created.assembly))}>
                 {props.created.assembly_name}
               </a>{" "}
-              lägger dem som i ritningen. Godkänn modulerna, så kan anläggningen gå till TKL Studio under Från CAD.
+              {tr("lägger dem som i ritningen. Godkänn modulerna, så kan anläggningen gå till TKL Studio under Från CAD.")}
             </p>
             <ul>
               {props.created.modules.map((m) => (
@@ -533,14 +534,14 @@ export function AnyRailView(props: AnyRailViewProps) {
         ) : (
           <>
             <p>
-              {chosen.size} av {modules.length} moduler godkända.{" "}
+              {chosen.size} {tr("av")} {modules.length} {tr("moduler godkända.")}{" "}
               {open.length
-                ? `${count(open.length, "antagen växel är inte bekräftad", "antagna växlar är inte bekräftade")}: moduler med antagna växlar kan inte godkännas i biblioteket förrän du bekräftat dem.`
+                ? tr("{0}: moduler med antagna växlar kan inte godkännas i biblioteket förrän du bekräftat dem.", count(open.length, tr("antagen växel är inte bekräftad"), tr("antagna växlar är inte bekräftade")))
                 : ""}
             </p>
             <div className="cad-knapprad">
               <button type="button" className="tm-knapp primar" disabled={props.busy || chosen.size === 0} onClick={props.onCreate}>
-                Skapa modulerna
+                {tr("Skapa modulerna")}
               </button>
             </div>
           </>
@@ -555,16 +556,15 @@ export function AnyRailView(props: AnyRailViewProps) {
 export function AnyRailUpload({ navigate, busy, error, onFile }: { navigate?: Navigate; busy?: boolean; error?: string | null; onFile?: (file: File) => void }) {
   return (
     <section className="cad-sida cad-anyrail" aria-labelledby="rubrik">
-      <nav className="cad-brodsmulor" aria-label="Var du är">
+      <nav className="cad-brodsmulor" aria-label={tr("Var du är")}>
         <a href={PATHS.new} onClick={linkClick(navigate, PATHS.new)}>
-          Ny modul
+          {tr("Ny modul")}
         </a>{" "}
         › <span aria-current="page">AnyRail</span>
       </nav>
-      <h1 id="rubrik">Import från AnyRail</h1>
+      <h1 id="rubrik">{tr("Import från AnyRail")}</h1>
       <p className="cad-ingress">
-        Ladda upp AnyRails egen fil (.any) eller exporten som XML (Arkiv, Exportera). TrainMeet CAD bygger modulerna ur ritningens tunna linjer,
-        läser spåren och växlarna, och visar vad som behöver kontrolleras. Filen stannar i CAD; TKL Studio får spårgrafen.
+        {tr("Ladda upp AnyRails egen fil (.any) eller exporten som XML (Arkiv, Exportera). TrainMeet CAD bygger modulerna ur ritningens tunna linjer, läser spåren och växlarna, och visar vad som behöver kontrolleras. Filen stannar i CAD; TKL Studio får spårgrafen.")}
       </p>
       {error ? (
         <p className="cad-fel" role="alert">
@@ -572,7 +572,7 @@ export function AnyRailUpload({ navigate, busy, error, onFile }: { navigate?: Na
         </p>
       ) : null}
       <label className="cad-kort cad-anyrail-fil">
-        <span>AnyRail-fil</span>
+        <span>{tr("AnyRail-fil")}</span>
         <input
           type="file"
           name="fil"
@@ -583,7 +583,7 @@ export function AnyRailUpload({ navigate, busy, error, onFile }: { navigate?: Na
             if (file && onFile) onFile(file);
           }}
         />
-        <span className="cad-dampad">{busy ? "Läser filen …" : "Högst 20 MB. Gratis."}</span>
+        <span className="cad-dampad">{busy ? tr("Läser filen …") : tr("Högst 20 MB. Gratis.")}</span>
       </label>
     </section>
   );
@@ -636,11 +636,11 @@ export function AnyRailPage({ id, navigate }: { id?: string; navigate?: Navigate
           {error}
         </p>
         <a href={ANYRAIL_PATH} onClick={linkClick(navigate, ANYRAIL_PATH)}>
-          Ladda upp en annan fil
+          {tr("Ladda upp en annan fil")}
         </a>
       </section>
     ) : (
-      <p className="cad-sida">Läser filen …</p>
+      <p className="cad-sida">{tr("Läser filen …")}</p>
     );
   }
   const run = (work: Promise<void>) => {

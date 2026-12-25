@@ -1,9 +1,11 @@
+import { initLanguage } from "@trainmeet/design";
 import "@trainmeet/design/design.css";
 import "./cad.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 
+initLanguage();
 const root = document.getElementById("root");
 if (root) {
   createRoot(root).render(
