@@ -4,12 +4,13 @@
 //   PROV_ADRESS=http://127.0.0.1:8080 CHROME_PATH=/opt/pw-browsers/chromium node apps/lokforaren/e2e/tva-forare.mjs
 //
 // PROV_ADRESS är hubbens adress och PROV_PIN hubbens PIN (482915 som i CI:s övriga prov);
-// PROV_BILDER en mapp för skärmbilderna. Hubben sätts upp och träffen startas om det behövs.
+// PROV_BILDER en mapp för skärmbilderna. Kör bara på en egen Provbana med testdata.
+// Provet flyttar träffklockan och ändrar förarnas inställningar.
 //
 // Trafikledningen läser QR-kodens adress under Förare. Två telefoner öppnar den, skriver namn och
 // nivå (LOK-01, LOK-16). Båda vill ha tjänst 1: den första får den, och den andra får beskedet
-// att den är tagen (LOK-40) och tar tjänst 4. Den första säger Försenad (LOK-23), och
-// trafikledningen ser meddelandet under Förare i Drift och i Nu (TRAFIK-33).
+// att den är tagen (LOK-40) och tar tjänst 4. Den första säger Försenad (LOK-23),
+// checkar in och anmäler Framme (LOK-39). Trafikledningen ser det i Förare, Nu och Logg.
 import { chromium } from "playwright-core";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -45,6 +46,7 @@ async function dispatcher(browser) {
     check(started.ok(), `Träffen startade inte (${started.status()}).`);
   }
   const now = await (await api.get(`${BASE}/api/drift/1/now`)).json();
+  check(now.meet_id === "provbanan", "Förarprovet kräver en egen Provbana.");
   if (!now.clock.running) await api.post(`${BASE}/api/drift/1/clock`, { data: { action: "start" } });
   // A run before this one may have left drivers on the services: the dispatcher takes them back.
   const before = await (await api.get(`${BASE}/api/drift/1/drivers/overview`)).json();
@@ -77,6 +79,98 @@ async function phone(browser, address, name, level, errors) {
 async function search(page, number) {
   await page.getByRole("searchbox").fill(number);
   await page.getByText(`Träff på numret ${number}`).waitFor();
+}
+
+// Båda trycker medan tjänsten är ledig. Håll kvar Bos anrop i nätet så att Annas
+// kommer fram först, oavsett när listan med lediga tjänster uppdateras (LOK-40).
+async function sameService(anna, bo) {
+  const claim = "**/api/drift/1/drivers/claim";
+  const release = Promise.withResolvers();
+  await bo.route(claim, async route => {
+    await release.promise;
+    await route.continue();
+  }, { times: 1 });
+  const choose = page => page.getByRole("button", { name: "Det är min tjänst" }).click();
+  async function bothChoose() {
+    try {
+      await Promise.all([bo.waitForRequest(claim), choose(bo)]);
+      await choose(anna);
+      await anna.getByRole("heading", { name: "Tjänst 1" }).waitFor();
+    } finally {
+      release.resolve();
+    }
+  }
+  const [response] = await Promise.all([bo.waitForResponse(claim), bothChoose()]);
+  check(response.status() === 409 && await response.headerValue("x-reason") === "service_taken",
+    "Den andra telefonen fick inte svaret att tjänsten var tagen.");
+  await bo.getByText("Tjänsten är tagen. Någon annan hann före.").waitFor();
+  await screenshot(bo, "tagen");
+}
+
+// På linjen mellan Norrby och Åsen. Incheckningen visar föraren men ger ingen
+// ankomst. Det gör först Framme när trafikledningen valt det (LOK-15, LOK-39).
+async function arrival(anna, dispatcher, api) {
+  const drift = BASE + "/api/drift/1";
+  const clock = async data => {
+    const r = await api.post(drift + "/clock", { data });
+    check(r.ok(), "Kunde inte ställa träffklockan för tåg 101.");
+  };
+  const arrivals = async driver => {
+    const log = await (await api.get(drift + "/log")).json();
+    return log.filter(e => e.kind === "driver.arrived" && e.data.driver === driver && e.data.counted);
+  };
+  const label = /Förarens Framme som ankomst/;
+  const setting = dispatcher.getByRole("checkbox", { name: label });
+  const original = await setting.isChecked();
+  async function setArrival(enabled) {
+    if (await setting.isChecked() === enabled) return;
+    const [saved] = await Promise.all([
+      dispatcher.waitForResponse(drift + "/drivers/settings"),
+      setting.click(),
+    ]);
+    check(saved.ok() && (await saved.json()).settings.arrival === enabled, "Valet för Framme sparades inte.");
+    await dispatcher.getByRole("checkbox", { name: label, checked: enabled }).waitFor();
+  }
+  await clock({ action: "stop" });
+  try {
+    await clock({ action: "jump", time: "06:06" });
+    await setArrival(false);
+    await anna.reload();
+    const checkIn = anna.getByRole("button", { name: "Checka in · Åsen" });
+    const arrived = anna.getByRole("button", { name: "Framme i Åsen" });
+    const [checked] = await Promise.all([anna.waitForResponse(drift + "/drivers/checkin"), checkIn.click()]);
+    check(checked.ok(), "Incheckningen nekades.");
+    const driver = (await checked.json()).driver.id;
+    await anna.getByText("Incheckad i Åsen 06:06").first().waitFor();
+    await dispatcher.getByText(/Incheckad Åsen kl. 06:06/).first().waitFor();
+    check(!(await arrivals(driver)).length, "Incheckningen räknades som ankomst.");
+    check(!await arrived.isVisible(), "Telefonen erbjuder Framme fast det är avstängt.");
+    await screenshot(anna, "incheckad-asen");
+    await setArrival(true);
+    await anna.reload();
+    await arrived.waitFor();
+    await screenshot(anna, "framme-i-asen");
+    const [report] = await Promise.all([anna.waitForResponse(drift + "/drivers/framme"), arrived.click()]);
+    check(report.ok() && report.request().postDataJSON().call === "t101-asn", "Ankomsten gällde fel besök.");
+    check((await report.json()).driver.id === driver, "Ankomsten gällde en annan förare.");
+    await checkIn.waitFor();
+    await anna.reload();
+    await checkIn.waitFor();
+    check(!await arrived.isVisible(), "Ankomsten kan rapporteras igen efter omladdning.");
+    const counted = await arrivals(driver);
+    check(counted.length === 1 && counted[0].data.train_number === "101", "Förväntade en ankomst för tåg 101.");
+    const logPage = await dispatcher.context().newPage();
+    await logPage.goto(BASE + "/drift/logg");
+    await logPage.getByText("Föraren: Framme, räknas som ankomst").first().waitFor();
+    await screenshot(logPage, "framme-i-loggen");
+    await logPage.close();
+  } finally {
+    try {
+      await setArrival(original);
+    } finally {
+      await clock({ action: "start" });
+    }
+  }
 }
 
 // Kom in, som i lok/main.jpg. En egen gäst utan kaka. Simulera klockan och
@@ -222,8 +316,7 @@ try {
   await search(anna, "1");
   await search(bo, "1");
   await screenshot(bo, "traff-pa-numret");
-  await anna.getByRole("button", { name: "Det är min tjänst" }).click();
-  await anna.getByRole("heading", { name: "Tjänst 1" }).waitFor();
+  await sameService(anna, bo);
   await anna.locator(".lok-nu").waitFor();
   await screenshot(anna, "korplanen");
   await anna.getByRole("button", { name: "Tjänstens kort" }).click();
@@ -237,10 +330,7 @@ try {
   await anna.getByRole("button", { name: "Till körplanen" }).click();
   await anna.locator(".lok-nu").waitFor();
 
-  // Bo trycker efter Anna: tjänsten är tagen (LOK-40).
-  await bo.getByRole("button", { name: "Det är min tjänst" }).click();
-  await bo.getByText("Tjänsten är tagen. Någon annan hann före.").waitFor();
-  await screenshot(bo, "tagen");
+  // Bo väljer i stället tjänst 4.
   await search(bo, "4");
   await bo.getByRole("button", { name: "Det är min tjänst" }).click();
   await bo.getByRole("heading", { name: "Tjänst 4" }).waitFor();
@@ -318,6 +408,7 @@ try {
   check(await join.isVisible(), "Det sena svaret släppte in Bo igen.");
   check((await bo.getByLabel("Namn").inputValue()) === "", "Den tidigare förarens namn är kvar.");
   await screenshot(bo, "lamnat");
+  await arrival(anna, page, api);
   await anna.getByRole("link", { name: "Jag" }).last().click();
   await anna.locator(".lok-installningar").waitFor();
   await languages(anna);
@@ -325,7 +416,7 @@ try {
   await myChoices(anna);
 
   check(errors.length === 0, `Fel i sidan:\n${errors.join("\n")}`);
-  console.log("Lokföraren: två telefoner, den första tar tjänsten, den andra får beskedet att den är tagen, och trafikledningen ser Försenad.");
+  console.log("Lokföraren: två telefoner, en förare per tjänst. Trafikledningen ser Försenad, incheckningen och Framme.");
 } catch (error) {
   console.error(error instanceof ProvFel ? `Provet gick inte igenom: ${error.message}` : error);
   for (const [index, context] of browser.contexts().entries()) {
