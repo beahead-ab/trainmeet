@@ -20493,6 +20493,12 @@ export interface components {
              */
             available: number | null;
             /**
+             * Own Ai
+             * @description Modellen i betalarens egen AI, som då läser fotona. Annars, när inte hubbens egen AI läser, är det TrainMeets AI: Claude hos Anthropic, utanför EU (TOKEN-31).
+             * @default null
+             */
+            own_ai: string | null;
+            /**
              * Ready
              * @description Går att läsa nu.
              */
@@ -22878,6 +22884,11 @@ export interface components {
             label: string;
             /** Origins */
             origins?: components["schemas"]["trainmeet.planning-1.import.Origin"][];
+            /**
+             * @description Tågbesöket som svaret ger, när två listor säger olika om det (IMPORT-16).
+             * @default null
+             */
+            gives: components["schemas"]["trainmeet.planning-1.import.ListedCall"] | null;
         } & {
             [key: string]: unknown;
         };
@@ -23417,6 +23428,34 @@ export interface components {
              * @description Det som skiljer, i klartext.
              */
             differences?: string[];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * ListedCall
+         * @description What one station list says about a train's visit, when the lists disagree (IMPORT-16).
+         */
+        "trainmeet.planning-1.import.ListedCall": {
+            /**
+             * Track
+             * @default null
+             */
+            track: string | null;
+            /**
+             * Arrival
+             * @default null
+             */
+            arrival: string | null;
+            /**
+             * Departure
+             * @default null
+             */
+            departure: string | null;
+            /**
+             * Stops
+             * @default true
+             */
+            stops: boolean;
         } & {
             [key: string]: unknown;
         };
@@ -24317,6 +24356,11 @@ export interface components {
             label: string;
             /** Origins */
             origins?: components["schemas"]["trainmeet.planning-1.draft.Origin"][];
+            /**
+             * @description Tågbesöket som svaret ger, när två listor säger olika om det (IMPORT-16).
+             * @default null
+             */
+            gives: components["schemas"]["trainmeet.planning-1.draft.ListedCall"] | null;
         } & {
             [key: string]: unknown;
         };
@@ -25381,6 +25425,34 @@ export interface components {
              * @description Det som skiljer, i klartext.
              */
             differences?: string[];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * ListedCall
+         * @description What one station list says about a train's visit, when the lists disagree (IMPORT-16).
+         */
+        "trainmeet.planning-1.draft.ListedCall": {
+            /**
+             * Track
+             * @default null
+             */
+            track: string | null;
+            /**
+             * Arrival
+             * @default null
+             */
+            arrival: string | null;
+            /**
+             * Departure
+             * @default null
+             */
+            departure: string | null;
+            /**
+             * Stops
+             * @default true
+             */
+            stops: boolean;
         } & {
             [key: string]: unknown;
         };
@@ -29720,6 +29792,11 @@ export interface components {
             label: string;
             /** Origins */
             origins?: components["schemas"]["trainmeet.sync-1.home-bundle.Origin"][];
+            /**
+             * @description Tågbesöket som svaret ger, när två listor säger olika om det (IMPORT-16).
+             * @default null
+             */
+            gives: components["schemas"]["trainmeet.sync-1.home-bundle.ListedCall"] | null;
         } & {
             [key: string]: unknown;
         };
@@ -30903,6 +30980,34 @@ export interface components {
              * @description Det som skiljer, i klartext.
              */
             differences?: string[];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * ListedCall
+         * @description What one station list says about a train's visit, when the lists disagree (IMPORT-16).
+         */
+        "trainmeet.sync-1.home-bundle.ListedCall": {
+            /**
+             * Track
+             * @default null
+             */
+            track: string | null;
+            /**
+             * Arrival
+             * @default null
+             */
+            arrival: string | null;
+            /**
+             * Departure
+             * @default null
+             */
+            departure: string | null;
+            /**
+             * Stops
+             * @default true
+             */
+            stops: boolean;
         } & {
             [key: string]: unknown;
         };
