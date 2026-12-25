@@ -1788,7 +1788,8 @@ jobs:
             sleep 1
           done
           docker exec db psql -qU postgres -c 'CREATE DATABASE catalog' -c 'CREATE DATABASE cad' \
-            -c 'CREATE DATABASE catalogid' -c 'CREATE DATABASE keycloak' -c 'CREATE DATABASE idapi'
+            -c 'CREATE DATABASE catalogid' -c 'CREATE DATABASE cadid' \
+            -c 'CREATE DATABASE keycloak' -c 'CREATE DATABASE idapi'
           for hink in tm-bilder tm-foton tm-data; do
             python3 deploy/centrera/prov_hink.py http://127.0.0.1:7070 "$hink" us-east-1 \
               "$S3_NYCKEL" "$PROV/s3-hemlighet"
@@ -1916,8 +1917,9 @@ jobs:
 
       # TrainMeet ID: Keycloak, ID:s API och Caddy i en container på en adress, med hemligheterna
       # som variabler och valvet i /tmp (deploy/centrera/id/start.py). Mejlservern kräver
-      # inloggning, som Scaleways. Catalog startas en gång till, mot ID och utan provkonton, och
-      # inloggningen med en kod till e-posten provas genom ID:s sida, Catalog och ID:s webbapp.
+      # inloggning, som Scaleways. Catalog och CAD startas en gång till, mot ID och utan provkonton,
+      # och inloggningen med en kod till e-posten provas genom ID:s sida, Catalog och ID:s webbapp.
+      # När kontot tas bort får CAD beskedet på adressen som ID redan har, ID_CAD_URL (KONTO-31).
       - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
@@ -1938,6 +1940,7 @@ jobs:
           umask 077
           openssl rand -hex 16 > "$PROV/smtp-losen"
           openssl rand -hex 16 > "$PROV/catalog-hemlighet"
+          openssl rand -hex 16 > "$PROV/cad-hemlighet"
           POSTLADA_ANVANDARE=prov-projekt POSTLADA_LOSENORD="$(cat "$PROV/smtp-losen")" \
             nohup uvx --from aiosmtpd python id/postlada.py "$PROV/mejl.txt" 2525 > "$PROV/postlada.log" 2>&1 &
           BAS="postgresql://postgres:$(cat "$PROV/db-losen")@127.0.0.1:5432"
@@ -1953,7 +1956,21 @@ jobs:
             -e CATALOG_PICTURES_S3_ACCESS_KEY="$S3_NYCKEL" \
             -e CATALOG_PICTURES_S3_SECRET_KEY="$(cat "$PROV/s3-hemlighet")" \
             centrera-catalog
-          for i in $(seq 1 60); do curl -fsS http://localhost:8091/healthz >/dev/null 2>&1 && break; sleep 1; done
+          docker run -d --name cad-id --network host --user 10001:10001 --read-only \
+            --tmpfs /tmp:rw,size=256m,mode=1777 -e PORT=8094 \
+            -e CAD_DATABASE_URL="$BAS/cadid" \
+            -e CAD_ID_ISSUER=http://127.0.0.1:8083/realms/trainmeet \
+            -e CAD_ID_SECRET="$(cat "$PROV/cad-hemlighet")" \
+            -e CAD_PUBLIC_URL=http://localhost:8094 -e CAD_ID_API=http://127.0.0.1:8083 \
+            -e CAD_ID_WEB=http://localhost:8083 \
+            -e CAD_PHOTOS_S3_ENDPOINT=http://127.0.0.1:7070 \
+            -e CAD_PHOTOS_S3_BUCKET=tm-foton -e CAD_PHOTOS_S3_REGION=us-east-1 \
+            -e CAD_PHOTOS_S3_ACCESS_KEY="$S3_NYCKEL" \
+            -e CAD_PHOTOS_S3_SECRET_KEY="$(cat "$PROV/s3-hemlighet")" \
+            centrera-cad
+          for port in 8091 8094; do
+            for i in $(seq 1 60); do curl -fsS "http://localhost:$port/healthz" >/dev/null 2>&1 && break; sleep 1; done
+          done
           # Keycloak på http://127.0.0.1:8083 och ID:s webbapp på http://localhost:8083: samma
           # container, men två värdar i provet, så att webbläsarens kakor hålls isär.
           docker run -d --name id --network host --user 10001:10001 --read-only \
@@ -1970,7 +1987,7 @@ jobs:
             -e ID_APP_SECRET="$(openssl rand -hex 16)" \
             -e ID_HUB_SECRET="$(openssl rand -hex 16)" -e ID_HUB_URL=http://localhost:8003 \
             -e ID_TKL_URL=https://tkl.example.test \
-            -e ID_CAD_SECRET="$(openssl rand -hex 16)" -e ID_CAD_URL=http://localhost:8086 \
+            -e ID_CAD_SECRET="$(cat "$PROV/cad-hemlighet")" -e ID_CAD_URL=http://localhost:8094 \
             -e ID_SUPPORT_ADDRESS=support@example.com -e ID_API_CATALOG=http://127.0.0.1:8091 \
             centrera-id
           for i in $(seq 1 90); do curl -fsS http://127.0.0.1:8083/healthz >/dev/null 2>&1 && break; sleep 2; done
@@ -1989,7 +2006,8 @@ jobs:
           docker exec id /app/.venv/bin/python /app/deploy/centrera/id/start.py --valvet
           docker exec id sh -c '! touch /app/x 2>/dev/null && ! touch /opt/keycloak/x 2>/dev/null && touch /tmp/x'
           uv run python -m id.prov_inloggning http://127.0.0.1:8083 "$PROV/mejl.txt" \
-            "$(cat "$PROV/catalog-hemlighet")" http://localhost:8091 --catalog --id-app=http://localhost:8083
+            "$(cat "$PROV/catalog-hemlighet")" http://localhost:8091 --catalog \
+            --id-app=http://localhost:8083 --cad=http://localhost:8094
 
       # Provflytten av CAD och ID (ST26), med deploy/flytta.py som Catalogs nedan: CAD med databasen
       # och fotona, ID med Keycloaks och ID:s API:s databaser. Målens databaser ägs av en roll som
@@ -2156,7 +2174,7 @@ jobs:
       - name: Visa loggen om något gick fel
         if: failure()
         run: |
-          for c in catalog catalog-mal cad cad-mal hub tkl id id-mal catalog-id s3 db; do echo "::group::$c"; docker logs "$c" 2>&1 | tail -n 120 || true; echo "::endgroup::"; done
+          for c in catalog catalog-mal cad cad-mal hub tkl id id-mal catalog-id cad-id s3 db; do echo "::group::$c"; docker logs "$c" 2>&1 | tail -n 120 || true; echo "::endgroup::"; done
           cat "$PROV/postlada.log" || true
 
       # Mejlservern körs genom uv och håller uv:s cache låst; den stängs före jobbets städning.
