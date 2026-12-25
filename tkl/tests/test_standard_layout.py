@@ -235,6 +235,40 @@ def test_rows_follow_the_drawing(name: str) -> None:
     assert checked or len(found.station_tracks) < 2
 
 
+def test_the_largest_station_s_numbered_tracks_lie_from_the_top() -> None:
+    """STD-10: on the largest reference station the rows follow the drawing, tracks 1–5 and
+    the goods tracks 51–54 from the top. The owner may later redraw the plan (STD-25); this
+    is the engine's proposal. Nothing here names the station (RS13)."""
+    name = max(STATIONS, key=lambda station: len(model(station).switches))
+    found = model(name).model_copy(update={"panel": None})
+    panel = lay_out(found)
+    lines = {line.piece: line.cells for line in panel.lines}
+
+    def row_of(track: StationTrack) -> float:
+        cells = [c for piece in track.pieces for c in lines[piece]]
+        ys = [c[1] for c in cells]
+        return max(set(ys), key=ys.count)
+
+    rows = {track.id: row_of(track) for track in found.station_tracks}
+    families = ("1", "2", "3", "4", "5", "51", "52", "53", "54")
+    numbered = {
+        family: min(row for ident, row in rows.items() if _track_family(ident) == family)
+        for family in families
+    }
+    ordered = [numbered[family] for family in families]
+    assert ordered == sorted(ordered), numbered
+    assert ordered[0] < ordered[-1], numbered
+
+
+def _track_family(ident: str) -> str | None:
+    """Track 1 is 1, 1a, 1b or 1c; goods tracks keep their own numbers."""
+    if ident in {"51", "52", "53", "54"}:
+        return ident
+    if ident[:1] in "12345" and (len(ident) == 1 or ident[1:] in {"a", "b", "c"}):
+        return ident[0]
+    return None
+
+
 def pieces_of(found: StationModel) -> dict[str, Any]:
     return {p.id: p for p in found.pieces}
 
