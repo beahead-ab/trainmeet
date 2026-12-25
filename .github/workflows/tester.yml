@@ -736,8 +736,10 @@ jobs:
       # tågvägen A1 → 1Ö i Ställverket. Spårspärren på stickspåret läggs på och blir gul som
       # sidoskydd för tågvägen B1 → 1V och släpps när den löses ut (TKL129, #37)
       # (apps/tkl/e2e/rita.mjs). Ingen hubb behövs.
+      # Provet tar 2,5 till 3 minuter sedan det också går igenom två fönster, avbrott och WCAG för 71
+      # bilder. Gränsen är till för ett prov som har hängt sig, inte för ett som är nästan klart.
       - name: Rita i webbläsaren (#85)
-        timeout-minutes: 3
+        timeout-minutes: 6
         env:
           CHROME_PATH: /usr/bin/google-chrome
           PROV_TKL: http://127.0.0.1:8092
