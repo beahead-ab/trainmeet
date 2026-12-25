@@ -972,6 +972,17 @@
   gap: 10px;
   margin: 0;
 }
+.cad-delad {
+  display: block;
+}
+.cad-dela {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+}
+.cad-dela p {
+  margin: 0;
+}
 .cad-vem legend {
   float: left;
   width: 100%;

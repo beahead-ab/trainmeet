@@ -268,6 +268,7 @@ opened (tkl/store.py says what is kept), and Spara i molnet writes a new version
 on top of a newer one with the choice Läs in den nya or Spara ändå ovanpå (H71, TKLMOLN-09):
 
     GET  /api/tkl/1/konto/stationer               TklCloudStations: Dina stationer, from Synk
+    POST /api/tkl/1/konto/stationer/{id}/dela     TklStationShare: ID's page to share it on
     GET  /api/tkl/1/konto/stationer/{id}/kort     TklStationCard: one visible version (#806)
     POST /api/tkl/1/konto/stationer               TklNewStation -> TklState: Ny station, saved
                                                   as version 1 in Synk at once
@@ -321,7 +322,7 @@ from contracts.cad import (
 from contracts.hub import Version
 from contracts.station_model import StationModel, StationPart
 from contracts.station_outside import StationOutside
-from contracts.sync import RelayWay, StationPackage
+from contracts.sync import RelayWay, StationPackage, StationVersionInfo
 from contracts.tkl import (
     DECK_REMOTE_ROLE,
     DeckConnection,
@@ -414,6 +415,7 @@ from contracts.tkl import (
     TklState,
     TklStation,
     TklStationPlan,
+    TklStationShare,
     TklTrainPut,
     TklTrainRef,
     TklUnlock,
@@ -2227,6 +2229,18 @@ def create_app(
         opened(request, response, token)
         return state(found, token)
 
+    def cloud_station(
+        latest: StationVersionInfo, owner: str | None = None, may_edit: bool = True
+    ) -> TklCloudStation:
+        return TklCloudStation(
+            station_id=latest.station_id,
+            name=latest.name,
+            version=latest.version,
+            saved=latest.saved,
+            owner=owner,
+            may_edit=may_edit,
+        )
+
     @routes.get("/konto/stationer")
     def cloud_stations(response: Response, slot: SlotCookie = None) -> dict[str, Any]:
         """Dina stationer: the account's station packages in Synk, the latest of each."""
@@ -2242,11 +2256,10 @@ def create_app(
         return TklCloudStations(
             instance=copy.instance,
             stations=[
-                TklCloudStation(
-                    station_id=s.station_id, name=s.name, version=s.version, saved=s.saved
-                )
-                for s in listed
+                *(cloud_station(s) for s in listed.stations),
+                *(cloud_station(s.station, s.owner_name, s.may_edit) for s in listed.shared or []),
             ],
+            shared_unknown=listed.shared is None,
             open=own.station_id if own is not None and roles.role(found) is None else None,
         ).model_dump(mode="json")
 
@@ -2307,6 +2320,21 @@ def create_app(
                 ) from error
             synk_failed(error)
         return open_into(found, package, version, request, response, expected, created=True)
+
+    @routes.post("/konto/stationer/{station_id}/dela")
+    def share_cloud_station(
+        station_id: PartId, request: Request, response: Response, slot: SlotCookie = None
+    ) -> dict[str, Any]:
+        """Dela med en person (KONTO-36): ID's page for the station, where its owner hands out
+        titta and redigera."""
+        same_site(request)
+        no_store(response)
+        found, account = logged_in(slot)
+        try:
+            page = synk_of(found, account).share(station_id)
+        except moln.SynkError as error:
+            synk_failed(error)
+        return TklStationShare(page=page).model_dump(mode="json")
 
     @routes.post("/konto/stationer/{station_id}/oppna")
     def open_cloud_station(

@@ -1,5 +1,6 @@
 // ID's API with the types generated from the contracts (#67,
 // contracts/id.openapi.json -> contracts/id.d.ts). Nothing here is typed by hand.
+import type { SharedKind } from "./routes";
 import type { components } from "../../../contracts/id";
 
 type Schemas = components["schemas"];
@@ -15,6 +16,8 @@ export type Grant = Schemas["trainmeet.id-1.grant"];
 export type Problem = Schemas["trainmeet.id-1.problem"];
 export type ProblemCode = Problem["code"];
 export type Role = Invitation["role"];
+export type ResourceAccess = Schemas["trainmeet.id-1.resource-access"];
+export type ResourcePage = Schemas["trainmeet.id-1.resource-page"];
 export type FleetRole = Schemas["trainmeet.id-1.fleet-invite"]["role"];
 export type Meet = Schemas["trainmeet.id-1.meet"];
 export type MeetPage = Schemas["trainmeet.id-1.meet-page"];
@@ -95,6 +98,10 @@ export const api = {
   inviteToClub: (id: string, email: string) => call<Invitation>("POST", `${A}/clubs/${id}/invitations`, { email }),
   removeMember: (club: string, person: string) => call<ClubPage | undefined>("DELETE", `${A}/clubs/${club}/members/${person}`),
   fleets: () => call<FleetAccess[]>("GET", `${A}/fleets`),
+  resources: () => call<ResourceAccess[]>("GET", `${A}/resources`),
+  resource: (kind: SharedKind, id: string) => call<ResourcePage>("GET", `${A}/resources/${kind}/${encodeURIComponent(id)}`),
+  inviteToResource: (kind: SharedKind, id: string, email: string, role: FleetRole) =>
+    call<Invitation>("POST", `${A}/resources/${kind}/${encodeURIComponent(id)}/invitations`, { email, role }),
   fleet: (owner: string) => call<FleetPage>("GET", `${A}/fleets/${owner}`),
   inviteToFleet: (owner: string, email: string, role: FleetRole) =>
     call<Invitation>("POST", `${A}/fleets/${owner}/invitations`, { email, role }),

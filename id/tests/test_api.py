@@ -159,7 +159,7 @@ def world(database_url: str, tmp_path: Path) -> Iterator[World]:
         client="id",
         secret=SECRET,
         public_url=PUBLIC,
-        apps=("catalog", "hub"),
+        apps=("catalog", "hub", "cad"),
         web_dir=tmp_path,
         support="support@example.test",
         catalog="http://catalog:8080",

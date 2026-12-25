@@ -158,6 +158,14 @@ try {
   await page.getByText(/✓ Godkänd \d+ \w+ \d{4}/).waitFor();
   await page.getByText("Version 1 godkänd").waitFor();
   await shot(page, "06-modulens-sida");
+  // Dela med en person (KONTO-36): sidan i TrainMeet ID för just den här modulen, och tillbaka.
+  const mine = page.url();
+  await page.route("https://id.prov.invalid/**", (route) => route.fulfill({ contentType: "text/html", body: "<!doctype html><title>ID</title>" }));
+  await page.getByRole("button", { name: "Dela med en person" }).click();
+  await page.waitForURL(/^https:\/\/id\.prov\.invalid\/dela\/module\//);
+  check(page.url().endsWith(new URL(mine).pathname.split("/").at(-1)), `Dela gick till fel sida: ${page.url()}`);
+  await page.goto(mine);
+  await page.getByText("Version 1 godkänd").waitFor();
   // The Ritning tab opens Ritningen for the one who may change the module (#89 del b).
   await page.getByRole("link", { name: "Ritning", exact: true }).click();
   await page.getByRole("heading", { name: "Ritningen", exact: true }).waitFor();

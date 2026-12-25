@@ -227,12 +227,17 @@ class TklAccount(Contract):
 
 
 class TklCloudStation(Contract):
-    """En station i Dina stationer: den senaste versionen i Synk."""
+    """En station i Dina stationer: den senaste versionen i Synk. Den som någon annan har delat
+    med personen (KONTO-36) har ägarens namn."""
 
     station_id: Id
     name: Text
     version: int = Field(ge=1)
     saved: datetime
+    owner: Text | None = Field(
+        default=None, description="Den som äger och har delat stationen; null för personens egen."
+    )
+    may_edit: bool = Field(default=True, description="Får spara en ny version i molnet.")
 
 
 class TklStationCard(Contract):
@@ -252,13 +257,23 @@ class TklStationCard(Contract):
 
 
 class TklCloudStations(Contract):
-    """Dina stationer (TKLMOLN-02): stationspaketen som kontot äger i Hubbens Synk."""
+    """Dina stationer (TKLMOLN-02): stationspaketen som kontot äger i Hubbens Synk, och de som
+    andra har delat med det i TrainMeet ID."""
 
     instance: Id | None = Field(default=None, description="Arbetskopian som listan gäller.")
     stations: list[TklCloudStation] = Field(default_factory=list)
     open: Id | None = Field(
         default=None, description="Stationen som är öppen i den här webbläsaren."
     )
+    shared_unknown: bool = Field(
+        default=False, description="TrainMeet ID svarade inte om de delade stationerna."
+    )
+
+
+class TklStationShare(Contract):
+    """Sidan i TrainMeet ID där ägaren delar stationen med en person (KONTO-36)."""
+
+    page: str
 
 
 class TklNewStation(Contract):
@@ -1589,9 +1604,26 @@ class TklPartRouteOut(Contract):
     state: TklPartRequestState | None = None
 
 
+class TklPartWay(Contract):
+    """A shunting route inside the area, which the part sets itself with one press (RANG-01)."""
+
+    start: Name
+    end: Name
+    from_track: Text | None = Field(
+        default=None, description="Spåret eller platsen vägen går från, när den har ett namn."
+    )
+    to_track: Text | None = Field(
+        default=None, description="Spåret eller platsen vägen går till, när den har ett namn."
+    )
+    possible: bool = True
+    reason: Text | None = Field(default=None, description="Varför vägen inte kan läggas nu.")
+    route: int | None = Field(default=None, description="Den lagda vägen, när den ligger.")
+
+
 class TklPartShown(Contract):
     """Ett delställverk (TKL97–TKL103) as both screens show it: the area, the border, the
-    switch streets and the routes out, with the requests, the ring and Fika."""
+    switch streets, the ways inside it and the routes out, with the requests, the ring and
+    Fika."""
 
     id: Id
     name: Text
@@ -1603,6 +1635,9 @@ class TklPartShown(Contract):
     border: list[BorderSwitch] = Field(default_factory=list)
     rules: PartRules = Field(default_factory=PartRules)
     streets: list[TklPartStreet] = Field(default_factory=list)
+    ways: list[TklPartWay] = Field(
+        default_factory=list, description="Växlingsvägarna inne i området (RANG-01)."
+    )
     routes_out: list[TklPartRouteOut] = Field(default_factory=list)
     requests: list[TklPartRequest] = Field(default_factory=list)
     rings: datetime | None = Field(

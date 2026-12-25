@@ -7,7 +7,7 @@
 //   the station answers and keeps the list, through Hubben (#36 del d, FR50, FR51, TKL100).
 // - DelSida, the part's own screen at /del/<id>, on any screen on the station's network behind
 //   the same PIN (TKL102): the station's panel with the part's area active and the rest greyed,
-//   the switch streets and the routes out per end, Lämna, Klart, Grindar, Ring, Tuta, Fika and
+//   the switch streets, the ways inside it and the routes out per end, Lämna, Klart, Grindar, Ring, Tuta, Fika and
 //   Klocka (RANG-04), the train for Klart att skicka, and what was refused and why. Its Stream
 //   Deck panel opens the deck on the screen in the part's role, the shunter's deck Bangård
 //   (#87 del d, SD74).
@@ -16,10 +16,10 @@
 // is what the screen shows (STV-43). The look follows the prototype's box (the reference
 // interlocking with ?roll=rangerare in the specification).
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, Problem, type Connection, type Interlocking, type InterlockingAnswer, type PartCalls, type PartRouteOut, type PartShown, type PartSide, type PartStreet, type PartTrains, type TrackPlan } from "./api";
+import { api, Problem, type Connection, type Interlocking, type InterlockingAnswer, type PartCalls, type PartRouteOut, type PartShown, type PartSide, type PartStreet, type PartTrains, type PartWay, type TrackPlan } from "./api";
 import { DeckPanel } from "./Deck.tsx";
 import { readDeck, saveDeck } from "./deck";
-import { areaOf, atEnd, boxOf, givePress, outPress, partOf, placeLine, readyLine, stepTo } from "./delar";
+import { areaOf, atEnd, boxOf, givePress, outPress, partOf, placeLine, readyLine, stepTo, wayName, wayPress, waysAt } from "./delar";
 import { tone } from "./ljud";
 import { Panelen } from "./Panelen";
 import { screenNumber, skinOf } from "./skal";
@@ -289,8 +289,11 @@ export function DelPanel({ plan, state: raw, part, calls, onState, trains: given
   const give = () => {
     const what = givePress(part);
     if (what.kind === "none") {
-      say("Ingen godkänd väg att lämna tillbaka.", false);
+      say("Ingen väg att lämna tillbaka.", false);
       setGiving(false);
+    } else if (what.kind === "release") {
+      setGiving(false);
+      press(() => calls.release(what.route));
     } else if (what.kind === "return") {
       setGiving(false);
       press(() => calls.giveBack(what.request));
@@ -306,6 +309,14 @@ export function DelPanel({ plan, state: raw, part, calls, onState, trains: given
       setGiving(false);
       press(() => calls.giveBack(what.request));
     } else press(() => calls.request(what.id));
+  };
+  const way = (chosen: PartWay) => {
+    const what = wayPress(chosen, giving);
+    if (what.kind === "say") say(what.text);
+    else if (what.kind === "release") {
+      setGiving(false);
+      press(() => calls.release(what.route));
+    } else press(() => calls.setRoute(what.start, what.end));
   };
   const announce = (chosen: string, call: string | null) => {
     const trimmed = chosen.trim();
@@ -375,6 +386,7 @@ export function DelPanel({ plan, state: raw, part, calls, onState, trains: given
       </section>
       <DelKnappar
         part={part}
+        ways={waysAt(part, panel, side)}
         side={side}
         giving={giving}
         working={working}
@@ -383,6 +395,7 @@ export function DelPanel({ plan, state: raw, part, calls, onState, trains: given
         ready={ready}
         onSide={setSide}
         onStreet={(id) => press(() => calls.street(id))}
+        onWay={way}
         onOut={routeOut}
         onGive={give}
         onDone={() => press(() => calls.done())}
@@ -417,6 +430,7 @@ export function DelPanel({ plan, state: raw, part, calls, onState, trains: given
 
 type KnapparProps = {
   part: PartShown;
+  ways: PartWay[];
   side: PartSide;
   giving: boolean;
   working: boolean;
@@ -425,6 +439,7 @@ type KnapparProps = {
   ready: Set<string>;
   onSide: (side: PartSide) => void;
   onStreet: (id: string) => void;
+  onWay: (way: PartWay) => void;
   onOut: (out: PartRouteOut) => void;
   onGive: () => void;
   onDone: () => void;
@@ -438,10 +453,10 @@ type KnapparProps = {
 };
 
 /** The part's buttons, without state of their own (RANG-01–RANG-04, TKL108, TKL122): the end,
- * the switch streets and the routes out at it, Lämna, Klart, Grindar, Ring, Tuta, Fika and
+ * the switch streets, the ways inside the area and the routes out at it, Lämna, Klart, Grindar, Ring, Tuta, Fika and
  * Klocka, the trains for Klart att skicka, and what was refused and why. */
 export function DelKnappar(props: KnapparProps) {
-  const { part, side, giving, working, trains, number, ready } = props;
+  const { part, ways, side, giving, working, trains, number, ready } = props;
   const streets = atEnd(part.streets ?? [], side);
   const routesOut = atEnd(part.routes_out ?? [], side);
   const refused = part.refused ?? [];
@@ -463,6 +478,16 @@ export function DelKnappar(props: KnapparProps) {
           ))}
         </div>
       </section>
+      {ways.length ? (
+        <section className="del-grupp" aria-labelledby="del-vagar">
+          <h2 id="del-vagar">Växlingsvägar</h2>
+          <div className="del-rutnat">
+            {ways.map((w) => (
+              <WayButton key={`${w.start} → ${w.end}`} way={w} giving={giving} working={working} onPress={() => props.onWay(w)} />
+            ))}
+          </div>
+        </section>
+      ) : null}
       <section className="del-grupp" aria-labelledby="del-ut">
         <h2 id="del-ut">Begär väg ut</h2>
         <div className="del-rutnat">
@@ -547,6 +572,18 @@ function StreetButton({ street, working, onPress }: { street: PartStreet; workin
     <button type="button" className={`del-knapp gata ${state}`} data-street={street.id} title={street.reason ?? `${street.name} mot ${street.track}`} disabled={working} onClick={onPress}>
       <b>{street.track}</b>
       <span className="liten">{street.laid ? "ligger" : street.possible === false ? (street.reason ?? "hindrad") : street.name}</span>
+    </button>
+  );
+}
+
+function WayButton({ way, giving, working, onPress }: { way: PartWay; giving: boolean; working: boolean; onPress: () => void }) {
+  const state = way.route != null ? "ligger" : way.possible === false ? "hindrad" : "ledig";
+  const ends = `${way.start} → ${way.end}`;
+  const under = way.route != null ? (giving ? "tryck: lös ut" : "ligger") : way.possible === false ? (way.reason ?? "hindrad") : ends;
+  return (
+    <button type="button" className={`del-knapp vag ${state}`} data-way={ends} title={way.reason ?? ends} disabled={working} onClick={onPress}>
+      <b>{wayName(way)}</b>
+      <span className="liten">{under}</span>
     </button>
   );
 }
