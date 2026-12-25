@@ -19,8 +19,9 @@ The modes (SD63, SD76) and their pages:
 - Platser: the places (SD66): all of them in columns west to east on the big decks, a row per
   part and half the station per page on the 15 (SD80), a part and then its places on the small
   ones (SD79), and the nearest trains in the keys left over on + XL and Studio (SD84, SD85).
-  Then Favoriter (SD24), the geographic pages of signals and Alla (SD25): they are chosen the
-  same way, a start and then a goal. A station with one line has track keys (SD12).
+  Then Favoriter (SD24), Skivan with the routes over the turntable where the station has one
+  (SD33, TKL72), the geographic pages of signals and Alla (SD25): they are chosen the same way, a
+  start and then a goal. A station with one line has track keys (SD12).
 - Spårplan, from 15 keys or with dials (SD76): Hela stationen, the plan cut in a piece per key
   (SD70), and the cut-out, a square of the plan per key with the pan keys (SD71, SD81).
 
@@ -57,13 +58,15 @@ from contracts.tkl import (
     DeckPan,
     DeckStyle,
     Panel,
+    RouteKind,
     TklDeckGrid,
     TklDeckKey,
     TklDeckPage,
     TklDeckProfile,
+    TklDeckRoute,
 )
 from tkl.deck.places import Geography, geography
-from tkl.stallverk import Plant
+from tkl.stallverk import Plant, Way
 
 K = DeckKeyType
 SMALL: Final = 6
@@ -175,6 +178,7 @@ class Builder:
         cancel: int | None = None,
         fixed: dict[int, TklDeckKey] | None = None,
         part: int | None = None,
+        turntable: str | None = None,
     ) -> int:
         cells: list[TklDeckKey | None] = [None] * self.frame.size
         for role, index in self.frame.fixed.items():
@@ -184,7 +188,15 @@ class Builder:
         for index, key in keys.items():
             cells[index] = key
         self.pages.append(
-            TklDeckPage(name=name, mode=mode, kind=kind, keys=cells, listed=listed, cancel=cancel)
+            TklDeckPage(
+                name=name,
+                mode=mode,
+                kind=kind,
+                keys=cells,
+                listed=listed,
+                cancel=cancel,
+                turntable=turntable,
+            )
         )
         return len(self.pages) - 1
 
@@ -265,6 +277,7 @@ def _built(
     _trains(b)
     _places(b)
     _favourites(b)
+    _turntables(b, plant)
     _signals(b)
     if f.size >= MEDIUM or grid.dials >= 2:
         modes.append(DeckMode.TRACK_PLAN)
@@ -488,6 +501,46 @@ def _part_rows(b: Builder) -> None:
         b.page(name, DeckMode.PLACES, DeckPageKind.PLACES, keys, cancel=b.cancel_at(set(keys)))
 
 
+# --- Skivan (SD33, TKL72) ----------------------------------------------------------------------
+
+
+def _turntables(b: Builder, plant: Plant) -> None:
+    """A page per turntable with a key per route: to it, from it and over it, each in the
+    tracks' order. What does not fit on one page has pages of its own for each."""
+    tables = plant.model.turntables
+    for table in tables:
+        ways = [w for w in plant.preferred() if w.turntable and w.turntable[0] == table.id]
+        if not ways:
+            continue
+        ways.sort(key=lambda w: (_natural_key(w.start), _natural_key(w.end), w.kind.value))
+        to = [w for w in ways if w.end == table.id]
+        out = [w for w in ways if w.start == table.id]
+        over = [w for w in ways if table.id not in (w.start, w.end)]
+        word = "skivan" if len(tables) == 1 else table.id
+        paged = len(ways) > len(b.frame.area)
+        if paged:
+            groups = [(f"Till {word}", to), (f"Från {word}", out), (f"Över {word}", over)]
+        else:
+            groups = [(word[:1].upper() + word[1:], [*to, *out, *over])]
+        area, extra = _slots(b.frame, paged)
+        for name, group in groups:
+            pieces = [group[i : i + len(area)] for i in range(0, len(group), len(area))]
+            for n, piece in enumerate(pieces, start=1):
+                keys = {i: _way_key(w) for i, w in zip(area, piece, strict=False)}
+                b.page(
+                    name if len(pieces) == 1 else f"{name} {n}",
+                    DeckMode.PLACES,
+                    DeckPageKind.TURNTABLE,
+                    {**extra, **keys},
+                    turntable=table.id,
+                )
+
+
+def _way_key(way: Way) -> TklDeckKey:
+    route = TklDeckRoute(start=way.start, end=way.end, kind=RouteKind(way.kind.value))
+    return TklDeckKey(type=K.ROUTE, route=route)
+
+
 # --- The geographic pages and Alla (SD25, SD73) ------------------------------------------------
 
 
@@ -621,8 +674,18 @@ def cut_size(page: TklDeckPage) -> tuple[int, int]:
 
 # --- Bangård, the shunter's deck (#87 del d, SD60, SD61, SD74, SD86, SD87) -------------------
 
-YARD_DIALS: Final = [DeckDial.REQUEST, DeckDial.STREET, DeckDial.READY, DeckDial.PAGE]
-"""What the dials do in Bangård (SD87): on + the first chooses the route out to request."""
+YARD_DIALS: Final = [
+    DeckDial.REQUEST,
+    DeckDial.READY,
+    DeckDial.RING,
+    DeckDial.ROUTE,
+    DeckDial.STREET,
+    DeckDial.PAGE,
+]
+"""What the dials do in Bangård (SD83, SD87): the request, the train, ring and the laid route on
++ and + XL, and then the street and the page on + XL."""
+ON_DIALS: Final = {"ready": DeckDial.READY, "ring": DeckDial.RING}
+"""What a dial does as well as a key: on + the key is left out rather than put on a page more."""
 YARD_ROW: Final = {
     "arrived": "end",
     "release": "give_back",
@@ -876,7 +939,8 @@ def _yard_drawn(b: Builder, y: _Yard, fixed: dict[int, TklDeckKey]) -> None:
 def _yard_small(b: Builder, y: _Yard, fixed: dict[int, TklDeckKey], with_end: bool) -> None:
     """Mini, Neo and + (SD87): Ände and the tracks on Spår; the routes out on Begäran, which on
     Mini is opened by Begär and on + is a dial; the train key, Lämna, Klart and Ring where there
-    is room, else on Mer."""
+    is room, else on Mer. On + the train and Ring are dials too: their keys come last, and only
+    where there is room."""
     f = b.frame
     area = f.area
     mini = f.style == DeckStyle.NEXT
@@ -900,7 +964,8 @@ def _yard_small(b: Builder, y: _Yard, fixed: dict[int, TklDeckKey], with_end: bo
     if not mini:
         planned += [(name, piece, "outs") for name, piece in named]
     rest: list[TklDeckKey] = []
-    for role in y.tools:
+    turned = {r for r, what in ON_DIALS.items() if what in YARD_DIALS[: f.grid.dials]}
+    for role in sorted(y.tools, key=lambda r: r in turned):
         key = _role_key(role)
         wanted = ["outs", "tracks"] if role == "give_back" else ["tracks", "outs"]
         target = next(
@@ -909,7 +974,7 @@ def _yard_small(b: Builder, y: _Yard, fixed: dict[int, TklDeckKey], with_end: bo
         )
         if target is not None:
             target[1].append(key)
-        else:
+        elif role not in turned:
             rest.append(key)
     more = [TklDeckKey(type=K.ACTION, action=DeckAction.REQUESTS)] if mini and outs else []
     more += rest + [_role_key(r) for r in y.extras]

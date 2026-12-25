@@ -8351,6 +8351,19 @@
             "default": null,
             "description": "Varför ett godkännande inte gick att göra än, i ställverkets egna ord: begäran väntar, och den som fjärrstyr kan neka den eller godkänna den igen.",
             "title": "Note"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "När delen begärde den, som för PartRing.",
+            "title": "Since"
           }
         },
         "required": [
@@ -12257,6 +12270,19 @@
             "default": null,
             "description": "Varför ett godkännande inte gick att göra än, i ställverkets egna ord: begäran väntar, och den som fjärrstyr kan neka den eller godkänna den igen.",
             "title": "Note"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "När delen begärde den, som för PartRing.",
+            "title": "Since"
           }
         },
         "required": [
@@ -28784,6 +28810,16 @@
         "title": "ExitSignalAspect",
         "type": "string"
       },
+      "trainmeet.tkl-1.interlocking.ObjectKind": {
+        "description": "What Koppla in connects: a switch part, a signal or a track circuit.",
+        "enum": [
+          "switch",
+          "signal",
+          "track_circuit"
+        ],
+        "title": "ObjectKind",
+        "type": "string"
+      },
       "trainmeet.tkl-1.interlocking.PanelFunctionType": {
         "description": "The panel functions' catalogue. New functions are added here for all (STD-19).",
         "enum": [
@@ -28971,6 +29007,41 @@
         "title": "TklExitShown",
         "type": "object"
       },
+      "trainmeet.tkl-1.interlocking.TklFault": {
+        "additionalProperties": true,
+        "description": "A switch or a signal that shows something else than TKL has ordered (SD15).",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/trainmeet.tkl-1.interlocking.ObjectKind"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          },
+          "since": {
+            "description": "När det började.",
+            "format": "date-time",
+            "title": "Since",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "text",
+          "since"
+        ],
+        "title": "TklFault",
+        "type": "object"
+      },
       "trainmeet.tkl-1.interlocking.TklField": {
         "additionalProperties": true,
         "description": "Ställverket på nivå 3 med LocoNet: what the layout has reported, and what TKL has\nordered. Unknown is None: nothing counts as free or in place until it is reported.",
@@ -29084,6 +29155,14 @@
             },
             "title": "Dropping",
             "type": "object"
+          },
+          "faults": {
+            "description": "Växlar och signaler som i sex sekunder har visat något annat än TKL har beordrat. En väg som hålls av sin växel säger det själv.",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.tkl-1.interlocking.TklFault"
+            },
+            "title": "Faults",
+            "type": "array"
           }
         },
         "required": [
@@ -29630,6 +29709,19 @@
             ],
             "default": null,
             "title": "Answered"
+          },
+          "shown": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Visa i panelen från ett Stream Deck (SD16): panelerna markerar vägen en stund när den ändras.",
+            "title": "Shown"
           }
         },
         "required": [
@@ -30793,6 +30885,16 @@
         "title": "ExitSignalAspect",
         "type": "string"
       },
+      "trainmeet.tkl-1.interlocking-answer.ObjectKind": {
+        "description": "What Koppla in connects: a switch part, a signal or a track circuit.",
+        "enum": [
+          "switch",
+          "signal",
+          "track_circuit"
+        ],
+        "title": "ObjectKind",
+        "type": "string"
+      },
       "trainmeet.tkl-1.interlocking-answer.PanelFunctionType": {
         "description": "The panel functions' catalogue. New functions are added here for all (STD-19).",
         "enum": [
@@ -30980,6 +31082,41 @@
         "title": "TklExitShown",
         "type": "object"
       },
+      "trainmeet.tkl-1.interlocking-answer.TklFault": {
+        "additionalProperties": true,
+        "description": "A switch or a signal that shows something else than TKL has ordered (SD15).",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/trainmeet.tkl-1.interlocking-answer.ObjectKind"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          },
+          "since": {
+            "description": "När det började.",
+            "format": "date-time",
+            "title": "Since",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "text",
+          "since"
+        ],
+        "title": "TklFault",
+        "type": "object"
+      },
       "trainmeet.tkl-1.interlocking-answer.TklField": {
         "additionalProperties": true,
         "description": "Ställverket på nivå 3 med LocoNet: what the layout has reported, and what TKL has\nordered. Unknown is None: nothing counts as free or in place until it is reported.",
@@ -31093,6 +31230,14 @@
             },
             "title": "Dropping",
             "type": "object"
+          },
+          "faults": {
+            "description": "Växlar och signaler som i sex sekunder har visat något annat än TKL har beordrat. En väg som hålls av sin växel säger det själv.",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.tkl-1.interlocking-answer.TklFault"
+            },
+            "title": "Faults",
+            "type": "array"
           }
         },
         "required": [
@@ -31878,6 +32023,19 @@
             ],
             "default": null,
             "title": "Answered"
+          },
+          "shown": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Visa i panelen från ett Stream Deck (SD16): panelerna markerar vägen en stund när den ändras.",
+            "title": "Shown"
           }
         },
         "required": [
@@ -35784,7 +35942,8 @@
           "signal",
           "begar",
           "gata",
-          "klart-tag"
+          "klart-tag",
+          "ring"
         ],
         "title": "DeckDial",
         "type": "string"
@@ -35860,6 +36019,7 @@
           "del",
           "signaler",
           "alla",
+          "skivan",
           "hela",
           "utsnitt",
           "egen",
@@ -36340,6 +36500,20 @@
             "default": null,
             "description": "Delen sidan visar (SD79).",
             "title": "Part"
+          },
+          "turntable": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Vändskivan sidan gäller; ratten för spår vrider den (SKIVAN, SD33).",
+            "title": "Turntable"
           }
         },
         "required": [
@@ -36949,6 +37123,13 @@
             "title": "Small",
             "type": "string"
           },
+          "kind": {
+            "default": "",
+            "description": "Tågslaget på tågknappen (SD7).",
+            "maxLength": 60,
+            "title": "Kind",
+            "type": "string"
+          },
           "bg": {
             "default": "#0d0f11",
             "pattern": "^#[0-9a-f]{6}$",
@@ -37102,7 +37283,7 @@
           "label": {
             "default": "",
             "description": "För skärmläsare: vad knappen är.",
-            "maxLength": 60,
+            "maxLength": 200,
             "title": "Label",
             "type": "string"
           }
@@ -38224,6 +38405,7 @@
           "del",
           "signaler",
           "alla",
+          "skivan",
           "hela",
           "utsnitt",
           "egen",
@@ -38963,7 +39145,8 @@
           "signal",
           "begar",
           "gata",
-          "klart-tag"
+          "klart-tag",
+          "ring"
         ],
         "title": "DeckDial",
         "type": "string"
@@ -39039,6 +39222,7 @@
           "del",
           "signaler",
           "alla",
+          "skivan",
           "hela",
           "utsnitt",
           "egen",
@@ -39455,6 +39639,13 @@
             "title": "Small",
             "type": "string"
           },
+          "kind": {
+            "default": "",
+            "description": "Tågslaget på tågknappen (SD7).",
+            "maxLength": 60,
+            "title": "Kind",
+            "type": "string"
+          },
           "bg": {
             "default": "#0d0f11",
             "pattern": "^#[0-9a-f]{6}$",
@@ -39608,7 +39799,7 @@
           "label": {
             "default": "",
             "description": "För skärmläsare: vad knappen är.",
-            "maxLength": 60,
+            "maxLength": 200,
             "title": "Label",
             "type": "string"
           }
@@ -40047,6 +40238,20 @@
             "default": null,
             "description": "Delen sidan visar (SD79).",
             "title": "Part"
+          },
+          "turntable": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Vändskivan sidan gäller; ratten för spår vrider den (SKIVAN, SD33).",
+            "title": "Turntable"
           }
         },
         "required": [
@@ -41884,6 +42089,7 @@
           "del",
           "signaler",
           "alla",
+          "skivan",
           "hela",
           "utsnitt",
           "egen",
@@ -42607,6 +42813,7 @@
           "del",
           "signaler",
           "alla",
+          "skivan",
           "hela",
           "utsnitt",
           "egen",
@@ -45097,6 +45304,19 @@
             "default": null,
             "description": "Varför ett godkännande inte gick att göra än, i ställverkets egna ord: begäran väntar, och den som fjärrstyr kan neka den eller godkänna den igen.",
             "title": "Note"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "När delen begärde den, som för PartRing.",
+            "title": "Since"
           }
         },
         "required": [

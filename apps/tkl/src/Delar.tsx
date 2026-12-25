@@ -29,7 +29,14 @@ import "./delar.css";
 
 type Work = () => Promise<InterlockingAnswer>;
 
-type BoxProps = { state: Interlocking; say: Say; working: boolean; onWork: (work: Work) => void };
+type BoxProps = {
+  state: Interlocking;
+  say: Say;
+  working: boolean;
+  onWork: (work: Work) => void;
+  /** The request a Stream Deck has asked the panels to show (SD16). */
+  pointed?: number | null;
+};
 
 /** The parts' driftplatser in Hubben, one small line each: "Väntar på trafikledningen",
  * "Nekad" (#87 del b, TRAFIK-35). Nothing for a part that is no driftplats of its own. */
@@ -54,7 +61,7 @@ export function PartBox(props: BoxProps) {
 }
 
 /** The box itself, without state of its own: the dragged train comes from PartBox. */
-export function PartBoxView({ state, say, working: busy, onWork, dragged, onDrag }: BoxProps & { dragged: string | null; onDrag: (number: string | null) => void }) {
+export function PartBoxView({ state, say, working: busy, onWork, pointed = null, dragged, onDrag }: BoxProps & { dragged: string | null; onDrag: (number: string | null) => void }) {
   const box = boxOf(state);
   if (!box.asking.length && !box.ringing.length && !box.fika.length && !box.ready.length) return null;
   // Read-only while remote-controlled: the interlocking says no to the box, so it never asks.
@@ -68,7 +75,7 @@ export function PartBoxView({ state, say, working: busy, onWork, dragged, onDrag
         </p>
       ) : null}
       {box.asking.map(({ part, request }) => (
-        <div key={request.id} className="del-rad begaran" data-request={request.id}>
+        <div key={request.id} className={`del-rad begaran${pointed === request.id ? " visad" : ""}`} data-request={request.id}>
           <span>
             {say("partAsks", { part: part.name })} <b>{request.said}</b> · <span className="tm-mono">{routeName(request)}</span>
           </span>

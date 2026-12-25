@@ -482,6 +482,9 @@ class PartRequest(Contract):
         description="Varför ett godkännande inte gick att göra än, i ställverkets egna ord: "
         "begäran väntar, och den som fjärrstyr kan neka den eller godkänna den igen.",
     )
+    since: datetime | None = Field(
+        default_factory=lambda: None, description="När delen begärde den, som för PartRing."
+    )
 
 
 class PartRing(Contract):

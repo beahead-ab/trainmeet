@@ -34,6 +34,8 @@ type Props = {
   choice?: Choice | null;
   /** The set route chosen for the buttons: its start gets a white ring. */
   chosen?: { id: number; start: string } | null;
+  /** Visa i panelen from a Stream Deck (SD16): the ends of the route a part has asked for. */
+  pointed?: { start: string; end: string } | null;
   /** The panel's share of the screen (STV-05): at most this high, as wide as it may be. */
   height?: string;
   onPoint?: (name: string) => void;
@@ -76,7 +78,7 @@ const unit = (v: Cell): Cell => {
 /** The arrow's colours (FR33): as in the remote picture, the same in every skin. */
 export const ARROW = { red: "#e02020", green: "#18c018" } as const;
 
-export function Panelen({ panel, soft, drawn, skin, say, title, sample, choice = null, chosen = null, height, onPoint, onToggle, onSwitch, onRoute, onButton, onTable, owner = null, area = null, arrows = {} }: Props) {
+export function Panelen({ panel, soft, drawn, skin, say, title, sample, choice = null, chosen = null, pointed = null, height, onPoint, onToggle, onSwitch, onRoute, onButton, onTable, owner = null, area = null, arrows = {} }: Props) {
   const outside = (piece: string) => !!area && !area.pieces.has(piece);
   const signalOutside = (name: string) => !!area && !area.signals.has(name);
   const switchOutside = (parts: string[]) => !!area && !parts.some((p) => area.switches.has(p));
@@ -700,6 +702,12 @@ export function Panelen({ panel, soft, drawn, skin, say, title, sample, choice =
               </circle>
             );
           })}
+          {pointed
+            ? [pointed.start, pointed.end].map((name) => {
+                const spot = at(name);
+                return spot ? <circle key={name} className="visad" data-pointed={name} cx={px(spot)[0]} cy={px(spot)[1]} r={1.35 * u} stroke={skin.rings.shunting} strokeWidth={0.3 * u} /> : null;
+              })
+            : null}
           {chosen && chosenAt ? <circle data-chosen={chosen.start} cx={px(chosenAt)[0]} cy={px(chosenAt)[1]} r={1.05 * u} stroke={skin.rings.chosen} strokeWidth={0.1 * u} /> : null}
           {choice && start ? (
             <circle data-start={choice.start} data-kind={choice.kind} cx={px(start)[0]} cy={px(start)[1]} r={1.05 * u} stroke={choice.kind === "shunting" ? skin.rings.shunting : skin.rings.train} strokeWidth={0.22 * u} />

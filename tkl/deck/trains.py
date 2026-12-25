@@ -64,7 +64,8 @@ class Turn:
     number: str
     step: Step
     call: station.CallHere | None = None
-    kind: str | None = None
+    kind: str = ""
+    """Tågslaget (SD7), without the number: the key has that."""
     time: str = ""
     origin: str | None = None
     """The place it comes in at: an exit."""
@@ -94,18 +95,6 @@ class Line:
     coming: str | None
     left: str | None
     ask_for: station.CallHere | None
-
-
-@dataclass(frozen=True)
-class Case:
-    """Something waiting on the alarm key (SD15): a neighbour's question, or a fault."""
-
-    kind: str
-    """"clearance" or "fault"."""
-    top: str
-    text: str
-    under: str
-    clearance: station.Clearance | None = None
 
 
 @dataclass(frozen=True)
@@ -218,7 +207,7 @@ def _turns(
             number=call.train_number,
             step=Step.WAITING,
             call=call,
-            kind=call.train_label or call.train_type,
+            kind=_kind(call),
             time=_time(call),
             origin=origin,
             goal=goal,
@@ -243,6 +232,14 @@ def _turns(
         else:
             found.append((3, base.time, base))
     return [t for _, _, t in sorted(found, key=lambda f: (f[0], f[1]))]
+
+
+def _kind(call: station.CallHere | None) -> str:
+    if call is None:
+        return ""
+    if call.train_type:
+        return call.train_type
+    return (call.train_label or "").replace(call.train_number, "").strip()
 
 
 def _time(call: station.CallHere | None) -> str:
@@ -283,7 +280,7 @@ def _in_interlocking(
         number=number,
         step=Step.WAITING,
         call=call,
-        kind=(call.train_label or call.train_type) if call else None,
+        kind=_kind(call),
         time=_time(call),
         goal=goal,
         planned=planned,
@@ -364,32 +361,6 @@ def lines(snapshot: station.Snapshot | None, plant: Plant, geo: Geography) -> li
                 ask_for=ask_for,
             )
         )
-    return found
-
-
-def cases(state: TklInterlocking, snapshot: station.Snapshot | None) -> list[Case]:
-    """What waits on the alarm key, the oldest first (SD15): the neighbours' clearance
-    questions and the faults. A train at the signal is on its train key, not here."""
-    found: list[Case] = []
-    if snapshot is not None:
-        here = snapshot.place.place
-        for c in sorted(snapshot.clearances, key=lambda c: c.requested_at):
-            if c.to_place == here and c.status == station.ClearanceStatus.WAITING:
-                neighbour = next((n for n in snapshot.neighbours if n.place == c.from_place), None)
-                found.append(
-                    Case(
-                        kind="clearance",
-                        top="klarering",
-                        text=neighbour.code if neighbour else c.from_place,
-                        under=f"frågar: {c.train_number}",
-                        clearance=c,
-                    )
-                )
-    if state.problem:
-        found.append(Case(kind="fault", top="Fel", text="Ställverket", under=state.problem))
-    for route in state.routes:
-        if route.held:
-            found.append(Case(kind="fault", top="Fel", text=route.start, under=route.held))
     return found
 
 
