@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { InstructionText } from "@trainmeet/hubben";
 import { idLoginAddress, LEVELS, refKey, trainsOf, type DriverState, type Instructions, type Level } from "./api";
 import { shrinkPhoto } from "./photo";
@@ -11,6 +11,47 @@ import { Avatar, chooseWithArrow, Icon, PageHead, Problem } from "./ui";
 // the service, Paus or Inväntar start, the reminders, the level, the language and the theme, the
 // general instructions, and leaving the meet. A driver without an account stays on the phone as
 // long as the meet runs (LOK-41).
+
+// Changing between the switch and Hämta kartvalet replaces a control and
+// changes the height of the card. Remember the focus just before removal.
+function useMapChoiceFocus({ mapFeedback, busy }: LokState) {
+  const control = useRef<HTMLElement | null>(null);
+  const before = useRef<{ target: HTMLElement; replace: boolean; visible: boolean } | null>(null);
+  const start = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    start.current = busy ? window.scrollY : null;
+  }, [busy]);
+  const bind = useCallback((node: HTMLElement | null) => {
+    control.current = node;
+    if (!node) return;
+    return () => {
+      control.current = null;
+      const target = document.activeElement;
+      if (!(target instanceof HTMLElement) || !node.closest(".lok-min-sida")?.contains(target)) return;
+      const box = target.getBoundingClientRect();
+      const top = document.querySelector(".tm-sidhuvud")?.getBoundingClientRect().bottom ?? 0;
+      const menu = document.querySelector(".tm-bottenmeny")?.getBoundingClientRect();
+      const bottom = menu?.height ? menu.top : window.innerHeight;
+      // Respect a driver who has scrolled away while waiting. Someone
+      // who tabbed to another control may still need it kept in view.
+      const scrolled = target === node && start.current !== null && start.current !== window.scrollY;
+      before.current = { target, replace: target === node, visible: !scrolled && box.bottom > top && box.top < bottom };
+    };
+  }, []);
+  useLayoutEffect(() => {
+    const prior = before.current;
+    before.current = null;
+    if (!prior || !control.current) return;
+    const target = prior.replace ? control.current : prior.target;
+    if (prior.replace && document.activeElement === document.body) target.focus({ preventScroll: true });
+    if (prior.visible && document.activeElement === target) {
+      target.scrollIntoView({ block: "nearest", behavior: "instant" });
+      // The first reply can be followed immediately by a fresh read.
+      if (start.current !== null) start.current = window.scrollY;
+    }
+  }, [mapFeedback]);
+  return bind;
+}
 
 export function JagTab({ lok, state }: { lok: Lok; state: LokState }) {
   const text = driverText(state);
@@ -25,6 +66,7 @@ export function JagTab({ lok, state }: { lok: Lok; state: LokState }) {
   }, [editing]);
   const [photoProblem, setPhotoProblem] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false);
+  const mapChoice = useMapChoiceFocus(state);
   if (!me) return null;
   const driver = me.driver;
   const service = me.service;
@@ -170,16 +212,20 @@ export function JagTab({ lok, state }: { lok: Lok; state: LokState }) {
                 {state.mapFeedback === "unknown" ? (
                   <>
                     <strong>{text.showOnMap}</strong>
-                    <p className="lok-varning" role="alert">{text.mapUncertain}</p>
-                    <button type="button" className="lok-knapp mjuk" disabled={state.busy}
-                      onClick={() => void lok.readMapChoice()}>{text.readMapChoice}</button>
+                    <p id="lok-kartfel" className="lok-varning" role="alert">{text.mapUncertain}</p>
+                    <button ref={mapChoice} type="button" className="lok-knapp mjuk" aria-describedby="lok-kartfel"
+                      aria-disabled={state.busy} onClick={() => {
+                        if (!state.busy) void lok.readMapChoice();
+                      }}>{text.readMapChoice}</button>
                   </>
                 ) : (
                   <label className="lok-vaxel">
                     <span>{text.showOnMap}</span>
-                    <input type="checkbox" role="switch" aria-describedby="lok-kartval"
-                      checked={me.show_on_map} disabled={state.busy}
-                      onChange={event => void lok.profile({ show_on_map: event.target.checked })} />
+                    <input ref={mapChoice} type="checkbox" role="switch" aria-describedby="lok-kartval"
+                      checked={me.show_on_map} aria-disabled={state.busy}
+                      onChange={event => {
+                        if (!state.busy) void lok.profile({ show_on_map: event.target.checked });
+                      }} />
                   </label>
                 )}
                 {state.mapFeedback === "reread" && <p role="status" className="lok-upplysning">{text.mapRead}</p>}
