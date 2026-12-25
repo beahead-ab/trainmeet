@@ -33,6 +33,7 @@
 // utgivaren och utdraget per fält, och att belägget inte längre stämmer med det ändrade värdet
 // (CAT-170). C godkänner, och B ser sökningens 24 tokens komma tillbaka (CAT-172).
 import { chromium } from "playwright-core";
+import { testConnection } from "./kontakt.mjs";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
@@ -860,6 +861,7 @@ async function main() {
       // A no from Catalog is part of the test (422 for Godkänn alla); anything else is not.
       if (message.type() === "error" && !message.text().startsWith("Failed to load resource")) problems.push(`Konsolen: ${message.text()}`);
     });
+    await testConnection(browser, BASE, screenshot);
     await singlePhoto(page);
     await batch(page);
     await files(page);

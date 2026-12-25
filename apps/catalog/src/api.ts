@@ -138,8 +138,8 @@ export class ApiError extends Error {
 }
 
 /** A form, such as a reading's photos, goes as the browser builds it; anything else as JSON. */
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const init: RequestInit = { method, credentials: "same-origin", headers: { Accept: "application/json" } };
+async function call<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  const init: RequestInit = { method, credentials: "same-origin", headers: { Accept: "application/json" }, signal };
   if (body instanceof FormData) {
     init.body = body;
   } else if (body !== undefined) {
@@ -283,10 +283,10 @@ export function idLoginHref(next: string, language: string): string {
 }
 
 export const api = {
-  version: () => call<CatalogVersion>("GET", "/api/version"),
-  session: () => call<Session>("GET", "/api/catalog/1/session"),
+  version: (signal?: AbortSignal) => call<CatalogVersion>("GET", "/api/version", undefined, signal),
+  session: (signal?: AbortSignal) => call<Session>("GET", "/api/catalog/1/session", undefined, signal),
   fleets: () => call<FleetChoice[]>("GET", "/api/catalog/1/fleets"),
-  logOut: () => call<Session>("DELETE", "/api/catalog/1/session"),
+  logOut: (signal?: AbortSignal) => call<Session>("DELETE", "/api/catalog/1/session", undefined, signal),
   trialAccounts: () => call<Account[]>("GET", "/api/catalog/1/trial/accounts"),
   trialLogIn: (login: TrialLogin) => call<Session>("POST", "/api/catalog/1/trial/login", login),
   vehicles: (filters: Filters = {}) => call<VehicleList>("GET", inFleet(V + query(filters))),
