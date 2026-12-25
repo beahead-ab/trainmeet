@@ -497,6 +497,25 @@ def test_a_route_is_locked_refused_or_not_answered(remote: tuple[TestClient, Pre
     assert locked_at(picture(client), NEXT) == ["11-1", "13-2"]
 
 
+def test_the_remote_picture_switches_an_automat_and_answers_a_local_area(
+    remote: tuple[TestClient, PretendHub],
+) -> None:
+    """FR20, FR23, FR25: from the fjärrbild TKL sends automat.set, local_release.response and
+    local_release.end; Hubben's answer is what counts."""
+    client, hub = remote
+    hub.offers = {NEXT: 50}
+    command(client, NEXT, "place.offer.answer", accept=True)
+    assert command(client, NEXT, "automat.set", code="A3", on=True).status == "accepted"
+    assert hub.commands[-1].action == "automat.set"
+    assert hub.commands[-1].payload == {"code": "A3", "on": True}
+    assert (
+        command(client, NEXT, "local_release.response", code="L1", give=True).status == "accepted"
+    )
+    assert hub.commands[-1].payload == {"code": "L1", "give": True}
+    assert command(client, NEXT, "local_release.end", code="L1").status == "accepted"
+    assert hub.commands[-1].action == "local_release.end"
+
+
 def test_ta_bort_cancels_a_route(remote: tuple[TestClient, PretendHub]) -> None:
     """Ta bort is route.cancel with the request's id; the station releases the route, and the
     picture shows that only when the station reports it."""

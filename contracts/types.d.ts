@@ -7934,6 +7934,23 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * LocalRequestHere
+         * @description A local area the people on the station have asked for and not yet been answered (FR20).
+         */
+        "trainmeet.station-1.overview.LocalRequestHere": {
+            /** Code */
+            code: string;
+            /**
+             * All Day
+             * @default false
+             */
+            all_day: boolean;
+            /** Asked At */
+            asked_at: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * LockedRoute
          * @description A catalogue route the station's interlocking holds locked. It stays until the train has
          *     gone, also when the station is taken back (FR15).
@@ -8115,6 +8132,11 @@ export interface components {
             trains?: components["schemas"]["trainmeet.station-1.overview.TrainOnTrack"][];
             /** Sections */
             sections?: components["schemas"]["trainmeet.station-1.overview.SectionOverview"][];
+            /**
+             * Local Requests
+             * @description Lokala områden stationen har bett om, utan svar än (FR20).
+             */
+            local_requests?: components["schemas"]["trainmeet.station-1.overview.LocalRequestHere"][];
         } & {
             [key: string]: unknown;
         };
@@ -34312,6 +34334,11 @@ export interface components {
             trains?: components["schemas"]["trainmeet.sync-1.relay-answer.TrainOnTrack"][];
             /** Sections */
             sections?: components["schemas"]["trainmeet.sync-1.relay-answer.SectionOverview"][];
+            /**
+             * Local Requests
+             * @description Lokala områden stationen har bett om, utan svar än (FR20).
+             */
+            local_requests?: components["schemas"]["trainmeet.sync-1.relay-answer.LocalRequestHere"][];
         } & {
             [key: string]: unknown;
         };
