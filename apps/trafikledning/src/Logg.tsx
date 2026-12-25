@@ -489,14 +489,14 @@ export function TellurianLog({ entries: given, run }: { entries?: TellurianLogEn
   }, [given, run]);
   return (
     <section id="tellurian-logg" aria-labelledby="tellurian-logg-rubrik">
-      <h2 id="tellurian-logg-rubrik">{t("Tellurian i skugga")}</h2>
-      <p className="liten">{t("Det Tellurian Dispatch ändrade, nyast först. Inget av det påverkar Drift.")}</p>
+      <h2 id="tellurian-logg-rubrik">{t("Annan trafikledning i skugga")}</h2>
+      <p className="liten">{t("Ändringar i den andra trafikledningen, nyast först. Inget av det påverkar Drift.")}</p>
       <div className="ram">
         <table className="tabell">
           <thead>
             <tr>
               <th>{t("Tid")}</th>
-              <th>{t("Hos Tellurian")}</th>
+              <th>{t("Annan trafikledning")}</th>
             </tr>
           </thead>
           <tbody>
@@ -510,7 +510,7 @@ export function TellurianLog({ entries: given, run }: { entries?: TellurianLogEn
             ) : (
               <tr>
                 <td colSpan={2} className="liten">
-                  {t("Inget har ändrats hos Tellurian än.")}
+                  {t("Inget har ändrats i den andra trafikledningen än.")}
                 </td>
               </tr>
             )}

@@ -436,7 +436,7 @@ describe("Tellurian Dispatch i skugga (IMPORT-06, IMPORT-34)", () => {
     problem: null,
     sections: [
       { from_code: "Nby", to_code: "Ån", section: "nby-asn", train: "Pt 101", train_number: "101", state: "Accepted", drift: "approved", differs: false, note: null },
-      { from_code: "Ån", to_code: "Mlå", section: "asn-mla", train: "Pt 103", train_number: "103", state: "Requested", drift: "approved", differs: true, note: "Tellurian: begärd, Drift: klar." },
+      { from_code: "Ån", to_code: "Mlå", section: "asn-mla", train: "Pt 103", train_number: "103", state: "Requested", drift: "approved", differs: true, note: "Annan trafikledning: begärd, Drift: klar." },
     ],
     differences: 1,
     unmatched: ["Sjv"],
@@ -445,14 +445,14 @@ describe("Tellurian Dispatch i skugga (IMPORT-06, IMPORT-34)", () => {
 
   it("shows Tellurian's clearances beside Drift's in Nu, with what differs marked", () => {
     const html = renderToStaticMarkup(<NuPage admin={false} now={shadowed} clients={[]} choices={meetChoices([])} asked={null} automation={null} />);
-    expect(html).toContain("Tellurian Dispatch i skugga · simulerad");
-    expect(html).toContain("TrainMeet klarerar. Tellurian läses bredvid · 1 skillnad mot Drift.");
-    expect(html).toMatch(/<tr class="skiljer"><td>103<\/td><td>Ån–Mlå<\/td><td>begärd<\/td><td>klar<span class="liten"> · Tellurian: begärd, Drift: klar.<\/span><\/td><\/tr>/);
-    expect(html).toContain("Saknas hos Tellurian: Sjv.");
-    const lost = renderToStaticMarkup(<NuPage admin={false} now={{ ...shadowed, tellurian: { ...shadow, contact: "lost", problem: "Tellurian svarar inte." } } as Now} clients={[]} choices={meetChoices([])} asked={null} automation={null} />);
+    expect(html).toContain("Annan trafikledning i skugga · simulerad");
+    expect(html).toContain("TrainMeet klarerar. Den andra trafikledningen läses bredvid · 1 skillnad mot Drift.");
+    expect(html).toMatch(/<tr class="skiljer"><td>103<\/td><td>Ån–Mlå<\/td><td>begärd<\/td><td>klar<span class="liten"> · Annan trafikledning: begärd, Drift: klar.<\/span><\/td><\/tr>/);
+    expect(html).toContain("Saknas i den andra trafikledningen: Sjv.");
+    const lost = renderToStaticMarkup(<NuPage admin={false} now={{ ...shadowed, tellurian: { ...shadow, contact: "lost", problem: "Den andra trafikledningen svarar inte." } } as Now} clients={[]} choices={meetChoices([])} asked={null} automation={null} />);
     expect(lost).toContain("ingen kontakt sedan");
-    expect(lost).toContain("Tellurian svarar inte.");
-    expect(renderToStaticMarkup(<NuPage admin={false} now={now} clients={[]} choices={meetChoices([])} asked={null} automation={null} />)).not.toContain("Tellurian");
+    expect(lost).toContain("Den andra trafikledningen svarar inte.");
+    expect(renderToStaticMarkup(<NuPage admin={false} now={now} clients={[]} choices={meetChoices([])} asked={null} automation={null} />)).not.toContain("Annan trafikledning");
   });
 
   it("is off by default, and offers the simulator in the test environment", () => {
@@ -461,6 +461,10 @@ describe("Tellurian Dispatch i skugga (IMPORT-06, IMPORT-34)", () => {
     expect(html.match(/<input[^>]*value="off"[^>]*>/)?.[0]).toContain('checked=""');
     expect(heaps(now)[1]?.items.map(([id]) => id)).toContain("tellurian");
     const on = renderToStaticMarkup(<TellurianDispatch admin now={now} initial={{ ...settings, mode: "shadow", address: "http://127.0.0.1:8765", test_instance: true }} />);
+    expect(heaps(now)[1]?.items).toContainEqual(["tellurian", "Annan trafikledning"]);
+    expect(on).toContain("Annan trafikledning");
+    expect(on).toContain("Ingen klarering skickas tillbaka.");
+    expect(on).not.toContain("Tellurian");
     expect(on).toContain("Använd simulatorn i testmiljön");
     expect(on).toContain('value="http://127.0.0.1:8765"');
   });
@@ -482,7 +486,7 @@ describe("Tellurian Dispatch i skugga (IMPORT-06, IMPORT-34)", () => {
 
   it("lists what Tellurian changed in Logg, beside Drift's own log", () => {
     const html = renderToStaticMarkup(<TellurianLog entries={[{ at: "2026-11-18T05:00:00Z", clock: "06:12", text: "103 Ån–Mlå: begärd", differs: true }]} />);
-    expect(html).toContain("Tellurian i skugga");
+    expect(html).toContain("Annan trafikledning i skugga");
     expect(html).toContain('<tr class="skiljer"><td>06:12</td><td>103 Ån–Mlå: begärd</td></tr>');
   });
 });
