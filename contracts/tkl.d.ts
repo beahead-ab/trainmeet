@@ -1796,6 +1796,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tkl/1/deck/{serial}/ta-over": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["tklDeckTake"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tkl/1/studio/stream-deck": {
         parameters: {
             query?: never;
@@ -19070,6 +19086,11 @@ export interface components {
             /** Decks */
             decks?: components["schemas"]["trainmeet.tkl-1.decks.TklDeckStatus"][];
             /**
+             * Docked
+             * @description Deck i en Network Dock som en annan TKL styr eller styrde senast (#359).
+             */
+            docked?: components["schemas"]["trainmeet.tkl-1.decks.TklDockDeck"][];
+            /**
              * Roles
              * @description Rollerna ett deck kan ha: tågklareraren och delarna.
              */
@@ -19307,6 +19328,38 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /**
+         * TklDockDeck
+         * @description A deck in a Network Dock that this TKL sees but does not steer (SD57, #359): one TKL at
+         *     a time has it. Another has it now, or had it last; it comes here only when someone says so.
+         */
+        "trainmeet.tkl-1.decks.TklDockDeck": {
+            /** Serial */
+            serial: string;
+            /** @default null */
+            model: components["schemas"]["trainmeet.tkl-1.decks.DeckModelId"] | null;
+            /**
+             * Name
+             * @description Modellens namn.
+             */
+            name: string;
+            /** @description busy: en annan TKL styr det nu. free: ingen gör det nu. */
+            use: components["schemas"]["trainmeet.tkl-1.decks.TklDockUse"];
+            /**
+             * By
+             * @description Stationen i den TKL som styr decket, eller gjorde det senast.
+             * @default null
+             */
+            by: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * TklDockUse
+         * @description Why a deck in a Network Dock is not steered from here (#359).
+         * @enum {string}
+         */
+        "trainmeet.tkl-1.decks.TklDockUse": "busy" | "free";
         /**
          * TklDeckDeviations
          * @description The owner's deviations per size (SD32, SD40), kept with the station's model in the
@@ -26714,6 +26767,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["trainmeet.tkl-1.deck-status"];
+                };
+            };
+        };
+    };
+    tklDeckTake: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                serial: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.tkl-1.decks"];
                 };
             };
         };

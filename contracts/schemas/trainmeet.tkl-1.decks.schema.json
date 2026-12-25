@@ -390,6 +390,71 @@
       ],
       "title": "TklDeckStatus",
       "type": "object"
+    },
+    "TklDockDeck": {
+      "additionalProperties": true,
+      "description": "A deck in a Network Dock that this TKL sees but does not steer (SD57, #359): one TKL at\na time has it. Another has it now, or had it last; it comes here only when someone says so.",
+      "properties": {
+        "serial": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Serial",
+          "type": "string"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DeckModelId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "name": {
+          "description": "Modellens namn.",
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "use": {
+          "$ref": "#/$defs/TklDockUse",
+          "description": "busy: en annan TKL styr det nu. free: ingen gör det nu."
+        },
+        "by": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Stationen i den TKL som styr decket, eller gjorde det senast.",
+          "title": "By"
+        }
+      },
+      "required": [
+        "serial",
+        "name",
+        "use"
+      ],
+      "title": "TklDockDeck",
+      "type": "object"
+    },
+    "TklDockUse": {
+      "description": "Why a deck in a Network Dock is not steered from here (#359).",
+      "enum": [
+        "busy",
+        "free"
+      ],
+      "title": "TklDockUse",
+      "type": "string"
     }
   },
   "additionalProperties": true,
@@ -440,6 +505,14 @@
         "$ref": "#/$defs/TklDeckStatus"
       },
       "title": "Decks",
+      "type": "array"
+    },
+    "docked": {
+      "description": "Deck i en Network Dock som en annan TKL styr eller styrde senast (#359).",
+      "items": {
+        "$ref": "#/$defs/TklDockDeck"
+      },
+      "title": "Docked",
       "type": "array"
     },
     "roles": {

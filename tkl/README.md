@@ -151,7 +151,11 @@ När multicast inte går fram, som ur en container, kan adressen anges. Flera do
 TKL_NETWORK_DOCK=192.168.1.20:5343
 ```
 
-Ingen modell är provad med ett riktigt deck i en docka än, så det står som *Inte provad* (SD58). Webbläsarprovet `apps/tkl/e2e/virtuellt-network-dock.mjs` kör ett virtuellt dock (`python -m tkl.deck.virtuell_dock`) som talar dockans eget protokoll.
+**En TKL i taget** styr ett deck i en Network Dock (#359). Flera TKL på samma nät ser samma docka, och den första som hittar decket får det. De andra visar i Studio › Deck vilken station som använder det, och där finns *Ta över*: den andra släpper decket direkt, och ett tryck når aldrig två stationer. Den som blev av med decket tar det inte tillbaka av sig själv; är det ledigt står *Använd här*. Startas en TKL om får den tillbaka sitt eget deck. En knapp som hölls nere när decket bytte TKL, eller när kontakten bröts, gör ingenting förrän den har släppts.
+
+TKL:erna hittar varandra med DNS-SD (`_trainmeet-deck._tcp`) och frågar varandra på en ledig port på stationens nät. Går multicast inte fram mellan dem ser de inte varandra. Ange då `TKL_NETWORK_DOCK` bara i den TKL som ska använda decket.
+
+Ingen modell är provad med ett riktigt deck i en docka än, så det står som *Inte provad* (SD58). Webbläsarprovet `apps/tkl/e2e/virtuellt-network-dock.mjs` kör ett virtuellt dock (`python -m tkl.deck.virtuell_dock`) som talar dockans eget protokoll, och två TKL som tar över decket från varandra. Om en riktig docka själv säger nej till en andra anslutning är inte provat än.
 
 ## Fjärrstyrning
 

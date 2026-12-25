@@ -817,11 +817,14 @@ jobs:
       # talar dockans eget protokoll (tkl/deck/virtuell_dock.py), och TKL ur bilden i lokalt läge med
       # adressen (multicast når inte in i containern). Studio › Deck binder XL:et som ett USB-deck,
       # ett tryck lägger en tågväg, ljusstyrkan kommer fram, och urtaget släpps (SD35, SD46, SD58).
+      # En andra TKL på samma nät ser att decket används, och tar över det med Ta över (#359); de
+      # hittar varandra med mDNS på containrarnas nät.
       - name: Ett virtuellt Network Dock (SD57)
         timeout-minutes: 4
         env:
           CHROME_PATH: /usr/bin/google-chrome
           PROV_TKL: http://127.0.0.1:8099
+          PROV_TKL2: http://127.0.0.1:8100
           PROV_DOCK: http://127.0.0.1:8791
           PROV_BILDER: ${{ runner.temp }}/tkl/virtuellt-network-dock
         run: |
@@ -833,14 +836,16 @@ jobs:
           done
           PORT=$(awk '/^klar /{print $2}' "$RUNNER_TEMP/dock.log")
           test -n "$PORT"
-          docker run -d --name tkl-dock -p 127.0.0.1:8099:8090 -e TKL_MODE=local \
-            -e TKL_NETWORK_DOCK=host.docker.internal:$PORT \
-            --add-host=host.docker.internal:host-gateway trainmeet-tkl:prov
-          for i in $(seq 1 30); do
-            curl -fsS http://127.0.0.1:8099/healthz >/dev/null 2>&1 && break
-            sleep 1
+          for tkl in tkl-dock:8099 tkl-dock-granne:8100; do
+            docker run -d --name "${tkl%:*}" -p "127.0.0.1:${tkl#*:}:8090" -e TKL_MODE=local \
+              -e TKL_NETWORK_DOCK=host.docker.internal:$PORT \
+              --add-host=host.docker.internal:host-gateway trainmeet-tkl:prov
+            for i in $(seq 1 30); do
+              curl -fsS "http://127.0.0.1:${tkl#*:}/healthz" >/dev/null 2>&1 && break
+              sleep 1
+            done
           done
-          node apps/tkl/e2e/virtuellt-network-dock.mjs
+          node --import ./apps/design/e2e/wcag.mjs apps/tkl/e2e/virtuellt-network-dock.mjs
 
       - name: Network Dockens skärmbilder
         if: always()
@@ -870,6 +875,7 @@ jobs:
           docker logs tkl-station || true
           docker logs tkl-xl || true
           docker logs tkl-dock || true
+          docker logs tkl-dock-granne || true
           cat "$RUNNER_TEMP/dock.log" || true
           cat "$RUNNER_TEMP/hubb.log" || true
 

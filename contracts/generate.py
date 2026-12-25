@@ -3128,6 +3128,8 @@ def tkl_openapi() -> str:
     route("put", d + "/{serial}", "tklDeckSettings", t + "deck-status", t + "deck-change")
     route("delete", d + "/{serial}", "tklDeckForget", None)
     route("post", d + "/{serial}/blinka", "tklDeckBlink", t + "deck-status")
+    # Ett deck i en Network Dock flyttas hit från en annan TKL (#359).
+    route("post", d + "/{serial}/ta-over", "tklDeckTake", t + "decks")
     sd = a + "/studio/stream-deck"
     studio_deck = t + "deck-studio"
     size_query: dict[str, JsonSchemaValue] = {

@@ -13,7 +13,8 @@
 //
 // Deck (SD46, SD58, SD35, SD36): the decks on this computer, how each is connected and whether
 // its model is tried with a real deck, Koppla in with WebHID, and per deck Blinka, ljusstyrka,
-// hålltid, släckning, lås, the start page and the workplace. Glöm deck forgets one.
+// hålltid, släckning, lås, the start page and the workplace. Glöm deck forgets one. A deck in a
+// Network Dock that another TKL has is said with its station, and Ta över brings it here (#359).
 //
 // Prova (SD47): Prova alla knappar presses every key against an empty interlocking in the
 // background, with the progress, and says per key what it did.
@@ -626,6 +627,7 @@ export type DeckTabProps = {
   onBlink: (serial: string) => void;
   onChange: (serial: string, change: Partial<DeckChange>) => void;
   onForget: (serial: string) => void;
+  onTake: (serial: string) => void;
 };
 
 export function deckName(deck: DeckStatus): string {
@@ -707,6 +709,27 @@ export function DeckTab(props: DeckTabProps) {
         ) : (
           <p className="tom">{t("Inga deck än. Öppna Stream Deck i Ställverket, eller koppla in ett.")}</p>
         )}
+        {decks?.docked?.length ? (
+          <>
+            <h3>{t("I en Network Dock, hos en annan TKL")}</h3>
+            <p className="liten">{t("En TKL i taget styr ett deck i en Network Dock.")}</p>
+            <ul className="sds-dockade">
+              {decks.docked.map((d) => (
+                <li key={d.serial} data-docked={d.serial} data-use={d.use}>
+                  <span>
+                    <b>{d.name}</b> <span className="tm-mono liten">{d.serial}</span>
+                    <br />
+                    <span className={`tm-chip ${d.use === "busy" ? "gul" : "gron"}`}>{d.use === "busy" ? t("Används nu av TKL på {by}", { by: d.by ?? "?" }) : t("Ledigt. TKL på {by} använde det senast", { by: d.by ?? "?" })}</span>
+                    {d.use === "busy" ? <span className="liten"> {t("{by} släpper decket direkt när du tar över.", { by: d.by ?? "?" })}</span> : null}
+                  </span>
+                  <button type="button" disabled={props.busy} onClick={() => props.onTake(d.serial)}>
+                    {d.use === "busy" ? t("Ta över") : t("Använd här")}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : null}
         <p className="liten">{t("Deck på samma arbetsplats delar vald start: tryck start på ett deck och mål på ett annat (SD36).")}</p>
       </section>
       {deck ? <DeckSettingsView {...props} deck={deck} /> : null}
@@ -1287,6 +1310,7 @@ export function StreamDeckStudio({ calls = api }: { calls?: Calls }) {
         onConnect={() => void connectHid()}
         onBlink={(serial) => void deckWork(() => calls.deckBlink(serial))}
         onChange={(serial, change) => void deckWork(() => calls.deckSettings(serial, deckChange(change)))}
+        onTake={(serial) => void deckWork(() => calls.deckTake(serial))}
         onForget={(serial) =>
           void deckWork(async () => {
             await calls.deckForget(serial);

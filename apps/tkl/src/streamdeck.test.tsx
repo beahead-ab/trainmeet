@@ -388,7 +388,29 @@ describe("Deck (SD46, SD58, SD35, SD36)", () => {
     onBlink: vi.fn(),
     onChange: vi.fn(),
     onForget: vi.fn(),
+    onTake: vi.fn(),
     ...more,
+  });
+
+  it("says which TKL has a deck in a Network Dock, and takes it over only when asked (#359)", () => {
+    const none = renderToStaticMarkup(<DeckTab {...deckProps()} />);
+    expect(none).not.toContain("Ta över");
+    const docked = [
+      { serial: "DOCK1", model: "xl", name: "XL", use: "busy", by: "Norrby" },
+      { serial: "DOCK2", model: "15", name: "Stream Deck 15", use: "free", by: "Sörby" },
+    ];
+    const props = deckProps({ decks: { ...decks, docked } as unknown as Decks });
+    const markup = renderToStaticMarkup(<DeckTab {...props} />);
+    expect(markup).toContain("Används nu av TKL på Norrby");
+    expect(markup).toContain("Norrby släpper decket direkt när du tar över.");
+    expect(markup).toContain("Ledigt. TKL på Sörby använde det senast");
+    const all = elements(DeckTab(props));
+    (buttonsNamed(all, "Ta över")[0]?.props.onClick as () => void)();
+    expect(props.onTake).toHaveBeenCalledWith("DOCK1");
+    (buttonsNamed(all, "Använd här")[0]?.props.onClick as () => void)();
+    expect(props.onTake).toHaveBeenLastCalledWith("DOCK2");
+    const busy = elements(DeckTab(deckProps({ busy: true, decks: { ...decks, docked } as unknown as Decks })));
+    expect(buttonsNamed(busy, "Ta över")[0]?.props.disabled).toBe(true);
   });
 
   it("lists the decks with their connection and Inte provad, and Blinka finds one", () => {

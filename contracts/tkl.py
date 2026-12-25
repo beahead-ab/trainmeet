@@ -3012,6 +3012,26 @@ class TklDeckRole(Contract):
     remote: bool = Field(default=False, description="Fjärrtågklareraren (SD37).")
 
 
+class TklDockUse(StrEnum):
+    """Why a deck in a Network Dock is not steered from here (#359)."""
+
+    BUSY = "busy"
+    FREE = "free"
+
+
+class TklDockDeck(Contract):
+    """A deck in a Network Dock that this TKL sees but does not steer (SD57, #359): one TKL at
+    a time has it. Another has it now, or had it last; it comes here only when someone says so."""
+
+    serial: Name
+    model: DeckModelId | None = None
+    name: Text = Field(description="Modellens namn.")
+    use: TklDockUse = Field(description="busy: en annan TKL styr det nu. free: ingen gör det nu.")
+    by: Text | None = Field(
+        default=None, description="Stationen i den TKL som styr decket, eller gjorde det senast."
+    )
+
+
 class TklDecks(Contract):
     """The decks this TKL knows (SD35), and whether it owns decks over USB itself: a local TKL
     does, so that a deck works without an open tab (SD50); TKL in the cloud never opens USB."""
@@ -3029,6 +3049,10 @@ class TklDecks(Contract):
         description="Varför TKL inte hittar Network Dock just nu, till exempel utan mDNS.",
     )
     decks: list[TklDeckStatus] = Field(default_factory=list)
+    docked: list[TklDockDeck] = Field(
+        default_factory=list,
+        description="Deck i en Network Dock som en annan TKL styr eller styrde senast (#359).",
+    )
     roles: list[TklDeckRole] = Field(
         default_factory=list, description="Rollerna ett deck kan ha: tågklareraren och delarna."
     )

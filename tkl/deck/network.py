@@ -9,6 +9,9 @@ on which port, and that port carries the deck's own USB HID reports. The deck is
 through python-elgato-streamdeck's class for its product id, the same classes as over USB, so
 Studio, Deck binds it by its serial number like a deck over USB (SD35, SD50).
 
+Finding a deck is not having it: another local TKL on the same network sees the same docks, and
+one TKL at a time steers a deck (#359, tkl/deck/binding.py).
+
 TKL in the cloud never looks. Nothing here is tried with a real dock yet (SD58).
 """
 
@@ -20,11 +23,13 @@ import os
 import queue
 import socket
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Container
 from dataclasses import dataclass
 from typing import Any, NoReturn
 
+from contracts.tkl import DeckModelId
 from tkl.deck import cora, usb
+from tkl.deck.binding import Binding
 
 LOGGER = logging.getLogger("tkl.deck.network")
 SERVICE = "_elg._tcp.local."
@@ -35,6 +40,9 @@ DEFAULT_PORT = 5343
 ENV = "TKL_NETWORK_DOCK"
 UNREACHABLE = "TKL når inte Network Dock på nätverket: mDNS gick inte att läsa ({error})."
 CONNECT_TIMEOUT = 2.0
+QUIET = 5.0
+"""A dock says that it lives about every second. One that has been silent this long is gone:
+without power, or behind a broken cable. The same limit as Elgato's own library family has."""
 READ_WAIT = 0.05
 """How long a deck read waits for a key before saying there was none, so closing can return."""
 
@@ -100,7 +108,7 @@ class CoraSocket:
             return
         sock = socket.create_connection((self.host, self.port), timeout=CONNECT_TIMEOUT)
         sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-        sock.settimeout(None)
+        sock.settimeout(QUIET)
         self._sock = sock
         self._buf.clear()
         self.alive = True
@@ -326,23 +334,32 @@ class CoraHid:
 
 
 class _Session:
-    """One dock: its primary port, and the deck plugged into it, if any."""
+    """One dock: its primary port, and the deck plugged into it, if any. With a binding the
+    deck is opened only when this TKL has it (#359)."""
 
-    def __init__(self, host: str, port: int) -> None:
+    def __init__(self, host: str, port: int, binding: Binding | None = None) -> None:
         self.host = host
         self.port = port
+        self.binding = binding
+        self.deck: str | None = None
+        """The deck in the dock by its serial number, whoever steers it."""
+        self.model: DeckModelId | None = None
+        self.known: dict[str, str] = {}
+        """Which deck each path has led to."""
         self.primary: CoraSocket | None = None
         self.device: Any = None
         self.key: tuple[int, int] | None = None
         self._said = False
 
-    def poll(self) -> Any | None:
+    def poll(self, others: Container[str] = ()) -> Any | None:
+        """The deck in the dock, if this TKL steers it. others: the decks another address has
+        already led to; the same dock may be found under two."""
         self._ensure()
         assert self.primary is not None
         payload = self._child(self.primary)
         child = cora.parse_child(payload)
         if child is None or not child.present or not child.port:
-            self._drop()
+            self._away()
             return None
         if child.product not in usb.PRODUCTS:
             if not self._said:
@@ -350,6 +367,9 @@ class _Session:
                 LOGGER.warning(
                     "Network Dock: produkt %04x känns inte igen och kopplas inte in", child.product
                 )
+            self._away()
+            return None
+        if not self._ours(child, others):
             self._drop()
             return None
         key = (child.product, child.port)
@@ -359,14 +379,45 @@ class _Session:
         kind = usb.kinds().get(child.product)
         if kind is None:
             return None
-        where = f"network-dock://{self.host}:{child.port}"
-        hid = CoraHid(self.host, child.port, usb.VENDOR, child.product, where)
+        hid = CoraHid(self.host, child.port, usb.VENDOR, child.product, self._path(child.port))
         self.device = kind(hid)
         self.key = key
         return self.device
 
-    def close(self) -> None:
+    def _path(self, port: int) -> str:
+        """What the driver calls the deck."""
+        return f"network-dock://{self.host}:{port}"
+
+    def _ours(self, child: cora.Child, others: Container[str]) -> bool:
+        """Says which deck the dock has, and whether this TKL steers it."""
+        deck = usb.SERIAL.sub("", child.serial)[:64]
+        if not deck:
+            deck = f"dock-{child.product:04x}-" + usb.SERIAL.sub("", self.host)[-24:]
+        if deck in others:
+            self._drop()
+            self.deck = None
+            return False
+        if deck != self.deck:
+            self._away()
+            self.deck = deck
+        self.model = usb.PRODUCTS[child.product]
+        self.known[self._path(child.port)] = deck
+        if self.binding is None:
+            return True
+        self.binding.see(deck)
+        return self.binding.holds(deck)
+
+    def _away(self) -> None:
+        """No deck in the dock, or another one."""
         self._drop()
+        deck = self.deck
+        self.deck = None
+        self.model = None
+        if deck is not None and self.binding is not None:
+            self.binding.lost(deck)
+
+    def close(self) -> None:
+        self._away()
         primary = self.primary
         self.primary = None
         if primary is not None:
@@ -409,13 +460,22 @@ class _Session:
 
 class Docks:
     """The Network Docks TKL knows: those announced on the network, and those named in
-    `TKL_NETWORK_DOCK`. `devices` is the finder's list of decks plugged into them."""
+    `TKL_NETWORK_DOCK`. `devices` is the finder's list of decks plugged into them, those this
+    TKL steers when there is a `binding` (#359)."""
 
-    def __init__(self, extra: list[tuple[str, int]] | None = None, *, browse: bool = True) -> None:
+    def __init__(
+        self,
+        extra: list[tuple[str, int]] | None = None,
+        *,
+        browse: bool = True,
+        binding: Binding | None = None,
+    ) -> None:
+        self.binding = binding
         self.extra = list(extra) if extra is not None else addresses_from(os.environ.get(ENV, ""))
         self.browse = browse
         self.problem: str | None = None
         self._sessions: dict[tuple[str, int], _Session] = {}
+        self._known: dict[str, str] = {}
         self._names: set[str] = set()
         self._announced: dict[str, tuple[str, int]] = {}
         self._lock = threading.Lock()
@@ -463,18 +523,22 @@ class Docks:
                 known.close()
                 self._sessions.pop(key, None)
         decks: list[Any] = []
+        seen: set[str] = set()
         for host, port in where:
             current = self._sessions.get((host, port))
             if current is None:
-                current = _Session(host, port)
+                current = _Session(host, port, self.binding)
+                current.known = self._known
                 self._sessions[(host, port)] = current
             try:
-                device = current.poll()
+                device = current.poll(seen)
             except Exception:
                 LOGGER.info("Network Dock: %s:%s nås inte just nu", host, port, exc_info=False)
                 current.close()
                 self._sessions.pop((host, port), None)
                 continue
+            if current.deck is not None:
+                seen.add(current.deck)
             if device is not None:
                 decks.append(device)
         # A dock that answered is enough: mDNS failing beside a named address is not what
@@ -482,6 +546,16 @@ class Docks:
         if decks or self.extra:
             self.problem = None
         return decks
+
+    def deck_at(self, path: str) -> str | None:
+        """The serial number of the deck the driver knows by its path."""
+        return self._known.get(path)
+
+    def model_of(self, deck: str) -> DeckModelId | None:
+        for session in list(self._sessions.values()):
+            if session.deck == deck:
+                return session.model
+        return None
 
     def _where(self) -> list[tuple[str, int]]:
         found = list(self.extra)
@@ -548,5 +622,6 @@ def _unique(found: list[tuple[str, int]]) -> list[tuple[str, int]]:
 
 
 def listen() -> Docks:
-    """The docks for this process: mDNS, plus `TKL_NETWORK_DOCK` when it is set."""
-    return Docks()
+    """The docks for this process: mDNS, plus `TKL_NETWORK_DOCK` when it is set, and the other
+    TKLs on the network."""
+    return Docks(binding=Binding())

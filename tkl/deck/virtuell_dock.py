@@ -41,6 +41,8 @@ class Dock:
         self.vendor = VENDOR
         self.keys = keys
         self.plugged = True
+        self.silent = False
+        """Without power: the connections stand open, and nothing comes."""
         self.brightness: int | None = None
         self.resets = 0
         self.ritade = 0
@@ -121,6 +123,11 @@ class Dock:
         with self._lock:
             found = self.images.get(key)
             return found.copy() if found is not None else None
+
+    def clients(self) -> int:
+        """How many have the deck's own port open: one TKL at a time (#359)."""
+        with self._lock:
+            return len(self._secondaries)
 
     def drawn(self) -> int:
         with self._lock:
@@ -355,7 +362,8 @@ class _Peer:
             body[0] = 0x01
             body[1] = 0x0A
             body[5] = 1
-            self.send(cora.Frame(0, 0, number & 0xFFFFFF, bytes(body)))
+            if not self.dock.silent:
+                self.send(cora.Frame(0, 0, number & 0xFFFFFF, bytes(body)))
             number += 1
             if self._stop.wait(1.0):
                 break
@@ -381,6 +389,8 @@ class _Peer:
             self.close()
 
     def _on(self, frame: cora.Frame) -> None:
+        if self.dock.silent:
+            return
         payload = frame.payload
         if cora.keepalive_of(payload) is not None or payload[:2] == b"\x03\x1a":
             return

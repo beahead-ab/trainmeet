@@ -429,6 +429,7 @@ export const api = {
   // Stream Deck (#86 del c): Studio, Deck and Studio › Inställningar › Stream Deck.
   deckSettings: (serial: string, change: DeckChange) => call<DeckStatus>(`${TKL}/deck/${encodeURIComponent(serial)}`, "PUT", change),
   deckBlink: (serial: string) => call<DeckStatus>(`${TKL}/deck/${encodeURIComponent(serial)}/blinka`, "POST"),
+  deckTake: (serial: string) => call<Decks>(`${TKL}/deck/${encodeURIComponent(serial)}/ta-over`, "POST"),
   deckForget: (serial: string) => call<void>(`${TKL}/deck/${encodeURIComponent(serial)}`, "DELETE"),
   streamDeck: (size: DeckModelId, part: string | null = null) => call<DeckStudio>(`${TKL}/studio/stream-deck?size=${encodeURIComponent(size)}${part ? `&part=${encodeURIComponent(part)}` : ""}`),
   streamDeckDraft: (edit: DeckEdit) => call<DeckStudio>(`${TKL}/studio/stream-deck/utkast`, "POST", edit),

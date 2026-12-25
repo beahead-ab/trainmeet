@@ -3833,6 +3833,33 @@
         ]
       }
     },
+    "/api/tkl/1/deck/{serial}/ta-over": {
+      "post": {
+        "operationId": "tklDeckTake",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.tkl-1.decks"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "serial",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
     "/api/tkl/1/studio/stream-deck": {
       "get": {
         "operationId": "tklStreamDeck",
@@ -38120,6 +38147,14 @@
             "title": "Decks",
             "type": "array"
           },
+          "docked": {
+            "description": "Deck i en Network Dock som en annan TKL styr eller styrde senast (#359).",
+            "items": {
+              "$ref": "#/components/schemas/trainmeet.tkl-1.decks.TklDockDeck"
+            },
+            "title": "Docked",
+            "type": "array"
+          },
           "roles": {
             "description": "Rollerna ett deck kan ha: tågklareraren och delarna.",
             "items": {
@@ -38523,6 +38558,71 @@
         ],
         "title": "TklDeckStatus",
         "type": "object"
+      },
+      "trainmeet.tkl-1.decks.TklDockDeck": {
+        "additionalProperties": true,
+        "description": "A deck in a Network Dock that this TKL sees but does not steer (SD57, #359): one TKL at\na time has it. Another has it now, or had it last; it comes here only when someone says so.",
+        "properties": {
+          "serial": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Serial",
+            "type": "string"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.tkl-1.decks.DeckModelId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "name": {
+            "description": "Modellens namn.",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "use": {
+            "$ref": "#/components/schemas/trainmeet.tkl-1.decks.TklDockUse",
+            "description": "busy: en annan TKL styr det nu. free: ingen gör det nu."
+          },
+          "by": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Stationen i den TKL som styr decket, eller gjorde det senast.",
+            "title": "By"
+          }
+        },
+        "required": [
+          "serial",
+          "name",
+          "use"
+        ],
+        "title": "TklDockDeck",
+        "type": "object"
+      },
+      "trainmeet.tkl-1.decks.TklDockUse": {
+        "description": "Why a deck in a Network Dock is not steered from here (#359).",
+        "enum": [
+          "busy",
+          "free"
+        ],
+        "title": "TklDockUse",
+        "type": "string"
       },
       "trainmeet.tkl-1.deck-deviations": {
         "additionalProperties": true,

@@ -251,6 +251,41 @@ def test_a_dock_is_found_by_its_announcement(tmp_path: Path) -> None:
         made.stop()
 
 
+def test_a_dock_that_goes_silent_is_let_go(
+    dock: virtuell_dock.Dock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A dock that loses its power says nothing: neither reads nor writes may wait for it for
+    longer than its own keepalive, or TKL would hold on to a deck that is gone."""
+    monkeypatch.setattr(network, "QUIET", 1.5)
+    link = network.CoraSocket("127.0.0.1", dock.primary_port)
+    link.open()
+    try:
+        assert link.seen.wait(2)
+        time.sleep(2)
+        assert link.alive, "en docka som säger att den lever är kvar"
+        dock.silent = True
+        end = time.monotonic() + 4
+        while link.alive and time.monotonic() < end:
+            time.sleep(0.05)
+        assert not link.alive
+        with pytest.raises(OSError, match="inte ansluten"):
+            link.send(cora.child_request(1))
+    finally:
+        link.close()
+
+
+def test_the_same_dock_twice_is_one_deck(dock: virtuell_dock.Dock) -> None:
+    """The dock is named in TKL_NETWORK_DOCK and announces itself too, under another address."""
+    docks = network.Docks(
+        extra=[("127.0.0.1", dock.primary_port), ("localhost", dock.primary_port)], browse=False
+    )
+    try:
+        for _ in range(2):
+            assert len(docks.devices()) == 1
+    finally:
+        docks.stop()
+
+
 def test_tkl_in_the_cloud_never_looks_for_a_dock(tmp_path: Path) -> None:
     """SD57 follows SD50: the cloud never opens a deck on the station's network."""
     looked: list[int] = []
