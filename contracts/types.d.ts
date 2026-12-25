@@ -36194,11 +36194,34 @@ export interface components {
         /**
          * StationList
          * @description Ägarens stationer i Synk (TKL5, TKLMOLN-02): den senaste versionen av var och en, för
-         *     Dina stationer i TKL i molnet. Bara den som ID:s token säger, aldrig någon annans.
+         *     Dina stationer i TKL i molnet. Bara den som ID:s token säger, och det andra har delat med
+         *     personen.
          */
         "trainmeet.sync-1.station-list": {
             /** Stations */
             stations?: components["schemas"]["trainmeet.sync-1.station-list.StationVersionInfo"][];
+            /**
+             * Shared
+             * @description Delade med personen; null när TrainMeet ID inte svarade.
+             */
+            shared?: components["schemas"]["trainmeet.sync-1.station-list.SharedStation"][] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * SharedStation
+         * @description En station som någon annan äger och har delat med personen i TrainMeet ID (KONTO-03,
+         *     KONTO-36): den senaste versionen, vem som äger den, och om personen får spara nya.
+         */
+        "trainmeet.sync-1.station-list.SharedStation": {
+            station: components["schemas"]["trainmeet.sync-1.station-list.StationVersionInfo"];
+            /** Owner Name */
+            owner_name: string;
+            /**
+             * May Edit
+             * @description Redigera i ID; annars titta.
+             */
+            may_edit: boolean;
         } & {
             [key: string]: unknown;
         };
@@ -36217,6 +36240,16 @@ export interface components {
             checksum: string;
             /** Name */
             name: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * StationShare
+         * @description Sidan i TrainMeet ID där ägaren delar stationen med en person (KONTO-36).
+         */
+        "trainmeet.sync-1.station-share": {
+            /** Page */
+            page: string;
         } & {
             [key: string]: unknown;
         };

@@ -19,6 +19,7 @@ export type Account = Schemas["trainmeet.tkl-1.state.TklAccount"];
 export type CloudStations = Schemas["trainmeet.tkl-1.cloud-stations"];
 export type CloudStation = Schemas["trainmeet.tkl-1.cloud-stations.TklCloudStation"];
 export type StationCard = Schemas["trainmeet.tkl-1.station-card"];
+export type StationShare = Schemas["trainmeet.tkl-1.station-share"];
 export type Meets = Schemas["trainmeet.tkl-1.meets"];
 export type Meet = Schemas["trainmeet.tkl-1.meets.TklMeet"];
 // Spårplan (#83): the station's model, the reference stations and the panel.
@@ -314,6 +315,9 @@ export const api = {
     call<StationCard>(`${TKL}/konto/stationer/${encodeURIComponent(stationId)}/kort?version=${version}`, "GET", undefined, undefined, undefined, {}, signal),
   newStation: (name: string, station_id: string, revision: string | null | undefined) =>
     changeCopy<State>(`${TKL}/konto/stationer`, revision, { name, station_id }),
+  /** ID's page for the station, where its owner shares it with a person (KONTO-36). */
+  shareStation: (stationId: string) =>
+    call<StationShare>(`${TKL}/konto/stationer/${encodeURIComponent(stationId)}/dela`, "POST"),
   openStation: (stationId: string, revision: string | null | undefined, version?: number | null) =>
     changeCopy<State>(`${TKL}/konto/stationer/${encodeURIComponent(stationId)}/oppna${version ? `?version=${version}` : ""}`, revision),
   meets: () => call<Meets>(`${TKL}/konto/traffar`),

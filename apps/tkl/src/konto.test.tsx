@@ -56,8 +56,8 @@ const opened = (more: Partial<NonNullable<State["account"]>> = {}): State =>
   });
 
 const stations: CloudStation[] = [
-  { station_id: "exb", name: "Exempelby", version: 3, saved: "2026-11-19T10:15:00Z" },
-  { station_id: "vby", name: "Västby", version: 1, saved: "2026-11-18T08:00:00Z" },
+  { station_id: "exb", name: "Exempelby", version: 3, owner: null, may_edit: true, saved: "2026-11-19T10:15:00Z" },
+  { station_id: "vby", name: "Västby", version: 1, owner: null, may_edit: true, saved: "2026-11-18T08:00:00Z" },
 ];
 
 describe("Logga in med TrainMeet ID (TKLMOLN-01, TKLMOLN-10)", () => {
@@ -92,6 +92,7 @@ describe("Dina stationer (TKLMOLN-02)", () => {
     busy: false,
     message: "",
     onOpen: vi.fn(),
+    onShare: vi.fn(),
     onNew: vi.fn(),
     onRemote: vi.fn(),
     onBack: null,
@@ -155,6 +156,20 @@ describe("Dina stationer (TKLMOLN-02)", () => {
     expect(problem).not.toContain("Lägg till spårplan");
     button(elements(StationskortVy(failed)), "Försök igen").props.onClick();
     expect(failed.onRetry).toHaveBeenCalled();
+  });
+
+  it("shares an own station on the page in ID, and says who has shared the others (KONTO-36)", () => {
+    const own = card();
+    button(elements(StationskortVy(own)), "Dela med en person").props.onClick();
+    expect(own.onShare).toHaveBeenCalledWith(stations[0]);
+    const shared = { ...stations[0]!, owner: "Kim Ek", may_edit: false };
+    const html = renderToStaticMarkup(<StationskortVy {...card({ station: shared })} />);
+    expect(html).toContain("Delad av Kim Ek. Du får titta, men inte spara i molnet.");
+    expect(html).not.toContain("Dela med en person");
+    expect(renderToStaticMarkup(<StationskortVy {...card({ station: { ...shared, may_edit: true } })} />)).toContain("Delad av Kim Ek. Du får ändra.");
+    const silent = "Stationer som andra har delat med dig visas när TrainMeet ID svarar igen.";
+    expect(renderToStaticMarkup(<DinaStationerVy {...view()} />)).not.toContain(silent);
+    expect(renderToStaticMarkup(<DinaStationerVy {...view({ sharedUnknown: true })} />)).toContain(silent);
   });
 
   it("limits the visible stations and searches all of them by name and id", () => {

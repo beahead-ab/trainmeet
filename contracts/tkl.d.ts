@@ -6855,7 +6855,8 @@ export interface components {
         };
         /**
          * TklCloudStations
-         * @description Dina stationer (TKLMOLN-02): stationspaketen som kontot äger i Hubbens Synk.
+         * @description Dina stationer (TKLMOLN-02): stationspaketen som kontot äger i Hubbens Synk, och de som
+         *     andra har delat med det i TrainMeet ID.
          */
         "trainmeet.tkl-1.cloud-stations": {
             /**
@@ -6872,12 +6873,19 @@ export interface components {
              * @default null
              */
             open: string | null;
+            /**
+             * Shared Unknown
+             * @description TrainMeet ID svarade inte om de delade stationerna.
+             * @default false
+             */
+            shared_unknown: boolean;
         } & {
             [key: string]: unknown;
         };
         /**
          * TklCloudStation
-         * @description En station i Dina stationer: den senaste versionen i Synk.
+         * @description En station i Dina stationer: den senaste versionen i Synk. Den som någon annan har delat
+         *     med personen (KONTO-36) har ägarens namn.
          */
         "trainmeet.tkl-1.cloud-stations.TklCloudStation": {
             /** Station Id */
@@ -6891,6 +6899,18 @@ export interface components {
              * Format: date-time
              */
             saved: string;
+            /**
+             * Owner
+             * @description Den som äger och har delat stationen; null för personens egen.
+             * @default null
+             */
+            owner: string | null;
+            /**
+             * May Edit
+             * @description Får spara en ny version i molnet.
+             * @default true
+             */
+            may_edit: boolean;
         } & {
             [key: string]: unknown;
         };
@@ -6924,6 +6944,16 @@ export interface components {
                 number,
                 number
             ][][];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * TklStationShare
+         * @description Sidan i TrainMeet ID där ägaren delar stationen med en person (KONTO-36).
+         */
+        "trainmeet.tkl-1.station-share": {
+            /** Page */
+            page: string;
         } & {
             [key: string]: unknown;
         };

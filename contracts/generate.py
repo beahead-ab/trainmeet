@@ -90,6 +90,7 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     # TKL i molnet (#88, TKL5): the account, Dina stationer and the meets through the relay.
     "trainmeet.tkl-1.cloud-stations": tkl.TklCloudStations,
     "trainmeet.tkl-1.station-card": tkl.TklStationCard,
+    "trainmeet.tkl-1.station-share": tkl.TklStationShare,
     "trainmeet.tkl-1.new-station": tkl.TklNewStation,
     "trainmeet.tkl-1.meets": tkl.TklMeets,
     "trainmeet.tkl-1.track-plan": tkl.TklTrackPlan,
@@ -334,6 +335,7 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     "trainmeet.sync-1.station-version-info": sync.StationVersionInfo,
     "trainmeet.sync-1.station-versions": sync.StationVersions,
     "trainmeet.sync-1.station-list": sync.StationList,
+    "trainmeet.sync-1.station-share": sync.StationShare,
     "trainmeet.sync-1.relay-meets": sync.RelayMeets,
     "trainmeet.sync-1.pi-login-start": sync.PiLoginStart,
     "trainmeet.sync-1.pi-login-started": sync.PiLoginStarted,
