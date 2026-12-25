@@ -37,6 +37,7 @@ import { testConnection } from "./kontakt.mjs";
 import { visibleTagChoices } from "./taggval.mjs";
 import { interruptedTag } from "./taggavbrott.mjs";
 import { mkdirSync } from "node:fs";
+import { homeScreen } from "./hemskarm.mjs";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 
@@ -890,6 +891,7 @@ async function main() {
       if (message.type() === "error" && !message.text().startsWith("Failed to load resource")) problems.push(`Konsolen: ${message.text()}`);
     });
     await testConnection(browser, BASE, screenshot);
+    await homeScreen(page, BASE);
     await singlePhoto(page);
     await batch(page);
     await files(page);
