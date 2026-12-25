@@ -19,7 +19,7 @@ body.kontrollrummet {
 :root {
   --gron: #15803d;
   --rod: #b42318;
-  --gul: #a16207;
+  --gul: #925905;
   /* Text in amber on the light page needs to be darker than the marks (WCAG AA). */
   --gul-text: #854d0e;
 }
