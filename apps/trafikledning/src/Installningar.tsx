@@ -31,10 +31,10 @@ export type SettingsProps = {
   /** Resolves true when the hub checked the model and kept the setting. */
   onAi?: (change: AiServiceChange) => Promise<boolean>;
   onAiOff?: () => void;
-  /** På den här hubben (SYNK-07): resolves true when the hub kept the new name. */
   /** Older Hubs omit default_language. null follows the browser. */
   defaultLanguage?: Language | null;
   onDefaultLanguage?: (value: Language | null) => Promise<boolean>;
+  /** På den här hubben (SYNK-07): resolves true when the hub kept the new name. */
   onRename?: (name: string) => Promise<boolean>;
   /** Byt PIN: the current PIN first. Resolves true when it was changed. */
   onPin?: (pin: string, newPin: string) => Promise<boolean>;
@@ -974,8 +974,7 @@ const formatLabels = (): [AiServiceChange["format"], string, string][] => [
 
 const PIN = /^[0-9]{6,12}$/;
 
-/** På den här hubben (SYNK-07): the hub's name, and a new PIN with the current one first. A
- * forgotten PIN is set with physical access to the Pi (H46, SYNK-27). */
+/** Grundspråk på den här hubben (SYNK-07, ST10), for those who have not chosen their own. */
 function MachineLanguage({ current, save }: {
   current: Language | null;
   save: (value: Language | null) => Promise<boolean>;
@@ -1017,6 +1016,8 @@ function MachineLanguage({ current, save }: {
   );
 }
 
+/** På den här hubben (SYNK-07): the hub's name, and a new PIN with the current one first. A
+ * forgotten PIN is set with physical access to the Pi (H46, SYNK-27). */
 export function NamnOchPin({ hubName, onRename, onPin }: SettingsProps) {
   const [name, setName] = useState(hubName);
   const [pin, setPin] = useState("");
