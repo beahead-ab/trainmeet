@@ -180,7 +180,7 @@ jobs:
           curl -fsS "http://localhost:8080$SCRIPT" | grep -q "Börja köra"
           npm ci --no-audit --no-fund
           # Alla webbläsarprov går genom WCAG 2.2 AA (ST13). Först provas själva kontrollen.
-          node apps/design/e2e/wcag.test.mjs
+          node apps/design/e2e/wcag-prov.mjs
           node --import ./apps/design/e2e/wcag.mjs apps/lokforaren/e2e/forestart.mjs
           node --import ./apps/design/e2e/wcag.mjs apps/lokforaren/e2e/forarlagen.mjs
           node --import ./apps/design/e2e/wcag.mjs apps/lokforaren/e2e/framsida.mjs
@@ -1095,6 +1095,17 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           node --import ./apps/design/e2e/wcag.mjs apps/id/e2e/sidbyte.mjs
+
+      # E-post, Skapa konto, koden, passkey och namnet i Chrome, i telefon och dator, ljust och mörkt,
+      # med koden ur den låtsade mejlservern. Går genom tillgängligheten som de andra (ST13).
+      - name: Inloggningssidorna i webbläsaren
+        timeout-minutes: 3
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          PROV_ID: http://127.0.0.1:8080
+          PROV_MEJL: ${{ runner.temp }}/mejl.txt
+          PROV_BILDER: ${{ runner.temp }}/inloggning
+        run: node --import ./apps/design/e2e/wcag.mjs apps/id/e2e/inloggning.mjs
 
       - name: Starta Catalog mot ID
         run: |

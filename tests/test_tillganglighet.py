@@ -16,10 +16,10 @@ def test_every_browser_test_checks_accessibility() -> None:
         if re.search(r"\bnode\b.*apps/[^ ]+/e2e/", line) and not line.strip().startswith("#")
     ]
     # Kontrollens eget prov startar den själv.
-    runs = [line for line in runs if "design/e2e/wcag.test.mjs" not in line]
+    runs = [line for line in runs if "design/e2e/wcag-prov.mjs" not in line]
     assert len(runs) > 50
     assert [line for line in runs if CHECK not in line] == []
 
 
 def test_the_check_itself_is_tried() -> None:
-    assert "node apps/design/e2e/wcag.test.mjs" in WORKFLOW.read_text(encoding="utf-8")
+    assert "node apps/design/e2e/wcag-prov.mjs" in WORKFLOW.read_text(encoding="utf-8")
