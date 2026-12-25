@@ -1,4 +1,4 @@
-import { locale } from "@trainmeet/design";
+import { language, locale } from "@trainmeet/design";
 import { tr } from "./i18n";
 // Studio på nivå 0 (TKL21, KLAR-01): tracks and exits as a list, without a drawing. The list is
 // the station's outside; it is saved on the computer, and Ny version av utsidan makes the version
@@ -56,6 +56,8 @@ type StudioProps = {
   onDirty?: (dirty: boolean) => void;
   navigate?: (to: string) => void;
 };
+// Side of the station. "Sida" elsewhere can also mean a page.
+const sideHeading = () => language() === "en" ? "Side" : "Sida";
 const REVIEW = "Utsidan eller stationspaketet har ändrats. Granska Utsidan och välj igen.";
 const UNCERTAIN = "Svaret uteblev. Granska Utsidan och senaste versionen innan du väljer igen.";
 
@@ -242,7 +244,7 @@ function Derived({ studio, onVersion }: { studio: StudioData; onVersion: () => v
           <thead>
             <tr>
               <th>{tr("Utfart")}</th>
-              <th>{tr("Sida")}</th>
+              <th>{sideHeading()}</th>
               <th>{tr("Namn")}</th>
               <th>{tr("Spår dit")}</th>
               <th>{tr("Signaler")}</th>
@@ -251,11 +253,11 @@ function Derived({ studio, onVersion }: { studio: StudioData; onVersion: () => v
           <tbody>
             {outside.exits.map((exit) => (
               <tr key={exit.id}>
-                <td className="tm-mono">{exit.id}</td>
-                <td>{SIDE[exit.side] ?? exit.side}</td>
-                <td>{exit.name ?? ""}</td>
-                <td>{(exit.tracks ?? []).join(", ") || "–"}</td>
-                <td>{(exit.signals ?? []).join(", ") || "–"}</td>
+                <td data-label={tr("Utfart")} className="tm-mono">{exit.id}</td>
+                <td data-label={sideHeading()}>{SIDE[exit.side] ?? exit.side}</td>
+                <td data-label={tr("Namn")}>{exit.name ?? ""}</td>
+                <td data-label={tr("Spår dit")}>{(exit.tracks ?? []).join(", ") || "–"}</td>
+                <td data-label={tr("Signaler")}>{(exit.signals ?? []).join(", ") || "–"}</td>
               </tr>
             ))}
           </tbody>
@@ -357,7 +359,7 @@ function List({ studio, onSave, onVersion, onDirty, navigate }: {
                 <thead>
                   <tr>
                     <th>{tr("Utfart")}</th>
-                    <th>{tr("Sida")}</th>
+                    <th>{sideHeading()}</th>
                     <th>{tr("Mot")}</th>
                     <th />
                   </tr>
@@ -365,10 +367,10 @@ function List({ studio, onSave, onVersion, onDirty, navigate }: {
                 <tbody>
                   {draft.exits.map((exit, index) => (
                     <tr key={index}>
-                      <td>
+                      <td data-label={tr("Utfart")}>
                         <input aria-label={tr("Utfart {0}, id", index + 1)} className="tm-mono kort-falt" value={exit.id} onChange={(e) => setExit(index, { id: e.target.value.trim() })} />
                       </td>
-                      <td>
+                      <td data-label={sideHeading()}>
                         <select aria-label={tr("Utfart {0}, sida", index + 1)} value={exit.side} onChange={(e) => setExit(index, { side: e.target.value as Exit["side"] })}>
                           {Object.entries(SIDE).map(([value, label]) => (
                             <option key={value} value={value}>
@@ -377,7 +379,7 @@ function List({ studio, onSave, onVersion, onDirty, navigate }: {
                           ))}
                         </select>
                       </td>
-                      <td>
+                      <td data-label={tr("Mot")}>
                         <input aria-label={tr("Utfart {0}, mot", index + 1)} placeholder={tr("Granne")} value={exit.name ?? ""} onChange={(e) => setExit(index, { name: e.target.value || null })} />
                       </td>
                       <td>

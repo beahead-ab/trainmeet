@@ -40,13 +40,13 @@
     align-items: center;
     padding-inline: 0;
   }
-  .utsida-utfarter td::before { color: var(--tm-mute); font-size: 14px; }
-  .utsida-utfarter td:nth-child(1)::before { content: "Utfart"; }
-  .utsida-utfarter td:nth-child(2)::before { content: "Sida"; }
-  .utsida-utfarter td:nth-child(3)::before { content: "Mot"; }
-  .har-modell .utsida-utfarter td:nth-child(3)::before { content: "Namn"; }
-  .har-modell .utsida-utfarter td:nth-child(4)::before { content: "Spår dit"; }
-  .har-modell .utsida-utfarter td:nth-child(5)::before { content: "Signaler"; }
+  .utsida-utfarter td[data-label]::before {
+    content: attr(data-label);
+    color: var(--tm-mute);
+    font-size: 14px;
+    overflow-wrap: anywhere;
+    padding-right: 4px;
+  }
   .utsida-utfarter td button { grid-column: 2; justify-self: start; }
 }
 @container (max-width: 320px) {

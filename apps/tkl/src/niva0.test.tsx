@@ -445,8 +445,8 @@ describe("Studio with a station model (STD-08, TKL92)", () => {
     expect(html).not.toContain("<select");
     expect(html).not.toContain("+ Lägg till");
     expect(html).not.toContain("Spara på datorn");
-    expect(html).toContain('<td class="tm-mono">Vast-1</td><td>Väster</td><td>Väst 1</td><td>1, 2</td><td>51, 42</td>');
-    expect(html).toContain('<td class="tm-mono">Ost-1</td><td>Öster</td><td>Öst 1 mot Mellanå</td><td>2</td><td>–</td>');
+    expect(html).toContain('<td data-label="Utfart" class="tm-mono">Vast-1</td><td data-label="Sida">Väster</td><td data-label="Namn">Väst 1</td><td data-label="Spår dit">1, 2</td><td data-label="Signaler">51, 42</td>');
+    expect(html).toContain('<td data-label="Utfart" class="tm-mono">Ost-1</td><td data-label="Sida">Öster</td><td data-label="Namn">Öst 1 mot Mellanå</td><td data-label="Spår dit">2</td><td data-label="Signaler">–</td>');
     expect(html).toContain("stationsmodellen följer med versionen");
     expect(html).toContain(">Ny version av utsidan<");
   });

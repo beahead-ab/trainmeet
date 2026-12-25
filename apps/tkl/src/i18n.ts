@@ -1652,7 +1652,7 @@ export const en = {
   "Ändrad sedan senaste versionen": "Changed since the latest version",
   "– utsidan ur spårplanen": "– external details from the track plan",
   "Utfart": "Exit",
-  "Spår dit": "Tracks leading there",
+  "Spår dit": "Tracks to exit",
   "Ny version av utsidan": "New version of external details",
   "Studio · Stationen": "Studio · Station",
   "på nivå 0": "at level 0",

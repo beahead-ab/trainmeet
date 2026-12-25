@@ -32,6 +32,12 @@ export async function stationLanguage(page, shot) {
     await page.goto(new URL("/studio/rita", here).href);
     await heading("Draw").waitFor();
     await check("draw");
+    await page.goto(new URL("/studio", here).href);
+    const firstExit = page.locator(".utsida-utfarter tbody tr").first();
+    await firstExit.waitFor();
+    await check("external-details");
+    assert.deepEqual(await firstExit.locator("td").evaluateAll(cells => cells.map(c => c.getAttribute("data-label"))),
+      ["Exit", "Side", "Name", "Tracks to exit", "Signals"]);
     await page.goto(here);
     await heading("Track plan").waitFor();
     await button("SV · Byt språk till svenska").click();
