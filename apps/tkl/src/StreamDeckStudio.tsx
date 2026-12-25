@@ -244,7 +244,7 @@ function PageTabs(props: SidorProps) {
           const changed = studio.pages?.[i]?.changed;
           return (
             <button key={i} type="button" role="tab" aria-selected={i === page} className={(p.listed ?? true) ? "" : "del"} data-changed={changed ? "ja" : undefined} title={changed ? t("Sidan har egna ändringar") : undefined} onClick={() => props.onPage(i)}>
-              {p.name}
+              {studio.pages?.[i]?.title ?? p.name}
               {changed ? <span className="sds-prick" aria-hidden="true" /> : null}
             </button>
           );
@@ -611,10 +611,13 @@ function PedalView({ studio, busy, onPedal }: SidorProps) {
 
 // --- Deck ----------------------------------------------------------------------------------
 
+/** A page the deck may open on: found by its name, and shown by its title in the page's language. */
+type StartPage = { name: string; title: string };
+
 export type DeckTabProps = {
   decks: Decks | null;
   chosen: string | null;
-  pages: string[];
+  pages: StartPage[];
   hid: boolean;
   said: string[];
   busy: boolean;
@@ -770,9 +773,9 @@ function DeckSettingsView({ deck, decks, pages, busy, onChange, onForget }: Deck
         {t("Öppnar på sidan")}
         <select aria-label={t("Startsida")} value={s?.opens_on ?? ""} disabled={busy} onChange={(e) => set({ opens_on: e.target.value })}>
           <option value="">{t("Lägets första sida")}</option>
-          {pages.map((name) => (
-            <option key={name} value={name}>
-              {name}
+          {pages.map((p) => (
+            <option key={p.name} value={p.name}>
+              {p.title}
             </option>
           ))}
         </select>
@@ -943,7 +946,7 @@ export function StreamDeckStudio({ calls = api }: { calls?: Calls }) {
   const [newPage, setNewPage] = useState("");
   const [decks, setDecks] = useState<Decks | null>(null);
   const [deck, setDeck] = useState<string | null>(null);
-  const [deckPages, setDeckPages] = useState<string[]>([]);
+  const [deckPages, setDeckPages] = useState<StartPage[]>([]);
   const [hidSaid, setHidSaid] = useState<string[]>([]);
   const [prova, setProva] = useState<DeckProva | null>(null);
   const [favourites, setFavourites] = useState<DeckFavourites | null>(null);
@@ -1006,6 +1009,7 @@ export function StreamDeckStudio({ calls = api }: { calls?: Calls }) {
 
   const profile = studio?.profile;
   const current = profile?.pages?.[page];
+  const title = studio?.pages?.[page]?.title ?? current?.name ?? "";
   const fixed = profile?.fixed ?? [];
   const deviations = studio?.deviations ?? [];
   const buttons: DeckButton[] = studio?.buttons ?? [];
@@ -1054,7 +1058,7 @@ export function StreamDeckStudio({ calls = api }: { calls?: Calls }) {
     }
     const cell = freeCell(current, fixed);
     if (cell === null) {
-      setSaid(t("Sidan {name} är full. Ta bort en knapp eller välj en annan sida.", { name: current.name }));
+      setSaid(t("Sidan {name} är full. Ta bort en knapp eller välj en annan sida.", { name: title }));
       return;
     }
     void edit(dropped(deviations, current, fixed, key, cell), () => {
@@ -1083,7 +1087,7 @@ export function StreamDeckStudio({ calls = api }: { calls?: Calls }) {
     setProblems([]);
     try {
       shown(await calls.streamDeckSuggest({ size, deviations, page: refOf(current), rule, part: role }));
-      setSaid(t("Sidan {name} är föreslagen. Spara om den ska gälla.", { name: current.name }));
+      setSaid(t("Sidan {name} är föreslagen. Spara om den ska gälla.", { name: title }));
     } catch (error) {
       failed(error, t("Föreslå gick inte."));
     } finally {
@@ -1121,7 +1125,7 @@ export function StreamDeckStudio({ calls = api }: { calls?: Calls }) {
     if (!deckSize || (deckRole && deckSize === "pedal")) return setDeckPages([]);
     void calls
       .streamDeck(deckSize, deckRole)
-      .then((found) => setDeckPages((found.profile.pages ?? []).filter((p) => p.listed ?? true).map((p) => p.name)))
+      .then((found) => setDeckPages((found.profile.pages ?? []).flatMap((p, i) => ((p.listed ?? true) ? [{ name: p.name, title: found.pages?.[i]?.title ?? p.name }] : []))))
       .catch(() => setDeckPages([]));
   }, [deckSize, deckRole, calls]);
   const deckWork = async (work: () => Promise<unknown>) => {

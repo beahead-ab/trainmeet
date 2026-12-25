@@ -2,7 +2,7 @@
 // (contracts/planning.py). Everyone may look; what changes something needs the login.
 import { call, hub, Problem, type MeetSummary } from "@trainmeet/hubben";
 import type { components } from "../../../contracts/types";
-import { t } from "./i18n";
+import { languageHeaders, t } from "./i18n";
 
 type Schemas = components["schemas"];
 export type { MeetSummary };
@@ -50,7 +50,7 @@ export type ClockStamps = Schemas["trainmeet.planning-1.clock-stamps"];
 export type ClockStamp = NonNullable<ClockStamps["faces"]>[number];
 
 async function fileCall<T>(url: string, file: File | null, failed: string): Promise<T> {
-  const response = await fetch(url, { method: "POST", body: file, credentials: "same-origin" }).catch(() => null);
+  const response = await fetch(url, { method: "POST", headers: languageHeaders(), body: file, credentials: "same-origin" }).catch(() => null);
   if (!response) throw new Problem(t("Kontakten med Hubben bröts. Försök igen."), 0);
   const answer: unknown = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -230,7 +230,7 @@ export const planning = {
     const again = (rewrite ?? []).map(n => "&rewrite=" + n).join("");
     const response = await fetch(`${meet(id)}/sources?name=${encodeURIComponent(file.name)}${asked}${again}`, {
       method: "POST",
-      headers: { "Content-Type": "application/octet-stream", ...(quote ? { "X-TrainMeet-Quote": quote } : {}) },
+      headers: { ...languageHeaders(), "Content-Type": "application/octet-stream", ...(quote ? { "X-TrainMeet-Quote": quote } : {}) },
       body: file,
       credentials: "same-origin",
     }).catch(() => null);

@@ -67,6 +67,11 @@ class Decision:
     questions: list[PhotoQuestion] = field(default_factory=list)
 
 
+def _comma(value: float, form: str = "g") -> str:
+    """A number as Swedish writes it. Never on a whole text: its full stops are not decimals."""
+    return f"{value:{form}}".replace(".", ",")
+
+
 def _through(paths: list[Path], at: Point, exclude: set[tuple[str, str]]) -> set[tuple[str, str]]:
     """The pairs whose paths pass the place but are not the code's: those that would turn there."""
     found: set[tuple[str, str]] = set()
@@ -356,9 +361,10 @@ def report(
                         source=CheckSource.CODE,
                         title=f"Bredden {width:g} mm stämmer inte med spårvidden".replace(".", ","),
                         text=(
-                            f"Spårvidden blir {gauge.value:.2f} mm med bredden {width:g} mm, inte "
-                            f"{nominal:g}. Är modulen {suggested} mm bred?"
-                        ).replace(".", ","),
+                            f"Spårvidden blir {_comma(gauge.value, '.2f')} mm med bredden "
+                            f"{_comma(width)} mm, inte {_comma(nominal)}. Är modulen {suggested} "
+                            "mm bred?"
+                        ),
                         choices=[
                             PhotoChoice(id="anvand", text=f"Använd {suggested} mm"),
                             PhotoChoice(id="behall", text=f"Behåll {width:g} mm".replace(".", ",")),
@@ -416,9 +422,10 @@ def report(
                 source=CheckSource.CODE,
                 title="Sliperdelningen skiljer mellan raka och sneda spår",
                 text=(
-                    f"Raka spår {sleepers.straight:.2f} mm, sneda {sleepers.slanting:.2f} mm. "
-                    "Uträtningen kan vara fel: kontrollera hörnen."
-                ).replace(".", ","),
+                    f"Raka spår {_comma(sleepers.straight or 0, '.2f')} mm, sneda "
+                    f"{_comma(sleepers.slanting or 0, '.2f')} mm. Uträtningen kan vara fel: "
+                    "kontrollera hörnen."
+                ),
                 choices=[PhotoChoice(id="stammer", text="Det stämmer")],
                 at=(measured.length / 2, width / 2),
                 topology=False,

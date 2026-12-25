@@ -527,7 +527,7 @@ function Provkorning({ connecting, connection, onConnect }: { connecting: boolea
       {connection?.connected ? (
         <p className={connection.preview ? "notis" : "notis varning"} role="status">
           {connection.preview
-            ? t("Ansluten till en provkörning på {v} · {v2}.", { v: connection.hub_name ?? connection.address ?? "hubben", v2: connection.status === "approved" ? t("godkänd") : t("väntar på godkännande") })
+            ? t("Ansluten till en provkörning på {v} · {v2}.", { v: connection.hub_name ?? connection.address ?? t("hubben"), v2: connection.status === "approved" ? t("godkänd") : t("väntar på godkännande") })
             : t("TKL är ansluten till en riktig träff. Koppla från den i Inställningar innan Prova kopplas till en provkörning.")}
         </p>
       ) : (

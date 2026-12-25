@@ -116,7 +116,7 @@ export function addressText(object: KopplaObject): string {
       `${s.address}${s.reversed ? t(" · omvänd") : ""} · ${s.confirmed ? t("bekräftad") : t("ej bekräftad")}`
     ).join(", ") + drop;
   }
-  if (object.address === null || object.address === undefined) return "ingen";
+  if (object.address === null || object.address === undefined) return t("ingen");
   return `${object.address}${object.default ? t(" (förval)") : ""}${object.reversed ? t(" · omvänd") : ""}${drop}`;
 }
 

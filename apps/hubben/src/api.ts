@@ -3,7 +3,7 @@
 // from the contracts. Nothing here is typed by hand. The session is an HttpOnly cookie the
 // pages never see; without it a page only looks (S1).
 import type { components } from "../../../contracts/types";
-import { LANGUAGE, t } from "./i18n";
+import { LANGUAGE, languageHeaders, t } from "./i18n";
 import { WEEKDAYS } from "./traff";
 
 type Schemas = components["schemas"];
@@ -61,7 +61,7 @@ export async function call<T>(path: string, body?: unknown, extra: Record<string
   const sending = body !== undefined;
   const response = await fetch(path, {
     method: sending ? "POST" : "GET",
-    headers: sending ? { "Content-Type": "application/json", ...extra } : extra,
+    headers: { ...languageHeaders(), ...(sending ? { "Content-Type": "application/json" } : {}), ...extra },
     body: sending ? JSON.stringify(body) : undefined,
     credentials: "same-origin",
     cache: "no-store",
