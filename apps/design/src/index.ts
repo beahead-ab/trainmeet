@@ -9,3 +9,4 @@ export { ProductName } from "./ProductName";
 export { Skylt } from "./Skylt";
 export { OutOfTokens, ownAiUrl, TokensUrl } from "./tokens";
 export { TrackQuestions } from "./TrackQuestions";
+export { changeLanguage, decimal, LANGUAGE, LanguageButton, LOCALE, localeOf, otherLanguage, startLanguage, texts, uncovered, type Language, type Values } from "./sprak";

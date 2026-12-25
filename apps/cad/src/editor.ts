@@ -4,17 +4,18 @@
 // every change and draws the result; nothing here measures what CAD measures.
 import type { DrawingView, EditOp, GraphNode, LockRadii, Smoothing, TrackGraph } from "./api";
 import { gableLine, gableDepth, gableOffset, onGable, projectPath, type Point, type Seg } from "./geometry";
+import { t } from "./i18n";
 
 export type Tool = "select" | "switch" | "line" | "arc" | "lock" | "measure" | "text";
 
 export const TOOLS: { tool: Tool; label: string; hint: string }[] = [
-  { tool: "select", label: "Välj", hint: "Klicka på en växel, ett spår eller en text. Dra en ände eller ett spår för att flytta det." },
-  { tool: "switch", label: "Flytta växel", hint: "Dra en växel längs sitt spår." },
-  { tool: "line", label: "Rakt spår", hint: "Dra från en ände, ett gavelspår eller mitt på ett spår (då blir det en växel)." },
-  { tool: "arc", label: "Båge", hint: "Dra en båge. Håll Skift för frihand: linjen jämnas ut enligt Utjämning." },
-  { tool: "lock", label: "Lås mått", hint: "Lås ett gavelmått och räkna om kurvan." },
-  { tool: "measure", label: "Mät", hint: "Dra för att mäta avståndet i mm." },
-  { tool: "text", label: "Text", hint: "Klicka på ett spår, en växel eller en plats och skriv texten." },
+  { tool: "select", label: t("Välj"), hint: t("Klicka på en växel, ett spår eller en text. Dra en ände eller ett spår för att flytta det.") },
+  { tool: "switch", label: t("Flytta växel"), hint: t("Dra en växel längs sitt spår.") },
+  { tool: "line", label: t("Rakt spår"), hint: t("Dra från en ände, ett gavelspår eller mitt på ett spår (då blir det en växel).") },
+  { tool: "arc", label: t("Båge"), hint: t("Dra en båge. Håll Skift för frihand: linjen jämnas ut enligt Utjämning.") },
+  { tool: "lock", label: t("Lås mått"), hint: t("Lås ett gavelmått och räkna om kurvan.") },
+  { tool: "measure", label: t("Mät"), hint: t("Dra för att mäta avståndet i mm.") },
+  { tool: "text", label: "Text", hint: t("Klicka på ett spår, en växel eller en plats och skriv texten.") },
 ];
 
 /** The change set: the module and the version it builds on, the operations, and those undone. */
@@ -174,14 +175,14 @@ export function snap(view: DrawingView, p: Point, tolerance: number, avoid: stri
 export function markerWord(kind: string): string {
   return (
     {
-      short_rail: "passbit?",
-      open_end: "ände?",
-      switch_radius: "radie?",
-      switch_assumed: "typ?",
-      kink: "knyck?",
-      tight_radius: "radie?",
-      gable_position: "gavelmått?",
-      question: "fråga",
+      short_rail: t("passbit?"),
+      open_end: t("ände?"),
+      switch_radius: t("radie?"),
+      switch_assumed: t("typ?"),
+      kink: t("knyck?"),
+      tight_radius: t("radie?"),
+      gable_position: t("gavelmått?"),
+      question: t("fråga"),
     } as Record<string, string>
   )[kind] ?? "?";
 }
@@ -194,9 +195,9 @@ export function drawnSwitchRadius(view: DrawingView): number {
 }
 
 export function sourceBadge(source: string | undefined): { text: string; kind: string } {
-  if (source === "photo") return { text: "AI-förslag", kind: "forslag" };
-  if (source === "sketch") return { text: "Förslag ur skissen", kind: "forslag" };
-  if (source === "drawn") return { text: "Ritad", kind: "ritad" };
-  if (source === "file") return { text: "Importerad ritning", kind: "ritad" };
-  return { text: "Ur måtten", kind: "matt" };
+  if (source === "photo") return { text: t("AI-förslag"), kind: "forslag" };
+  if (source === "sketch") return { text: t("Förslag ur skissen"), kind: "forslag" };
+  if (source === "drawn") return { text: t("Ritad"), kind: "ritad" };
+  if (source === "file") return { text: t("Importerad ritning"), kind: "ritad" };
+  return { text: t("Ur måtten"), kind: "matt" };
 }

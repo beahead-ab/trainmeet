@@ -10,7 +10,7 @@ let browser;
 try {
   browser = await chromium.launch({executablePath: process.env.CHROME_PATH});
   for (const width of [1920,390,320,768]) {
-    const page = await browser.newPage({viewport: {width, height: width === 1920 ? 2711 : 844}});
+    const page = await browser.newPage({ locale: "sv-SE", viewport: {width, height: width === 1920 ? 2711 : 844}});
     page.on("pageerror", e => console.error(e.message));
     // Let Vite finish the cold build before timing the controls.
     await page.goto(server.resolvedUrls.local[0] + "apps/trafikledning/e2e/klockkort.html");

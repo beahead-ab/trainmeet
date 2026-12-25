@@ -24,6 +24,7 @@ import { bridges, connect, fetchPixels, hasHid, notConnected, NOT_HERE, OWNED, r
 import { tone } from "./ljud";
 import type { Drawing } from "./stallverk";
 import "./deck.css";
+import { LOCALE, t } from "./i18n";
 
 const storage = (): Storage | null => (typeof localStorage === "undefined" ? null : localStorage);
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
@@ -100,9 +101,9 @@ function keyDetails(face: DeckFace) {
   if (face.type === "clock") return face.under || undefined;
   if (face.type === "train") return [face.kind, face.small].filter(Boolean).join(", ") || undefined;
   if (!isPlace(face)) return undefined;
-  const state = face.chip_colour === "red" ? " står här" : face.chip_colour === "green" ? " väntas" : "";
+  const state = face.chip_colour === "red" ? t(" står här") : face.chip_colour === "green" ? t(" väntas") : "";
   return [
-    face.chip && `tåg ${face.chip}${state}`,
+    face.chip && t("tåg {chip}{state}", { chip: face.chip, state }),
     face.under,
     face.small && `signaler ${face.small}`,
   ].filter(Boolean).join(", ") || undefined;
@@ -199,13 +200,13 @@ export function DeckGrid({ view, faces, now, plan, onDown, onUp, onLeave, onKey,
   return (
     <div className="sd-deck" data-columns={columns} data-rows={grid.rows} data-model={view.settings.model ?? ""}>
       {columns * grid.rows ? (
-        <div className="sd-grid" style={{ gridTemplateColumns: `repeat(${columns}, ${KEY}px)` }} role="group" aria-label="Knapparna">
+        <div className="sd-grid" style={{ gridTemplateColumns: `repeat(${columns}, ${KEY}px)` }} role="group" aria-label={t("Knapparna")}>
           {faces.map((face, i) => (
             <button
               key={i}
               type="button"
               className="sd-key"
-              aria-label={face.label || [face.top, face.text, face.under].filter(Boolean).join(" ") || `Knapp ${i + 1}`}
+              aria-label={face.label || [face.top, face.text, face.under].filter(Boolean).join(" ") || t("Knapp {v}", { v: i + 1 })}
               aria-description={keyDetails(face)}
               data-key={i}
               data-fixed={(view.fixed ?? []).includes(i) ? "ja" : undefined}
@@ -223,12 +224,12 @@ export function DeckGrid({ view, faces, now, plan, onDown, onUp, onLeave, onKey,
           ))}
         </div>
       ) : (
-        <p className="sd-tom">Pedalen gör ingenting förrän ägaren har valt en funktion per pedal i Studio (SD55).</p>
+        <p className="sd-tom">{t("Pedalen gör ingenting förrän ägaren har valt en funktion per pedal i Studio (SD55).")}</p>
       )}
       {grid.info ? (
         <div className="sd-info-rad">
           {grid.touch ? (
-            <button type="button" className="sd-punkt" aria-label="Pekpunkt vänster" onClick={() => onTouch?.(-1)}>
+            <button type="button" className="sd-punkt" aria-label={t("Pekpunkt vänster")} onClick={() => onTouch?.(-1)}>
               {"◀"}
             </button>
           ) : null}
@@ -236,14 +237,14 @@ export function DeckGrid({ view, faces, now, plan, onDown, onUp, onLeave, onKey,
             {view.info}
           </span>
           {grid.touch ? (
-            <button type="button" className="sd-punkt" aria-label="Pekpunkt höger" onClick={() => onTouch?.(1)}>
+            <button type="button" className="sd-punkt" aria-label={t("Pekpunkt höger")} onClick={() => onTouch?.(1)}>
               {"▶"}
             </button>
           ) : null}
         </div>
       ) : null}
       {grid.strip ? (
-        <div className="sd-remsa" style={{ gridTemplateColumns: `repeat(${Math.max(1, grid.dials)}, 1fr)` }} aria-label="Pekremsan">
+        <div className="sd-remsa" style={{ gridTemplateColumns: `repeat(${Math.max(1, grid.dials)}, 1fr)` }} aria-label={t("Pekremsan")}>
           {(view.strip ?? []).map((part, i) => (
             <span key={i} className="sd-del">
               <span className="sd-etikett">{part.label}</span>
@@ -274,7 +275,7 @@ function Dials({ count, labels, onDial }: { count: number; labels: string[]; onD
     <div className="sd-rattar" style={{ gridTemplateColumns: `repeat(${count}, 1fr)` }}>
       {Array.from({ length: count }, (_, i) => (
         <span key={i} className="sd-ratt-plats">
-          <button type="button" className="sd-ratt" aria-label={`Ratt ${i + 1}${labels[i] ? ` ${labels[i]}` : ""}: vrid med hjulet eller pilarna, klicka för att trycka`} onWheel={(e) => wheel(e, i)} onKeyDown={(e) => keys(e, i)} onClick={() => onDial?.(i, 0, true)} />
+          <button type="button" className="sd-ratt" aria-label={t("Ratt {v}{v2}: vrid med hjulet eller pilarna, klicka för att trycka", { v: i + 1, v2: labels[i] ? ` ${labels[i]}` : "" })} onWheel={(e) => wheel(e, i)} onKeyDown={(e) => keys(e, i)} onClick={() => onDial?.(i, 0, true)} />
           <span className="sd-etikett">{labels[i] ?? ""}</span>
         </span>
       ))}
@@ -296,7 +297,7 @@ export const hidApi: BridgeApi = {
 };
 
 /** A model in the chooser: Inte provad until a real deck of it has been tried (SD58). */
-export const modelName = (model: Pick<DeckModel, "name" | "tried">) => (model.tried ? model.name : `${model.name} · Inte provad`);
+export const modelName = (model: Pick<DeckModel, "name" | "tried">) => (model.tried ? model.name : t("{name} · Inte provad", { name: model.name }));
 
 type HidProps = {
   hid: boolean;
@@ -312,7 +313,7 @@ type HidProps = {
 export function HidRow({ hid, decks, connected, said, onConnect, onRelease }: HidProps) {
   const owned = (decks?.decks ?? []).filter((d) => d.connection === "usb");
   return (
-    <div className="sd-hid" aria-label="Riktigt Stream Deck">
+    <div className="sd-hid" aria-label={t("Riktigt Stream Deck")}>
       {owned.map((d) => (
         <p key={d.serial} className="liten">
           {d.name}: {OWNED}
@@ -322,13 +323,13 @@ export function HidRow({ hid, decks, connected, said, onConnect, onRelease }: Hi
       {hid ? (
         <div className="sd-rad">
           <button type="button" onClick={onConnect}>
-            Anslut Stream Deck
+            {t("Anslut Stream Deck")}
           </button>
           {connected.map((b) => (
             <span key={b.serial} className="liten">
-              {b.name} med WebHID{b.contact ? "" : ": Ingen kontakt"}{" "}
+              {t("{name} med WebHID{v}", { name: b.name, v: b.contact ? "" : t(": Ingen kontakt") })}{" "}
               <button type="button" className="lank" onClick={() => onRelease?.(b.serial)}>
-                Koppla från
+                {t("Koppla från")}
               </button>
             </span>
           ))}
@@ -494,8 +495,8 @@ export function DeckPanel({ screen, plan, initial, role = null }: { screen: numb
       <div className="sd-rad">
         <b>Stream Deck</b>
         <label>
-          Modell{" "}
-          <select aria-label="Modell" value={stored.model} onChange={(e) => choose(e.target.value)}>
+          {t("Modell")}{" "}
+          <select aria-label={t("Modell")} value={stored.model} onChange={(e) => choose(e.target.value)}>
             {(offered.length ? offered : [{ id: stored.model, name: stored.model, tried: true }]).map((m) => (
               <option key={m.id} value={m.id}>
                 {modelName(m)}
@@ -504,12 +505,11 @@ export function DeckPanel({ screen, plan, initial, role = null }: { screen: numb
           </select>
         </label>
         <span className="liten">
-          Klick är ett tryck, håll nere {((view?.hold_ms ?? 600) / 1000).toLocaleString("sv-SE")} s för håll in.{" "}
-          {role === REMOTE_ROLE
-            ? "En tågväg blinkar efter första trycket och läggs med det andra. Håll in en lagd väg för att ta bort den. Erbjudande tar emot med ett tryck. Läge visar stationerna."
+          {t("Klick är ett tryck, håll nere {v} s för håll in. {v2}", { v: ((view?.hold_ms ?? 600) / 1000).toLocaleString(LOCALE), v2: role === REMOTE_ROLE
+            ? t("En tågväg blinkar efter första trycket och läggs med det andra. Håll in en lagd väg för att ta bort den. Erbjudande tar emot med ett tryck. Läge visar stationerna.")
             : role
-              ? "Ände byter ände, ett spår lägger växelgatan och en väg ut begärs av tågklareraren. Håll in tågknappen för nästa tåg."
-              : "Läge byter läge; håll in Läge för alla sidor."}
+              ? t("Ände byter ände, ett spår lägger växelgatan och en väg ut begärs av tågklareraren. Håll in tågknappen för nästa tåg.")
+              : t("Läge byter läge; håll in Läge för alla sidor.") })}
         </span>
       </div>
       {view ? (
@@ -529,10 +529,10 @@ export function DeckPanel({ screen, plan, initial, role = null }: { screen: numb
           onTouch={(point) => send(() => api.deckTouch(serial, point))}
         />
       ) : (
-        <p className="tom">{contact ? "Öppnar decket …" : "Ingen kontakt med TKL."}</p>
+        <p className="tom">{contact ? t("Öppnar decket …") : t("Ingen kontakt med TKL.")}</p>
       )}
       <p className={`sd-status${view?.accepted === false ? " nej" : ""}`} role="status" aria-live="polite">
-        {!contact ? "Ingen kontakt med TKL." : view?.locked ? "TKL är låst: decket visar bara klockan." : (view?.message ?? "")}
+        {!contact ? t("Ingen kontakt med TKL.") : view?.locked ? t("TKL är låst: decket visar bara klockan.") : (view?.message ?? "")}
       </p>
       {initial ? null : (
         <HidRow

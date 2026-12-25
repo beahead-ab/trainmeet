@@ -9,7 +9,7 @@ let browser;
 try {
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
   for (const width of [1920, 390, 320, 768]) {
-    const page = await browser.newPage({ viewport: { width, height: width < 768 ? 844 : 1152 }, colorScheme: width === 768 ? "light" : "dark" });
+    const page = await browser.newPage({ locale: "sv-SE", viewport: { width, height: width < 768 ? 844 : 1152 }, colorScheme: width === 768 ? "light" : "dark" });
     page.setDefaultTimeout(5000);
     page.on("pageerror", console.error);
     await page.route("**/connect.svg?*", (r) => r.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg"><rect width="100%" height="100%" fill="white"/><text x="20" y="90">QR · test</text></svg>' }));

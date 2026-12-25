@@ -39,6 +39,7 @@ import { tone } from "./ljud";
 import { readDeck, REMOTE_ROLE, saveDeck } from "./deck";
 import "./fjarr.css";
 import { ProvChip } from "./Provmarkering";
+import { LanguageButton, LOCALE, t } from "./i18n";
 
 const EVERY_MS = 2000;
 const WAITING_MS = 1000;
@@ -70,7 +71,7 @@ export function FirstStartChoice({ cloud, onSetUp, onRemote }: { cloud: boolean;
   };
   return (
     <div className={role === "station" ? "startvalj" : "fjarrvalj"}>
-      <div className="fj-roll" role="radiogroup" aria-label="Välj ställverk" onKeyDown={event => {
+      <div className="fj-roll" role="radiogroup" aria-label={t("Välj ställverk")} onKeyDown={event => {
         if (starting || !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
         event.preventDefault();
         const first = event.key === "Home" || (event.key !== "End" && role === "remote");
@@ -80,7 +81,7 @@ export function FirstStartChoice({ cloud, onSetUp, onRemote }: { cloud: boolean;
         {(["station", "remote"] as const).map(value => (
           <button key={value} type="button" role="radio" disabled={starting} tabIndex={role === value ? 0 : -1}
             aria-checked={role === value} onClick={() => setRole(value)}>
-            {value === "station" ? "Stationens ställverk" : "Fjärrställverk (ingen egen station)"}
+            {value === "station" ? t("Stationens ställverk") : t("Fjärrställverk (ingen egen station)")}
           </button>
         ))}
       </div>
@@ -112,44 +113,44 @@ export function FirstStartRemote({ cloud, pinless = false, onSetUp }: { cloud: b
     try {
       await onSetUp(name.trim(), area.trim() || null, written, pin);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Det gick inte.");
+      setMessage(error instanceof Error ? error.message : t("Det gick inte."));
     }
   };
   return (
     <form className="forsta" onSubmit={submit}>
-      <p className="overrad">Första start · fjärrställverk</p>
-      <h1>Gör den här datorn till ett fjärrställverk.</h1>
-      <p>Fjärrställverket har ingen egen station. Det styr ett fjärrområde av stationer i serie längs linjen, när stationerna lämnar över till det.</p>
-      {cloud ? <p className="liten">{pinless ? "TKL i molnet: fjärrställverket hör till den här webbläsaren, och inloggningen med TrainMeet ID låser upp det." : "TKL i molnet utan TrainMeet ID: fjärrställverket hör till den här webbläsaren."}</p> : null}
+      <p className="overrad">{t("Första start · fjärrställverk")}</p>
+      <h1>{t("Gör den här datorn till ett fjärrställverk.")}</h1>
+      <p>{t("Fjärrställverket har ingen egen station. Det styr ett fjärrområde av stationer i serie längs linjen, när stationerna lämnar över till det.")}</p>
+      {cloud ? <p className="liten">{pinless ? t("TKL i molnet: fjärrställverket hör till den här webbläsaren, och inloggningen med TrainMeet ID låser upp det.") : t("TKL i molnet utan TrainMeet ID: fjärrställverket hör till den här webbläsaren.")}</p> : null}
       <div className="rutor">
         <fieldset className="ruta">
-          <legend>1 · Fjärrställverket</legend>
+          <legend>{t("1 · Fjärrställverket")}</legend>
           <label>
-            Namn
-            <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} autoComplete="off" placeholder="Fjärr Väster" required />
+            {t("Namn")}
+            <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} autoComplete="off" placeholder={t("Fjärr Väster")} required />
           </label>
           <label>
-            Fjärrområde
+            {t("Fjärrområde")}
             <input value={area} onChange={(e) => setArea(e.target.value)} maxLength={80} autoComplete="off" className="tm-mono" />
           </label>
           <label>
-            Driftplatser
+            {t("Driftplatser")}
             <input value={places} onChange={(e) => setPlaces(e.target.value)} autoComplete="off" className="tm-mono" />
           </label>
-          <p className="liten">Planens fjärrområde, eller driftplatserna i ordning längs linjen. Båda går att välja när TKL ansluter.</p>
+          <p className="liten">{t("Planens fjärrområde, eller driftplatserna i ordning längs linjen. Båda går att välja när TKL ansluter.")}</p>
         </fieldset>
         {pinless ? null : (
           <fieldset className="ruta">
             <legend>2 · PIN</legend>
             <label>
-              Välj PIN
+              {t("Välj PIN")}
               <input value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} inputMode="numeric" type="password" autoComplete="new-password" maxLength={12} />
             </label>
             <label>
-              Skriv den igen
+              {t("Skriv den igen")}
               <input value={again} onChange={(e) => setAgain(e.target.value.replace(/\D/g, ""))} inputMode="numeric" type="password" autoComplete="new-password" maxLength={12} />
             </label>
-            <p className="liten">{same ? "✓ Lika. " : again ? "Inte lika än. " : ""}Minst fyra siffror.</p>
+            <p className="liten">{t("{v}Minst fyra siffror.", { v: same ? t("✓ Lika. ") : again ? t("Inte lika än. ") : "" })}</p>
           </fieldset>
         )}
       </div>
@@ -159,7 +160,7 @@ export function FirstStartRemote({ cloud, pinless = false, onSetUp }: { cloud: b
         </p>
       ) : null}
       <button type="submit" className="primar" disabled={!ready}>
-        {pinless ? "Starta fjärrställverket" : "Lås med PIN och starta fjärrställverket"}
+        {pinless ? t("Starta fjärrställverket") : t("Lås med PIN och starta fjärrställverket")}
       </button>
     </form>
   );
@@ -180,9 +181,9 @@ export function FjarrApp({ state, path, navigate, onLocked }: { state: State; pa
     void readConnection().catch(() => undefined);
   }, [readConnection]);
   const tabs: NavItem[] = [
-    { href: REMOTE_PAGES.bild, label: "Fjärrbild", current: page === "bild" },
-    { href: REMOTE_PAGES.klarering, label: "Tåg och klarering", current: page === "klarering" },
-    { href: REMOTE_PAGES.installningar, label: "Inställningar", current: page === "installningar" },
+    { href: REMOTE_PAGES.bild, label: t("Fjärrbild"), current: page === "bild" },
+    { href: REMOTE_PAGES.klarering, label: t("Tåg och klarering"), current: page === "klarering" },
+    { href: REMOTE_PAGES.installningar, label: t("Inställningar"), current: page === "installningar" },
   ];
   const approved = connection?.connected && connection.status === "approved";
   const fail = (error: unknown) => {
@@ -191,24 +192,24 @@ export function FjarrApp({ state, path, navigate, onLocked }: { state: State; pa
       return;
     }
     if (error instanceof Problem && (error.status === 401 || error.status === 409)) void readConnection().catch(() => undefined);
-    setNotice(error instanceof Error ? error.message : "Något gick fel.");
+    setNotice(error instanceof Error ? error.message : t("Något gick fel."));
   };
   return (
     <>
-      <Header product="TKL" productLabel="TKL" place={`${state.remote?.name ?? state.station?.name ?? ""} · fjärrställverk`} home="/" navLabel="TKL" tabs={tabs} navigate={navigate}>
+      <Header product="TKL" productLabel="TKL" place={t("{v} · fjärrställverk", { v: state.remote?.name ?? state.station?.name ?? "" })} home="/" navLabel="TKL" tabs={tabs} navigate={navigate}>
         {connection?.connected ? (
           <span className={`tm-chip ${approved ? "gron" : "gul"}`}>
-            {connection.hub_name ?? "Hubben"} · {approved ? "godkänd" : connection.status === "waiting" ? "väntar" : "inte godkänd"}
+            {connection.hub_name ?? t("Hubben")} · {approved ? t("godkänd") : connection.status === "waiting" ? t("väntar") : t("inte godkänd")}
           </span>
         ) : null}
         {connection?.connected && connection.preview ? <ProvChip /> : null}
         {state.login ? (
           <button type="button" className="lank ljus" onClick={() => navigate("/stationer")}>
-            Dina stationer
+            {t("Dina stationer")}
           </button>
         ) : null}
         <button type="button" className="lank ljus" onClick={() => void api.lock().then(onLocked)}>
-          Lås
+          {t("Lås")}
         </button>
       </Header>
       <main className="tkl fjarr-sida">
@@ -216,7 +217,7 @@ export function FjarrApp({ state, path, navigate, onLocked }: { state: State; pa
           <p className="notis" role="alert">
             {notice}{" "}
             <button type="button" className="lank" onClick={() => setNotice("")}>
-              Stäng
+              {t("Stäng")}
             </button>
           </p>
         ) : null}
@@ -224,9 +225,9 @@ export function FjarrApp({ state, path, navigate, onLocked }: { state: State; pa
           <FjarrInstallningar state={state} connection={connection} onConnection={changedConnection} />
         ) : !approved ? (
           <div className="tom-sida">
-            <p>{!connection?.connected ? "Fjärrställverket är inte anslutet till en träff." : connection.status === "waiting" ? "Väntar på att trafikledningen godkänner fjärrställverket i Klienter." : (connection.message ?? "Fjärrställverket är inte godkänt. Anslut igen.")}</p>
+            <p>{!connection?.connected ? t("Fjärrställverket är inte anslutet till en träff.") : connection.status === "waiting" ? t("Väntar på att trafikledningen godkänner fjärrställverket i Klienter.") : (connection.message ?? t("Fjärrställverket är inte godkänt. Anslut igen."))}</p>
             <button type="button" className="primar" onClick={() => navigate(REMOTE_PAGES.installningar)}>
-              Inställningar › Anslutning
+              {t("Inställningar › Anslutning")}
             </button>
           </div>
         ) : (
@@ -240,7 +241,7 @@ export function FjarrApp({ state, path, navigate, onLocked }: { state: State; pa
 
 // --- Inställningar: Anslutning as a remote interlocking, and the PIN ---------------------------
 
-const STATUS: Record<string, string> = { waiting: "Väntar", approved: "Godkänd", refused: "Nekad", revoked: "Återkallad" };
+const STATUS: Record<string, string> = { waiting: t("Väntar"), approved: t("Godkänd"), refused: t("Nekad"), revoked: t("Återkallad") };
 
 export function FjarrInstallningar({ state, connection, onConnection }: { state: State; connection: Connection | null; onConnection: (c: Connection) => void }) {
   const cloud = state.mode === "cloud";
@@ -262,7 +263,7 @@ export function FjarrInstallningar({ state, connection, onConnection }: { state:
     try {
       setAreas(await fjarrApi.areas(to));
     } catch {
-      setAreas({ areas: [], places: [], message: "Hubben svarade inte." });
+      setAreas({ areas: [], places: [], message: t("Hubben svarade inte.") });
     }
   };
   const connect = async (event?: FormEvent) => {
@@ -272,7 +273,7 @@ export function FjarrInstallningar({ state, connection, onConnection }: { state:
     try {
       onConnection(await fjarrApi.connect({ address: address.trim(), code: code.trim() || null, area: area.trim() || null, places: placesIn(places) }));
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Det gick inte att ansluta.");
+      setMessage(error instanceof Error ? error.message : t("Det gick inte att ansluta."));
     } finally {
       setSending(false);
     }
@@ -281,16 +282,17 @@ export function FjarrInstallningar({ state, connection, onConnection }: { state:
   return (
     <div className="installningar fj-installningar">
       <div className="innehall">
+        <p className="tkl-sprak"><LanguageButton /></p>
         {connection?.connected ? (
           <section className="ruta">
-            <h2>{connection.status === "approved" ? "Ansluten" : connection.status === "waiting" ? "Väntar på godkännande" : (STATUS[connection.status ?? ""] ?? "Ansluten")}</h2>
+            <h2>{connection.status === "approved" ? t("Ansluten") : connection.status === "waiting" ? t("Väntar på godkännande") : (STATUS[connection.status ?? ""] ?? t("Ansluten"))}</h2>
             <ol className="steg">
-              <li className="klart">Hittade Hubben · {connection.hub_name ?? connection.address}</li>
-              <li className="klart">Bad om att få fjärrstyra som {name}</li>
-              <li className={connection.status === "approved" ? "klart" : ""}>{connection.status === "approved" ? `Godkänd för ${(connection.places ?? []).join(", ")}` : "Godkännande av trafikledningen i Klienter, per driftplats"}</li>
+              <li className="klart">{t("Hittade Hubben ·")} {connection.hub_name ?? connection.address}</li>
+              <li className="klart">{t("Bad om att få fjärrstyra som {name}", { name })}</li>
+              <li className={connection.status === "approved" ? "klart" : ""}>{connection.status === "approved" ? t("Godkänd för {v}", { v: (connection.places ?? []).join(", ") }) : t("Godkännande av trafikledningen i Klienter, per driftplats")}</li>
             </ol>
             {connection.message ? <p className="fel">{connection.message}</p> : null}
-            <p className="liten">Godkännandet ger bara rätt att ta emot. Stationerna lämnar över var för sig, och erbjudandet syns i Fjärrbild.</p>
+            <p className="liten">{t("Godkännandet ger bara rätt att ta emot. Stationerna lämnar över var för sig, och erbjudandet syns i Fjärrbild.")}</p>
             <button
               type="button"
               className="fara"
@@ -301,46 +303,46 @@ export function FjarrInstallningar({ state, connection, onConnection }: { state:
                 })
               }
             >
-              Koppla från
+              {t("Koppla från")}
             </button>
           </section>
         ) : (
           <>
             <section className="ruta">
-              <h2>{cloud ? "Hubbar över internet" : "Hubben på träffnätet"}</h2>
+              <h2>{cloud ? t("Hubbar över internet") : t("Hubben på träffnätet")}</h2>
               {hubs === null ? (
-                <p className="tom">Letar …</p>
+                <p className="tom">{t("Letar …")}</p>
               ) : hubs.length ? (
                 <ul className="hubbar">
                   {hubs.map((hub) => (
                     <li key={hub.address}>
                       <div>
                         <b>{hub.name}</b>
-                        <span className="liten"> · {hub.meet ?? "ingen träff startad"}</span>
+                        <span className="liten"> · {hub.meet ?? t("ingen träff startad")}</span>
                       </div>
                       <button type="button" onClick={() => void look(hub.address)}>
-                        Välj
+                        {t("Välj")}
                       </button>
                     </li>
                   ))}
                 </ul>
               ) : (
-                <p className="tom">Ingen hubb hittades. Skriv adressen nedan.</p>
+                <p className="tom">{t("Ingen hubb hittades. Skriv adressen nedan.")}</p>
               )}
             </section>
             <form className="ruta" onSubmit={(e) => void connect(e)}>
-              <h2>Anslut som fjärrställverk</h2>
+              <h2>{t("Anslut som fjärrställverk")}</h2>
               <label>
-                Hubbens adress
-                <input value={address} onChange={(e) => setAddress(e.target.value)} onBlur={() => address.trim() && void look(address.trim())} placeholder={cloud ? "Välj en hubb ovan" : "http://trainmeet.local"} required />
+                {t("Hubbens adress")}
+                <input value={address} onChange={(e) => setAddress(e.target.value)} onBlur={() => address.trim() && void look(address.trim())} placeholder={cloud ? t("Välj en hubb ovan") : "http://trainmeet.local"} required />
               </label>
               <label>
-                Kod
+                {t("Kod")}
                 <input value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" autoComplete="off" maxLength={20} className="tm-mono" />
               </label>
               {areas?.areas?.length ? (
                 <fieldset className="fj-omraden">
-                  <legend>Planens fjärrområden</legend>
+                  <legend>{t("Planens fjärrområden")}</legend>
                   {areas.areas.map((a) => (
                     <label key={a.id} className="kryss">
                       <input type="radio" name="omrade" checked={area === a.id} onChange={() => setArea(a.id)} />
@@ -352,17 +354,17 @@ export function FjarrInstallningar({ state, connection, onConnection }: { state:
                 <p className="liten">{areas.message}</p>
               ) : null}
               <label>
-                Fjärrområde
+                {t("Fjärrområde")}
                 <input value={area} onChange={(e) => setArea(e.target.value)} className="tm-mono" autoComplete="off" />
               </label>
               <label>
-                Driftplatser
+                {t("Driftplatser")}
                 <input value={places} onChange={(e) => setPlaces(e.target.value)} className="tm-mono" autoComplete="off" />
               </label>
-              {areas?.places?.length ? <p className="liten">Driftplatserna i planen: {areas.places.map((p) => `${p.name} (${p.place})`).join(", ")}.</p> : null}
-              <p className="liten">Skrivna driftplatser går före fjärrområdet. Trafikledningen godkänner varje driftplats för sig.</p>
+              {areas?.places?.length ? <p className="liten">{t("Driftplatserna i planen: {v}.", { v: areas.places.map((p) => `${p.name} (${p.place})`).join(", ") })}</p> : null}
+              <p className="liten">{t("Skrivna driftplatser går före fjärrområdet. Trafikledningen godkänner varje driftplats för sig.")}</p>
               <button type="submit" className="primar" disabled={sending || !address.trim()}>
-                Anslut
+                {t("Anslut")}
               </button>
             </form>
           </>
@@ -468,7 +470,7 @@ export function FjarrSida({ part, onProblem: given }: { part: "bild" | "klarerin
         if (Date.now() - s.at < 30_000) kept.push(s);
         continue;
       }
-      if (state.state === "refused") refusals.push({ id: s.request_id, at: Date.now(), text: `Nej: ${routeLabel(routeOf(fjarr, s.place, s.route), s.route)} vid ${names.get(s.place) ?? s.place}. ${reasonText(state.reason)}` });
+      if (state.state === "refused") refusals.push({ id: s.request_id, at: Date.now(), text: t("Nej: {routeLabel} vid {v}. {reasonText}", { routeLabel: routeLabel(routeOf(fjarr, s.place, s.route), s.route), v: names.get(s.place) ?? s.place, reasonText: reasonText(state.reason) }) });
     }
     if (kept.length !== sent.length) setSent(kept);
     if (refusals.length) setNotices((before) => [...refusals, ...before]);
@@ -522,7 +524,7 @@ export function FjarrSida({ part, onProblem: given }: { part: "bild" | "klarerin
     if (reply.status === "rejected") {
       const label = routeLabel(routeOf(fjarr, place, route), route);
       const again = reply.reason === "no_contact" ? { place, route } : undefined;
-      setNotices((before) => [{ id, at: Date.now(), text: `Nej: ${label}. ${reply.message ?? reasonText(reply.reason)}`, again }, ...before.filter((n) => !n.again)]);
+      setNotices((before) => [{ id, at: Date.now(), text: t("Nej: {label}. {v}", { label, v: reply.message ?? reasonText(reply.reason) }), again }, ...before.filter((n) => !n.again)]);
     } else {
       setSent((before) => [...before, { request_id: id, place, route, at: Date.now() }]);
     }
@@ -611,7 +613,7 @@ export function FjarrSida({ part, onProblem: given }: { part: "bild" | "klarerin
   const drawn = useMemo(() => drawPicture(fjarr, choice), [fjarr, choice]);
   const clock = fjarr?.overview ? clockOf(fjarr.overview.clock, heardAt, now) : null;
 
-  if (!fjarr) return <p className="tom">Läser fjärrbilden från hubben …</p>;
+  if (!fjarr) return <p className="tom">{t("Läser fjärrbilden från hubben …")}</p>;
   if (part === "klarering") return <FjarrKlarering fjarr={fjarr} onProblem={onProblem} />;
   const panels = {
     fjarr,
@@ -636,15 +638,15 @@ export function FjarrSida({ part, onProblem: given }: { part: "bild" | "klarerin
   return (
     <div className={`fj-sida fj-vy-${view}`}>
       <div className="fj-huvud">
-        <h1>Fjärrbild</h1>
+        <h1>{t("Fjärrbild")}</h1>
         {clock ? <span className="fj-klocka tm-mono">{clock}</span> : null}
         <span className="tm-fyll" />
-        <span className="liten">Skärm {screen}:</span>
-        <div className="fj-skarm" role="radiogroup" aria-label="Den här skärmen">
+        <span className="liten">{t("Skärm {screen}:", { screen })}</span>
+        <div className="fj-skarm" role="radiogroup" aria-label={t("Den här skärmen")}>
           {(
             [
-              ["allt", "Allt på en skärm"],
-              ["bild", "Bara fjärrbilden"],
+              ["allt", t("Allt på en skärm")],
+              ["bild", t("Bara fjärrbilden")],
             ] as [ScreenView, string][]
           ).map(([key, label]) => (
             <button
@@ -675,7 +677,7 @@ export function FjarrSida({ part, onProblem: given }: { part: "bild" | "klarerin
       </div>
       {fjarr.stale ? (
         <p className="gammal" role="status">
-          {fjarr.message ?? "Ingen kontakt med hubben."} Bilden är den senaste TKL fick{fjarr.heard ? ` ${new Date(fjarr.heard).toLocaleTimeString("sv-SE")}` : ""}.
+          {t("{v} Bilden är den senaste TKL fick{v2}.", { v: fjarr.message ?? t("Ingen kontakt med hubben."), v2: fjarr.heard ? ` ${new Date(fjarr.heard).toLocaleTimeString(LOCALE)}` : "" })}
         </p>
       ) : null}
       <div className="fj-bild">
@@ -683,15 +685,15 @@ export function FjarrSida({ part, onProblem: given }: { part: "bild" | "klarerin
       </div>
       <Automatknappar drawn={drawn} busy={busy} onCode={(place, code, on, local) => void switchCode(place, code, on, local)} />
       {askingLocal ? (
-        <p className="fj-rad" role="alertdialog" aria-label="Ta tillbaka det lokala området">
+        <p className="fj-rad" role="alertdialog" aria-label={t("Ta tillbaka det lokala området")}>
           <span>
-            Ta tillbaka {askingLocal.code} vid {(fjarr.overview?.places ?? []).find((p) => p.place.place === askingLocal.place)?.place.name ?? askingLocal.place}? Stationen kopplar ur när området är tomt.
+            {t("Ta tillbaka {code} vid {v}? Stationen kopplar ur när området är tomt.", { code: askingLocal.code, v: (fjarr.overview?.places ?? []).find((p) => p.place.place === askingLocal.place)?.place.name ?? askingLocal.place })}
           </span>{" "}
           <button type="button" className="primar" disabled={busy} onClick={() => void takeLocal()}>
-            Ja, ta tillbaka
+            {t("Ja, ta tillbaka")}
           </button>{" "}
           <button type="button" onClick={() => setAskingLocal(null)}>
-            Avbryt
+            {t("Avbryt")}
           </button>
         </p>
       ) : null}
@@ -703,7 +705,7 @@ export function FjarrSida({ part, onProblem: given }: { part: "bild" | "klarerin
         {view === "allt" ? <Lagda fjarr={fjarr} busy={busy} marked={marked} onRemove={panels.onRemove} /> : null}
         {view === "allt" ? <FjarrHandelser journal={journal} /> : null}
       </div>
-      {view === "bild" ? <p className="liten">Tåg och klarering på en annan skärm: öppna TKL där med ?skarm=3 och välj Tåg och klarering.</p> : null}
+      {view === "bild" ? <p className="liten">{t("Tåg och klarering på en annan skärm: öppna TKL där med ?skarm=3 och välj Tåg och klarering.")}</p> : null}
     </div>
   );
 }
@@ -711,7 +713,7 @@ export function FjarrSida({ part, onProblem: given }: { part: "bild" | "klarerin
 function FjarrHandelser({ journal }: { journal: FjarrHappening[] }) {
   return (
     <section className="fj-ruta" aria-labelledby="fj-handelser">
-      <h2 id="fj-handelser">Händelser</h2>
+      <h2 id="fj-handelser">{t("Händelser")}</h2>
       {journal.length ? (
         <ul className="handelser">
           {journal.map((h) => (
@@ -721,7 +723,7 @@ function FjarrHandelser({ journal }: { journal: FjarrHappening[] }) {
           ))}
         </ul>
       ) : (
-        <p className="tom">Inget har hänt sedan sidan öppnades.</p>
+        <p className="tom">{t("Inget har hänt sedan sidan öppnades.")}</p>
       )}
     </section>
   );
@@ -760,7 +762,7 @@ export function FjarrKlarering({ fjarr, onProblem: given }: { fjarr: Fjarr; onPr
     return () => clearInterval(every);
   }, [place, read]);
 
-  if (!place) return <p className="tom">Fjärrställverket styr ingen station just nu. En station som lämnar över syns i Fjärrbild, under Väntar på dig.</p>;
+  if (!place) return <p className="tom">{t("Fjärrställverket styr ingen station just nu. En station som lämnar över syns i Fjärrbild, under Väntar på dig.")}</p>;
   const snapshot = view?.snapshot ?? null;
   // The station's outside as the meet runs it: the exits' names in Klarering, and its tracks.
   const outside = (fjarr.overview?.places ?? []).find((p) => p.place.place === place)?.outside ?? null;
@@ -772,14 +774,14 @@ export function FjarrKlarering({ fjarr, onProblem: given }: { fjarr: Fjarr; onPr
   };
   return (
     <div className="fj-klarering">
-      <nav className="studio-flikar" aria-label="Stationerna">
+      <nav className="studio-flikar" aria-label={t("Stationerna")}>
         {controlled.map((p) => (
           <button key={p} type="button" aria-current={p === place ? "page" : undefined} onClick={() => setChosen(p)}>
             {names.get(p) ?? p}
           </button>
         ))}
       </nav>
-      <p className="liten">Den som fjärrstyr klarerar för hela stationen. Styrs båda ändarna av en sträcka härifrån går sträckan direkt.</p>
+      <p className="liten">{t("Den som fjärrstyr klarerar för hela stationen. Styrs båda ändarna av en sträcka härifrån går sträckan direkt.")}</p>
       {view?.stale ? <StalePicture view={view} /> : null}
       {snapshot ? (
         <div className="kolumner">
@@ -788,7 +790,7 @@ export function FjarrKlarering({ fjarr, onProblem: given }: { fjarr: Fjarr; onPr
           <Handelser journal={journal[place] ?? []} />
         </div>
       ) : !view?.stale ? (
-        <p className="tom">Hämtar {names.get(place) ?? place} från hubben …</p>
+        <p className="tom">{t("Hämtar {v} från hubben …", { v: names.get(place) ?? place })}</p>
       ) : null}
     </div>
   );

@@ -2,6 +2,7 @@
 // typed by hand. The session is an HttpOnly cookie the page never sees, and the key from the
 // approval stays in TKL's server (H31).
 import type { components } from "../../../contracts/tkl";
+import { t } from "./i18n";
 
 type Schemas = components["schemas"];
 export type State = Schemas["trainmeet.tkl-1.state"];
@@ -220,7 +221,7 @@ export async function readPlace(path: string): Promise<View> {
   try {
     const view = await call<RawView>(path, "GET", undefined, undefined, undefined, {}, controller.signal);
     if (controller.signal.aborted || (!view?.stale && !view?.snapshot)) {
-      throw new Problem("Ingen kontakt med TKL. Försöker igen …", 0);
+      throw new Problem(t("Ingen kontakt med TKL. Försöker igen …"), 0);
     }
     return viewed(view);
   } finally {
@@ -252,7 +253,7 @@ export async function call<T>(
     credentials: "same-origin",
     cache: "no-store",
   }).catch(() => null);
-  if (!response) throw new Problem("Ingen kontakt med TKL. Försöker igen …", 0);
+  if (!response) throw new Problem(t("Ingen kontakt med TKL. Försöker igen …"), 0);
   if (response.status === 204) return undefined as T;
   const answer: unknown = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -262,7 +263,7 @@ export async function call<T>(
       const problems = Array.isArray(told.problems) ? told.problems.filter((p): p is string => typeof p === "string") : [];
       throw new Problem(told.message, response.status, problems);
     }
-    throw new Problem(typeof said === "string" ? said : "Något gick fel. Försök igen.", response.status);
+    throw new Problem(typeof said === "string" ? said : t("Något gick fel. Försök igen."), response.status);
   }
   return answer as T;
 }

@@ -1,5 +1,6 @@
 import type { Cell, FullModel, Geometry, Ref } from "./rita";
 import { nodeAt, pieceAt } from "./rita";
+import { t } from "./i18n";
 
 type Bounds = { x: number; y: number; width: number; height: number };
 const arrows: Record<string, Cell> = {
@@ -54,8 +55,8 @@ export function objectsAt(model: FullModel, geometry: Geometry, at: Cell): Ref[]
 }
 
 const kinds: Record<Ref["kind"], string> = {
-  node: "punkt", piece: "spår", switch: "växel", signal: "signal", derailer: "spårspärr",
-  circuit: "spårledning", lever: "spak", exit: "utfart", line_place: "linjeplats",
+  node: t("punkt"), piece: t("spår"), switch: t("växel"), signal: "signal", derailer: t("spårspärr"),
+  circuit: t("spårledning"), lever: t("spak"), exit: t("utfart"), line_place: t("linjeplats"),
 };
 
 export function objectLabel(ref: Ref) {

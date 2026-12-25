@@ -9,7 +9,7 @@ const api = "/api/drift/1";
 const phones = api + "/phones";
 const errors = [];
 try {
-  const page = await browser.newPage({ baseURL, viewport: { width: 1366, height: 900 } });
+  const page = await browser.newPage({ locale: "sv-SE", baseURL, viewport: { width: 1366, height: 900 } });
   page.setDefaultTimeout(15000);
   page.on("pageerror", error => errors.push(error.message));
   const hub = page.request;

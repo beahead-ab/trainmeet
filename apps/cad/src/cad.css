@@ -899,7 +899,8 @@
 /* Modulens sida. */
 .cad-flikar {
   display: flex;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 0 8px;
   margin-bottom: 20px;
   border-bottom: 1px solid var(--tm-line);
 }

@@ -82,27 +82,28 @@ import { DrawingPanel, ToolSymbol, Zoom } from "./Ritpanel";
 import { moveCursor, objectLabel, objectsAt, selectedNode } from "./ritmarkor";
 import "./rita.css";
 import { SIGNAL_NAMES } from "./sparplan";
+import { t } from "./i18n";
 
 export type Tool = "select" | "track" | "switch" | "derailer" | "signal" | "boundary" | "buffer" | "exit" | "junction" | "halt";
 
 export const TOOLS: { tool: Tool; label: string; hint: string }[] = [
-  { tool: "select", label: "Markera", hint: "Klicka för att välja, dra en växel eller en spårände till en annan ruta, och dra i ett spår för att knäcka det. Skift-klick väljer flera växlar." },
-  { tool: "track", label: "Spår", hint: "Dra från ruta till ruta: vågrätt, lodrätt eller i 45°. Ett spår som når ett annat kopplas ihop med en växel eller en korsning." },
-  { tool: "switch", label: "Växel", hint: "Klicka på ett spår: växeln får ett avvikande ben åt sidan du valt. Klicka där tre spår möts, eller där två korsar, för att välja typen." },
-  { tool: "derailer", label: "Spårspärr", hint: "Klicka på ett spår, mellan två spårbitar. Spårspärren läggs på när den skyddar en väg bredvid och av när en väg går över den." },
-  { tool: "signal", label: "Signal", hint: "Klicka på ett spår eller en nod. Signalen gäller åt hållet du valt; spåret tåget kommer på är det på andra sidan." },
-  { tool: "boundary", label: "Spårledningsgräns", hint: "Klicka på ett spår: ett blockstreck där en spårledning slutar och nästa börjar." },
-  { tool: "buffer", label: "Stoppbock", hint: "Klicka där ett spår slutar." },
-  { tool: "exit", label: "Linjeutfart", hint: "Klicka där ett spår lämnar stationen mot linjen." },
-  { tool: "junction", label: "Förgrening", hint: "Klicka på en vanlig växel eller en Y-växel. Tågvägen ut slutar på varje ben, vid signalen eller punkten innan linjen, och inte längre." },
-  { tool: "halt", label: "Hållplats", hint: "Klicka på linjen. Hållplatsen gäller åt hållet du valt: tågvägen ut slutar där och inte längre." },
+  { tool: "select", label: t("Markera"), hint: t("Klicka för att välja, dra en växel eller en spårände till en annan ruta, och dra i ett spår för att knäcka det. Skift-klick väljer flera växlar.") },
+  { tool: "track", label: t("Spår"), hint: t("Dra från ruta till ruta: vågrätt, lodrätt eller i 45°. Ett spår som når ett annat kopplas ihop med en växel eller en korsning.") },
+  { tool: "switch", label: t("Växel"), hint: t("Klicka på ett spår: växeln får ett avvikande ben åt sidan du valt. Klicka där tre spår möts, eller där två korsar, för att välja typen.") },
+  { tool: "derailer", label: t("Spårspärr"), hint: t("Klicka på ett spår, mellan två spårbitar. Spårspärren läggs på när den skyddar en väg bredvid och av när en väg går över den.") },
+  { tool: "signal", label: "Signal", hint: t("Klicka på ett spår eller en nod. Signalen gäller åt hållet du valt; spåret tåget kommer på är det på andra sidan.") },
+  { tool: "boundary", label: t("Spårledningsgräns"), hint: t("Klicka på ett spår: ett blockstreck där en spårledning slutar och nästa börjar.") },
+  { tool: "buffer", label: t("Stoppbock"), hint: t("Klicka där ett spår slutar.") },
+  { tool: "exit", label: t("Linjeutfart"), hint: t("Klicka där ett spår lämnar stationen mot linjen.") },
+  { tool: "junction", label: t("Förgrening"), hint: t("Klicka på en vanlig växel eller en Y-växel. Tågvägen ut slutar på varje ben, vid signalen eller punkten innan linjen, och inte längre.") },
+  { tool: "halt", label: t("Hållplats"), hint: t("Klicka på linjen. Hållplatsen gäller åt hållet du valt: tågvägen ut slutar där och inte längre.") },
 ];
 
 const SWITCH_TYPES: [SwitchType, string][] = [
-  ["ordinary", "Vanlig"],
-  ["y", "Y-växel"],
-  ["single_slip", "Enkel korsningsväxel"],
-  ["double_slip", "Dubbel korsningsväxel"],
+  ["ordinary", t("Vanlig")],
+  ["y", t("Y-växel")],
+  ["single_slip", t("Enkel korsningsväxel")],
+  ["double_slip", t("Dubbel korsningsväxel")],
 ];
 const SIDE_LABELS: [Side, string][] = [
   ["ne", "↗"],
@@ -111,19 +112,19 @@ const SIDE_LABELS: [Side, string][] = [
   ["sw", "↙"],
 ];
 const SIGNAL_TYPES: [SignalType, string][] = [
-  ["hsi", "Hsi, huvudsignal"],
-  ["hdvsi", "Hdvsi, kombinerad"],
-  ["dvsi", "Dvsi, dvärgsignal"],
-  ["fsi", "Fsi, försignal"],
-  ["stop_lamp", "Slutpunktsstopplykta"],
+  ["hsi", t("Hsi, huvudsignal")],
+  ["hdvsi", t("Hdvsi, kombinerad")],
+  ["dvsi", t("Dvsi, dvärgsignal")],
+  ["fsi", t("Fsi, försignal")],
+  ["stop_lamp", t("Slutpunktsstopplykta")],
 ];
 const CONTROLS: [SwitchControl, string][] = [
-  ["tkl", "TKL lägger den"],
-  ["manual", "Manuell, utan adress"],
-  ["planned", "Planerad"],
-  ["not_laid", "Läggs inte från ställverket"],
+  ["tkl", t("TKL lägger den")],
+  ["manual", t("Manuell, utan adress")],
+  ["planned", t("Planerad")],
+  ["not_laid", t("Läggs inte från ställverket")],
 ];
-const STATES: Record<string, string> = { new: "Ny ritning", draft: "Utkast, sparat på datorn", in_use: "Används i Ställverket" };
+const STATES: Record<string, string> = { new: t("Ny ritning"), draft: t("Utkast, sparat på datorn"), in_use: t("Används i Ställverket") };
 const SAVE_AFTER_MS = 400;
 /** Screen pixels for the smaller side of a cell: the drawing keeps one scale and scrolls. */
 const CELL_ON_SCREEN = 24;
@@ -196,8 +197,8 @@ export function Rita({ onChanged, start = "rita", onLeaveSource }: {
     setUnderlay(null);
     setCadDiff(null);
     setProblems([]);
-    const reason = stopped ? "TKL stoppade ditt försök eftersom ritningen har ändrats." : "Ritningen har ändrats.";
-    setMessage(`${reason} Här är det nya underlaget. Granska det innan du fortsätter.`);
+    const reason = stopped ? t("TKL stoppade ditt försök eftersom ritningen har ändrats.") : t("Ritningen har ändrats.");
+    setMessage(t("{reason} Här är det nya underlaget. Granska det innan du fortsätter.", { reason }));
   }, [load]);
 
   useEffect(() => {
@@ -222,12 +223,12 @@ export function Rita({ onChanged, start = "rita", onLeaveSource }: {
     setView(null);
     setState(null);
     setNeedsRefresh(false);
-    setMessage("Ritningen har ändrats. Hämtar det nya underlaget …");
+    setMessage(t("Ritningen har ändrats. Hämtar det nya underlaget …"));
     try {
       showLatest(await api.rita(), true);
     } catch {
       setNeedsRefresh(true);
-      setMessage("Ritningen har ändrats. Ändringen stoppades. Hämta den senaste ritningen innan du fortsätter.");
+      setMessage(t("Ritningen har ändrats. Ändringen stoppades. Hämta den senaste ritningen innan du fortsätter."));
     }
   }, [showLatest]);
 
@@ -236,7 +237,7 @@ export function Rita({ onChanged, start = "rita", onLeaveSource }: {
     api.rita().then(found => {
       if (active) load(found);
     }).catch((error: unknown) => {
-      if (active) setMessage(error instanceof Error ? error.message : "TKL svarar inte.");
+      if (active) setMessage(error instanceof Error ? error.message : t("TKL svarar inte."));
     });
     return () => { active = false; };
   }, [load]);
@@ -274,7 +275,7 @@ export function Rita({ onChanged, start = "rita", onLeaveSource }: {
           }
           if (pending.current) continue;
           pending.current = drawing;
-          setSaveError(error instanceof Error ? error.message : "TKL svarar inte.");
+          setSaveError(error instanceof Error ? error.message : t("TKL svarar inte."));
           break;
         }
       }
@@ -361,13 +362,13 @@ export function Rita({ onChanged, start = "rita", onLeaveSource }: {
       setState(old => old && { ...old, drawing: full(answer.drawing) });
       setResolved([]);
       setCadDiff(null);
-      setMessage("Ritningen är stationens modell. Ställverket kör den, och utsidan räknas fram ur den.");
+      setMessage(t("Ritningen är stationens modell. Ställverket kör den, och utsidan räknas fram ur den."));
     } catch (error) {
       if (error instanceof Problem && error.status === 412) {
         await refreshConflict();
         return;
       }
-      setMessage(error instanceof Error ? error.message : "Det gick inte.");
+      setMessage(error instanceof Error ? error.message : t("Det gick inte."));
       setProblems(error instanceof Problem ? error.problems : []);
       if (error instanceof Problem && (error.status === 409 || error.status === 422)) {
         const latest = await api.rita().catch(() => null);
@@ -395,7 +396,7 @@ export function Rita({ onChanged, start = "rita", onLeaveSource }: {
       setMessage("");
     } catch (error) {
       if (error instanceof Problem && error.status === 412) await refreshConflict();
-      else setMessage(error instanceof Error ? error.message : "Det gick inte.");
+      else setMessage(error instanceof Error ? error.message : t("Det gick inte."));
     } finally {
       setBusy(false);
     }
@@ -425,15 +426,15 @@ export function Rita({ onChanged, start = "rita", onLeaveSource }: {
 
   if (!state || !view) return (
     <div className="tom">
-      <p role={needsRefresh ? "alert" : "status"}>{message || "Hämtar ritningen …"}</p>
-      {needsRefresh && <button type="button" autoFocus onClick={() => void refreshConflict()}>Hämta senaste ritningen</button>}
+      <p role={needsRefresh ? "alert" : "status"}>{message || t("Hämtar ritningen …")}</p>
+      {needsRefresh && <button type="button" autoFocus onClick={() => void refreshConflict()}>{t("Hämta senaste ritningen")}</button>}
     </div>
   );
   const drawing = state.drawing;
   const missing = view.drawing.missing ?? [];
   const findings = [...(view.findings ?? []), ...missing
     .filter((item) => !view.review || !resolved.includes(item))
-    .map((item) => ({ problem: true, target: null, text: `${item} saknar koppling. Ta ställning till den i Saknade kopplingar.` }))];
+    .map((item) => ({ problem: true, target: null, text: t("{item} saknar koppling. Ta ställning till den i Saknade kopplingar.", { item }) }))];
   const blocking = findings.filter((f) => f.problem).length;
   const circuits = view.model.track_circuits ?? [];
   const tip = TOOLS.find((t) => t.tool === tool)?.hint ?? "";
@@ -459,20 +460,20 @@ export function Rita({ onChanged, start = "rita", onLeaveSource }: {
     <div className="rita">
       <header className="rita-rubrik">
         <div>
-          <span className="overrad">Studio · Steg 1 av 3</span>
-          <h1>Rita</h1>
-          <p>Rita objekten. Motorn räknar fram spårledningar och vägar och lägger ut panelen.</p>
+          <span className="overrad">{t("Studio · Steg 1 av 3")}</span>
+          <h1>{t("Rita")}</h1>
+          <p>{t("Rita objekten. Motorn räknar fram spårledningar och vägar och lägger ut panelen.")}</p>
         </div>
         <button type="button" className="rita-fler-kallor" aria-controls="rita-kallor" aria-expanded={sourcesOpen}
           disabled={way !== "rita"} onClick={() => setShowSources(!showSources)}>
-          {sourcesOpen ? "Dölj val" : "Importera"}
+          {sourcesOpen ? t("Dölj val") : t("Importera")}
         </button>
         <div id="rita-kallor" className="rita-kallor" data-open={sourcesOpen}>
           <WaysIn way={way} entry={entry} cad={cad} blocked={busy || saving || saveError !== null} onWay={setWay} />
         </div>
-        <div className="rita-form" role="group" aria-label="Visning" inert={locked}>
-          <button type="button" aria-pressed={!panel} onClick={() => showPanel(false)}>Ritningen</button>
-          <button type="button" aria-pressed={panel} onClick={() => showPanel(true)}>Panelen</button>
+        <div className="rita-form" role="group" aria-label={t("Visning")} inert={locked}>
+          <button type="button" aria-pressed={!panel} onClick={() => showPanel(false)}>{t("Ritningen")}</button>
+          <button type="button" aria-pressed={panel} onClick={() => showPanel(true)}>{t("Panelen")}</button>
         </div>
       </header>
       {/* Keep the file and review open during a brief outage. Never enable
@@ -482,13 +483,13 @@ export function Rita({ onChanged, start = "rita", onLeaveSource }: {
           draft={view.state === "draft"}
           onClose={() => setWay("rita")}
           onProposal={(file, key, group) => propose(async () => {
-            if (!view.revision) throw new Error("Uppdatera TKL och läs in ritningen igen.");
+            if (!view.revision) throw new Error(t("Uppdatera TKL och läs in ritningen igen."));
             const result = await api.jmriProposal(file, key, group, view.revision);
             load(result);
             setUnderlay(null);
             setCadDiff(null);
             reviewLatest.current = true;
-            setMessage("Granska det gula förslaget från JMRI. Kontrollera särskilt signalernas riktning och vilka växlar som följs åt innan du bekräftar.");
+            setMessage(t("Granska det gula förslaget från JMRI. Kontrollera särskilt signalernas riktning och vilka växlar som följs åt innan du bekräftar."));
           })}
         />
       ) : way !== "rita" && !opening ? (
@@ -501,7 +502,7 @@ export function Rita({ onChanged, start = "rita", onLeaveSource }: {
                 load(made.rita);
                 setUnderlay(null);
                 setCadDiff(made.diff);
-                setMessage("Förslaget ur TrainMeet CAD är gult tills du bekräftar det. Motorn har lagt ut panelen; rita om den om du vill.");
+                setMessage(t("Förslaget ur TrainMeet CAD är gult tills du bekräftar det. Motorn har lagt ut panelen; rita om den om du vill."));
               })}
             />
           ) : (
@@ -511,7 +512,7 @@ export function Rita({ onChanged, start = "rita", onLeaveSource }: {
                 load(await api.proposal(job, view.revision));
                 setUnderlay(picture);
                 setCadDiff(null);
-                setMessage("Förslaget ur ritningen är gult tills du bekräftar det. Motorn har lagt ut panelen; rita om den om du vill.");
+                setMessage(t("Förslaget ur ritningen är gult tills du bekräftar det. Motorn har lagt ut panelen; rita om den om du vill."));
               })}
             />
           )}
@@ -526,7 +527,7 @@ export function Rita({ onChanged, start = "rita", onLeaveSource }: {
           onChange={setResolved}
         />
       ) : null}
-      {saveError !== null ? <p className="fel" role="alert">Ritningen sparades inte. {saveError} Spara igen innan du lämnar sidan.</p> : null}
+      {saveError !== null ? <p className="fel" role="alert">{t("Ritningen sparades inte. {saveError} Spara igen innan du lämnar sidan.", { saveError })}</p> : null}
       {message ? (
         <div className={problems.length ? "fel" : "notis"} role="alert" ref={notice} tabIndex={-1}>
           <p>{message}</p>
@@ -540,12 +541,12 @@ export function Rita({ onChanged, start = "rita", onLeaveSource }: {
         </div>
       ) : null}
       <div inert={locked} className="rita-rad">
-        {panel ? <strong>Förhandsvisning · inga vägar läggs</strong> : (
-          <div className="rita-verktyg" role="toolbar" aria-label="Verktyg">
-            {TOOLS.map(t => (
-              <button key={t.tool} type="button" title={t.hint} aria-pressed={!pan && tool === t.tool} onClick={() => { setPan(false); setTool(t.tool); }}>
-                <ToolSymbol tool={t.tool} />
-                {t.tool === "boundary" ? <span>Spårlednings<wbr />gräns</span> : t.label}
+        {panel ? <strong>{t("Förhandsvisning · inga vägar läggs")}</strong> : (
+          <div className="rita-verktyg" role="toolbar" aria-label={t("Verktyg")}>
+            {TOOLS.map(item => (
+              <button key={item.tool} type="button" title={item.hint} aria-pressed={!pan && tool === item.tool} onClick={() => { setPan(false); setTool(item.tool); }}>
+                <ToolSymbol tool={item.tool} />
+                {item.tool === "boundary" ? <span>{t("Spårlednings")}<wbr />{t("gräns")}</span> : item.label}
               </button>
             ))}
           </div>
@@ -553,13 +554,13 @@ export function Rita({ onChanged, start = "rita", onLeaveSource }: {
         <div className="rita-historik">
           {!panel && (
             <>
-              <button type="button" disabled={!state.past.length} onClick={() => commit(undo(state), true)}>Ångra</button>
-              <button type="button" disabled={!state.future.length} onClick={() => commit(redo(state), true)}>Gör om</button>
+              <button type="button" disabled={!state.past.length} onClick={() => commit(undo(state), true)}>{t("Ångra")}</button>
+              <button type="button" disabled={!state.future.length} onClick={() => commit(redo(state), true)}>{t("Gör om")}</button>
             </>
           )}
           <Zoom value={zoom} onChange={size => { setZoom(size); if (!size) setPan(false); }} />
           {!panel && zoom > 0 && (
-            <button type="button" aria-pressed={pan} onClick={() => setPan(!pan)}>Flytta vy</button>
+            <button type="button" aria-pressed={pan} onClick={() => setPan(!pan)}>{t("Flytta vy")}</button>
           )}
         </div>
       </div>
@@ -568,8 +569,8 @@ export function Rita({ onChanged, start = "rita", onLeaveSource }: {
           {tool === "switch" ? (
             <>
               <label className="rad">
-                Typ
-                <select aria-label="Växeltyp" value={switchType} onChange={(e) => setSwitchType_(e.target.value as SwitchType)}>
+                {t("Typ")}
+                <select aria-label={t("Växeltyp")} value={switchType} onChange={(e) => setSwitchType_(e.target.value as SwitchType)}>
                   {SWITCH_TYPES.map(([value, label]) => (
                     <option key={value} value={value}>
                       {label}
@@ -577,9 +578,9 @@ export function Rita({ onChanged, start = "rita", onLeaveSource }: {
                   ))}
                 </select>
               </label>
-              <span className="liten">Avvikande ben</span>
+              <span className="liten">{t("Avvikande ben")}</span>
               {SIDE_LABELS.map(([value, label]) => (
-                <button key={value} type="button" aria-label={`Avvikande ${label}`} aria-pressed={side === value} onClick={() => setSide(value)}>
+                <button key={value} type="button" aria-label={t("Avvikande {label}", { label })} aria-pressed={side === value} onClick={() => setSide(value)}>
                   {label}
                 </button>
               ))}
@@ -588,8 +589,8 @@ export function Rita({ onChanged, start = "rita", onLeaveSource }: {
           {tool === "signal" ? (
             <>
               <label className="rad">
-                Typ
-                <select aria-label="Signaltyp" value={signalType} onChange={(e) => setSignalType(e.target.value as SignalType)}>
+                {t("Typ")}
+                <select aria-label={t("Signaltyp")} value={signalType} onChange={(e) => setSignalType(e.target.value as SignalType)}>
                   {SIGNAL_TYPES.map(([value, label]) => (
                     <option key={value} value={value}>
                       {label}
@@ -599,8 +600,8 @@ export function Rita({ onChanged, start = "rita", onLeaveSource }: {
               </label>
               {signalType === "hsi" ? (
                 <label className="rad">
-                  Lyktor
-                  <select aria-label="Lyktor" value={lamps} onChange={(e) => setLamps(Number(e.target.value))}>
+                  {t("Lyktor")}
+                  <select aria-label={t("Lyktor")} value={lamps} onChange={(e) => setLamps(Number(e.target.value))}>
                     {[2, 3, 4, 5].map((n) => (
                       <option key={n} value={n}>
                         Hsi {n}
@@ -610,26 +611,26 @@ export function Rita({ onChanged, start = "rita", onLeaveSource }: {
                 </label>
               ) : null}
               <button type="button" aria-pressed={facing === "east"} onClick={() => setFacing("east")}>
-                → österut
+                {t("→ österut")}
               </button>
               <button type="button" aria-pressed={facing === "west"} onClick={() => setFacing("west")}>
-                ← västerut
+                {t("← västerut")}
               </button>
             </>
           ) : null}
           {tool === "halt" ? (
             <>
               <button type="button" aria-pressed={facing === "east"} onClick={() => setFacing("east")}>
-                → österut
+                {t("→ österut")}
               </button>
               <button type="button" aria-pressed={facing === "west"} onClick={() => setFacing("west")}>
-                ← västerut
+                {t("← västerut")}
               </button>
             </>
           ) : null}
         </div>
       ) : null}
-      <section ref={sheet} inert={locked} className="rita-yta" aria-label={panel ? "Panelen" : "Ritningen"}>
+      <section ref={sheet} inert={locked} className="rita-yta" aria-label={panel ? t("Panelen") : t("Ritningen")}>
         {panel ? <DrawingPanel drawing={drawing} route={route} zoom={zoom} /> : (
           <Canvas
             drawing={drawing}
@@ -702,10 +703,10 @@ export function Rita({ onChanged, start = "rita", onLeaveSource }: {
           />
         )}
         <div className="rita-legend">
-          <span className="rita-punkt" data-status={current ? (blocking ? "problem" : "ok") : "vantar"}>Att göra{current ? ` · ${blocking}` : ""}</span>
-          {selected.length && !panel ? <span className="rita-markering">Markerat · {labels}</span> : null}
-          {route && <button type="button" className="lank" onClick={() => setRoute(null)}>Släck vald väg</button>}
-          <span className="rita-rutinfo">{panel ? "Ställverkets panel" : `Rutnät ${drawing.model.panel.grid.dx} × ${drawing.model.panel.grid.dy} px · 45°`}</span>
+          <span className="rita-punkt" data-status={current ? (blocking ? "problem" : "ok") : "vantar"}>{t("Att göra{v}", { v: current ? ` · ${blocking}` : "" })}</span>
+          {selected.length && !panel ? <span className="rita-markering">{t("Markerat · {labels}", { labels })}</span> : null}
+          {route && <button type="button" className="lank" onClick={() => setRoute(null)}>{t("Släck vald väg")}</button>}
+          <span className="rita-rutinfo">{panel ? t("Ställverkets panel") : t("Rutnät {dx} × {dy} px · 45°", { dx: drawing.model.panel.grid.dx, dy: drawing.model.panel.grid.dy })}</span>
         </div>
       </section>
       <div className="rita-resultat" inert={locked}>
@@ -713,57 +714,55 @@ export function Rita({ onChanged, start = "rita", onLeaveSource }: {
           <Inspector drawing={drawing} circuits={circuits} selected={selected} act={act} pick={pick} />
         ) : (
           <section className="ruta">
-            <h2>Panelen</h2>
-            <p className="liten">Du ser ritningen som den är nu. Stationen fortsätter att använda sin tidigare modell.</p>
-            <button type="button" onClick={() => showPanel(false)}>Till ritningen</button>
+            <h2>{t("Panelen")}</h2>
+            <p className="liten">{t("Du ser ritningen som den är nu. Stationen fortsätter att använda sin tidigare modell.")}</p>
+            <button type="button" onClick={() => showPanel(false)}>{t("Till ritningen")}</button>
           </section>
         )}
         {current ? (
           <FindingsView findings={findings} onPick={ref => { reveal.current = true; pick(ref); }} />
         ) : (
-          <section className="ruta"><h2>Kontroller</h2><p>Väntar på att ritningen sparas.</p></section>
+          <section className="ruta"><h2>{t("Kontroller")}</h2><p>{t("Väntar på att ritningen sparas.")}</p></section>
         )}
         <section className="ruta rita-antal">
-          <h2>Räknas fram <span className="liten">ur ritningen</span></h2>
+          <h2>{t("Räknas fram")} <span className="liten">{t("ur ritningen")}</span></h2>
           {current ? (
             <dl>
-              <div><dt>Tågvägar</dt><dd>{view.routes.train ?? 0}</dd></div>
-              <div><dt>Växlingsvägar</dt><dd>{view.routes.shunting ?? 0}</dd></div>
-              {view.lever_count != null && <div><dt>Spakar</dt><dd>{view.lever_count}</dd></div>}
+              <div><dt>{t("Tågvägar")}</dt><dd>{view.routes.train ?? 0}</dd></div>
+              <div><dt>{t("Växlingsvägar")}</dt><dd>{view.routes.shunting ?? 0}</dd></div>
+              {view.lever_count != null && <div><dt>{t("Spakar")}</dt><dd>{view.lever_count}</dd></div>}
             </dl>
-          ) : <p>Väntar på ritningen.</p>}
+          ) : <p>{t("Väntar på ritningen.")}</p>}
         </section>
       </div>
       <div inert={locked} className="rad rita-status">
         <span role="status" tabIndex={-1} className={`chip ${!saving && saveError === null && view.state === "in_use" ? "gron" : ""}`}>
-          {saving ? "Sparar …" : saveError !== null ? "Ej sparat" : STATES[view.state] ?? view.state}
+          {saving ? t("Sparar …") : saveError !== null ? t("Ej sparat") : STATES[view.state] ?? view.state}
         </span>
-        {saveError !== null ? <button type="button" onClick={() => void save()}>Spara igen</button> : null}
-        {drawing.proposal ? <span className="liten">Rita om motorns förslag för att spara det som stationens spårplan.</span> : null}
+        {saveError !== null ? <button type="button" onClick={() => void save()}>{t("Spara igen")}</button> : null}
+        {drawing.proposal ? <span className="liten">{t("Rita om motorns förslag för att spara det som stationens spårplan.")}</span> : null}
         <span className="tm-fyll" />
         {unconfirmed ? (
           <div className="rad rita-granskning">
             <ReviewOne items={remaining} pick={pick} />
             <button type="button" className="gul-knapp" onClick={() => commit(changed(state, confirmAll(drawing)))}>
-              Bekräfta förslaget ({unconfirmed})
+              {t("Bekräfta förslaget ({unconfirmed})", { unconfirmed })}
             </button>
           </div>
         ) : null}
         <button type="button" className="lank" disabled={busy || saving || (view.state !== "draft" && saveError === null)} onClick={() => void forget()}>
-          Släng utkastet
+          {t("Släng utkastet")}
         </button>
         <button type="button" className="primar" disabled={busy || saving || saveError !== null || view.state !== "draft" || blocking > 0} onClick={() => void use()}>
-          Använd ritningen
+          {t("Använd ritningen")}
         </button>
       </div>
       {!panel ? (
         <details className="rita-tips">
-          <summary>Så använder du {TOOLS.find(t => t.tool === tool)?.label} och tangentbordet</summary>
-          <p>{tip} Förstora och välj Flytta vy för att dra ritningen utan att ändra den.</p>
+          <summary>{t("Så använder du")} {TOOLS.find(t => t.tool === tool)?.label} {t("och tangentbordet")}</summary>
+          <p>{t("{tip} Förstora och välj Flytta vy för att dra ritningen utan att ändra den.", { tip })}</p>
           <p id="rita-tangenter">
-            Gå till rutnätet med Tab. Flytta med piltangenterna och använd verktyget med Enter.
-            För ett spår, tryck Enter i början och slutet. I Markera går Page Down och Page Up mellan växlar.
-            Välj fler med Skift och Enter. Escape avbryter och avmarkerar.
+            {t("Gå till rutnätet med Tab. Flytta med piltangenterna och använd verktyget med Enter. För ett spår, tryck Enter i början och slutet. I Markera går Page Down och Page Up mellan växlar. Välj fler med Skift och Enter. Escape avbryter och avmarkerar.")}
           </p>
         </details>
       ) : null}
@@ -773,11 +772,11 @@ export function Rita({ onChanged, start = "rita", onLeaveSource }: {
       </div>
       {underlay ? (
         <figure className="ladda-underlag rita-underlag">
-          <img src={underlay} alt="Den uppladdade ritningen, uträtad" />
+          <img src={underlay} alt={t("Den uppladdade ritningen, uträtad")} />
           <figcaption className="liten">
-            Underlaget: ritningen som TrainMeet CAD läste den.{" "}
+            {t("Underlaget: ritningen som TrainMeet CAD läste den.")}{" "}
             <button type="button" className="lank" onClick={() => setUnderlay(null)}>
-              Dölj
+              {t("Dölj")}
             </button>
           </figcaption>
         </figure>
@@ -795,8 +794,8 @@ export function MissingLinks({ missing, resolved, disabled, onChange }: {
 }) {
   return (
     <fieldset className="ruta rita-saknas" disabled={disabled}>
-      <legend>Saknade kopplingar</legend>
-      <p>Spår har försvunnit ur CAD. Rita in det som ska vara kvar och granska sedan varje rad. Släng utkastet om du vill behålla den tidigare ritningen.</p>
+      <legend>{t("Saknade kopplingar")}</legend>
+      <p>{t("Spår har försvunnit ur CAD. Rita in det som ska vara kvar och granska sedan varje rad. Släng utkastet om du vill behålla den tidigare ritningen.")}</p>
       {missing.map((item) => (
         <label key={item}>
           <input
@@ -804,7 +803,7 @@ export function MissingLinks({ missing, resolved, disabled, onChange }: {
             checked={resolved.includes(item)}
             onChange={(event) => onChange(event.target.checked ? [...resolved, item] : resolved.filter((r) => r !== item))}
           />
-          <span><strong>{item}</strong> · Jag har ersatt kopplingen eller godtar att den tas bort.</span>
+          <span><strong>{item}</strong> {t("· Jag har ersatt kopplingen eller godtar att den tas bort.")}</span>
         </label>
       ))}
     </fieldset>
@@ -816,7 +815,7 @@ type Entry = { open: boolean; reason: string | null };
 
 /** Från CAD is open where Ladda upp ritning is: the same TrainMeet CAD and the same login. */
 export function cadWay(entry: Entry): Entry {
-  return { open: entry.open, reason: entry.reason ? entry.reason.replace("Ladda upp ritning", "Från CAD") : null };
+  return { open: entry.open, reason: entry.reason ? entry.reason.replace(t("Ladda upp ritning"), t("Från CAD")) : null };
 }
 
 /** The ways in (STUDIO-01): Rita, and Ladda upp ritning and Från CAD when TKL reaches TrainMeet
@@ -824,15 +823,15 @@ export function cadWay(entry: Entry): Entry {
 export function WaysIn({ way, entry, cad = cadWay(entry), blocked = false, onWay }: { way: Way; entry: Entry; cad?: Entry; blocked?: boolean; onWay: (way: Way) => void }) {
   return (
     <>
-      <nav className="rita-vagar" aria-label="Väg in">
+      <nav className="rita-vagar" aria-label={t("Väg in")}>
         <button type="button" aria-pressed={way === "rita"} disabled={blocked && way !== "rita"} onClick={() => onWay("rita")}>
-          Rita
+          {t("Rita")}
         </button>
         <button type="button" aria-pressed={way === "upload"} disabled={blocked || !entry.open} title={entry.reason ?? undefined} onClick={() => onWay("upload")}>
-          Ladda upp ritning
+          {t("Ladda upp ritning")}
         </button>
         <button type="button" aria-pressed={way === "cad"} disabled={blocked || !cad.open} title={cad.reason ?? undefined} onClick={() => onWay("cad")}>
-          Från CAD
+          {t("Från CAD")}
         </button>
         <AnyRailLink available={entry.open} />
         <button type="button" aria-pressed={way === "jmri"} disabled={blocked} onClick={() => onWay("jmri")}>
@@ -873,19 +872,19 @@ export function FindingsView({ findings, onPick }: { findings: Finding[]; onPick
     );
   };
   return (
-    <section className="kolumn" aria-label="Kontroller">
-      <h2>Att göra <span className={problems.length ? "rita-felantal" : "ok"}>{problems.length}</span></h2>
+    <section className="kolumn" aria-label={t("Kontroller")}>
+      <h2>{t("Att göra")} <span className={problems.length ? "rita-felantal" : "ok"}>{problems.length}</span></h2>
       {problems.length ? (
         <>
-          <h3>Problem · ritningen kan inte användas än</h3>
+          <h3>{t("Problem · ritningen kan inte användas än")}</h3>
           <ul className="problem">{problems.map(item)}</ul>
         </>
       ) : (
-        <p className="ok">Inga problem: ritningen kan användas.</p>
+        <p className="ok">{t("Inga problem: ritningen kan användas.")}</p>
       )}
       {notes.length ? (
         <>
-          <h3>Att veta · stoppar inte</h3>
+          <h3>{t("Att veta · stoppar inte")}</h3>
           <ul className="noter">{notes.map(item)}</ul>
         </>
       ) : null}
@@ -1032,7 +1031,7 @@ export function Canvas({ drawing, circuits, selected, route, tool, zoom = 0, pan
       className="rita-ram"
       data-pan={pan}
       role={pan ? "region" : undefined}
-      aria-label={pan ? "Flytta vyn med piltangenterna eller dra" : undefined}
+      aria-label={pan ? t("Flytta vyn med piltangenterna eller dra") : undefined}
       tabIndex={pan ? 0 : undefined}
       onPointerDown={event => {
         if (pan && event.pointerType === "mouse" && event.button === 0) event.currentTarget.setPointerCapture(event.pointerId);
@@ -1050,7 +1049,7 @@ export function Canvas({ drawing, circuits, selected, route, tool, zoom = 0, pan
         data-dx={dx}
         data-dy={dy}
         role={pan ? "img" : "application"}
-        aria-label="Ritningen på rutnätet"
+        aria-label={t("Ritningen på rutnätet")}
         aria-describedby={pan ? undefined : `rita-tangenter ${hereId}`}
         tabIndex={pan ? undefined : 0}
         onFocus={(event) => {
@@ -1105,7 +1104,7 @@ export function Canvas({ drawing, circuits, selected, route, tool, zoom = 0, pan
               {node.type === "block_boundary" ? <line className="streck" x1={x - across[0] * 0.3 * u} y1={y - across[1] * 0.3 * u} x2={x + across[0] * 0.3 * u} y2={y + across[1] * 0.3 * u} strokeWidth={0.08 * u} /> : null}
               {derailer ? (
                 <g className="sparr" data-ref={`derailer:${derailer.number}`} data-derailer={derailer.number}>
-                  <title>{`Spårspärr ${derailer.number}`}</title>
+                  <title>{t("Spårspärr {number}", { number: derailer.number })}</title>
                   <line x1={x - across[0] * 0.3 * u} y1={y - across[1] * 0.3 * u} x2={x + across[0] * 0.3 * u} y2={y + across[1] * 0.3 * u} strokeWidth={0.16 * u} />
                   <text className="vaxelnummer" x={x + Math.abs(across[0]) * 0.7 * u} y={y + Math.abs(across[1]) * 0.85 * u + 0.15 * u} textAnchor={Math.abs(across[0]) > 0.5 ? "start" : "middle"}>
                     {derailer.number}
@@ -1127,7 +1126,7 @@ export function Canvas({ drawing, circuits, selected, route, tool, zoom = 0, pan
                   const chosenPlace = selected.some((r) => r.kind === "line_place" && (r.id === place.id || r.id === place.name));
                   return (
                     <g key={place.id} className={`linjeplats${chosenPlace ? " vald" : ""}`} data-ref={`line_place:${place.id}`} data-line-place={place.id}>
-                      <title>{`${place.kind === "halt" ? "Hållplats" : "Förgrening"} ${place.name}`}</title>
+                      <title>{`${place.kind === "halt" ? t("Hållplats") : t("Förgrening")} ${place.name}`}</title>
                       <rect x={x - width / 2} y={y - 1.55 * u} width={width} height={0.7 * u} rx={0.2 * u} />
                       <text x={x} y={y - 1.05 * u} textAnchor="middle">
                         {place.name}
@@ -1197,8 +1196,8 @@ export function Canvas({ drawing, circuits, selected, route, tool, zoom = 0, pan
         {cursor && <circle ref={pointer} className="rita-markor" cx={cursor[0] * dx} cy={cursor[1] * dy} r={u * 0.5} />}
       </svg>
       <span className="rita-plats" id={hereId} role="status">
-        {cursor ? `Kolumn ${cursor[0]}, rad ${cursor[1]}. ${objects.map(objectLabel).join(", ")}` : ""}
-        {anchor ? " Välj spårets andra ände." : ""}
+        {cursor ? t("Kolumn {v}, rad {v2}. {v3}", { v: cursor[0], v2: cursor[1], v3: objects.map(objectLabel).join(", ") }) : ""}
+        {anchor ? t(" Välj spårets andra ände.") : ""}
       </span>
     </div>
   );
@@ -1292,10 +1291,10 @@ function ReviewOne({ items, pick }: { items: Ref[]; pick: (ref: Ref) => void }) 
   };
   return (
     <div className="rita-granska">
-      <select aria-label="Välj förslag att granska" value={key(target)} onChange={event => setSelected(event.target.value)}>
+      <select aria-label={t("Välj förslag att granska")} value={key(target)} onChange={event => setSelected(event.target.value)}>
         {items.map(item => <option key={key(item)} value={key(item)}>{objectLabel(item)}</option>)}
       </select>
-      <button type="button" onClick={show}>Visa förslaget</button>
+      <button type="button" onClick={show}>{t("Visa förslaget")}</button>
     </div>
   );
 }
@@ -1324,9 +1323,9 @@ function Inspector({ drawing, circuits, selected, act, pick }: { drawing: FullDr
       return sw ? partsOf(sw) : [];
     });
     return (
-      <section className="ruta rita-inspektor" aria-label="Valt">
-        <h2>Markerat · växel {switches.map(s => s.id).join(", ")}</h2>
-        <p className="liten">Med en gemensam spak läggs växlarna om tillsammans.</p>
+      <section className="ruta rita-inspektor" aria-label={t("Valt")}>
+        <h2>{t("Markerat · växel {v}", { v: switches.map(s => s.id).join(", ") })}</h2>
+        <p className="liten">{t("Med en gemensam spak läggs växlarna om tillsammans.")}</p>
         <button
           type="button"
           className="primar"
@@ -1342,24 +1341,24 @@ function Inspector({ drawing, circuits, selected, act, pick }: { drawing: FullDr
             );
           }}
         >
-          Lägg tillsammans ({parts.join(", ")})
+          {t("Lägg tillsammans ({v})", { v: parts.join(", ") })}
         </button>{" "}
-        <button type="button" onClick={() => pick(null)}>Avmarkera</button>
+        <button type="button" onClick={() => pick(null)}>{t("Avmarkera")}</button>
       </section>
     );
   }
   const ref = selected[0];
   if (!ref) {
     return (
-      <section className="ruta rita-inspektor" aria-label="Valt">
-        <h2>Inget valt</h2>
-        <p className="liten">Välj ett spår, en växel, en signal eller en utfart med Markera, eller klicka på ett problem nedanför.</p>
+      <section className="ruta rita-inspektor" aria-label={t("Valt")}>
+        <h2>{t("Inget valt")}</h2>
+        <p className="liten">{t("Välj ett spår, en växel, en signal eller en utfart med Markera, eller klicka på ett problem nedanför.")}</p>
       </section>
     );
   }
   const approve = (
     <p className="gul-rad">
-      Granska {objectLabel(ref)}.{" "}
+      {t("Granska {objectLabel}.", { objectLabel: objectLabel(ref) })}{" "}
       <button type="button" onClick={event => {
         const status = event.currentTarget.closest(".rita")?.querySelector(".rita-status");
         act(d => confirm(d, ref));
@@ -1371,26 +1370,26 @@ function Inspector({ drawing, circuits, selected, act, pick }: { drawing: FullDr
           next?.scrollIntoView({ block: "center" });
         });
       }}>
-        Bekräfta
+        {t("Bekräfta")}
       </button>
     </p>
   );
   const remove = (
     <button type="button" className="fara" onClick={() => act((d) => removeAt(d, ref), () => [])}>
-      Ta bort
+      {t("Ta bort")}
     </button>
   );
   if (ref.kind === "line_place") {
     const place = model.line_places.find((p) => p.id === ref.id || p.name === ref.id);
     if (!place) return null;
-    const word = place.kind === "halt" ? "Hållplats" : "Förgrening";
+    const word = place.kind === "halt" ? t("Hållplats") : t("Förgrening");
     return (
-      <section className="ruta rita-inspektor" aria-label="Valt">
+      <section className="ruta rita-inspektor" aria-label={t("Valt")}>
         <h2>{word} {place.name}</h2>
-        <p className="liten">En egen driftplats som stationens TKL styr. En tågväg ut slutar här och inte längre; klareringen gäller utanför (TKL78).</p>
-        <Field label="Namn" value={place.name} onSave={(v) => act((d) => renameLinePlace(d, place.id, v))} />
-        <Field label="Signatur" value={place.code ?? ""} onSave={(v) => act((d) => setLinePlaceCode(d, place.id, v))} />
-        {place.kind === "junction" ? <p className="liten">Växel {place.switch}. Benen är {(place.legs ?? []).map((l) => `${l.name} (${l.position})`).join(" och ") || "inte satta"}.</p> : null}
+        <p className="liten">{t("En egen driftplats som stationens TKL styr. En tågväg ut slutar här och inte längre; klareringen gäller utanför (TKL78).")}</p>
+        <Field label={t("Namn")} value={place.name} onSave={(v) => act((d) => renameLinePlace(d, place.id, v))} />
+        <Field label={t("Signatur")} value={place.code ?? ""} onSave={(v) => act((d) => setLinePlaceCode(d, place.id, v))} />
+        {place.kind === "junction" ? <p className="liten">{t("Växel")} {place.switch}{t(". Benen är {v}.", { v: (place.legs ?? []).map((l) => `${l.name} (${l.position})`).join(" och ") || t("inte satta") })}</p> : null}
         <div className="rad">{remove}</div>
       </section>
     );
@@ -1399,13 +1398,13 @@ function Inspector({ drawing, circuits, selected, act, pick }: { drawing: FullDr
     const derailer = model.derailers.find((x) => x.number === ref.id);
     if (!derailer) return null;
     return (
-      <section className="ruta rita-inspektor" aria-label="Valt">
-        <h2>Spårspärr {derailer.number}</h2>
-        <Field label="Nummer" value={derailer.number} mono onSave={(v) => act((d) => renameDerailer(d, derailer.number, v), () => [{ kind: "derailer", id: v.trim() }])} />
-        <p className="liten">På när den skyddar en väg bredvid, av när en väg går över den (TKL129). Numret är LocoNet-adressen som förval, som för en växel.</p>
+      <section className="ruta rita-inspektor" aria-label={t("Valt")}>
+        <h2>{t("Spårspärr {number}", { number: derailer.number })}</h2>
+        <Field label={t("Nummer")} value={derailer.number} mono onSave={(v) => act((d) => renameDerailer(d, derailer.number, v), () => [{ kind: "derailer", id: v.trim() }])} />
+        <p className="liten">{t("På när den skyddar en väg bredvid, av när en väg går över den (TKL129). Numret är LocoNet-adressen som förval, som för en växel.")}</p>
         <label>
-          Läggs av
-          <select aria-label="Läggs av" value={derailer.control ?? "tkl"} onChange={(e) => act((d) => setDerailerControl(d, derailer.number, e.target.value as SwitchControl))}>
+          {t("Läggs av")}
+          <select aria-label={t("Läggs av")} value={derailer.control ?? "tkl"} onChange={(e) => act((d) => setDerailerControl(d, derailer.number, e.target.value as SwitchControl))}>
             {CONTROLS.map(([value, label]) => (
               <option key={value} value={value}>
                 {label}
@@ -1423,23 +1422,23 @@ function Inspector({ drawing, circuits, selected, act, pick }: { drawing: FullDr
     const plain = sw.type === "ordinary" || sw.type === "y";
     const lever = model.levers.find((l) => partsOf(sw).some((p) => p in l.plus || p in l.minus));
     return (
-      <section className="ruta rita-inspektor" aria-label="Valt">
-        <h2>Växel {sw.number}</h2>
+      <section className="ruta rita-inspektor" aria-label={t("Valt")}>
+        <h2>{t("Växel {number}", { number: sw.number })}</h2>
         {assumed(sw.origin) ? approve : null}
-        <Field label="Nummer" value={sw.number} mono onSave={(v) => act((d) => renameSwitch(d, sw.node, v), (d) => [{ kind: "switch", id: d.model.switches.find((s) => s.node === sw.node)?.number ?? v }])} />
+        <Field label={t("Nummer")} value={sw.number} mono onSave={(v) => act((d) => renameSwitch(d, sw.node, v), (d) => [{ kind: "switch", id: d.model.switches.find((s) => s.node === sw.node)?.number ?? v }])} />
         {plain ? (
           <Field
-            label="LocoNet-adress"
+            label={t("LocoNet-adress")}
             value={sw.address ? String(sw.address.number) : ""}
             mono
             onSave={(v) => act((d) => setSwitchAddress(d, sw.node, v.trim() ? Number.parseInt(v, 10) : null), (d) => [{ kind: "switch", id: d.model.switches.find((s) => s.node === sw.node)?.number ?? sw.number }])}
           />
         ) : null}
-        <p className="liten">Numret är LocoNet-adressen som förval och går att byta (STUDIO-19).</p>
+        <p className="liten">{t("Numret är LocoNet-adressen som förval och går att byta (STUDIO-19).")}</p>
         <label>
-          Typ
-          <select aria-label="Typ" value={sw.type} onChange={(e) => act((d) => setSwitchType(d, sw.node, e.target.value as SwitchType), (d) => [{ kind: "switch", id: d.model.switches.find((s) => s.node === sw.node)?.number ?? sw.number }])}>
-            {(plain ? SWITCH_TYPES.slice(0, 2) : [...SWITCH_TYPES.slice(2), ["crossing", "Korsning utan växel"] as [SwitchType, string]]).map(([value, label]) => (
+          {t("Typ")}
+          <select aria-label={t("Typ")} value={sw.type} onChange={(e) => act((d) => setSwitchType(d, sw.node, e.target.value as SwitchType), (d) => [{ kind: "switch", id: d.model.switches.find((s) => s.node === sw.node)?.number ?? sw.number }])}>
+            {(plain ? SWITCH_TYPES.slice(0, 2) : [...SWITCH_TYPES.slice(2), ["crossing", t("Korsning utan växel")] as [SwitchType, string]]).map(([value, label]) => (
               <option key={value} value={value}>
                 {label}
               </option>
@@ -1449,8 +1448,8 @@ function Inspector({ drawing, circuits, selected, act, pick }: { drawing: FullDr
         {plain ? (
           <>
             <label>
-              Läggs av
-              <select aria-label="Läggs av" value={sw.control ?? "tkl"} onChange={(e) => act((d) => setControl(d, sw.node, e.target.value as SwitchControl))}>
+              {t("Läggs av")}
+              <select aria-label={t("Läggs av")} value={sw.control ?? "tkl"} onChange={(e) => act((d) => setControl(d, sw.node, e.target.value as SwitchControl))}>
                 {CONTROLS.map(([value, label]) => (
                   <option key={value} value={value}>
                     {label}
@@ -1459,13 +1458,13 @@ function Inspector({ drawing, circuits, selected, act, pick }: { drawing: FullDr
               </select>
             </label>
             <button type="button" onClick={() => act((d) => swapLegs(d, sw.node))}>
-              Byt rakt och avvikande
+              {t("Byt rakt och avvikande")}
             </button>
           </>
         ) : null}
         {lever ? (
           <p className="liten">
-            På spaken{" "}
+            {t("På spaken")}{" "}
             <button type="button" className="lank" onClick={() => pick({ kind: "lever", id: lever.id })}>
               {lever.id}
             </button>
@@ -1479,13 +1478,13 @@ function Inspector({ drawing, circuits, selected, act, pick }: { drawing: FullDr
     const signal = model.signals.find((s) => s.name === ref.id);
     if (!signal) return null;
     return (
-      <section className="ruta rita-inspektor" aria-label="Valt">
+      <section className="ruta rita-inspektor" aria-label={t("Valt")}>
         <h2>Signal {signal.name}</h2>
         {assumed(signal.origin) ? approve : null}
-        <Field label="Namn" value={signal.name} mono onSave={(v) => act((d) => renameSignal(d, signal.name, v), () => [{ kind: "signal", id: v.trim() }])} />
+        <Field label={t("Namn")} value={signal.name} mono onSave={(v) => act((d) => renameSignal(d, signal.name, v), () => [{ kind: "signal", id: v.trim() }])} />
         <label>
-          Typ
-          <select aria-label="Typ" value={signal.type} onChange={(e) => act((d) => setSignal(d, signal.name, { type: e.target.value as SignalType, lamps: e.target.value === "hsi" ? 2 : null }))}>
+          {t("Typ")}
+          <select aria-label={t("Typ")} value={signal.type} onChange={(e) => act((d) => setSignal(d, signal.name, { type: e.target.value as SignalType, lamps: e.target.value === "hsi" ? 2 : null }))}>
             {SIGNAL_TYPES.map(([value, label]) => (
               <option key={value} value={value}>
                 {label}
@@ -1495,8 +1494,8 @@ function Inspector({ drawing, circuits, selected, act, pick }: { drawing: FullDr
         </label>
         {signal.type === "hsi" ? (
           <label>
-            Lyktor
-            <select aria-label="Lyktor" value={signal.lamps ?? 2} onChange={(e) => act((d) => setSignal(d, signal.name, { lamps: Number(e.target.value) }))}>
+            {t("Lyktor")}
+            <select aria-label={t("Lyktor")} value={signal.lamps ?? 2} onChange={(e) => act((d) => setSignal(d, signal.name, { lamps: Number(e.target.value) }))}>
               {[1, 2, 3, 4, 5].map((n) => (
                 <option key={n} value={n}>
                   Hsi {n}
@@ -1507,11 +1506,11 @@ function Inspector({ drawing, circuits, selected, act, pick }: { drawing: FullDr
         ) : null}
         <label className="kryss">
           <input type="checkbox" checked={signal.planned} onChange={(e) => act((d) => setSignal(d, signal.name, { planned: e.target.checked }))} />
-          Planerad, finns inte än
+          {t("Planerad, finns inte än")}
         </label>
         <div className="rad">
           <button type="button" onClick={() => act((d) => flipSignal(d, signal.name))}>
-            Vänd riktningen
+            {t("Vänd riktningen")}
           </button>
           {remove}
         </div>
@@ -1522,12 +1521,12 @@ function Inspector({ drawing, circuits, selected, act, pick }: { drawing: FullDr
     const line = model.line_exits.find((e) => e.id === ref.id);
     if (!line) return null;
     return (
-      <section className="ruta rita-inspektor" aria-label="Valt">
-        <h2>Linjeutfart {line.id}</h2>
+      <section className="ruta rita-inspektor" aria-label={t("Valt")}>
+        <h2>{t("Linjeutfart {id}", { id: line.id })}</h2>
         {assumed(line.origin) ? approve : null}
         <Field label="Id" value={line.id} mono onSave={(v) => act((d) => renameExit(d, line.id, v), () => [{ kind: "exit", id: v.trim() }])} />
-        <Field label="Grannstation" value={line.neighbour ?? ""} onSave={(v) => act((d) => renameExit(d, line.id, line.id, v))} />
-        <p className="liten">Grannen behövs inte: utfarten kopplas till en sträcka per träff (H26).</p>
+        <Field label={t("Grannstation")} value={line.neighbour ?? ""} onSave={(v) => act((d) => renameExit(d, line.id, line.id, v))} />
+        <p className="liten">{t("Grannen behövs inte: utfarten kopplas till en sträcka per träff (H26).")}</p>
         <div className="rad">{remove}</div>
       </section>
     );
@@ -1536,39 +1535,39 @@ function Inspector({ drawing, circuits, selected, act, pick }: { drawing: FullDr
     const circuit = circuits.find((c) => c.name === ref.id);
     if (!circuit) return null;
     return (
-      <section className="ruta rita-inspektor" aria-label="Valt">
-        <h2>Spårledning {circuit.name}</h2>
-        <Field label="Namn" value={circuit.name} mono onSave={(v) => act((d) => renameCircuit(d, circuit.pieces, v), () => [{ kind: "circuit", id: v.trim() }])} />
-        <p className="liten">Spårledningarna räknas fram mellan blockstrecken och signalerna; namnet följer spåret och riktningen tills du byter det (STUDIO-19).</p>
+      <section className="ruta rita-inspektor" aria-label={t("Valt")}>
+        <h2>{t("Spårledning {name}", { name: circuit.name })}</h2>
+        <Field label={t("Namn")} value={circuit.name} mono onSave={(v) => act((d) => renameCircuit(d, circuit.pieces, v), () => [{ kind: "circuit", id: v.trim() }])} />
+        <p className="liten">{t("Spårledningarna räknas fram mellan blockstrecken och signalerna; namnet följer spåret och riktningen tills du byter det (STUDIO-19).")}</p>
       </section>
     );
   }
-  if (ref.kind === "lever") return <section className="ruta rita-inspektor" aria-label="Valt"><h2>Spak {ref.id}</h2><p className="liten">Se Spakar nedanför.</p></section>;
+  if (ref.kind === "lever") return <section className="ruta rita-inspektor" aria-label={t("Valt")}><h2>{t("Spak {id}", { id: ref.id })}</h2><p className="liten">{t("Se Spakar nedanför.")}</p></section>;
   if (ref.kind === "piece") {
     const piece = model.pieces.find((p) => p.id === ref.id);
     if (!piece) return null;
     const track = model.station_tracks.find((t) => (t.pieces ?? []).includes(piece.id));
     const circuit = circuits.find((c) => c.pieces.includes(piece.id));
     return (
-      <section className="ruta rita-inspektor" aria-label="Valt">
-        <h2>Spår{track ? ` ${track.id}` : ""}</h2>
+      <section className="ruta rita-inspektor" aria-label={t("Valt")}>
+        <h2>{t("Spår{v}", { v: track ? ` ${track.id}` : "" })}</h2>
         {assumed(piece.origin) ? approve : null}
         {track ? (
           <>
-            <Field label="Stationsspår, id" value={track.id} mono onSave={(v) => act((d) => renameStationTrack(d, track.id, v, track.label === `Spår ${track.id}` ? `Spår ${v.trim()}` : track.label))} />
-            <Field label="Etikett" value={track.label} onSave={(v) => act((d) => renameStationTrack(d, track.id, track.id, v))} />
+            <Field label={t("Stationsspår, id")} value={track.id} mono onSave={(v) => act((d) => renameStationTrack(d, track.id, v, track.label === `Spår ${track.id}` ? t("Spår {v}", { v: v.trim() }) : track.label))} />
+            <Field label={t("Etikett")} value={track.label} onSave={(v) => act((d) => renameStationTrack(d, track.id, track.id, v))} />
             <button type="button" onClick={() => act((d) => unmarkStationTrack(d, track.id))}>
-              Inte stationsspår
+              {t("Inte stationsspår")}
             </button>
           </>
         ) : (
           <button type="button" onClick={() => act((d) => markStationTrack(d, piece.id))}>
-            Gör till stationsspår
+            {t("Gör till stationsspår")}
           </button>
         )}
         {circuit ? (
           <p className="liten">
-            I spårledningen{" "}
+            {t("I spårledningen")}{" "}
             <button type="button" className="lank" onClick={() => pick({ kind: "circuit", id: circuit.name })}>
               {circuit.name}
             </button>
@@ -1576,7 +1575,7 @@ function Inspector({ drawing, circuits, selected, act, pick }: { drawing: FullDr
         ) : null}
         <div className="rad">
           <button type="button" onClick={() => act((d) => straighten(d, piece.id))}>
-            Räta ut
+            {t("Räta ut")}
           </button>
           {remove}
         </div>
@@ -1588,15 +1587,15 @@ function Inspector({ drawing, circuits, selected, act, pick }: { drawing: FullDr
   const ends = (geometry(model).touching.get(node.id) ?? []).length === 1;
   const at = geometry(model).cells.get(node.id) ?? [0, 0];
   return (
-    <section className="ruta rita-inspektor" aria-label="Valt">
-      <h2>{node.type === "buffer_stop" ? "Stoppbock" : node.type === "block_boundary" ? "Blockstreck" : ends ? "Spårände" : "Punkt"}</h2>
+    <section className="ruta rita-inspektor" aria-label={t("Valt")}>
+      <h2>{node.type === "buffer_stop" ? t("Stoppbock") : node.type === "block_boundary" ? t("Blockstreck") : ends ? t("Spårände") : t("Punkt")}</h2>
       {ends && node.type !== "buffer_stop" ? (
         <div className="rad">
           <button type="button" onClick={() => act((d) => placeBufferStop(d, at))}>
-            Sätt stoppbock
+            {t("Sätt stoppbock")}
           </button>
           <button type="button" onClick={() => act((d) => placeLineExit(d, at).drawing)}>
-            Sätt linjeutfart
+            {t("Sätt linjeutfart")}
           </button>
         </div>
       ) : null}
@@ -1613,11 +1612,11 @@ function LeversView({ drawing, selected, act, pick }: { drawing: FullDrawing; se
   const [when, setWhen] = useState<Position>("-");
   const [position, setPosition] = useState<Position>("-");
   const all = model.switches.filter((s) => s.control === "tkl").flatMap(partsOf);
-  const sign = (p: Position) => (p === "+" ? "+ (rakt)" : "− (avvikande)");
+  const sign = (p: Position) => (p === "+" ? t("+ (rakt)") : t("− (avvikande)"));
   return (
-    <section className="ruta rita-spakar" aria-label="Spakar">
-      <h2>Spakar</h2>
-      {model.levers.length ? null : <p className="liten">Varje växel har sin egen spak. Välj två eller flera växlar med skift-klick och lägg dem tillsammans.</p>}
+    <section className="ruta rita-spakar" aria-label={t("Spakar")}>
+      <h2>{t("Spakar")}</h2>
+      {model.levers.length ? null : <p className="liten">{t("Varje växel har sin egen spak. Välj två eller flera växlar med skift-klick och lägg dem tillsammans.")}</p>}
       {model.levers.map((lever) => {
         const own = ownParts(lever);
         const open = selected.some((r) => r.kind === "lever" && r.id === lever.id);
@@ -1625,11 +1624,11 @@ function LeversView({ drawing, selected, act, pick }: { drawing: FullDrawing; se
           <div key={lever.id} className={`spak${open ? " vald" : ""}`}>
             <div className="rad">
               <button type="button" className="lank tm-mono" onClick={() => pick({ kind: "lever", id: lever.id })}>
-                Spak {lever.id}
+                {t("Spak {id}", { id: lever.id })}
               </button>
               <span className="tm-fyll" />
               <button type="button" className="lank" onClick={() => act((d) => removeAt(d, { kind: "lever", id: lever.id }), () => [])}>
-                Dela upp
+                {t("Dela upp")}
               </button>
             </div>
             <ul>
@@ -1637,42 +1636,42 @@ function LeversView({ drawing, selected, act, pick }: { drawing: FullDrawing; se
                 <li key={p}>
                   <label className="kryss">
                     <input type="checkbox" checked={isReversed(lever, p)} onChange={(e) => act((d) => setReversed(d, lever.id, p, e.target.checked))} />
-                    Växel {p} ligger omvänt
+                    {t("Växel {p} ligger omvänt", { p })}
                   </label>
                 </li>
               ))}
               {drags(lever).map((drag) => (
                 <li key={`${drag.when}${drag.part}`}>
-                  I {drag.when} drar spaken med växel {drag.part} till {sign(drag.position)}{" "}
+                  {t("I {when} drar spaken med växel {part} till {sign}", { when: drag.when, part: drag.part, sign: sign(drag.position) })}{" "}
                   <button type="button" className="lank" onClick={() => act((d) => removeDrag(d, lever.id, drag.when, drag.part))}>
-                    Ta bort
+                    {t("Ta bort")}
                   </button>
                 </li>
               ))}
             </ul>
             {open ? (
               <div className="rad drar-med">
-                <span className="liten">I</span>
-                <select aria-label="Spakens läge" value={when} onChange={(e) => setWhen(e.target.value as Position)}>
+                <span className="liten">{t("I")}</span>
+                <select aria-label={t("Spakens läge")} value={when} onChange={(e) => setWhen(e.target.value as Position)}>
                   <option value="+">+</option>
                   <option value="-">−</option>
                 </select>
-                <span className="liten">drar med växel</span>
-                <select aria-label="Växeln som dras med" value={part} onChange={(e) => setPart(e.target.value)}>
-                  <option value="">välj</option>
+                <span className="liten">{t("drar med växel")}</span>
+                <select aria-label={t("Växeln som dras med")} value={part} onChange={(e) => setPart(e.target.value)}>
+                  <option value="">{t("välj")}</option>
                   {all.filter((p) => !own.includes(p)).map((p) => (
                     <option key={p} value={p}>
                       {p}
                     </option>
                   ))}
                 </select>
-                <span className="liten">till</span>
-                <select aria-label="Läget den dras till" value={position} onChange={(e) => setPosition(e.target.value as Position)}>
+                <span className="liten">{t("till")}</span>
+                <select aria-label={t("Läget den dras till")} value={position} onChange={(e) => setPosition(e.target.value as Position)}>
                   <option value="+">+</option>
                   <option value="-">−</option>
                 </select>
                 <button type="button" disabled={!part} onClick={() => act((d) => addDrag(d, lever.id, when, part, position))}>
-                  Lägg till
+                  {t("Lägg till")}
                 </button>
               </div>
             ) : null}

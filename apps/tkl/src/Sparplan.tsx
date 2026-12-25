@@ -10,6 +10,7 @@ import { useCallback, useEffect, useRef, useState, type ChangeEvent, type Keyboa
 import { api, Problem, type Checks, type Panel, type PanelSignal, type Reference, type Route, type StationPlan, type TrackPlan } from "./api";
 import { ManoverInstallningar } from "./ManoverInstallningar";
 import { LEVELS, points, readModelFile, round, routeLines, routeName, routesByKind, SIGNAL_NAMES, viewBox, type Form } from "./sparplan";
+import { t } from "./i18n";
 
 const MINE = "";
 
@@ -36,11 +37,11 @@ export function Sparplan({ onChanged }: { onChanged: () => void }) {
       // The panel and the revision are read together. A 404 or a lost
       // connection must never be treated as an empty station at level 0.
       const fresh = await api.stationPlan();
-      if (!fresh?.revision || fresh.plan === undefined) throw new Error("TKL saknar underlag för Spårplan.");
+      if (!fresh?.revision || fresh.plan === undefined) throw new Error(t("TKL saknar underlag för Spårplan."));
       if (current === sequence.current) setStation(fresh);
     } catch (error) {
-      const why = error instanceof Error ? error.message : "TKL svarar inte.";
-      if (current === sequence.current) setMessage([reason, "Kunde inte läsa stationen.", why].filter(Boolean).join(" "));
+      const why = error instanceof Error ? error.message : t("TKL svarar inte.");
+      if (current === sequence.current) setMessage([reason, t("Kunde inte läsa stationen."), why].filter(Boolean).join(" "));
     } finally {
       if (current === sequence.current) setBusy(false);
     }
@@ -68,7 +69,7 @@ export function Sparplan({ onChanged }: { onChanged: () => void }) {
       const found = await api.reference(id);
       setLooked((before) => ({ ...before, [id]: found }));
     } catch (error) {
-      if (current === sequence.current) setMessage(error instanceof Error ? error.message : "Det gick inte att hämta referensstationen.");
+      if (current === sequence.current) setMessage(error instanceof Error ? error.message : t("Det gick inte att hämta referensstationen."));
     }
   };
 
@@ -86,11 +87,11 @@ export function Sparplan({ onChanged }: { onChanged: () => void }) {
     } catch (error) {
       if (current !== sequence.current) return;
       if (error instanceof Problem && [0, 409, 412].includes(error.status)) {
-        const why = error.status === 0 ? "Svaret uteblev. Granska Min station innan du väljer igen." : error.message;
+        const why = error.status === 0 ? t("Svaret uteblev. Granska Min station innan du väljer igen.") : error.message;
         await refresh(why);
         return;
       }
-      setMessage(error instanceof Error ? error.message : "Det gick inte.");
+      setMessage(error instanceof Error ? error.message : t("Det gick inte."));
       setProblems(error instanceof Problem ? error.problems : []);
     } finally {
       if (current === sequence.current) setBusy(false);
@@ -118,15 +119,15 @@ export function Sparplan({ onChanged }: { onChanged: () => void }) {
   return (
     <div className="sparplan">
       <div className="sidrubrik">
-        <h1>Spårplan</h1>
+        <h1>{t("Spårplan")}</h1>
         <p className="liten">
-          Stationens modell som en panel: motorn lägger ut den på rutnätet, eller så byggs den ur stationens egen spårplan. Kontrollerna säger om modellen får köras. Vägarna räknas fram och visas här, de läggs inte.
+          {t("Stationens modell som en panel: motorn lägger ut den på rutnätet, eller så byggs den ur stationens egen spårplan. Kontrollerna säger om modellen får köras. Vägarna räknas fram och visas här, de läggs inte.")}
         </p>
       </div>
       <div className="rad val-rad">
-        <nav className="spar-val" aria-label="Station att visa">
+        <nav className="spar-val" aria-label={t("Station att visa")}>
           <button type="button" disabled={disabled} aria-pressed={shown === MINE} onClick={() => void look(MINE)}>
-            Min station
+            {t("Min station")}
           </button>
           {references.map((r) => (
             <button key={r.id} type="button" disabled={disabled} aria-pressed={shown === r.id} onClick={() => void look(r.id)}>
@@ -135,30 +136,30 @@ export function Sparplan({ onChanged }: { onChanged: () => void }) {
           ))}
         </nav>
         <span className="tm-fyll" />
-        <input ref={file} type="file" disabled={blocked} accept=".json,application/json" hidden aria-label="Stationsmodell att importera" onChange={importFile} />
+        <input ref={file} type="file" disabled={blocked} accept=".json,application/json" hidden aria-label={t("Stationsmodell att importera")} onChange={importFile} />
         <button type="button" disabled={blocked} onClick={() => file.current?.click()}>
-          Importera stationsmodell …
+          {t("Importera stationsmodell …")}
         </button>
         {shown === MINE && own ? (
           <button type="button" className="lank" disabled={blocked} onClick={() => void take(api.forgetModel)}>
-            Ta bort modellen (nivå 0)
+            {t("Ta bort modellen (nivå 0)")}
           </button>
         ) : null}
         {reference ? (
           <button type="button" className="primar" disabled={blocked || !plan} onClick={() => void take(revision => api.useReference(reference.id, revision))}>
-            Använd som min station
+            {t("Använd som min station")}
           </button>
         ) : null}
       </div>
       {station?.blocked ? (
         <p className="notis" role="status">
-          {station.blocked} <button type="button" disabled={busy} onClick={() => void refresh()}>Läs in stationen igen</button>
+          {station.blocked} <button type="button" disabled={busy} onClick={() => void refresh()}>{t("Läs in stationen igen")}</button>
         </p>
       ) : null}
       {message ? (
         <div className="fel" role="alert" ref={notice} tabIndex={-1}>
-          <p>{message === station?.blocked ? "Bytet stoppades. Stationen och utkastet finns kvar." : message}</p>
-          {!busy && !station ? <button type="button" onClick={() => void refresh()}>Läs in stationen igen</button> : null}
+          <p>{message === station?.blocked ? t("Bytet stoppades. Stationen och utkastet finns kvar.") : message}</p>
+          {!busy && !station ? <button type="button" onClick={() => void refresh()}>{t("Läs in stationen igen")}</button> : null}
           {problems.length ? (
             <ul>
               {problems.map((p) => (
@@ -169,10 +170,10 @@ export function Sparplan({ onChanged }: { onChanged: () => void }) {
         </div>
       ) : null}
       {plan === undefined ? (
-        busy || !message ? <p className="tom">Hämtar …</p> : null
+        busy || !message ? <p className="tom">{t("Hämtar …")}</p> : null
       ) : plan === null ? (
         <div className="tom-sida">
-          <p>Stationen har ingen stationsmodell än. {!station?.blocked && "Importera en fil, eller titta på en referensstation och använd den som din."}</p>
+          <p>{t("Stationen har ingen stationsmodell än.")} {!station?.blocked && t("Importera en fil, eller titta på en referensstation och använd den som din.")}</p>
         </div>
       ) : (
         <TrackPlanView key={shown || station?.revision} plan={plan} reference={reference} />
@@ -193,38 +194,36 @@ export function TrackPlanView({ plan, reference, form: startForm = "schematic", 
   return (
     <>
       <section className="ruta">
-        <p className="overrad">{reference ? "Referensstation · bara att titta på" : "Min station"}</p>
+        <p className="overrad">{reference ? t("Referensstation · bara att titta på") : t("Min station")}</p>
         <h2>
-          {summary.name} <span className="chip">{LEVELS[summary.level] ?? `Nivå ${summary.level}`}</span>
+          {summary.name} <span className="chip">{LEVELS[summary.level] ?? t("Nivå {level}", { level: summary.level })}</span>
         </h2>
         <p className="liten">
-          {summary.switches} växlar{summary.levers ? ` (${summary.levers} spakar med kopplade växlar)` : ""} · {summary.signals} signaler · {summary.track_circuits} spårledningar · {summary.pieces} spårbitar
-          {summary.turntables ? ` · ${summary.turntables} vändskiva` : ""} · stationsspår {(summary.station_tracks ?? []).join(", ") || "inga"} · linjeutfarter{" "}
-          {(summary.line_exits ?? []).join(", ") || "inga"}
+          {t("{switches} växlar{v} · {signals} signaler · {track_circuits} spårledningar · {pieces} spårbitar{v2} · stationsspår {v3} · linjeutfarter {v4}", { switches: summary.switches, v: summary.levers ? t(" ({levers} spakar med kopplade växlar)", { levers: summary.levers }) : "", signals: summary.signals, track_circuits: summary.track_circuits, pieces: summary.pieces, v2: summary.turntables ? t(" · {turntables} vändskiva", { turntables: summary.turntables }) : "", v3: (summary.station_tracks ?? []).join(", ") || t("inga"), v4: (summary.line_exits ?? []).join(", ") || t("inga") })}
         </p>
         {panel ? (
           <p className="liten">
             {panel.source === "plan"
-              ? `Panelen byggs ur stationens egen spårplan, ${panel.width} × ${panel.height} rutor.`
-              : `Motorns förslag: ${panel.width} × ${panel.height} rutor, ${panel.rows} rader, ${panel.angle === "45" ? "45°" : "flackt 1:2"}${panel.shortened ? ", stationsspåren kortade" : ""}.`}
+              ? t("Panelen byggs ur stationens egen spårplan, {width} × {height} rutor.", { width: panel.width, height: panel.height })
+              : t("Motorns förslag: {width} × {height} rutor, {rows} rader, {v}{v2}.", { width: panel.width, height: panel.height, rows: panel.rows, v: panel.angle === "45" ? "45°" : "flackt 1:2", v2: panel.shortened ? t(", stationsspåren kortade") : "" })}
           </p>
         ) : null}
       </section>
       {panel ? (
         <section className="ruta panel-ruta">
           <div className="rad">
-            <nav className="spar-val" aria-label="Vy">
+            <nav className="spar-val" aria-label={t("Vy")}>
               <button type="button" aria-pressed={form === "schematic"} onClick={() => setForm("schematic")}>
-                Schematisk
+                {t("Schematisk")}
               </button>
               <button type="button" aria-pressed={form === "soft"} disabled={!panel.real_box} onClick={() => setForm("soft")}>
-                Mjuk
+                {t("Mjuk")}
               </button>
             </nav>
             {fields.length && form === "schematic" ? (
-              <nav className="spar-val" aria-label="Fält">
+              <nav className="spar-val" aria-label={t("Fält")}>
                 <button type="button" aria-pressed={field === null} onClick={() => setField(null)}>
-                  Hela stationen
+                  {t("Hela stationen")}
                 </button>
                 {fields.map((f, i) => (
                   <button key={f.name} type="button" aria-pressed={field === i} onClick={() => setField(i)}>
@@ -236,22 +235,22 @@ export function TrackPlanView({ plan, reference, form: startForm = "schematic", 
             <span className="tm-fyll" />
             {route ? (
               <span className="liten">
-                {route.kind === "train" ? "Tågväg" : "Växlingsväg"} {routeName(route)}{" "}
+                {route.kind === "train" ? t("Tågväg") : t("Växlingsväg")} {routeName(route)}{" "}
                 <button type="button" className="lank" onClick={() => setRoute(null)}>
-                  Släck
+                  {t("Släck")}
                 </button>
               </span>
             ) : (
-              <span className="liten">Klicka på en väg nedanför för att se den.</span>
+              <span className="liten">{t("Klicka på en väg nedanför för att se den.")}</span>
             )}
           </div>
           <PanelView panel={panel} form={form} route={route} field={field} />
           <p className="liten forklaring">
-            <span className="farg ledigt" /> Spår <span className="farg tagvag" /> Tågväg <span className="farg vaxling" /> Växlingsväg · Huvudsignal triangel, dvärgsignal fylld pil, rött = slutpunktsstopplykta · blek = planerad
+            <span className="farg ledigt" /> {t("Spår")} <span className="farg tagvag" /> {t("Tågväg")} <span className="farg vaxling" /> {t("Växlingsväg · Huvudsignal triangel, dvärgsignal fylld pil, rött = slutpunktsstopplykta · blek = planerad")}
           </p>
         </section>
       ) : (
-        <p className="tom">Panelen går inte att göra förrän problemen är rättade.</p>
+        <p className="tom">{t("Panelen går inte att göra förrän problemen är rättade.")}</p>
       )}
       {panel && !reference ? <ManoverInstallningar key={`${summary.station_id}|${summary.pieces}|${summary.signals}|${summary.plan}`} panel={panel} /> : null}
       <div className="kolumner sparplan-kolumner">
@@ -266,11 +265,11 @@ export function ChecksView({ checks }: { checks: Checks }) {
   const problems = checks.problems ?? [];
   const notes = checks.notes ?? [];
   return (
-    <section className="kolumn" aria-label="Kontroller">
-      <h2>Kontroller</h2>
+    <section className="kolumn" aria-label={t("Kontroller")}>
+      <h2>{t("Kontroller")}</h2>
       {problems.length ? (
         <>
-          <h3>Problem · stoppar körningen</h3>
+          <h3>{t("Problem · stoppar körningen")}</h3>
           <ul className="problem">
             {problems.map((p) => (
               <li key={p}>{p}</li>
@@ -278,11 +277,11 @@ export function ChecksView({ checks }: { checks: Checks }) {
           </ul>
         </>
       ) : (
-        <p className="ok">Inga problem: modellen får köras.</p>
+        <p className="ok">{t("Inga problem: modellen får köras.")}</p>
       )}
       {notes.length ? (
         <>
-          <h3>Att veta · stoppar inte</h3>
+          <h3>{t("Att veta · stoppar inte")}</h3>
           <ul className="noter">
             {notes.map((n) => (
               <li key={n}>{n}</li>
@@ -313,16 +312,16 @@ export function RoutesView({ routes, counts, chosen, onChoose }: { routes: Route
           })}
         </div>
       ) : (
-        <p className="tom">Inga.</p>
+        <p className="tom">{t("Inga.")}</p>
       )}
     </div>
   );
   return (
-    <section className="kolumn" aria-label="Vägar">
-      <h2>Vägar</h2>
-      <p className="liten">Räknade av motorn ur modellen. Klicka för att se en väg på panelen; den läggs inte.</p>
-      {list("Tågvägar", train, counts.train ?? train.length)}
-      {list("Växlingsvägar", shunting, counts.shunting ?? shunting.length)}
+    <section className="kolumn" aria-label={t("Vägar")}>
+      <h2>{t("Vägar")}</h2>
+      <p className="liten">{t("Räknade av motorn ur modellen. Klicka för att se en väg på panelen; den läggs inte.")}</p>
+      {list(t("Tågvägar"), train, counts.train ?? train.length)}
+      {list(t("Växlingsvägar"), shunting, counts.shunting ?? shunting.length)}
     </section>
   );
 }
@@ -341,7 +340,7 @@ export function PanelView({ panel, form, route, field = null, onSignal, marked =
         className={`panel ${soft ? "mjuk" : "schematisk"}`}
         viewBox={`${round(box.x)} ${round(box.y)} ${round(box.width)} ${round(box.height)}`}
         role="img"
-        aria-label={soft ? "Stationen i verklig form" : "Stationen på rutnätet"}
+        aria-label={soft ? t("Stationen i verklig form") : t("Stationen på rutnätet")}
         preserveAspectRatio="xMidYMid meet"
       >
         <rect x={box.x} y={box.y} width={box.width} height={box.height} className="botten" />

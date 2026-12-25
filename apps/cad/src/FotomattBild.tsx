@@ -3,8 +3,9 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { Module, PhotoMeasure } from "./api";
 import { gableLine, onGable, type Point } from "./geometry";
+import { LOCALE, t } from "./i18n";
 
-const number = (n: number) => n.toLocaleString("sv-SE", { maximumFractionDigits: 1, useGrouping: false });
+const number = (n: number) => n.toLocaleString(LOCALE, { maximumFractionDigits: 1, useGrouping: false });
 
 type Mark = { key: string; owner?: number; photo?: number; kind: "owner" | "photo"; at: Point; text: string; y: number };
 
@@ -84,14 +85,14 @@ export function DrawingView({ width, height, unit, children }: {
   return (
     <>
       {small && (
-        <div className="cad-visa-gavel" role="group" aria-label="Förstoring av ritningen">
-          <button className="tm-knapp" type="button" aria-label="Förstora gavel A" onClick={() => show("A")}>Gavel A</button>
-          <button className="tm-knapp" type="button" aria-label="Visa hela ritningen" disabled={!enlarged} onClick={() => setEnd(null)}>Hela</button>
-          <button className="tm-knapp" type="button" aria-label="Förstora gavel B" onClick={() => show("B")}>Gavel B</button>
+        <div className="cad-visa-gavel" role="group" aria-label={t("Förstoring av ritningen")}>
+          <button className="tm-knapp" type="button" aria-label={t("Förstora gavel A")} onClick={() => show("A")}>{t("Gavel A")}</button>
+          <button className="tm-knapp" type="button" aria-label={t("Visa hela ritningen")} disabled={!enlarged} onClick={() => setEnd(null)}>{t("Hela")}</button>
+          <button className="tm-knapp" type="button" aria-label={t("Förstora gavel B")} onClick={() => show("B")}>{t("Gavel B")}</button>
         </div>
       )}
       <div ref={viewport} className="cad-mattvy"
-        role={enlarged ? "region" : undefined} aria-label={enlarged ? "Förstorad ritning" : undefined}
+        role={enlarged ? "region" : undefined} aria-label={enlarged ? t("Förstorad ritning") : undefined}
         tabIndex={enlarged ? 0 : undefined}>
         <div style={enlarged ? { minWidth: Math.ceil(width * 16 / font) } : undefined}>{children}</div>
       </div>

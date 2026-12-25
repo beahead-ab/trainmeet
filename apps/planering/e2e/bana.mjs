@@ -11,7 +11,7 @@ try {
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
   await routes(browser, server.resolvedUrls.local[0]);
   for (const width of [1920, 390, 320]) {
-    const page = await browser.newPage({ viewport: { width, height: width <= 390 ? 844 : 1281 } });
+    const page = await browser.newPage({ locale: "sv-SE", viewport: { width, height: width <= 390 ? 844 : 1281 } });
     page.setDefaultTimeout(4500);
     page.setDefaultNavigationTimeout(30000);
     page.on("pageerror", console.error);

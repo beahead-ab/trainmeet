@@ -11,13 +11,14 @@ import { PhotoImage } from "./Foto";
 import type { Point } from "./geometry";
 import { landscapeApi, type Landscape, type LandscapeApi, type LandscapeOp, type Surface, type SurfaceTotal } from "./landskapapi";
 import "./landskap.css";
+import { decimal, t } from "./i18n";
 
 export type Tool = "paint" | "erase" | "fill";
 
 export const TOOLS: [Tool, string, string][] = [
-  ["paint", "Måla", "Måla en yta med penseln"],
-  ["erase", "Sudda", "Sudda bort en yta, till exempel en skugga som blivit en buske"],
-  ["fill", "Fyll", "Fyll en sammanhängande yta"],
+  ["paint", t("Måla"), t("Måla en yta med penseln")],
+  ["erase", t("Sudda"), t("Sudda bort en yta, till exempel en skugga som blivit en buske")],
+  ["fill", t("Fyll"), t("Fyll en sammanhängande yta")],
 ];
 export const BRUSHES = [10, 20, 40, 80];
 const NO_SURFACES: NonNullable<Landscape["surfaces"]> = [];
@@ -46,7 +47,7 @@ export function strokeOp(tool: Tool, surface: Surface, radius: number, points: P
 
 export function areaText(mm2: number): string {
   const m2 = mm2 / 1e6;
-  return `${m2 >= 0.1 ? m2.toFixed(2).replace(".", ",") : m2.toFixed(3).replace(".", ",")} m²`;
+  return `${decimal(m2 >= 0.1 ? m2.toFixed(2) : m2.toFixed(3))} m²`;
 }
 
 export function shareText(share: number): string {
@@ -97,7 +98,7 @@ export function LandscapeUnderlay({ landscape, photoUnder = false }: { landscape
 }
 
 function editsText(count: number): string {
-  return count === 1 ? "1 ändring som inte är sparad" : `${count} ändringar som inte är sparade`;
+  return count === 1 ? t("1 ändring som inte är sparad") : t("{count} ändringar som inte är sparade", { count });
 }
 
 type CanvasProps = {
@@ -179,7 +180,7 @@ export function LandskapCanvas({ module, landscape, tool, surface, radius, photo
       className={`cad-landskap-yta${editable ? ` verktyg-${tool}` : ""}`}
       viewBox={view}
       role="img"
-      aria-label={`Landskapet på ${module.name}`}
+      aria-label={t("Landskapet på {name}", { name: module.name })}
       preserveAspectRatio="xMidYMid meet"
       onPointerDown={down}
       onPointerMove={move}
@@ -244,7 +245,7 @@ function Legend({ totals, landscape }: { totals: SurfaceTotal[]; landscape: Land
   const names = new Map((landscape.surfaces ?? NO_SURFACES).map((s) => [s.surface, s]));
   return (
     <div className="cad-kort cad-ytlista">
-      <h2 className="cad-overrubrik">Ytor på modulen</h2>
+      <h2 className="cad-overrubrik">{t("Ytor på modulen")}</h2>
       {totals.length ? (
         <ul>
           {totals.map((t) => (
@@ -257,9 +258,9 @@ function Legend({ totals, landscape }: { totals: SurfaceTotal[]; landscape: Land
           ))}
         </ul>
       ) : (
-        <p className="cad-dampad">Inga ytor än.</p>
+        <p className="cad-dampad">{t("Inga ytor än.")}</p>
       )}
-      <p className="cad-dampad">Ballasten räknar spårbädden, som kommer från spårplanen.</p>
+      <p className="cad-dampad">{t("Ballasten räknar spårbädden, som kommer från spårplanen.")}</p>
     </div>
   );
 }
@@ -295,7 +296,7 @@ export function LandskapView(props: ViewProps) {
   const { module, landscape, edits, tool, surface, radius, photoUnder, busy, error } = props;
   const old = module.version !== module.latest;
   const editable = module.may_edit && !old;
-  if (!landscape) return <p className="cad-kort">Hämtar landskapet …</p>;
+  if (!landscape) return <p className="cad-kort">{t("Hämtar landskapet …")}</p>;
   const made = landscape.status !== "none";
   // Orange is what the photo proposed and the owner has not approved; what the owner painted is
   // the owner's own (CAD-17).
@@ -304,14 +305,14 @@ export function LandskapView(props: ViewProps) {
   const surfaces = (landscape.surfaces ?? NO_SURFACES).filter((s) => s.surface !== "unknown" || (landscape.totals ?? []).some((t) => t.surface === "unknown"));
   const header = (
     <div className="cad-kortrubrik">
-      <h2>Landskapet</h2>
-      {proposed ? <span className="cad-tagg forslag">Förslag</span> : null}
-      {landscape.status === "proposal" && !proposed ? <span className="cad-status utkast">Utkast</span> : null}
-      {landscape.status === "approved" ? <span className="cad-status godkand">✓ Godkänt</span> : null}
+      <h2>{t("Landskapet")}</h2>
+      {proposed ? <span className="cad-tagg forslag">{t("Förslag")}</span> : null}
+      {landscape.status === "proposal" && !proposed ? <span className="cad-status utkast">{t("Utkast")}</span> : null}
+      {landscape.status === "approved" ? <span className="cad-status godkand">{t("✓ Godkänt")}</span> : null}
       {made ? (
         <span className="cad-dampad">
-          {landscape.method === "colour" ? "Färgklustring av mätbilden" : landscape.method === "model" ? `${landscape.made_by ?? "TrainMeets modell"}` : "Målat för hand"}
-          {landscape.saved_in && landscape.saved_in !== landscape.version ? ` · sparat i version ${landscape.saved_in}` : ""}
+          {landscape.method === "colour" ? t("Färgklustring av mätbilden") : landscape.method === "model" ? (landscape.made_by ?? t("TrainMeets modell")) : t("Målat för hand")}
+          {landscape.saved_in && landscape.saved_in !== landscape.version ? t(" · sparat i version {saved_in}", { saved_in: landscape.saved_in }) : ""}
         </span>
       ) : null}
     </div>
@@ -325,9 +326,9 @@ export function LandskapView(props: ViewProps) {
       ) : null}
       {props.stale ? (
         <p className="cad-ruta" role="status">
-          Modulen har en nyare version.{" "}
+          {t("Modulen har en nyare version.")}{" "}
           <button type="button" className="cad-lank" onClick={() => props.onReload?.()}>
-            Hämta den
+            {t("Hämta den")}
           </button>
         </p>
       ) : null}
@@ -335,23 +336,23 @@ export function LandskapView(props: ViewProps) {
   );
   if (!made) {
     return (
-      <section className="cad-kort cad-landskap tom" aria-label="Landskapet">
+      <section className="cad-kort cad-landskap tom" aria-label={t("Landskapet")}>
         {header}
         {messages}
-        <p>Modulen har inget landskap än.</p>
+        <p>{t("Modulen har inget landskap än.")}</p>
         {editable ? (
           photo ? (
             <>
-              <p className="cad-dampad">Ytorna görs ur mätbilden på CAD:s egen server: gräs, ballast, mark och väg, plattform, vatten, byggnad, buskar och stig. Gratis.</p>
+              <p className="cad-dampad">{t("Ytorna görs ur mätbilden på CAD:s egen server: gräs, ballast, mark och väg, plattform, vatten, byggnad, buskar och stig. Gratis.")}</p>
               <button type="button" className="tm-knapp primar" disabled={busy} onClick={() => props.onMake?.()}>
-                Gör landskapet ur mätbilden
+                {t("Gör landskapet ur mätbilden")}
               </button>
             </>
           ) : (
             <>
-              <p className="cad-dampad">Modulen är inte fotad. Börja med ett tomt landskap och måla ytorna själv. Gratis.</p>
+              <p className="cad-dampad">{t("Modulen är inte fotad. Börja med ett tomt landskap och måla ytorna själv. Gratis.")}</p>
               <button type="button" className="tm-knapp primar" disabled={busy} onClick={() => props.onMake?.()}>
-                Börja med ett tomt landskap
+                {t("Börja med ett tomt landskap")}
               </button>
             </>
           )
@@ -361,9 +362,9 @@ export function LandskapView(props: ViewProps) {
     );
   }
   return (
-    <section className={editable ? "cad-landskap" : "cad-landskap las"} aria-label="Landskapet">
+    <section className={editable ? "cad-landskap" : "cad-landskap las"} aria-label={t("Landskapet")}>
       {editable ? (
-        <div className="cad-verktyg" role="toolbar" aria-label="Verktyg för landskapet">
+        <div className="cad-verktyg" role="toolbar" aria-label={t("Verktyg för landskapet")}>
           {TOOLS.map(([key, label, title]) => (
             <button key={key} type="button" aria-pressed={tool === key} title={title} onClick={() => props.onTool?.(key)}>
               {label}
@@ -371,7 +372,7 @@ export function LandskapView(props: ViewProps) {
           ))}
           <hr />
           <label className="cad-penselval">
-            <span>Pensel</span>
+            <span>{t("Pensel")}</span>
             <select name="pensel" value={radius} onChange={(event) => props.onRadius?.(Number(event.currentTarget.value))} disabled={tool === "fill"}>
               {BRUSHES.map((b) => (
                 <option key={b} value={b}>
@@ -382,10 +383,10 @@ export function LandskapView(props: ViewProps) {
           </label>
           <hr />
           <button type="button" disabled={!edits || busy} onClick={() => props.onUndo?.()}>
-            Ångra
+            {t("Ångra")}
           </button>
           <button type="button" disabled={!props.undone || busy} onClick={() => props.onRedo?.()}>
-            Gör om
+            {t("Gör om")}
           </button>
         </div>
       ) : null}
@@ -393,7 +394,7 @@ export function LandskapView(props: ViewProps) {
         {header}
         {messages}
         {editable ? (
-          <div className="cad-ytval" role="radiogroup" aria-label="Yta att måla">
+          <div className="cad-ytval" role="radiogroup" aria-label={t("Yta att måla")}>
             {surfaces.map((s) => (
               <button
                 key={s.surface}
@@ -423,19 +424,19 @@ export function LandskapView(props: ViewProps) {
           {landscape.photo ? (
             <label className="cad-kryss">
               <input type="checkbox" checked={photoUnder} onChange={(event) => props.onPhotoUnder?.(event.currentTarget.checked)} />
-              Mätbilden under
+              {t("Mätbilden under")}
             </label>
           ) : null}
-          <span className="cad-dampad">Spåren och ballasten under dem ritas från spårplanen, aldrig ur fotot.</span>
+          <span className="cad-dampad">{t("Spåren och ballasten under dem ritas från spårplanen, aldrig ur fotot.")}</span>
         </div>
         {proposed ? (
           <p className="cad-forslag-text">
-            Ytorna med orange kant är ett förslag ur fotot tills du godkänner landskapet. Måla och sudda där det blev fel, till exempel skuggor.
+            {t("Ytorna med orange kant är ett förslag ur fotot tills du godkänner landskapet. Måla och sudda där det blev fel, till exempel skuggor.")}
           </p>
         ) : null}
         {landscape.method === "colour" ? (
           <p className="cad-dampad cad-modellnot">
-            Färgklustringen gör ytorna tills TrainMeets egen modell för landskapet är tränad, på godkända moduler vars ägare sagt ja.
+            {t("Färgklustringen gör ytorna tills TrainMeets egen modell för landskapet är tränad, på godkända moduler vars ägare sagt ja.")}
           </p>
         ) : null}
       </div>
@@ -446,28 +447,28 @@ export function LandskapView(props: ViewProps) {
             {edits ? <p className="cad-dampad">{editsText(edits)}</p> : null}
             <div className="cad-knapprad">
               <button type="button" className="tm-knapp" disabled={!edits || busy} onClick={() => props.onSave?.()}>
-                Spara
+                {t("Spara")}
               </button>
               {landscape.status !== "approved" || edits ? (
                 <button type="button" className="tm-knapp primar" disabled={busy} onClick={() => props.onApprove?.()}>
-                  ✓ Godkänn landskapet
+                  {t("✓ Godkänn landskapet")}
                 </button>
               ) : null}
             </div>
-            <p className="cad-dampad">Spara och Godkänn gör en ny version av modulen. Gratis.</p>
+            <p className="cad-dampad">{t("Spara och Godkänn gör en ny version av modulen. Gratis.")}</p>
             <button
               type="button"
               className="cad-lank"
               disabled={busy}
               onClick={() => {
-                if (typeof window === "undefined" || window.confirm(photo ? "Göra om landskapet ur mätbilden? Det du målat försvinner." : "Börja om med ett tomt landskap?")) props.onMake?.();
+                if (typeof window === "undefined" || window.confirm(photo ? t("Göra om landskapet ur mätbilden? Det du målat försvinner.") : t("Börja om med ett tomt landskap?"))) props.onMake?.();
               }}
             >
-              {photo ? "Gör om ur mätbilden" : "Börja om med ett tomt landskap"}
+              {photo ? t("Gör om ur mätbilden") : t("Börja om med ett tomt landskap")}
             </button>
           </div>
         ) : (
-          <p className="cad-dampad">{old ? `Du ser version ${module.version}.` : "Bara ägaren och de med rollen redigera ändrar landskapet."}</p>
+          <p className="cad-dampad">{old ? t("Du ser version {version}.", { version: module.version }) : t("Bara ägaren och de med rollen redigera ändrar landskapet.")}</p>
         )}
       </div>
     </section>
@@ -475,7 +476,7 @@ export function LandskapView(props: ViewProps) {
 }
 
 function message(failure: unknown): string {
-  return failure instanceof Error ? failure.message : "Något gick fel. Försök igen.";
+  return failure instanceof Error ? failure.message : t("Något gick fel. Försök igen.");
 }
 
 /** The Landskap tab: the landscape of the version shown, and the change set on the newest. */

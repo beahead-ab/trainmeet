@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { t } from "./texter";
 
 // TKL and Klienter show the same H27 question. Never preselect a previous
 // answer. A different question remounts the row, including its local choice.
@@ -22,8 +23,8 @@ type Props = {
 export function TrackQuestions({ questions, ...props }: Props) {
   if (!questions?.length) return null;
   return (
-    <section className="tm-track-questions" data-many={questions.length > 2 || undefined} aria-label="Koppla planens spår">
-      <p>Det första svaret i TKL eller Klienter gäller hela träffen.</p>
+    <section className="tm-track-questions" data-many={questions.length > 2 || undefined} aria-label={t("Koppla planens spår")}>
+      <p>{t("Det första svaret i TKL eller Klienter gäller hela träffen.")}</p>
       {questions.map((question) => <Row key={question.reference} question={question} {...props} />)}
     </section>
   );
@@ -33,41 +34,42 @@ function Row({ question, busy, onAnswer, placeName }: Omit<Props, "questions"> &
   const id = useId();
   const [choice, setChoice] = useState("");
   const { station_id, place, track, reference, alternatives, suggested } = question;
-  const title = placeName(place) + " · planens spår " + track;
+  const title = t("{place} · planens spår {track}", { place: placeName(place), track });
   if (question.missing_track) return (
     <div className="tm-track-question">
       <strong>{title}</strong>
       <span role="status">
-        Kopplat till {question.missing_track} i träffen. Spåret saknas i den här stationen.
-        Anslut med den stationsversion som har spåret.
+        {t("Kopplat till {track} i träffen. Spåret saknas i den här stationen. Anslut med den stationsversion som har spåret.", {
+          track: question.missing_track,
+        })}
       </span>
     </div>
   );
-  const prior = alternatives.find((t) => t.id === suggested);
-  const display = (t: { id: string; label: string }) => t.id === t.label ? t.label : t.label + " (" + t.id + ")";
+  const prior = alternatives.find((track) => track.id === suggested);
+  const display = ({ id, label }: { id: string; label: string }) => (id === label ? label : label + " (" + id + ")");
   return (
     <div className="tm-track-question">
       <label htmlFor={id}>
         <strong>{title}</strong>
-        {prior ? <small id={id + "-prior"}>Förra gången valdes {display(prior)}</small> : null}
+        {prior ? <small id={id + "-prior"}>{t("Förra gången valdes {track}", { track: display(prior) })}</small> : null}
       </label>
       <select
         id={id} disabled={busy} value={choice}
         onChange={(event) => setChoice(event.currentTarget.value)}
         aria-describedby={prior ? id + "-prior" : undefined}
       >
-        <option value="">Välj spår i stationen</option>
-        {alternatives.map((t) => (
-          <option value={t.id} key={t.id}>
-            {display(t)}
+        <option value="">{t("Välj spår i stationen")}</option>
+        {alternatives.map((track) => (
+          <option value={track.id} key={track.id}>
+            {display(track)}
           </option>
         ))}
       </select>
       <button
-        type="button" disabled={busy || !choice} aria-label={"Koppla " + title}
+        type="button" disabled={busy || !choice} aria-label={t("Koppla {title}", { title })}
         onClick={() => onAnswer(place, { station_id, track, reference, track_id: choice })}
       >
-        Koppla
+        {t("Koppla")}
       </button>
     </div>
   );
