@@ -2951,6 +2951,11 @@ export interface components {
              * @description Only in the account export: the pictures, whose files are in the same ZIP (CAT-188). Empty in the file for TrainMeet ID.
              */
             pictures?: components["schemas"]["trainmeet.catalog-1.catalog-export.ExportPicture"][];
+            /**
+             * Privacy
+             * @description The person's consents, exports and removals before this file (CAT-192). Empty in a club's export: they are the person's.
+             */
+            privacy?: components["schemas"]["trainmeet.catalog-1.catalog-export.PrivacyEvent"][];
         } & {
             [key: string]: unknown;
         };
@@ -3158,6 +3163,31 @@ export interface components {
              * @description How many vehicles live here, wherever they are now.
              */
             vehicles: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * PrivacyEvent
+         * @description Integritetshändelse (CAT-192): a consent the person gave, an export they made or a vehicle
+         *     they removed, and when. It never says which vehicle.
+         */
+        "trainmeet.catalog-1.catalog-export.PrivacyEvent": {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "ai_reading_consent" | "web_search_consent" | "account_export" | "vehicle_removed";
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /**
+             * Version
+             * @description The version of what was shown when a consent was given.
+             * @default null
+             */
+            version: string | null;
         } & {
             [key: string]: unknown;
         };

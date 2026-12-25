@@ -109,10 +109,10 @@ class Exports:
         self.trips = trips
         self.pictures = pictures
 
-    def read(self, owner: UUID) -> Export:
+    def read(self, owner: UUID, person: UUID) -> Export:
         """The owner's data, and the pictures to fetch. The right is checked before: the
         owner's (catalog/access.py)."""
-        data = self.fleet.export(owner)
+        data = self.fleet.export(owner, person)
         return Export(
             data=data.model_copy(
                 update={

@@ -321,6 +321,46 @@
       "title": "Place",
       "type": "object"
     },
+    "PrivacyEvent": {
+      "additionalProperties": true,
+      "description": "Integritetshändelse (CAT-192): a consent the person gave, an export they made or a vehicle\nthey removed, and when. It never says which vehicle.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "ai_reading_consent",
+            "web_search_consent",
+            "account_export",
+            "vehicle_removed"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "at": {
+          "format": "date-time",
+          "title": "At",
+          "type": "string"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The version of what was shown when a consent was given.",
+          "title": "Version"
+        }
+      },
+      "required": [
+        "kind",
+        "at"
+      ],
+      "title": "PrivacyEvent",
+      "type": "object"
+    },
     "TagAssignment": {
       "additionalProperties": true,
       "description": "A link between a tag and one of the owner's vehicles, from start to end (CAT-81).",
@@ -1192,6 +1232,14 @@
         "$ref": "#/$defs/ExportPicture"
       },
       "title": "Pictures",
+      "type": "array"
+    },
+    "privacy": {
+      "description": "The person's consents, exports and removals before this file (CAT-192). Empty in a club's export: they are the person's.",
+      "items": {
+        "$ref": "#/$defs/PrivacyEvent"
+      },
+      "title": "Privacy",
       "type": "array"
     }
   },

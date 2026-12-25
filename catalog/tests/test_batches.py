@@ -512,7 +512,7 @@ def test_drafts_are_not_in_lists_sharing_tags_lookup_trips_export_or_storage(
     packed = world.a.post(f"{API}/meets/{meet.json()['id']}/vehicles", json={"vehicles": [draft]})
     assert packed.status_code == 404
     # The export, and the storage until it is approved.
-    exported = Fleet(cast(Database, app_of(world.a).state.db)).export(UUID(A))
+    exported = Fleet(cast(Database, app_of(world.a).state.db)).export(UUID(A), UUID(A))
     assert (exported.vehicles, exported.history) == ([], [])
     usage = world.a.get(f"{API}/storage").json()
     assert (usage["pictures"], usage["used"]) == (0, 0)

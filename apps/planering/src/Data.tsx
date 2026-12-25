@@ -1627,7 +1627,7 @@ export function DataPage({ admin, onPending, onUnavailable, meet, draft, finding
                   </h2>
                 </Kolumnfilter>
                 {item.key === "sources" && <Underlagsniva draft={draft} facts={facts} />}
-                <div className="rulla">
+                <div className="rulla" {...(rows.length ? {} : { tabIndex: 0, role: "group", "aria-labelledby": `block-${item.key}` })}>
                   <table className="tabell">
                     <thead>
                       <tr>

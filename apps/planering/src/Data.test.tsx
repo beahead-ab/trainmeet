@@ -1,11 +1,12 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { Draft, ImportPreview } from "./api";
-import { matchesColumns } from "./Kolumnfilter";
+import { Kolumnfilter, matchesColumns } from "./Kolumnfilter";
 import { changedFields, changesOf, clockValue, DataPage, shownValue, type Edit } from "./Data.tsx";
 import { byStation, days, describePreview, Facts, reportSummary, sourceKind } from "./data";
 import { defaultsFrom, defaultsText, describeDefaults, StandardTracks, trainTypes } from "./StandardTracks";
 import { Skriv, Underlag } from "./Underlag";
+import { TokensUrl } from "@trainmeet/design";
 import { describeWeek, Trafikvecka, weekFrom, weekText } from "./Trafikvecka";
 
 const go = () => undefined;
@@ -60,6 +61,20 @@ describe("Data, filters for individual columns (S5)", () => {
     expect(show({ Källa: "REGEL" })).toBe(false);
     expect(show({ Säkerhet: "sure" })).toBe(false);
     expect(matchesColumns(table, "place:sjv", { Källa: "–", Säkerhet: "–" }, facts, draft.sources)).toBe(true);
+  });
+
+  it("names the button by what it shows, also with filters on (WCAG 2.5.3)", () => {
+    const html = renderToStaticMarkup(<Kolumnfilter table={table} fields={{ Från: "Nby", Till: "Sjv" }} facts={facts}
+      sources={[]} onChange={go}>{null}</Kolumnfilter>);
+    expect(html).toContain('aria-label="Kolumnfilter · 2 aktiva för Sträckor"');
+    expect(html).toContain("Kolumnfilter<b> · 2</b>");
+  });
+
+  it("lets the keyboard scroll a table that has no row to stop at (WCAG 2.1.1)", () => {
+    const scroller = (given: Draft) => page(false, given).match(/<div class="rulla"[^>]*>/g);
+    const empty = { ...draft, package: { ...draft.package, sections: [] } } as Draft;
+    expect(scroller(draft)).toEqual(['<div class="rulla">', '<div class="rulla">']);
+    expect(scroller(empty)?.[1]).toBe('<div class="rulla" tabindex="0" role="group" aria-labelledby="block-sections">');
   });
 
   it("offers the same collapsed filters to the reader and the planner", () => {
@@ -501,6 +516,9 @@ describe("a scanned file, before anything goes to the AI (IMPORT-05)", () => {
     expect(own).toContain("2 sidor att skriva av · cirka 3\u00a0460 tokens");
     const poor = renderToStaticMarkup(<Skriv pages={{ ...pages, trainmeet_ai: { ...pages.trainmeet_ai, available: 10 } }} writing={false} onWrite={go} />);
     expect(poor).toContain("Saldot räcker inte. Köp fler tokens i TrainMeet ID, eller koppla in egen AI.");
+    // With ID's address both choices are links (TOKEN-04).
+    const linked = renderToStaticMarkup(<TokensUrl.Provider value="https://id.example.test/tokens"><Skriv pages={{ ...pages, trainmeet_ai: { ...pages.trainmeet_ai, available: 10 } }} writing={false} onWrite={go} /></TokensUrl.Provider>);
+    expect(linked).toContain('Saldot räcker inte. <a href="https://id.example.test/tokens">Köp fler tokens i TrainMeet ID</a>, eller <a href="https://id.example.test/tokens?egen-ai=1">koppla in egen AI</a>.');
     expect(radio(poor, "trainmeet")).toContain('disabled=""');
     // The club's own AI on its account in ID reads for nothing (TK4, TOKEN-03).
     const theirs = renderToStaticMarkup(<Skriv pages={{ ...pages, trainmeet_ai: { ...pages.trainmeet_ai, price: 0, available: 0, own_ai: "en-modell" } }} writing={false} onWrite={go} />);

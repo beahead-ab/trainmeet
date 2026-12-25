@@ -162,10 +162,28 @@
   background: #15803d;
   border-color: #bbf7d0;
 }
+.del-rutnat .del-knapp:is(.ligger, .godkand) .liten {
+  color: #ffffff;
+}
+.del-rutnat .del-knapp.vantar,
+.del-rutnat .del-knapp.vantar .liten {
+  color: #111827;
+}
 .del-knapp.vantar {
   background: #ca8a04;
   border-color: #c4b5fd;
-  animation: del-ringer 1s steps(2, start) infinite;
+  animation: del-vantar 1s steps(2, start) infinite;
+}
+/* Mellan två gula, så att den mörka texten går att läsa hela tiden. */
+@keyframes del-vantar {
+  50% {
+    background: #fde68a;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .del-knapp.vantar {
+    animation: none;
+  }
 }
 .del-knapp.hindrad {
   background: #191d21;

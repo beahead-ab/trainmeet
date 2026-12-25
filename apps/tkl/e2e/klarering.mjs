@@ -454,7 +454,7 @@ try {
   await measure(1920, 1200);
   await page.locator(".niva").getByText(/Skärm 2/).waitFor();
   await page.locator(".kort.begaran").getByText("14:29", { exact: true }).waitFor();
-  const track = button("Byt spår för 8042");
+  const track = button("Spår 2, byt spår för 8042");
   await track.press("Enter");
   assert.equal(await track.getAttribute("aria-expanded"), "true");
   await page.keyboard.press("Tab");

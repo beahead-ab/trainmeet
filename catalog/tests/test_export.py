@@ -211,7 +211,7 @@ def test_the_data_is_read_before_the_zip_is_written(world: World) -> None:
     link(world.a, sim["uid"], car)
     app = cast(Any, world.a.app)
     exports: Exports = app.state.exports
-    export = exports.read(UUID(A))
+    export = exports.read(UUID(A), UUID(A))
     assert [t.uid for t in export.data.tags] == [sim["uid"]]
     assert export.data.pictures == []
     assert len(export.stored) == 1
