@@ -25,7 +25,8 @@ export type LogEntry = {
 } & ({ event: DriftEvent; refusal?: never } | { refusal: Refusal; event?: never });
 
 /** Keep Drift's place filter: a leg can touch the selected station at either end.
- * A refusal has no train id, so never attribute a refusal to a specific train. */
+ * A refusal follows a train's filter only when the hub says which train it was for (#372);
+ * never guess it from the place or the time. */
 export async function readLog(place: string | null, train: string | null, previous?: Journal, expectedRun?: string | null): Promise<Journal> {
   const headers: { events?: Headers; refusals?: Headers } = {};
   // An ordinary network error on one request must never hide an access denial
@@ -39,14 +40,14 @@ export async function readLog(place: string | null, train: string | null, previo
   };
   const [log, rejected] = await Promise.all([
     guarded(api.log(place, train, value => { headers.events = value; }, previous?.eventCursor)),
-    guarded(train ? Promise.resolve([]) : api.refusals(value => { headers.refusals = value; }, previous?.refusalCursor)),
+    guarded(api.refusals(value => { headers.refusals = value; }, previous?.refusalCursor)),
   ]);
   if (!log.ok) throw log.error;
   if (!rejected.ok) throw rejected.error;
   const events = log.value, refusals = rejected.value;
   const run = headers.events?.get("X-TrainMeet-Run");
   // Even a matching pair may be from another run of the same meet and version.
-  if (!run || (expectedRun && run !== expectedRun) || (!train && run !== headers.refusals?.get("X-TrainMeet-Run"))) {
+  if (!run || (expectedRun && run !== expectedRun) || run !== headers.refusals?.get("X-TrainMeet-Run")) {
     throw new Problem(t("Körningen har bytts eller kan inte verifieras. Läs om loggen."), 409);
   }
   // Only continue when the hub confirms the exact cursor. Older hubs and changed
@@ -64,8 +65,8 @@ export async function readLog(place: string | null, train: string | null, previo
     eventCursor: headers.events?.get("X-TrainMeet-Cursor") ?? undefined,
     refusalCursor: headers.refusals?.get("X-TrainMeet-Cursor") ?? undefined,
     events: combine(headers.events, previous?.eventCursor, previous?.events, events.filter(shown)),
-    refusals: train && previous?.run === run && !previous.refusals.length ? previous.refusals :
-      combine(headers.refusals, previous?.refusalCursor, previous?.refusals, refusals.filter(r => !place || r.place === place)),
+    refusals: combine(headers.refusals, previous?.refusalCursor, previous?.refusals,
+      refusals.filter(r => (!place || r.place === place) && (!train || r.train_number === train))),
   };
   if (previous && next.events === previous.events && next.refusals === previous.refusals &&
       next.eventCursor === previous.eventCursor && next.refusalCursor === previous.refusalCursor) return previous;
@@ -151,7 +152,7 @@ export function entries({ events, refusals }: Journal, now: Now | null, clients:
         refusal, group: "refused", label: t("Avvisat"), wall: wallTime(refusal.wall_time),
         detail: (stationCommands.get(refusal.what) ?? refusal.what) + ": " + refusal.message,
         place: refusal.place ? placeName(now, refusal.place) : "",
-        train: "", who: refusal.client_id,
+        train: refusal.train_number ?? "", who: refusal.client_id,
       });
       i++;
     }

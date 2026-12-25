@@ -14245,6 +14245,12 @@ export interface components {
              */
             place: string | null;
             /**
+             * Train Number
+             * @description Tåget kommandot gällde, med numret det hade då. Tomt när kommandot inte säkert pekar ut ett tåg, och i äldre loggar.
+             * @default null
+             */
+            train_number: string | null;
+            /**
              * What
              * @description Åtgärden, eller knappen på en box.
              */
@@ -15382,6 +15388,12 @@ export interface components {
              * @default null
              */
             place: string | null;
+            /**
+             * Train Number
+             * @description Tåget kommandot gällde, med numret det hade då. Tomt när kommandot inte säkert pekar ut ett tåg, och i äldre loggar.
+             * @default null
+             */
+            train_number: string | null;
             /**
              * What
              * @description Åtgärden, eller knappen på en box.
