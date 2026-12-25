@@ -737,6 +737,53 @@ def test_a_late_conflict_does_not_offer_to_overwrite_a_different_copy(
     assert "behind" not in result.json()
 
 
+@pytest.mark.parametrize("reply", [401, 403, 503])
+def test_only_a_refused_login_locks_the_open_copy_and_keeps_the_draft(
+    tkl: TestClient,
+    cloud: TestClient,
+    pretend: PretendIdWithApi,
+    monkeypatch: pytest.MonkeyPatch,
+    reply: int,
+) -> None:
+    """KONTO-31: a login refused by Synk must not leave the working copy open.
+    A refused share or an interruption does not say the person is logged out."""
+    log_in(tkl, pretend)
+    new_station(tkl)
+    a_track_more(tkl, "Osparat spår")
+    with monkeypatch.context() as refusal:
+        refusal.setattr(cloud, "request", lambda *a, **kw: httpx.Response(reply))
+        listed = tkl.get(TKL_API + "/konto/stationer")
+    assert listed.status_code == (502 if reply == 503 else reply)
+    if reply == 401:
+        assert state_of(tkl).locked
+        assert tkl.get(TKL_API + "/studio").status_code == 401
+        log_in(tkl, pretend)
+    assert state_of(tkl).unlocked
+    assert tkl.get(TKL_API + "/studio").json()["draft"]["tracks"][-1]["label"] == "Osparat spår"
+
+
+def test_an_old_refusal_does_not_lock_the_next_person_in_the_same_browser(
+    tkl: TestClient,
+    cloud: TestClient,
+    pretend: PretendIdWithApi,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    log_in(tkl, pretend)
+    new_station(tkl)
+    original = cloud.request
+
+    def late(*args: Any, **kwargs: Any) -> httpx.Response:
+        monkeypatch.setattr(cloud, "request", original)
+        log_in(tkl, pretend, str(uuid4()))
+        new_station(tkl, "Övningsby", "ovb")
+        return httpx.Response(401)
+
+    monkeypatch.setattr(cloud, "request", late)
+    assert tkl.get(TKL_API + "/konto/stationer").status_code == 401
+    assert state_of(tkl).unlocked
+    assert tkl.get(TKL_API + "/studio").json()["draft"]["station_id"] == "ovb"
+
+
 def test_two_sessions_on_the_same_station_each_have_a_working_copy(
     made: Any, pretend: PretendIdWithApi
 ) -> None:
