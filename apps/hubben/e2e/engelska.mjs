@@ -64,12 +64,15 @@ try {
   for (const [kind, name] of [["tmbox_app", "Box A"], ["tkl", "Tower"]]) {
     await post("/api/station/1/connect", { data: { kind, name, software: "TrainMeet", code } });
   }
+  // Träffarna från de andra proven heter vad proven har döpt dem till, som Standardspår i Lekby.
+  const meets = new Set((await get("/api/planering/1/meets")).map((one) => one.meet.name));
+  const theirs = { test: (text) => SERVERNS.test(text) || meets.has(text) };
   const page = await context.newPage();
   page.setDefaultTimeout(20000);
   page.on("pageerror", (error) => errors.push(error.message));
 
   const look = async (page, en, name, width) => {
-    await engelskSida(page, en, `${name} vid ${width} px`, SERVERNS).catch((error) => errors.push(error.message));
+    await engelskSida(page, en, `${name} vid ${width} px`, theirs).catch((error) => errors.push(error.message));
     if (SHOTS) await page.screenshot({ path: join(SHOTS, `engelska-${width}-${name.replaceAll("/", "-").replace(/^-/, "") || "start"}.png`), fullPage: true });
   };
   const PLANERING = ["/planering", ...["data", "bana", "graf", "versioner", "forarna", "klockan"].map((tab) => `/planering/${meet}/${tab}`)];
