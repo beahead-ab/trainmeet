@@ -71,7 +71,7 @@ try {
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
   const errors = [];
   async function session(width, height, colorScheme = "dark") {
-    const context = await browser.newContext({
+    const context = await browser.newContext({ locale: "sv-SE", 
       locale: "sv-SE", baseURL, viewport: { width, height }, colorScheme, serviceWorkers: "block",
     });
     context.setDefaultTimeout(15000);

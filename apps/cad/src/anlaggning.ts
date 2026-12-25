@@ -4,6 +4,7 @@
 // (cad/assembly.py); the page only says which modules, which gables meet and at what angle.
 import type { components } from "../../../contracts/cad";
 import { API, call, type ModuleBrief, type TrackGraph } from "./api";
+import { t } from "./i18n";
 
 type Schemas = components["schemas"];
 export type Assembly = Schemas["trainmeet.cad-1.assembly"];
@@ -106,8 +107,8 @@ export function rename(assembly: Assembly, name: string): AssemblyChange {
 
 /** A module's name as the page writes it: "M-001 Linje 1", or that it is not seen. */
 export function title(part: AssemblyModule | undefined): string {
-  if (!part) return "Modulen";
-  return part.seen ? `${part.number ?? ""} ${part.name ?? ""}`.trim() : "En modul du inte ser";
+  if (!part) return t("Modulen");
+  return part.seen ? `${part.number ?? ""} ${part.name ?? ""}`.trim() : t("En modul du inte ser");
 }
 
 export type FreeGable = { end: JointEnd; text: string; at: Point };
@@ -119,7 +120,7 @@ export function freeGables(assembly: Assembly): FreeGable[] {
       .filter((g) => !g.joined && part.seen)
       .map((g) => ({
         end: { module: part.module, gable: g.end },
-        text: `${title(part)} · gavel ${g.end} · ${g.label}`,
+        text: t("{title} · gavel {end} · {label}", { title: title(part), end: g.end, label: g.label }),
         at: middle(g.tracks?.length ? g.tracks : [g.corner, g.far]),
       })),
   );

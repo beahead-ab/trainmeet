@@ -17,6 +17,7 @@
 import type { StreamDeck, StreamDeckButtonControlDefinition, StreamDeckControlDefinition, StreamDeckEncoderControlDefinition, StreamDeckLcdSegmentControlDefinition } from "@elgato-stream-deck/webhid";
 import type { DeckFace, DeckGrid, DeckModelId, DeckOpen, Decks, DeckView, InterlockingWait } from "./api";
 import { Holds } from "./deck";
+import { t } from "./i18n";
 
 /** What the bridge uses of a deck: @elgato-stream-deck/webhid's StreamDeck, or a fake one. */
 export type HidDeck = Pick<StreamDeck, "modelInfo" | "getSerialNumber" | "fillKeyBuffer" | "fillKeyColor" | "fillLcd" | "clearPanel" | "close" | "on" | "removeAllListeners" | "setBrightness">;
@@ -38,8 +39,8 @@ export type BridgeApi = {
 };
 
 export const TKL = "/api/tkl/1";
-export const OWNED = "Decket sköts av TKL över USB.";
-export const NOT_HERE = "Ett riktigt Stream Deck kopplas in i Chrome eller Edge. Den här webbläsaren kan inte prata med USB-enheter (WebHID); decket på skärmen fungerar ändå.";
+export const OWNED = t("Decket sköts av TKL över USB.");
+export const NOT_HERE = t("Ett riktigt Stream Deck kopplas in i Chrome eller Edge. Den här webbläsaren kan inte prata med USB-enheter (WebHID); decket på skärmen fungerar ändå.");
 const SWIPE = 40;
 const BLINK = 500;
 const TICK = 100;
@@ -382,11 +383,11 @@ export class Bridge {
  * a picture it has: the same picture again is a 304. */
 export async function fetchPixels(path: string): Promise<Pixels> {
   const response = await fetch(path, { credentials: "same-origin", cache: "no-cache" });
-  if (!response.ok) throw Object.assign(new Error(`Bilden kom inte: ${response.status}`), { status: response.status });
+  if (!response.ok) throw Object.assign(new Error(t("Bilden kom inte: {status}", { status: response.status })), { status: response.status });
   const bitmap = await createImageBitmap(await response.blob());
   const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
   const context = canvas.getContext("2d");
-  if (!context) throw new Error("Ingen canvas.");
+  if (!context) throw new Error(t("Ingen canvas."));
   context.drawImage(bitmap, 0, 0);
   return { width: bitmap.width, height: bitmap.height, data: context.getImageData(0, 0, bitmap.width, bitmap.height).data };
 }
@@ -453,7 +454,7 @@ export async function release(serial: string): Promise<void> {
 export function notConnected(error: unknown): string {
   const given = (error as { message?: unknown } | null)?.message;
   const said = (typeof given === "string" ? given : String(error ?? "")).trim().replace(/[.\s]+$/, "");
-  return `Stream Deck gick inte att koppla in${said ? `: ${said}` : ""}. Stäng Elgatos eget program om det håller decket.`;
+  return t("Stream Deck gick inte att koppla in{v}. Stäng Elgatos eget program om det håller decket.", { v: said ? `: ${said}` : "" });
 }
 
 /** Opens each deck the user chose, or the ones the browser already allows, unless it is open
@@ -481,9 +482,9 @@ export async function connect(decks: HidDeck[], api: BridgeApi, onChange: (bridg
       const before = bridges.get(bridge.serial);
       if (before && before !== bridge) await before.close();
       bridges.set(bridge.serial, bridge);
-      said.push(`${bridge.name} är inkopplat med WebHID.`);
+      said.push(t("{name} är inkopplat med WebHID.", { name: bridge.name }));
     } catch (error) {
-      said.push(`${bridge.name} gick inte att koppla in: ${error instanceof Error ? error.message : String(error)}`);
+      said.push(t("{name} gick inte att koppla in: {v}", { name: bridge.name, v: error instanceof Error ? error.message : String(error) }));
     }
   }
   return said;

@@ -9,7 +9,7 @@ let browser;
 try {
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
   for (const width of [1920, 390, 320]) {
-    const page = await browser.newPage({ viewport: { width, height: width === 390 ? 844 : 1200 } });
+    const page = await browser.newPage({ locale: "sv-SE", viewport: { width, height: width === 390 ? 844 : 1200 } });
     page.setDefaultTimeout(4500);
     // Vite compiles the first page on demand.
     page.setDefaultNavigationTimeout(20000);

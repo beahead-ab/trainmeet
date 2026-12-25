@@ -5,7 +5,7 @@ import { Panelen } from "./Panelen";
 import { changeScreen, readScreen, saveScreen, screenNumber, SKIN_ORDER, skinOf, STANDARD, type Screen, type SkinId } from "./skal";
 import { Stallverk12 } from "./Stallverk12";
 import { act, arrows, busyLines, clickPoint, clickSwitch, clickToggle, cut, drawing, emergency, escape, filled, fromKnot, functionCall, goals, guidance, NOTHING, routeEnds, type Calls, type Valet } from "./stallverk";
-import { readLanguage, text, TEXTS, type Say } from "./texter";
+import { text, TEXTS, type Say } from "./texter";
 
 // A made-up station on the grid, as TKL's server sends it: the line from the exit V, the entry
 // signal In, switch 1 with track 1 straight on and track 2 diverging, the exit signal Ut on track
@@ -429,8 +429,6 @@ describe("Ställverket at level 1–2: the page and its screens", () => {
       expect(both.sv, key).not.toBe("");
       expect(both.en, key).not.toBe("");
     }
-    expect(readLanguage(null)).toBe("sv");
-    expect(readLanguage({ getItem: () => "en" })).toBe("en");
     const html = renderToStaticMarkup(<Stallverk12 {...page} state={running} initial={{ plan, state: running, language: "en", valet: { ...NOTHING, route: 7 } }} />);
     expect(html).toContain('lang="en"');
     expect(html).toContain(">Run</button>");

@@ -6,7 +6,8 @@
 // och en modul ur en skiss (#89 del c2, kurvaskiss.mjs), Landskapet och Exportera (#89 del d1,
 // landskap.mjs), en anläggning av två moduler med Till TKL Studio (#89 del d2, anlaggning.mjs), CAD i
 // mobilen med QR-koden och en låtsad kamera i en telefon (#90, mobil.mjs), och Import från AnyRail
-// med en syntetisk fil (#91, anyrail.mjs), som körs härifrån så att CI-steget är detsamma.
+// med en syntetisk fil (#91, anyrail.mjs), som körs härifrån så att CI-steget är detsamma. Sist alla
+// sidorna på engelska (ST10, engelska.mjs).
 //
 //   CHROME_PATH=/usr/bin/google-chrome node apps/cad/e2e/bibliotek.mjs
 //
@@ -17,6 +18,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { anlaggning } from "./anlaggning.mjs";
 import { anyrail } from "./anyrail.mjs";
+import { engelska } from "./engelska.mjs";
 import { foto } from "./foto.mjs";
 import { fotomatt } from "./fotomatt.mjs";
 import { unexpectedConflicts } from "./konflikter.mjs";
@@ -204,12 +206,12 @@ try {
 
   const checkBrowser = (step) => check(problems.length === 0, `Fel i webbläsaren efter ${step}: ${problems.join(" | ")}`);
   checkBrowser("biblioteket");
-  for (const step of [ritningen, foto, kurvaOchSkiss, landskap, anlaggning, mobil, anyrail, fotomatt, sentSvar]) {
+  for (const step of [ritningen, foto, kurvaOchSkiss, landskap, anlaggning, mobil, anyrail, fotomatt, sentSvar, engelska]) {
     part = step.name;
     await step(page, { base: BASE, shot, check, chrome: CHROME });
     checkBrowser(step.name);
   }
-  console.log("Webbläsarprovet för modulbiblioteket, Ritningen, Foto och kontroll, kurvmodulen ur foto, skissen, Landskapet och Exportera, anläggningen, CAD i mobilen och AnyRail-importen gick igenom. Ett fördröjt svar lämnade den senaste ritningen kvar.");
+  console.log("Webbläsarprovet för modulbiblioteket, Ritningen, Foto och kontroll, kurvmodulen ur foto, skissen, Landskapet och Exportera, anläggningen, CAD i mobilen och AnyRail-importen gick igenom. Ett fördröjt svar lämnade den senaste ritningen kvar. Sidorna finns också på engelska.");
 } catch (error) {
   await shot(page, "fel").catch(() => undefined);
   if (problems.length) throw new Error(`Fel i webbläsaren efter ${part}: ${problems.join(" | ")}`);

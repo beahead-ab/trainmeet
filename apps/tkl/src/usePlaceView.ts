@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useMemo, useState } from "react";
 import { full, Problem, type Reply, type View } from "./api";
+import { t } from "./i18n";
 
 function interrupted(previous: View | null, error: unknown): View {
   // An old approval may no longer cover this station. Do not retain its
@@ -9,7 +10,7 @@ function interrupted(previous: View | null, error: unknown): View {
     snapshot: keep ? previous?.snapshot ?? null : null,
     heard: keep ? previous?.heard ?? null : null,
     stale: true,
-    message: error instanceof Problem ? error.message : "TKL kunde inte läsa stationens läge. Försöker igen …",
+    message: error instanceof Problem ? error.message : t("TKL kunde inte läsa stationens läge. Försöker igen …"),
   };
 }
 
@@ -82,7 +83,7 @@ export function usePlaceView(
       setView(previous => interrupted(previous, error));
       scope.refresh = true;
       problem(error instanceof Problem && error.status === 0
-        ? new Error("Svaret försvann. Kontrollera det senaste beskedet innan du gör något mer.")
+        ? new Error(t("Svaret försvann. Kontrollera det senaste beskedet innan du gör något mer."))
         : error);
     } finally {
       scope.writing = false;
@@ -99,7 +100,7 @@ export function usePlaceView(
   function command(send: () => Promise<Reply>, problem: (error: unknown) => void) {
     return write(async () => {
       const reply = await send();
-      if (scope.open && reply.status === "rejected") problem(new Error(reply.message ?? "Hubben sa nej."));
+      if (scope.open && reply.status === "rejected") problem(new Error(reply.message ?? t("Hubben sa nej.")));
       return { snapshot: full(reply.snapshot), stale: false, heard: new Date().toISOString(), message: null };
     }, problem);
   }

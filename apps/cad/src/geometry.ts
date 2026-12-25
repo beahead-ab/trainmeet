@@ -3,6 +3,7 @@
 // while the measures are typed. Coordinates are the module's own, as the station model's: x from
 // gable A along Kant 1, y away from Kant 1, in mm, y down the drawing.
 import type { Shape } from "./api";
+import { LOCALE } from "./i18n";
 
 export type Point = [number, number];
 export type Bend = { radius: number; angle: number };
@@ -98,11 +99,11 @@ export function preview(shape: Shape, a: number[], b: number[]): Preview {
 
 /** A length for people: 1 500 mm, 10,1 m. */
 export function mm(value: number): string {
-  return `${Math.round(value).toLocaleString("sv-SE")} mm`;
+  return `${Math.round(value).toLocaleString(LOCALE)} mm`;
 }
 
 export function metres(value: number): string {
-  return `${(value / 1000).toLocaleString("sv-SE", { maximumFractionDigits: 1 })} m`;
+  return `${(value / 1000).toLocaleString(LOCALE, { maximumFractionDigits: 1 })} m`;
 }
 
 // --- Ritningen (#89 del b): the gables as lines, distances along the module, and the segments.
@@ -223,5 +224,5 @@ export function arcThrough(a: Point, m: Point, b: Point): Arc | null {
 
 /** "308", or "1 213" for a length in mm. */
 export function mmText(value: number): string {
-  return Math.round(value).toLocaleString("sv-SE");
+  return Math.round(value).toLocaleString(LOCALE);
 }

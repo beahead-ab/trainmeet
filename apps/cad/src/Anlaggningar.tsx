@@ -35,6 +35,7 @@ import {
 import { count } from "./common";
 import { pathOf, segsOf } from "./Drawing";
 import { assemblyPath, PATHS, studioPath, type Route } from "./routes";
+import { decimal, t } from "./i18n";
 
 type Point = [number, number];
 const same = (p: Point): Point => p;
@@ -50,11 +51,11 @@ function field(form: FormLike, name: string): string {
 type Submit = { preventDefault: () => void; currentTarget: FormLike };
 
 function message(failure: unknown): string {
-  return failure instanceof Error ? failure.message : "Något gick fel. Försök igen.";
+  return failure instanceof Error ? failure.message : t("Något gick fel. Försök igen.");
 }
 
 function stationsText(stations: StationUse[] | undefined): string {
-  return (stations ?? []).map((s) => s.name).join(", ") || "ingen station än";
+  return (stations ?? []).map((s) => s.name).join(", ") || t("ingen station än");
 }
 
 // --- The list ------------------------------------------------------------------------------
@@ -72,11 +73,10 @@ export function AssemblyList({ list, scale, busy, error, navigate, onCreate }: L
   return (
     <section className="cad-sida" aria-labelledby="rubrik">
       <div className="cad-rubrikrad">
-        <h1 id="rubrik">Anläggningar</h1>
+        <h1 id="rubrik">{t("Anläggningar")}</h1>
       </div>
       <p className="cad-ingress">
-        Sätt ihop godkända moduler gavel mot gavel. Skarvarna kontrolleras, vinkeln följer kurvorna och modulversionerna låses. Anläggningen går sedan
-        till TKL Studio som spårgraf.
+        {t("Sätt ihop godkända moduler gavel mot gavel. Skarvarna kontrolleras, vinkeln följer kurvorna och modulversionerna låses. Anläggningen går sedan till TKL Studio som spårgraf.")}
       </p>
       {error ? (
         <p className="cad-fel" role="alert">
@@ -88,11 +88,11 @@ export function AssemblyList({ list, scale, busy, error, navigate, onCreate }: L
           <table className="cad-tabell">
             <thead>
               <tr>
-                <th>Anläggning</th>
-                <th>Skala</th>
-                <th>Moduler</th>
-                <th>Läge</th>
-                <th>Används i</th>
+                <th>{t("Anläggning")}</th>
+                <th>{t("Skala")}</th>
+                <th>{t("Moduler")}</th>
+                <th>{t("Läge")}</th>
+                <th>{t("Används i")}</th>
               </tr>
             </thead>
             <tbody>
@@ -108,9 +108,9 @@ export function AssemblyList({ list, scale, busy, error, navigate, onCreate }: L
                   <td>{a.modules}</td>
                   <td>
                     {a.problems ? (
-                      <span className="cad-status fel">{count(a.problems, "sak att rätta", "saker att rätta")}</span>
+                      <span className="cad-status fel">{count(a.problems, t("sak att rätta"), t("saker att rätta"))}</span>
                     ) : (
-                      <span className="cad-status godkand">Klar för Studio</span>
+                      <span className="cad-status godkand">{t("Klar för Studio")}</span>
                     )}
                   </td>
                   <td>{stationsText(a.stations)}</td>
@@ -119,7 +119,7 @@ export function AssemblyList({ list, scale, busy, error, navigate, onCreate }: L
             </tbody>
           </table>
         ) : (
-          <p className="cad-dampad">Inga anläggningar än.</p>
+          <p className="cad-dampad">{t("Inga anläggningar än.")}</p>
         )}
         <form
           className="cad-kort cad-anl-ny"
@@ -129,13 +129,13 @@ export function AssemblyList({ list, scale, busy, error, navigate, onCreate }: L
             if (name) onCreate?.({ name, scale: (field(event.currentTarget, "skala") || scale) as Scale, owner: null });
           }}
         >
-          <h2>Ny anläggning</h2>
+          <h2>{t("Ny anläggning")}</h2>
           <label className="cad-falt">
-            <span>Namn</span>
+            <span>{t("Namn")}</span>
             <input name="anlaggning" maxLength={80} required />
           </label>
           <label className="cad-falt">
-            <span>Skala</span>
+            <span>{t("Skala")}</span>
             <select name="skala" defaultValue={scale}>
               {SCALES.map((s) => (
                 <option key={s} value={s}>
@@ -145,7 +145,7 @@ export function AssemblyList({ list, scale, busy, error, navigate, onCreate }: L
             </select>
           </label>
           <button type="submit" className="tm-knapp primar" disabled={busy}>
-            Skapa anläggningen
+            {t("Skapa anläggningen")}
           </button>
         </form>
       </div>
@@ -177,7 +177,7 @@ export function AssemblyPicture({ assembly, look = "plan" }: { assembly: Assembl
       className={`cad-ritning cad-anl-bild ${look}`}
       viewBox={`${area.x} ${area.y} ${area.w} ${area.h}`}
       role="img"
-      aria-label={`${assembly.name} ovanifrån`}
+      aria-label={t("{name} ovanifrån", { name: assembly.name })}
       preserveAspectRatio="xMidYMid meet"
     >
       {parts.map((p) => (
@@ -245,7 +245,7 @@ export function AssemblyPage({ assembly, modules, busy, error, navigate, onChang
     <section className="cad-sida" aria-labelledby="rubrik">
       <p className="cad-brodsmulor">
         <a href={PATHS.assemblies} onClick={linkClick(navigate, PATHS.assemblies)}>
-          Anläggningar
+          {t("Anläggningar")}
         </a>{" "}
         › {assembly.name}
       </p>
@@ -254,17 +254,17 @@ export function AssemblyPage({ assembly, modules, busy, error, navigate, onChang
         <span className="cad-pill">{assembly.scale}</span>
         {assembly.owner.kind === "club" ? <span className="cad-pill">{assembly.owner.name}</span> : null}
         {problems.length ? (
-          <span className="cad-status fel">{count(problems.length, "sak att rätta", "saker att rätta")}</span>
+          <span className="cad-status fel">{count(problems.length, t("sak att rätta"), t("saker att rätta"))}</span>
         ) : (
-          <span className="cad-status godkand">Klar för Studio</span>
+          <span className="cad-status godkand">{t("Klar för Studio")}</span>
         )}
         <span className="cad-dampad">Version {assembly.revision}</span>
         <span className="tm-fyll" />
         <a className="tm-knapp" href={`${API}/assemblies/${assembly.id}/dxf`} download>
-          Ladda ner DXF
+          {t("Ladda ner DXF")}
         </a>
         <a className="tm-knapp primar" href={studioPath(assembly.id)} onClick={linkClick(navigate, studioPath(assembly.id))}>
-          Till TKL Studio
+          {t("Till TKL Studio")}
         </a>
       </div>
       {error ? (
@@ -274,7 +274,7 @@ export function AssemblyPage({ assembly, modules, busy, error, navigate, onChang
       ) : null}
       {problems.length ? (
         <div className="cad-fel cad-anl-problem" role="status">
-          <strong>Det här hindrar anläggningen från Studio</strong>
+          <strong>{t("Det här hindrar anläggningen från Studio")}</strong>
           <ul>
             {problems.map((p) => (
               <li key={p}>{p}</li>
@@ -284,16 +284,16 @@ export function AssemblyPage({ assembly, modules, busy, error, navigate, onChang
       ) : null}
       <div className="cad-anl-yta">
         <div className="cad-kort cad-anl-ritkort">
-          {parts.length ? <AssemblyPicture assembly={assembly} /> : <p className="cad-dampad">Lägg till den första modulen till höger.</p>}
+          {parts.length ? <AssemblyPicture assembly={assembly} /> : <p className="cad-dampad">{t("Lägg till den första modulen till höger.")}</p>}
           <p className="cad-dampad cad-anl-teckenforklaring">
-            <span className="cad-prov fri" /> fri gavel · <span className="cad-prov fel" /> skarv som inte passar
+            <span className="cad-prov fri" /> {t("fri gavel ·")} <span className="cad-prov fel" /> {t("skarv som inte passar")}
           </p>
         </div>
         <div className="cad-anl-sida">
           {assembly.may_edit ? (
             <form
               className="cad-kort cad-anl-lagg"
-              aria-label="Lägg till modul"
+              aria-label={t("Lägg till modul")}
               onSubmit={(event: Submit) => {
                 event.preventDefault();
                 const form = event.currentTarget;
@@ -306,11 +306,11 @@ export function AssemblyPage({ assembly, modules, busy, error, navigate, onChang
                 if (chosen) onChange?.(addModule(assembly, chosen, at, own));
               }}
             >
-              <h2>Lägg till modul</h2>
+              <h2>{t("Lägg till modul")}</h2>
               {choices.length ? (
                 <>
                   <label className="cad-falt">
-                    <span>Modul, godkänd version</span>
+                    <span>{t("Modul, godkänd version")}</span>
                     <select name="modul" defaultValue={choices[0]?.id}>
                       {choices.map((m) => (
                         <option key={m.id} value={m.id}>
@@ -321,39 +321,39 @@ export function AssemblyPage({ assembly, modules, busy, error, navigate, onChang
                   </label>
                   {parts.length ? (
                     <label className="cad-falt">
-                      <span>Vid</span>
+                      <span>{t("Vid")}</span>
                       <select name="vid" defaultValue={free[0] ? endKey(free[0].end) : "fritt"}>
                         {free.map((g) => (
                           <option key={endKey(g.end)} value={endKey(g.end)}>
                             {g.text}
                           </option>
                         ))}
-                        <option value="fritt">Fritt, bredvid de andra</option>
+                        <option value="fritt">{t("Fritt, bredvid de andra")}</option>
                       </select>
                     </label>
                   ) : null}
                   {parts.length ? (
                     <label className="cad-falt">
-                      <span>Modulen ligger</span>
+                      <span>{t("Modulen ligger")}</span>
                       <select name="hall" defaultValue="samma">
-                        <option value="samma">Åt samma håll · Kant 1 mot Kant 1</option>
-                        <option value="vand">Vänd · gavel mot samma gavel</option>
+                        <option value="samma">{t("Åt samma håll · Kant 1 mot Kant 1")}</option>
+                        <option value="vand">{t("Vänd · gavel mot samma gavel")}</option>
                       </select>
                     </label>
                   ) : null}
                   <button type="submit" className="tm-knapp primar" disabled={!edit}>
-                    Lägg till
+                    {t("Lägg till")}
                   </button>
                 </>
               ) : (
                 <p className="cad-dampad">
-                  Inga fler godkända moduler i skala {assembly.scale} som du ser. Godkänn en modul i biblioteket först.
+                  {t("Inga fler godkända moduler i skala {scale} som du ser. Godkänn en modul i biblioteket först.", { scale: assembly.scale })}
                 </p>
               )}
             </form>
           ) : null}
           <div className="cad-kort cad-anl-moduler">
-            <h2 className="cad-overrubrik">Moduler · versionerna låsta</h2>
+            <h2 className="cad-overrubrik">{t("Moduler · versionerna låsta")}</h2>
             <ul>
               {parts.map((p) => {
                 const placed = (assembly.modules ?? []).find((m) => m.module === p.module);
@@ -362,7 +362,7 @@ export function AssemblyPage({ assembly, modules, busy, error, navigate, onChang
                     <strong>{title(p)}</strong> <span className="cad-dampad">version {p.version}</span>
                     {p.placed === "joint" ? null : (
                       <label className="cad-anl-vinkel">
-                        Vinkel°
+                        {t("Vinkel°")}
                         <input
                           type="number"
                           step="0.1"
@@ -377,12 +377,12 @@ export function AssemblyPage({ assembly, modules, busy, error, navigate, onChang
                     )}
                     {p.newer ? (
                       <button type="button" className="tm-knapp gul" disabled={!edit} onClick={() => onChange?.(takeNewer(assembly, p.module))}>
-                        Version {p.newer} är godkänd · använd den
+                        {t("Version {newer} är godkänd · använd den", { newer: p.newer })}
                       </button>
                     ) : null}
                     {assembly.may_edit ? (
                       <button type="button" className="cad-lank fara" disabled={!edit} onClick={() => onChange?.(removeModule(assembly, p.module))}>
-                        Ta bort
+                        {t("Ta bort")}
                       </button>
                     ) : null}
                   </li>
@@ -391,7 +391,7 @@ export function AssemblyPage({ assembly, modules, busy, error, navigate, onChang
             </ul>
           </div>
           <div className="cad-kort cad-anl-skarvar">
-            <h2 className="cad-overrubrik">Skarvar</h2>
+            <h2 className="cad-overrubrik">{t("Skarvar")}</h2>
             {(assembly.joints ?? []).length ? (
               <ul>
                 {(assembly.joints ?? []).map((j, i) => {
@@ -399,8 +399,8 @@ export function AssemblyPage({ assembly, modules, busy, error, navigate, onChang
                   return (
                     <li key={`${endKey(j.a)}-${endKey(j.b)}`} className={check?.fits ? "passar" : "fel"} data-skarv={i}>
                       <span>{jointText(assembly, j)}</span>{" "}
-                      {check?.fits ? <span className="cad-tagg gron">✓ Passar</span> : <span className="cad-tagg rod">Passar inte</span>}
-                      {check?.closing ? <span className="cad-dampad"> · sluter en slinga</span> : null}
+                      {check?.fits ? <span className="cad-tagg gron">{t("✓ Passar")}</span> : <span className="cad-tagg rod">{t("Passar inte")}</span>}
+                      {check?.closing ? <span className="cad-dampad"> {t("· sluter en slinga")}</span> : null}
                       {check?.problems?.length ? (
                         <ul className="cad-anl-varfor">
                           {check.problems.map((p) => (
@@ -409,7 +409,7 @@ export function AssemblyPage({ assembly, modules, busy, error, navigate, onChang
                         </ul>
                       ) : null}
                       <label className="cad-anl-vinkel">
-                        Skarvens vinkel°
+                        {t("Skarvens vinkel°")}
                         <input
                           type="number"
                           step="0.1"
@@ -425,7 +425,7 @@ export function AssemblyPage({ assembly, modules, busy, error, navigate, onChang
                       </label>
                       {assembly.may_edit ? (
                         <button type="button" className="cad-lank fara" disabled={!edit} onClick={() => onChange?.(unjoin(assembly, i))}>
-                          Ta bort skarven
+                          {t("Ta bort skarven")}
                         </button>
                       ) : null}
                     </li>
@@ -433,12 +433,12 @@ export function AssemblyPage({ assembly, modules, busy, error, navigate, onChang
                 })}
               </ul>
             ) : (
-              <p className="cad-dampad">Inga skarvar än.</p>
+              <p className="cad-dampad">{t("Inga skarvar än.")}</p>
             )}
             {assembly.may_edit && free.length >= 2 ? (
               <form
                 className="cad-anl-skarva"
-                aria-label="Skarva två gavlar"
+                aria-label={t("Skarva två gavlar")}
                 onSubmit={(event: Submit) => {
                   event.preventDefault();
                   const a = endOf(field(event.currentTarget, "forsta") || endKey(free[0]!.end));
@@ -446,15 +446,15 @@ export function AssemblyPage({ assembly, modules, busy, error, navigate, onChang
                   if (a && b && endKey(a) !== endKey(b)) onChange?.(join(assembly, a, b));
                 }}
               >
-                <h3>Skarva två fria gavlar</h3>
-                <select aria-label="Första gaveln" name="forsta" defaultValue={endKey(free[0]!.end)}>
+                <h3>{t("Skarva två fria gavlar")}</h3>
+                <select aria-label={t("Första gaveln")} name="forsta" defaultValue={endKey(free[0]!.end)}>
                   {free.map((g) => (
                     <option key={endKey(g.end)} value={endKey(g.end)}>
                       {g.text}
                     </option>
                   ))}
                 </select>
-                <select aria-label="Andra gaveln" name="andra" defaultValue={endKey(free[1]!.end)}>
+                <select aria-label={t("Andra gaveln")} name="andra" defaultValue={endKey(free[1]!.end)}>
                   {free.map((g) => (
                     <option key={endKey(g.end)} value={endKey(g.end)}>
                       {g.text}
@@ -462,13 +462,13 @@ export function AssemblyPage({ assembly, modules, busy, error, navigate, onChang
                   ))}
                 </select>
                 <button type="submit" className="tm-knapp" disabled={!edit}>
-                  Skarva
+                  {t("Skarva")}
                 </button>
               </form>
             ) : null}
           </div>
           <div className="cad-kort">
-            <h2 className="cad-overrubrik">Används i</h2>
+            <h2 className="cad-overrubrik">{t("Används i")}</h2>
             <p>{stationsText(assembly.stations)}</p>
             {assembly.may_edit ? (
               <form
@@ -480,14 +480,14 @@ export function AssemblyPage({ assembly, modules, busy, error, navigate, onChang
                 className="cad-knapprad"
               >
                 <label className="cad-falt">
-                  <span>Anläggningens namn</span>
+                  <span>{t("Anläggningens namn")}</span>
                   <input name="namn" defaultValue={assembly.name} maxLength={80} />
                 </label>
                 <button type="submit" className="tm-knapp" disabled={!edit}>
-                  Byt namn
+                  {t("Byt namn")}
                 </button>
                 <button type="button" className="cad-lank fara" disabled={!edit} onClick={onRemove}>
-                  Ta bort anläggningen
+                  {t("Ta bort anläggningen")}
                 </button>
               </form>
             ) : null}
@@ -518,22 +518,21 @@ export function TillStudio({ studio, assembly, host, look = "realistisk", naviga
     <section className="cad-sida" aria-labelledby="rubrik">
       <p className="cad-brodsmulor">
         <a href={PATHS.assemblies} onClick={linkClick(navigate, PATHS.assemblies)}>
-          Anläggningar
+          {t("Anläggningar")}
         </a>{" "}
         ›{" "}
         <a href={assemblyPath(source.id)} onClick={linkClick(navigate, assemblyPath(source.id))}>
           {source.name}
-        </a>{" "}
-        › Till TKL Studio
+        </a>{" "}{t("› Till TKL Studio")}
       </p>
       <div className="cad-rubrikrad">
-        <h1 id="rubrik">Till TKL Studio</h1>
+        <h1 id="rubrik">{t("Till TKL Studio")}</h1>
         <span className="cad-pill">{source.name}</span>
         <span className="cad-dampad">Version {source.revision}</span>
       </div>
       {problems.length ? (
         <div className="cad-fel" role="status">
-          <strong>Rätta det här först, så kan anläggningen gå till Studio</strong>
+          <strong>{t("Rätta det här först, så kan anläggningen gå till Studio")}</strong>
           <ul>
             {problems.map((p) => (
               <li key={p}>{p}</li>
@@ -543,46 +542,46 @@ export function TillStudio({ studio, assembly, host, look = "realistisk", naviga
       ) : null}
       <div className="cad-anl-yta">
         <div className="cad-kort cad-anl-ritkort">
-          <div className="cad-knapprad cad-anl-utseende" role="group" aria-label="Förhandsvisning">
+          <div className="cad-knapprad cad-anl-utseende" role="group" aria-label={t("Förhandsvisning")}>
             <button type="button" className="tm-knapp" aria-pressed={look === "realistisk"} onClick={() => onLook?.("realistisk")}>
-              Verklighetstrogen
+              {t("Verklighetstrogen")}
             </button>
             <button type="button" className="tm-knapp" aria-pressed={look === "mork"} onClick={() => onLook?.("mork")}>
-              Mörk
+              {t("Mörk")}
             </button>
           </div>
-          {shown ? <AssemblyPicture assembly={shown} look={look} /> : <p className="cad-dampad">Hämtar anläggningen …</p>}
+          {shown ? <AssemblyPicture assembly={shown} look={look} /> : <p className="cad-dampad">{t("Hämtar anläggningen …")}</p>}
         </div>
         <div className="cad-anl-sida">
           <div className="cad-kort cad-anl-foljer">
-            <h2 className="cad-overrubrik">Det här följer med</h2>
-            <p>Bara spårgrafen, i millimeter, med id som CAD aldrig byter när en modul ritas om.</p>
+            <h2 className="cad-overrubrik">{t("Det här följer med")}</h2>
+            <p>{t("Bara spårgrafen, i millimeter, med id som CAD aldrig byter när en modul ritas om.")}</p>
             <ul>
-              <li>{count(found.pieces, "spårbit", "spårbitar")} · {found.metres.toString().replace(".", ",")} m spår</li>
-              <li>{count(found.switches, "växel", "växlar")}</li>
-              <li>{count(found.crossings, "korsning", "korsningar")}</li>
-              <li>{count(found.exits, "spår vid en fri gavel", "spår vid fria gavlar")} · blir linjeutfarter i Studio</li>
-              <li>{count(found.ends, "spår som slutar i en modul", "spår som slutar i moduler")} · blir stoppbockar i Studio</li>
+              <li>{t("{count} · {v} m spår", { count: count(found.pieces, t("spårbit"), t("spårbitar")), v: decimal(found.metres.toString()) })}</li>
+              <li>{count(found.switches, t("växel"), t("växlar"))}</li>
+              <li>{count(found.crossings, t("korsning"), t("korsningar"))}</li>
+              <li>{t("{count} · blir linjeutfarter i Studio", { count: count(found.exits, t("spår vid en fri gavel"), t("spår vid fria gavlar")) })}</li>
+              <li>{t("{count} · blir stoppbockar i Studio", { count: count(found.ends, t("spår som slutar i en modul"), t("spår som slutar i moduler")) })}</li>
             </ul>
-            <h2 className="cad-overrubrik">Det räknar Studio fram</h2>
-            <p>Signaler, stoppbockar och vägar. Spårens nummer och växlarnas nummer från CAD följer med som förslag.</p>
+            <h2 className="cad-overrubrik">{t("Det räknar Studio fram")}</h2>
+            <p>{t("Signaler, stoppbockar och vägar. Spårens nummer och växlarnas nummer från CAD följer med som förslag.")}</p>
           </div>
           <div className="cad-kort cad-anl-koppla">
-            <h2 className="cad-overrubrik">Koppla till en station i TKL</h2>
+            <h2 className="cad-overrubrik">{t("Koppla till en station i TKL")}</h2>
             <ol>
-              <li>Öppna TKL Studio › Rita och välj Från CAD.</li>
-              <li>Välj {source.name} och gör förslaget. Allt är gult tills du bekräftar det.</li>
-              <li>Bekräfta förslaget och använd ritningen.</li>
+              <li>{t("Öppna TKL Studio › Rita och välj Från CAD.")}</li>
+              <li>{t("Välj {name} och gör förslaget. Allt är gult tills du bekräftar det.", { name: source.name })}</li>
+              <li>{t("Bekräfta förslaget och använd ritningen.")}</li>
             </ol>
             <p className="cad-dampad">
-              CAD skapar aldrig en station. Stationen finns i TKL, och du bekräftar där. Läser du in igen visar Studio skillnaden och behåller det du har lagt till.
+              {t("CAD skapar aldrig en station. Stationen finns i TKL, och du bekräftar där. Läser du in igen visar Studio skillnaden och behåller det du har lagt till.")}
             </p>
             <a className={`tm-knapp primar${problems.length ? " avstangd" : ""}`} href={studioHref(host)} aria-disabled={problems.length ? "true" : undefined}>
-              Öppna TKL Studio
+              {t("Öppna TKL Studio")}
             </a>
           </div>
           <div className="cad-kort">
-            <h2 className="cad-overrubrik">Används i</h2>
+            <h2 className="cad-overrubrik">{t("Används i")}</h2>
             <p>{stationsText(source.stations)}</p>
           </div>
         </div>
@@ -630,7 +629,7 @@ export function Assemblies({ route, host, scale, navigate }: ContainerProps) {
   }, [id, route.page, load]);
 
   if (route.page === "assemblies") {
-    if (!list) return <p className="cad-sida">{error ?? "Hämtar anläggningarna …"}</p>;
+    if (!list) return <p className="cad-sida">{error ?? t("Hämtar anläggningarna …")}</p>;
     return (
       <AssemblyList
         list={list}
@@ -656,10 +655,10 @@ export function Assemblies({ route, host, scale, navigate }: ContainerProps) {
     );
   }
   if (route.page === "studio") {
-    if (!studio || studio.source.id !== id) return <p className="cad-sida">{error ?? "Hämtar spårgrafen …"}</p>;
+    if (!studio || studio.source.id !== id) return <p className="cad-sida">{error ?? t("Hämtar spårgrafen …")}</p>;
     return <TillStudio studio={studio} assembly={assembly?.id === id ? assembly : null} host={host} look={look} navigate={navigate} onLook={setLook} />;
   }
-  if (!assembly || assembly.id !== id) return <p className="cad-sida">{error ?? "Hämtar anläggningen …"}</p>;
+  if (!assembly || assembly.id !== id) return <p className="cad-sida">{error ?? t("Hämtar anläggningen …")}</p>;
   return (
     <AssemblyPage
       key={`${assembly.id}-${assembly.revision}`}
@@ -684,7 +683,7 @@ export function Assemblies({ route, host, scale, navigate }: ContainerProps) {
         );
       }}
       onRemove={() => {
-        if (!window.confirm(`Ta bort ${assembly.name}? Modulerna finns kvar i biblioteket.`)) return;
+        if (!window.confirm(t("Ta bort {name}? Modulerna finns kvar i biblioteket.", { name: assembly.name }))) return;
         assemblyApi.remove(assembly.id).then(() => navigate?.(PATHS.assemblies), (f: unknown) => setError(message(f)));
       }}
     />

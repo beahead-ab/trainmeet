@@ -9,8 +9,9 @@ import { api, Problem, type Exit, type Outside, type Studio as StudioData, type 
 import "./utsidan.css";
 import { SIDE } from "./niva0";
 import { Levels, PlanWays } from "./LaggTillPlan";
+import { LOCALE, t } from "./i18n";
 
-export const FROM_MODEL = "Utsidan räknas fram ur stationens spårplan: stationsspåren och linjeutfarterna i stationsmodellen. Ändra dem i modellen, eller ta bort modellen i Spårplan för att skriva listan själv.";
+export const FROM_MODEL = t("Utsidan räknas fram ur stationens spårplan: stationsspåren och linjeutfarterna i stationsmodellen. Ändra dem i modellen, eller ta bort modellen i Spårplan för att skriva listan själv.");
 
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$/;
 
@@ -19,17 +20,17 @@ export function problems(outside: Outside): string[] {
   const found: string[] = [];
   const trackIds = outside.tracks.map((t) => t.id);
   const exitIds = outside.exits.map((e) => e.id);
-  if (!outside.tracks.length) found.push("Stationen behöver minst ett spår.");
-  if (!outside.exits.length) found.push("Stationen behöver minst en utfart.");
+  if (!outside.tracks.length) found.push(t("Stationen behöver minst ett spår."));
+  if (!outside.exits.length) found.push(t("Stationen behöver minst en utfart."));
   for (const id of [...trackIds, ...exitIds]) {
-    if (!ID_PATTERN.test(id)) found.push(`"${id}" går inte som id: bokstäver, siffror, punkt, kolon eller bindestreck.`);
+    if (!ID_PATTERN.test(id)) found.push(t("\"{id}\" går inte som id: bokstäver, siffror, punkt, kolon eller bindestreck.", { id }));
   }
-  if (new Set(trackIds).size !== trackIds.length) found.push("Två spår har samma id.");
-  if (new Set(exitIds).size !== exitIds.length) found.push("Två utfarter har samma id.");
-  if (outside.tracks.some((t) => !t.label.trim())) found.push("Varje spår behöver en etikett.");
+  if (new Set(trackIds).size !== trackIds.length) found.push(t("Två spår har samma id."));
+  if (new Set(exitIds).size !== exitIds.length) found.push(t("Två utfarter har samma id."));
+  if (outside.tracks.some((t) => !t.label.trim())) found.push(t("Varje spår behöver en etikett."));
   for (const exit of outside.exits) {
     const unknown = (exit.tracks ?? []).filter((t) => !trackIds.includes(t));
-    if (unknown.length) found.push(`Utfarten ${exit.id} pekar på spår som inte finns: ${unknown.join(", ")}.`);
+    if (unknown.length) found.push(t("Utfarten {id} pekar på spår som inte finns: {v}.", { id: exit.id, v: unknown.join(", ") }));
   }
   return found;
 }
@@ -54,8 +55,8 @@ type StudioProps = {
   onDirty?: (dirty: boolean) => void;
   navigate?: (to: string) => void;
 };
-const REVIEW = "Utsidan eller stationspaketet har ändrats. Granska Utsidan och välj igen.";
-const UNCERTAIN = "Svaret uteblev. Granska Utsidan och senaste versionen innan du väljer igen.";
+const REVIEW = t("Utsidan eller stationspaketet har ändrats. Granska Utsidan och välj igen.");
+const UNCERTAIN = t("Svaret uteblev. Granska Utsidan och senaste versionen innan du väljer igen.");
 
 /** Entering the page always reads a fresh pair of draft and revision. Only
  * the active page may update the shared copy used by the interlocking. */
@@ -87,7 +88,7 @@ export function Studio({ initial, onChanged, onLocked, onDirty, navigate }: Stud
       if (current !== ticket.current) return;
       if (error instanceof Problem && error.status === 401) onLocked?.();
       setRetry(why);
-      setMessage([why, "Kunde inte läsa utsidan.", error instanceof Error ? error.message : ""].join(" ").trim());
+      setMessage([why, t("Kunde inte läsa utsidan."), error instanceof Error ? error.message : ""].join(" ").trim());
     } finally {
       if (current === ticket.current) setBusy(false);
     }
@@ -123,7 +124,7 @@ export function Studio({ initial, onChanged, onLocked, onDirty, navigate }: Stud
         if (draft) setCopy(draft);
         await load(error.status === 412 ? REVIEW : UNCERTAIN);
       } else {
-        setMessage(error instanceof Error ? error.message : "Det gick inte att spara.");
+        setMessage(error instanceof Error ? error.message : t("Det gick inte att spara."));
       }
     } finally {
       if (current === ticket.current) setBusy(false);
@@ -135,14 +136,14 @@ export function Studio({ initial, onChanged, onLocked, onDirty, navigate }: Stud
       {message ? (
         <div className="fel" role="alert" ref={notice} tabIndex={-1}>
           {message}
-          {retry !== null ? <button type="button" onClick={() => void load(retry)}>Läs in utsidan igen</button> : null}
+          {retry !== null ? <button type="button" onClick={() => void load(retry)}>{t("Läs in utsidan igen")}</button> : null}
         </div>
       ) : null}
       {copy ? <EarlierList copy={copy} shown={!busy && retry === null ? studio?.draft : undefined} /> : null}
-      {busy ? <p role="status">{studio ? "Väntar på TKL …" : "Läser listan …"}</p> : null}
+      {busy ? <p role="status">{studio ? t("Väntar på TKL …") : t("Läser listan …")}</p> : null}
       {studio ? (
         <>
-          {!studio.revision ? <p role="alert" className="fel">TKL saknar underlag för versionskontroll. Uppdatera TKL och läs in sidan igen.</p> : null}
+          {!studio.revision ? <p role="alert" className="fel">{t("TKL saknar underlag för versionskontroll. Uppdatera TKL och läs in sidan igen.")}</p> : null}
           <fieldset className="utsida-form" disabled={busy || retry !== null || !studio.revision}>
             {studio.station_model ? (
               <Derived studio={studio} onVersion={() => void write()} />
@@ -164,20 +165,20 @@ export function EarlierList({ copy, shown }: { copy: Outside; shown?: Outside })
     const latest = new Map(now?.map(row => [row.id, text(row)]));
     return [...new Set([...mine.keys(), ...latest.keys()])].map(id => (
       <li key={id}>
-        <span>{id} · {mine.get(id) ?? "Saknas i min lista"}</span>
+        <span>{id} · {mine.get(id) ?? t("Saknas i min lista")}</span>
         {now && latest.get(id) !== mine.get(id) ? (
-          <strong>{latest.has(id) ? `Nu · ${latest.get(id)}` : "Saknas på stationen"}</strong>
+          <strong>{latest.has(id) ? t("Nu · {v}", { v: latest.get(id) ?? "" }) : t("Saknas på stationen")}</strong>
         ) : null}
       </li>
     ));
   };
   return (
     <details className="ruta egen-lista">
-      <summary>Min tidigare lista att jämföra med</summary>
-      <p>Här ser du vad du försökte spara. Listan finns kvar tills du lämnar sidan eller sparar en ny lista.</p>
-      <h2>Spår</h2>
+      <summary>{t("Min tidigare lista att jämföra med")}</summary>
+      <p>{t("Här ser du vad du försökte spara. Listan finns kvar tills du lämnar sidan eller sparar en ny lista.")}</p>
+      <h2>{t("Spår")}</h2>
       <ul>{compare(copy.tracks, shown?.tracks, t => t.label)}</ul>
-      <h2>Utfarter</h2>
+      <h2>{t("Utfarter")}</h2>
       <ul>{compare(copy.exits, shown?.exits, exits)}</ul>
     </details>
   );
@@ -186,22 +187,22 @@ export function EarlierList({ copy, shown }: { copy: Outside; shown?: Outside })
 function Versions({ studio, dirty = false }: { studio: StudioData; dirty?: boolean }) {
   const latest = studio.versions?.[0];
   if (!latest) return (
-    <span className="liten">{dirty ? "Listan är inte sparad" : "Ingen version än"}
-      {studio.station_model ? " · stationsmodellen följer med versionen" : ""}
+    <span className="liten">{dirty ? t("Listan är inte sparad") : t("Ingen version än")}
+      {studio.station_model ? t(" · stationsmodellen följer med versionen") : ""}
     </span>
   );
   return (
     <div className="utsida-sparat liten">
       <details className="utsida-versioner">
-        <summary>{`Version ${latest.number} · ${new Date(latest.saved).toLocaleString("sv-SE")}`}</summary>
-        <ol aria-label="Sparade versioner">
+        <summary>{`Version ${latest.number} · ${new Date(latest.saved).toLocaleString(LOCALE)}`}</summary>
+        <ol aria-label={t("Sparade versioner")}>
           {studio.versions?.map(v => (
-            <li key={v.number}>Version {v.number} · <time dateTime={v.saved}>{new Date(v.saved).toLocaleString("sv-SE")}</time></li>
+            <li key={v.number}>Version {v.number} · <time dateTime={v.saved}>{new Date(v.saved).toLocaleString(LOCALE)}</time></li>
           ))}
         </ol>
       </details>
-      {dirty ? "Listan är inte sparad" : studio.changed ? "Ändrad sedan senaste versionen" : ""}
-      {studio.station_model ? " · stationsmodellen följer med versionen" : ""}
+      {dirty ? t("Listan är inte sparad") : studio.changed ? t("Ändrad sedan senaste versionen") : ""}
+      {studio.station_model ? t(" · stationsmodellen följer med versionen") : ""}
     </div>
   );
 }
@@ -212,16 +213,16 @@ function Derived({ studio, onVersion }: { studio: StudioData; onVersion: () => v
   return (
     <div className="studio har-modell">
       <div className="sidrubrik">
-        <h1>{outside.name} – utsidan ur spårplanen</h1>
+        <h1>{t("{name} – utsidan ur spårplanen", { name: outside.name })}</h1>
         <p className="liten">{FROM_MODEL}</p>
       </div>
       <section className="ruta">
-        <h2>Spår</h2>
+        <h2>{t("Spår")}</h2>
         <table className="utsida-spar">
           <thead>
             <tr>
-              <th>Spår</th>
-              <th>Etikett</th>
+              <th>{t("Spår")}</th>
+              <th>{t("Etikett")}</th>
             </tr>
           </thead>
           <tbody>
@@ -235,15 +236,15 @@ function Derived({ studio, onVersion }: { studio: StudioData; onVersion: () => v
         </table>
       </section>
       <section className="ruta">
-        <h2>Utfarter</h2>
+        <h2>{t("Utfarter")}</h2>
         <table className="utsida-utfarter">
           <thead>
             <tr>
-              <th>Utfart</th>
-              <th>Sida</th>
-              <th>Namn</th>
-              <th>Spår dit</th>
-              <th>Signaler</th>
+              <th>{t("Utfart")}</th>
+              <th>{t("Sida")}</th>
+              <th>{t("Namn")}</th>
+              <th>{t("Spår dit")}</th>
+              <th>{t("Signaler")}</th>
             </tr>
           </thead>
           <tbody>
@@ -263,7 +264,7 @@ function Derived({ studio, onVersion }: { studio: StudioData; onVersion: () => v
         <Versions studio={studio} />
         <span className="tm-fyll" />
         <button type="button" className="primar" disabled={!studio.changed} onClick={onVersion}>
-          Ny version av utsidan
+          {t("Ny version av utsidan")}
         </button>
       </div>
     </div>
@@ -298,26 +299,26 @@ function List({ studio, onSave, onVersion, onDirty, navigate }: {
   return (
     <div className="studio utsida-lista">
       <div className="sidrubrik">
-        <span className="overrad">Studio · Stationen</span>
-        <h1>{draft.name} på nivå 0</h1>
-        <p>Bara klarering. Skriv spåren och utfarterna som en lista. Det är stationens utsida, det enda Hubben behöver.</p>
+        <span className="overrad">{t("Studio · Stationen")}</span>
+        <h1>{t("{name} på nivå 0", { name: draft.name })}</h1>
+        <p>{t("Bara klarering. Skriv spåren och utfarterna som en lista. Det är stationens utsida, det enda Hubben behöver.")}</p>
       </div>
       <Levels />
       <div className="utsida-arbete">
-        <section className="ruta utsida-falt" aria-label="Utsidan">
-          <div className="utsida-rubrik"><h2>Utsidan</h2><span className="liten">Det Hubben får · spår, utfarter, sidor och namn</span></div>
+        <section className="ruta utsida-falt" aria-label={t("Utsidan")}>
+          <div className="utsida-rubrik"><h2>{t("Utsidan")}</h2><span className="liten">{t("Det Hubben får · spår, utfarter, sidor och namn")}</span></div>
           <dl className="utsida-id">
-            <div><dt>Namn</dt><dd>{draft.name}</dd></div>
-            <div><dt>Kort namn</dt><dd className="tm-mono">{draft.station_id}</dd></div>
+            <div><dt>{t("Namn")}</dt><dd>{draft.name}</dd></div>
+            <div><dt>{t("Kort namn")}</dt><dd className="tm-mono">{draft.station_id}</dd></div>
           </dl>
           <div className="utsida-kolumner">
             <section className="utsida-kolumn">
-              <h2>Spår</h2>
+              <h2>{t("Spår")}</h2>
               <table className="utsida-spar">
                 <thead>
                   <tr>
-                    <th>Spår</th>
-                    <th>Etikett</th>
+                    <th>{t("Spår")}</th>
+                    <th>{t("Etikett")}</th>
                     <th />
                   </tr>
                 </thead>
@@ -325,13 +326,13 @@ function List({ studio, onSave, onVersion, onDirty, navigate }: {
                   {draft.tracks.map((track, index) => (
                     <tr key={index}>
                       <td>
-                        <input aria-label={`Spår ${index + 1}, id`} className="tm-mono kort-falt" value={track.id} onChange={(e) => setDraft(withTrack(draft, index, e.target.value.trim()))} />
+                        <input aria-label={t("Spår {v}, id", { v: index + 1 })} className="tm-mono kort-falt" value={track.id} onChange={(e) => setDraft(withTrack(draft, index, e.target.value.trim()))} />
                       </td>
                       <td>
-                        <input aria-label={`Spår ${index + 1}, etikett`} value={track.label} onChange={(e) => setTrack(index, { label: e.target.value })} />
+                        <input aria-label={t("Spår {v}, etikett", { v: index + 1 })} value={track.label} onChange={(e) => setTrack(index, { label: e.target.value })} />
                       </td>
                       <td>
-                        <button type="button" className="lank ta-bort" aria-label={`Ta bort spår ${index + 1}`} onClick={() => setDraft(withTrack(draft, index, null))}>
+                        <button type="button" className="lank ta-bort" aria-label={t("Ta bort spår {v}", { v: index + 1 })} onClick={() => setDraft(withTrack(draft, index, null))}>
                           <span aria-hidden="true">×</span>
                         </button>
                       </td>
@@ -343,20 +344,20 @@ function List({ studio, onSave, onVersion, onDirty, navigate }: {
                 className="lank lagg-till" type="button"
                 onClick={() => {
                   const next = String(draft.tracks.length + 1);
-                  setDraft({ ...draft, tracks: [...draft.tracks, { id: next, label: `Spår ${next}` }] });
+                  setDraft({ ...draft, tracks: [...draft.tracks, { id: next, label: t("Spår {next}", { next }) }] });
                 }}
               >
-                + Lägg till spår
+                {t("+ Lägg till spår")}
               </button>
             </section>
             <section className="utsida-kolumn">
-              <h2>Utfarter</h2>
+              <h2>{t("Utfarter")}</h2>
               <table className="utsida-utfarter">
                 <thead>
                   <tr>
-                    <th>Utfart</th>
-                    <th>Sida</th>
-                    <th>Mot</th>
+                    <th>{t("Utfart")}</th>
+                    <th>{t("Sida")}</th>
+                    <th>{t("Mot")}</th>
                     <th />
                   </tr>
                 </thead>
@@ -364,10 +365,10 @@ function List({ studio, onSave, onVersion, onDirty, navigate }: {
                   {draft.exits.map((exit, index) => (
                     <tr key={index}>
                       <td>
-                        <input aria-label={`Utfart ${index + 1}, id`} className="tm-mono kort-falt" value={exit.id} onChange={(e) => setExit(index, { id: e.target.value.trim() })} />
+                        <input aria-label={t("Utfart {v}, id", { v: index + 1 })} className="tm-mono kort-falt" value={exit.id} onChange={(e) => setExit(index, { id: e.target.value.trim() })} />
                       </td>
                       <td>
-                        <select aria-label={`Utfart ${index + 1}, sida`} value={exit.side} onChange={(e) => setExit(index, { side: e.target.value as Exit["side"] })}>
+                        <select aria-label={t("Utfart {v}, sida", { v: index + 1 })} value={exit.side} onChange={(e) => setExit(index, { side: e.target.value as Exit["side"] })}>
                           {Object.entries(SIDE).map(([value, label]) => (
                             <option key={value} value={value}>
                               {label}
@@ -376,10 +377,10 @@ function List({ studio, onSave, onVersion, onDirty, navigate }: {
                         </select>
                       </td>
                       <td>
-                        <input aria-label={`Utfart ${index + 1}, mot`} placeholder="Granne" value={exit.name ?? ""} onChange={(e) => setExit(index, { name: e.target.value || null })} />
+                        <input aria-label={t("Utfart {v}, mot", { v: index + 1 })} placeholder={t("Granne")} value={exit.name ?? ""} onChange={(e) => setExit(index, { name: e.target.value || null })} />
                       </td>
                       <td>
-                        <button type="button" className="lank ta-bort" aria-label={`Ta bort utfart ${index + 1}`} onClick={() => setDraft({ ...draft, exits: draft.exits.filter((_, i) => i !== index) })}>
+                        <button type="button" className="lank ta-bort" aria-label={t("Ta bort utfart {v}", { v: index + 1 })} onClick={() => setDraft({ ...draft, exits: draft.exits.filter((_, i) => i !== index) })}>
                           <span aria-hidden="true">×</span>
                         </button>
                       </td>
@@ -391,27 +392,29 @@ function List({ studio, onSave, onVersion, onDirty, navigate }: {
                 className="lank lagg-till" type="button"
                 onClick={() => setDraft({ ...draft, exits: [...draft.exits, { id: String.fromCharCode(65 + draft.exits.length), side: "right", name: null, tracks: [], signals: [] }] })}
               >
-                + Lägg till utfart
+                {t("+ Lägg till utfart")}
               </button>
             </section>
           </div>
-          <p className="liten">Spårets id är det korta namnet, samma i Hubben och TKL. Etiketten är för TKL:s visning. Telefonnumret står i Hubben.</p>
-          <p className="liten">Skriv grannens namn i Mot, så kan Hubben koppla utfarten till rätt sträcka. Är den osäker frågar den när TKL ansluter.</p>
+          <p className="liten">{t("Spårets id är det korta namnet, samma i Hubben och TKL. Etiketten är för TKL:s visning. Telefonnumret står i Hubben.")}</p>
+          <p className="liten">{t("Skriv grannens namn i Mot, så kan Hubben koppla utfarten till rätt sträcka. Är den osäker frågar den när TKL ansluter.")}</p>
           {wrong.length ? (
-            <ul className="fel" role="alert">
-              {wrong.map((w) => (
-                <li key={w}>{w}</li>
-              ))}
-            </ul>
+            <div role="alert">
+              <ul className="fel">
+                {wrong.map((w) => (
+                  <li key={w}>{w}</li>
+                ))}
+              </ul>
+            </div>
           ) : null}
           <div className="fot rad">
             <Versions studio={studio} dirty={dirty} />
             <span className="tm-fyll" />
             <button type="button" disabled={!dirty || wrong.length > 0} onClick={() => onSave(draft)}>
-              Spara på datorn
+              {t("Spara på datorn")}
             </button>
             <button type="button" className="primar" disabled={dirty || !studio.changed || wrong.length > 0} onClick={onVersion}>
-              Ny version av utsidan
+              {t("Ny version av utsidan")}
             </button>
           </div>
         </section>
