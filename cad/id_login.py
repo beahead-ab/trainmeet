@@ -30,9 +30,15 @@ import httpx
 import jwt
 
 from cad.db import Database
+from cad.errors import Refused
 from cad.login import initials, key_hash
 from cad.settings import IdSettings
-from contracts.cad import CadAccount
+from contracts.cad import CadAccount, ProblemCode
+
+ID_CALLER = "id"
+"""The client TrainMeet ID's own API calls the apps as."""
+
+ONLY_ID = "Bara TrainMeet ID får fråga här."
 
 LOGGER = logging.getLogger("cad.id")
 COOKIE = "cad_id_login"
@@ -252,6 +258,30 @@ class IdLogin:
                 self._keys = keys
                 self._keys_read = time.monotonic()
             return self._keys[kid]
+
+    def check_caller(self, authorization: str | None) -> None:
+        """A call from TrainMeet ID's own API (KONTO-31): a token from Keycloak's client
+        credentials for the client "id", signed by ID and not expired. Anything else is
+        refused."""
+        scheme, _, token = (authorization or "").partition(" ")
+        token = token.strip()
+        try:
+            if scheme.lower() != "bearer" or not token or len(token) > 8000:
+                raise ValueError
+            header = jwt.get_unverified_header(token)
+            key = self._key(str(header.get("kid", "")))
+            claims: dict[str, Any] = jwt.decode(
+                token,
+                key=key,
+                algorithms=[key.algorithm_name],
+                issuer=self.settings.issuer,
+                leeway=30,
+                options={"require": ["exp", "iat", "iss"], "verify_aud": False},
+            )
+        except (jwt.PyJWTError, httpx.HTTPError, LookupError, ValueError) as error:
+            raise Refused(401, ProblemCode.LOGIN, ONLY_ID) from error
+        if claims.get("azp") != ID_CALLER:
+            raise Refused(403, ProblemCode.FORBIDDEN, ONLY_ID)
 
     def app_account(self, authorization: str | None, apps: frozenset[str]) -> CadAccount | None:
         """The person an app's access token from ID belongs to: Studio's Ladda upp ritning calls

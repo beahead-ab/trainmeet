@@ -132,6 +132,10 @@ def environments(source: Mapping[str, str], vault: Path, data: Path) -> Environm
     api.setdefault("ID_API_ISSUER", f"{keycloak['KC_HOSTNAME'].rstrip('/')}/realms/trainmeet")
     api.setdefault("ID_API_PUBLIC_URL", public)
     api.setdefault("ID_API_APPS", "catalog,hub,cad")
+    # CAD's own address is already here for Keycloak's client, so a removed account reaches CAD
+    # without another setting (KONTO-31).
+    if source.get("ID_CAD_URL", "").strip():
+        api.setdefault("ID_API_CAD", source["ID_CAD_URL"])
     if "ID_APP_SECRET" in source:
         api.setdefault("ID_API_SECRET", source["ID_APP_SECRET"])
     api["ID_SMTP_PASSWORD_FILE"] = str(vault / SECRETS["ID_SMTP_PASSWORD"])

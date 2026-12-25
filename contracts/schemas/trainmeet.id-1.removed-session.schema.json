@@ -57,7 +57,7 @@
     }
   },
   "additionalProperties": true,
-  "description": "The account is gone. Any Hub still to acknowledge is retried by ID.",
+  "description": "The account is gone. CAD and any Hub still to acknowledge are told again by ID.",
   "properties": {
     "account": {
       "anyOf": [

@@ -178,7 +178,8 @@ lagring, också säkerhetskopiorna.
 - `KC_BOOTSTRAP_ADMIN_USERNAME` och `KC_BOOTSTRAP_ADMIN_PASSWORD`: första starten.
 - Klienterna i realmen: `ID_APP_SECRET`, `ID_CATALOG_SECRET`, `ID_CATALOG_URL`, `ID_HUB_SECRET`,
   `ID_HUB_URL`, `ID_CAD_SECRET`, `ID_CAD_URL` och `ID_TKL_URL`.
-- `ID_API_CATALOG`: Catalogs adress, för personens fil och när ett konto tas bort.
+- `ID_API_CATALOG`: Catalogs adress, för personens fil och när ett konto tas bort. CAD nås på
+  samma sätt på `ID_CAD_URL`, eller på `ID_API_CAD` om den är satt.
   `ID_SUPPORT_ADDRESS`: dit Hjälp och fel går.
 - Ange `ID_API_HUBS` som ett hemligt JSON-objekt för kontoexport och borttagning
   (KONTO-31). Varje ansluten Hubbs HTTPS-adress är en nyckel i objektet. Värdet

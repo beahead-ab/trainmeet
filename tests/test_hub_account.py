@@ -39,6 +39,8 @@ from id.tests.test_api import (
     World,
     log_in,
 )
+from synk.stations import Stations
+from synk.tests.test_stations import package
 
 database_url = test_api.database_url
 KEY = "a" * 64
@@ -81,9 +83,12 @@ def test_export_and_removal_across_two_hub_sessions(
 
     http = httpx.Client(transport=httpx.MockTransport(handle))
     app = create_app(settings, http=http, mailer=mail)
+    stations = Stations(tmp_path / "planering.sqlite3")
     with ExitStack() as stack:
         kim = log_in(World(database_url, keycloak, mail, app), "Kim Ek", "kim@example.test")
         stack.push(kim.client)
+        stations.save(kim.id, 0, package("Åsen"))
+        stations.save(kim.id, 1, package("Åsen", signals=5))
         phones = [TestClient(hub, client=CLOUD) for _ in range(2)]
         for client in phones:
             token = login.log_in_with_id(Person(kim.id, kim.name), "id-token")
@@ -132,6 +137,9 @@ def test_export_and_removal_across_two_hub_sessions(
         assert data["hub"] == "Sjövik" and driver["name"] == "Kim"
         assert base64.b64decode(driver["photo_base64"]) == PNG
         assert not {"key", "key_hash", "run_id", "person"} & driver.keys()
+        [station] = data["stations"]
+        assert (station["name"], station["version"]) == ("Åsen", 2)
+        assert station["package"]["inside"] == {"signaler": 5}
         down = delay
         gone = kim.client.post(API + "/account/remove", json={"confirm": True})
         assert gone.status_code == 200 and gone.json()["hub_removal_pending"] == delay
@@ -154,6 +162,7 @@ def test_export_and_removal_across_two_hub_sessions(
         assert calls.count(CALLBACK + "removed") == 1 + int(delay)
         with psycopg.connect(database_url) as conn:
             assert conn.execute("SELECT * FROM hub_removal").fetchone() is None
+        assert stations.owned(kim.id) == []  # TKL in the cloud
         for client in phones:
             page = client.get("/api/deltagare").json()
             assert not page["logged_in"] and not page["full"] and page["wifi"] is None

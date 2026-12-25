@@ -342,6 +342,17 @@ class Modules:
             for g in gables
         ]
 
+    @staticmethod
+    def newest_of(conn: Connection[DictRow], owner: UUID) -> list[dict[str, Any]]:
+        """The owner's modules at their newest version, for the person's file (KONTO-31)."""
+        rows = conn.execute(
+            f"SELECT {MODULE_COLUMNS} FROM module m JOIN module_version v ON v.module_id = m.id "
+            "AND v.version = m.latest WHERE m.owner_id = %s AND m.removed_at IS NULL "
+            "ORDER BY m.number",
+            (owner,),
+        ).fetchall()
+        return [dict(row) for row in rows]
+
     def _brief(self, row: dict[str, Any], known: dict[str, GableProfile]) -> ModuleBrief:
         gables = [Gable.model_validate(g) for g in row["gables"]]
         version = int(row["version"])
