@@ -1318,7 +1318,7 @@ export function DataPage({ admin, onPending, onUnavailable, meet, draft, finding
           {missingNotice}
           <h2 id="empty-rubrik">{t("Inget underlag än")}</h2>
           {sourceNotice}
-          <p className="liten">{t("Lägg till Tellurians planeringsfil eller stationslistorna. De läses med kod, skannade listor skrivs av med hubbens egna AI, och allt får sitt ursprung och sin säkerhet.")}</p>
+          <p className="liten">{t("Lägg till planeringsfilen eller stationslistorna. De läses med kod, skannade listor skrivs av med hubbens egna AI, och allt får sitt ursprung och sin säkerhet.")}</p>
           {admin && (
             <div className="rad">
               <button id="add-first" type="button" className="sekundar" aria-describedby={compareAgain ? "source-review" : undefined} onClick={chooseSource}>
