@@ -31,6 +31,7 @@ from contracts.catalog import (
     PrototypeList,
     PrototypeRevision,
     Vehicle,
+    VehicleKind,
 )
 
 API = "/api/catalog/1"
@@ -554,6 +555,11 @@ def test_the_catalog_is_searched_on_litt_operator_and_type(cat: Catalog) -> None
     ):
         assert [p.name for p in listed(cat.b, query).prototypes] == names, query
     whole = listed(cat.b)
+    # How many of each kind the search finds, whichever kind is chosen: for the filter buttons.
+    both = {VehicleKind.FREIGHT_WAGON: 1, VehicleKind.LOCOMOTIVE: 1}
+    assert whole.counts == both
+    assert listed(cat.b, "?kind=locomotive").counts == both
+    assert listed(cat.b, "?q=rc6&kind=freight_wagon").counts == {VehicleKind.LOCOMOTIVE: 1}
     assert (whole.license, whole.license_url) == (
         "CC BY-SA 4.0",
         "https://creativecommons.org/licenses/by-sa/4.0/",

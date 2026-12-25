@@ -2102,6 +2102,61 @@
         ]
       }
     },
+    "/api/id/1/apps/clubmates": {
+      "get": {
+        "operationId": "appClubmates",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/trainmeet.id-1.clubmate"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ID säger nej",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.id-1.problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "ID säger nej",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trainmeet.id-1.problem"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "person",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "app": []
+          }
+        ]
+      }
+    },
     "/api/id/1/tokens": {
       "get": {
         "operationId": "tokens",
@@ -7164,6 +7219,28 @@
         "title": "ResourceKind",
         "type": "string"
       },
+      "trainmeet.id-1.clubmate": {
+        "additionalProperties": true,
+        "description": "Someone else in one of the person's clubs, for an app's list of people: the name and the\nclub, never an e-mail address or an id.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "club": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Club",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "club"
+        ],
+        "title": "Clubmate",
+        "type": "object"
+      },
       "trainmeet.id-1.club-role-change": {
         "additionalProperties": true,
         "description": "The admin gives a member the admin's role, or takes it back. A club always keeps an\nadmin (KONTO-02, KONTO-35).",
@@ -8175,12 +8252,26 @@
       },
       "trainmeet.id-1.account-export.OwnerSettings": {
         "additionalProperties": true,
-        "description": "Visa mitt namn när någon blippar mina fordon: off from the start (CAT-101).",
+        "description": "The owner's own settings, on Platser. Visa mitt namn när någon blippar mina fordon is\noff from the start (CAT-101).",
         "properties": {
           "show_name": {
             "default": false,
             "title": "Show Name",
             "type": "boolean"
+          },
+          "default_scale": {
+            "default": "",
+            "description": "The scale a new vehicle starts with. Empty: none.",
+            "maxLength": 12,
+            "title": "Default Scale",
+            "type": "string"
+          },
+          "label_mark": {
+            "default": "",
+            "description": "The owner's mark under the number on the QR label, such as KE · Västby MJK.",
+            "maxLength": 40,
+            "title": "Label Mark",
+            "type": "string"
           }
         },
         "title": "OwnerSettings",
@@ -8538,6 +8629,12 @@
           },
           "by": {
             "$ref": "#/components/schemas/trainmeet.id-1.account-export.TickBy"
+          },
+          "spot": {
+            "default": "",
+            "description": "På plats: where the vehicle stands, in the owner's words, such as the station and the track. Empty when the owner left it out.",
+            "title": "Spot",
+            "type": "string"
           }
         },
         "required": [
@@ -8967,6 +9064,18 @@
             ],
             "default": null
           },
+          "trip": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/trainmeet.id-1.account-export.VehicleTrip"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The meet it is out on, packed or at the meet. Only the owner sees it."
+          },
           "evn": {
             "anyOf": [
               {
@@ -9311,6 +9420,48 @@
           "linked_at"
         ],
         "title": "VehicleTag",
+        "type": "object"
+      },
+      "trainmeet.id-1.account-export.VehicleTrip": {
+        "additionalProperties": true,
+        "description": "The meet a packed vehicle, or one at the meet, is out on: the owner's own (CAT-72).",
+        "properties": {
+          "meet": {
+            "format": "uuid",
+            "title": "Meet",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "spot": {
+            "default": "",
+            "description": "Where it stands, in the owner's words.",
+            "title": "Spot",
+            "type": "string"
+          },
+          "at": {
+            "description": "When it was packed, or came to the layout.",
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "tapped": {
+            "description": "The tag was tapped, and not the row pressed.",
+            "title": "Tapped",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "meet",
+          "name",
+          "at",
+          "tapped"
+        ],
+        "title": "VehicleTrip",
         "type": "object"
       },
       "trainmeet.id-1.help-request": {

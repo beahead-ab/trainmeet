@@ -300,6 +300,16 @@ class PictureLinks(Contract):
     display_url: str = Field(description="The display picture, at most 1800 pixels (CAT-126).")
 
 
+class VehicleTrip(Contract):
+    """The meet a packed vehicle, or one at the meet, is out on: the owner's own (CAT-72)."""
+
+    meet: UUID
+    name: Text
+    spot: str = Field(default="", description="Where it stands, in the owner's words.")
+    at: datetime = Field(description="When it was packed, or came to the layout.")
+    tapped: bool = Field(description="The tag was tapped, and not the row pressed.")
+
+
 class Vehicle(VehicleFields):
     """A vehicle as its owner sees it."""
 
@@ -308,6 +318,10 @@ class Vehicle(VehicleFields):
     state: VehicleState
     place_name: str | None = None
     lending: Lending | None = None
+    trip: VehicleTrip | None = Field(
+        default=None,
+        description="The meet it is out on, packed or at the meet. Only the owner sees it.",
+    )
     evn: EvnParts | None = None
     field_sources: dict[str, FieldSource] = Field(default_factory=dict)
     tags: list[VehicleTag] = Field(
@@ -763,9 +777,25 @@ class Told(Contract):
 
 
 class OwnerSettings(Contract):
-    """Visa mitt namn när någon blippar mina fordon: off from the start (CAT-101)."""
+    """The owner's own settings, on Platser. Visa mitt namn när någon blippar mina fordon is
+    off from the start (CAT-101)."""
 
     show_name: bool = False
+    default_scale: Annotated[str, StringConstraints(strip_whitespace=True, max_length=12)] = Field(
+        default="", description="The scale a new vehicle starts with. Empty: none."
+    )
+    label_mark: Annotated[str, StringConstraints(strip_whitespace=True, max_length=40)] = Field(
+        default="",
+        description="The owner's mark under the number on the QR label, such as KE · Västby MJK.",
+    )
+
+
+class Clubmate(Contract):
+    """Someone in the person's club, to lend a vehicle to (CAT-74): a name and the club, from
+    ID. The loan is still the owner's own note (CAT-75)."""
+
+    name: Text
+    club: Text
 
 
 # --- The trip to the meet (#55, CAT-174–CAT-183) ---------------------------------------------
@@ -826,6 +856,11 @@ class Tick(Contract):
     step: TripStep
     at: datetime
     by: TickBy
+    spot: str = Field(
+        default="",
+        description="På plats: where the vehicle stands, in the owner's words, such as the station "
+        "and the track. Empty when the owner left it out.",
+    )
 
 
 class TripRow(Contract):
@@ -905,6 +940,14 @@ class TickChange(Contract):
     ticked: bool = Field(
         default=True, description="False takes the tick away, and moves the vehicle back."
     )
+
+
+class SpotChange(Contract):
+    """Var ställer du fordonet? Where a vehicle ticked in at the meet stands. Empty takes it
+    back."""
+
+    vehicle: UUID
+    spot: Annotated[str, StringConstraints(strip_whitespace=True, max_length=80)] = ""
 
 
 class TripTap(Contract):
@@ -1806,6 +1849,10 @@ class PrototypeList(Contract):
     the person's own proposals for new ones."""
 
     prototypes: list[Prototype]
+    counts: dict[VehicleKind, int] = Field(
+        default_factory=dict,
+        description="How many of each kind the search finds, whichever kinds are chosen.",
+    )
     reviewer: bool = Field(description="The person is a reviewer and sees the review queue.")
     to_review: int = Field(default=0, description="Proposals in the queue, for a reviewer.")
     license: str = Field(default=PROTOTYPE_LICENSE, description="CC BY-SA 4.0 (CAT-213).")

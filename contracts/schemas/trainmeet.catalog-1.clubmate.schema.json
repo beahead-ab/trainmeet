@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.catalog-1.clubmate.schema.json",
+  "title": "trainmeet.catalog-1.clubmate",
+  "additionalProperties": true,
+  "description": "Someone in the person's club, to lend a vehicle to (CAT-74): a name and the club, from\nID. The loan is still the owner's own note (CAT-75).",
+  "properties": {
+    "name": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+    },
+    "club": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Club",
+      "type": "string"
+    }
+  },
+  "required": [
+    "name",
+    "club"
+  ],
+  "type": "object"
+}

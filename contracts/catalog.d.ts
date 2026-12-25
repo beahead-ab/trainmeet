@@ -502,6 +502,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/catalog/1/clubmates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["clubmates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/catalog/1/vehicles/{vehicle}/tags/unlink": {
         parameters: {
             query?: never;
@@ -656,6 +672,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["tick"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/catalog/1/meets/{meet}/spot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["spot"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1625,6 +1657,11 @@ export interface components {
             place_name: string | null;
             /** @default null */
             lending: components["schemas"]["trainmeet.catalog-1.vehicle.Lending"] | null;
+            /**
+             * @description The meet it is out on, packed or at the meet. Only the owner sees it.
+             * @default null
+             */
+            trip: components["schemas"]["trainmeet.catalog-1.vehicle.VehicleTrip"] | null;
             /** @default null */
             evn: components["schemas"]["trainmeet.catalog-1.vehicle.EvnParts"] | null;
             /** Field Sources */
@@ -1912,6 +1949,38 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * VehicleTrip
+         * @description The meet a packed vehicle, or one at the meet, is out on: the owner's own (CAT-72).
+         */
+        "trainmeet.catalog-1.vehicle.VehicleTrip": {
+            /**
+             * Meet
+             * Format: uuid
+             */
+            meet: string;
+            /** Name */
+            name: string;
+            /**
+             * Spot
+             * @description Where it stands, in the owner's words.
+             * @default
+             */
+            spot: string;
+            /**
+             * At
+             * Format: date-time
+             * @description When it was packed, or came to the layout.
+             */
+            at: string;
+            /**
+             * Tapped
+             * @description The tag was tapped, and not the row pressed.
+             */
+            tapped: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * VehicleList
          * @description The fleet, filtered, with the count per state over the whole fleet.
          */
@@ -2135,6 +2204,11 @@ export interface components {
             place_name: string | null;
             /** @default null */
             lending: components["schemas"]["trainmeet.catalog-1.vehicle-list.Lending"] | null;
+            /**
+             * @description The meet it is out on, packed or at the meet. Only the owner sees it.
+             * @default null
+             */
+            trip: components["schemas"]["trainmeet.catalog-1.vehicle-list.VehicleTrip"] | null;
             /** @default null */
             evn: components["schemas"]["trainmeet.catalog-1.vehicle-list.EvnParts"] | null;
             /** Field Sources */
@@ -2293,6 +2367,38 @@ export interface components {
              * Format: date-time
              */
             linked_at: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * VehicleTrip
+         * @description The meet a packed vehicle, or one at the meet, is out on: the owner's own (CAT-72).
+         */
+        "trainmeet.catalog-1.vehicle-list.VehicleTrip": {
+            /**
+             * Meet
+             * Format: uuid
+             */
+            meet: string;
+            /** Name */
+            name: string;
+            /**
+             * Spot
+             * @description Where it stands, in the owner's words.
+             * @default
+             */
+            spot: string;
+            /**
+             * At
+             * Format: date-time
+             * @description When it was packed, or came to the layout.
+             */
+            at: string;
+            /**
+             * Tapped
+             * @description The tag was tapped, and not the row pressed.
+             */
+            tapped: boolean;
         } & {
             [key: string]: unknown;
         };
@@ -2850,7 +2956,8 @@ export interface components {
         };
         /**
          * OwnerSettings
-         * @description Visa mitt namn när någon blippar mina fordon: off from the start (CAT-101).
+         * @description The owner's own settings, on Platser. Visa mitt namn när någon blippar mina fordon is
+         *     off from the start (CAT-101).
          */
         "trainmeet.catalog-1.settings": {
             /**
@@ -2858,6 +2965,31 @@ export interface components {
              * @default false
              */
             show_name: boolean;
+            /**
+             * Default Scale
+             * @description The scale a new vehicle starts with. Empty: none.
+             * @default
+             */
+            default_scale: string;
+            /**
+             * Label Mark
+             * @description The owner's mark under the number on the QR label, such as KE · Västby MJK.
+             * @default
+             */
+            label_mark: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * Clubmate
+         * @description Someone in the person's club, to lend a vehicle to (CAT-74): a name and the club, from
+         *     ID. The loan is still the owner's own note (CAT-75).
+         */
+        "trainmeet.catalog-1.clubmate": {
+            /** Name */
+            name: string;
+            /** Club */
+            club: string;
         } & {
             [key: string]: unknown;
         };
@@ -3105,7 +3237,8 @@ export interface components {
         };
         /**
          * OwnerSettings
-         * @description Visa mitt namn när någon blippar mina fordon: off from the start (CAT-101).
+         * @description The owner's own settings, on Platser. Visa mitt namn när någon blippar mina fordon is
+         *     off from the start (CAT-101).
          */
         "trainmeet.catalog-1.catalog-export.OwnerSettings": {
             /**
@@ -3113,6 +3246,18 @@ export interface components {
              * @default false
              */
             show_name: boolean;
+            /**
+             * Default Scale
+             * @description The scale a new vehicle starts with. Empty: none.
+             * @default
+             */
+            default_scale: string;
+            /**
+             * Label Mark
+             * @description The owner's mark under the number on the QR label, such as KE · Västby MJK.
+             * @default
+             */
+            label_mark: string;
         } & {
             [key: string]: unknown;
         };
@@ -3293,6 +3438,12 @@ export interface components {
              */
             at: string;
             by: components["schemas"]["trainmeet.catalog-1.catalog-export.TickBy"];
+            /**
+             * Spot
+             * @description På plats: where the vehicle stands, in the owner's words, such as the station and the track. Empty when the owner left it out.
+             * @default
+             */
+            spot: string;
         } & {
             [key: string]: unknown;
         };
@@ -3477,6 +3628,11 @@ export interface components {
             place_name: string | null;
             /** @default null */
             lending: components["schemas"]["trainmeet.catalog-1.catalog-export.Lending"] | null;
+            /**
+             * @description The meet it is out on, packed or at the meet. Only the owner sees it.
+             * @default null
+             */
+            trip: components["schemas"]["trainmeet.catalog-1.catalog-export.VehicleTrip"] | null;
             /** @default null */
             evn: components["schemas"]["trainmeet.catalog-1.catalog-export.EvnParts"] | null;
             /** Field Sources */
@@ -3680,6 +3836,38 @@ export interface components {
              * Format: date-time
              */
             linked_at: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * VehicleTrip
+         * @description The meet a packed vehicle, or one at the meet, is out on: the owner's own (CAT-72).
+         */
+        "trainmeet.catalog-1.catalog-export.VehicleTrip": {
+            /**
+             * Meet
+             * Format: uuid
+             */
+            meet: string;
+            /** Name */
+            name: string;
+            /**
+             * Spot
+             * @description Where it stands, in the owner's words.
+             * @default
+             */
+            spot: string;
+            /**
+             * At
+             * Format: date-time
+             * @description When it was packed, or came to the layout.
+             */
+            at: string;
+            /**
+             * Tapped
+             * @description The tag was tapped, and not the row pressed.
+             */
+            tapped: boolean;
         } & {
             [key: string]: unknown;
         };
@@ -4104,6 +4292,12 @@ export interface components {
              */
             at: string;
             by: components["schemas"]["trainmeet.catalog-1.trip.TickBy"];
+            /**
+             * Spot
+             * @description På plats: where the vehicle stands, in the owner's words, such as the station and the track. Empty when the owner left it out.
+             * @default
+             */
+            spot: string;
         } & {
             [key: string]: unknown;
         };
@@ -4232,6 +4426,11 @@ export interface components {
             place_name: string | null;
             /** @default null */
             lending: components["schemas"]["trainmeet.catalog-1.trip.Lending"] | null;
+            /**
+             * @description The meet it is out on, packed or at the meet. Only the owner sees it.
+             * @default null
+             */
+            trip: components["schemas"]["trainmeet.catalog-1.trip.VehicleTrip"] | null;
             /** @default null */
             evn: components["schemas"]["trainmeet.catalog-1.trip.EvnParts"] | null;
             /** Field Sources */
@@ -4394,6 +4593,38 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * VehicleTrip
+         * @description The meet a packed vehicle, or one at the meet, is out on: the owner's own (CAT-72).
+         */
+        "trainmeet.catalog-1.trip.VehicleTrip": {
+            /**
+             * Meet
+             * Format: uuid
+             */
+            meet: string;
+            /** Name */
+            name: string;
+            /**
+             * Spot
+             * @description Where it stands, in the owner's words.
+             * @default
+             */
+            spot: string;
+            /**
+             * At
+             * Format: date-time
+             * @description When it was packed, or came to the layout.
+             */
+            at: string;
+            /**
+             * Tapped
+             * @description The tag was tapped, and not the row pressed.
+             */
+            tapped: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * NewTrip
          * @description A new meet: a name and a date (CAT-174), and perhaps an earlier meet's pack list.
          */
@@ -4451,6 +4682,25 @@ export interface components {
          * @enum {string}
          */
         "trainmeet.catalog-1.tick-change.TripStep": "pack" | "arrive" | "home";
+        /**
+         * SpotChange
+         * @description Var ställer du fordonet? Where a vehicle ticked in at the meet stands. Empty takes it
+         *     back.
+         */
+        "trainmeet.catalog-1.spot-change": {
+            /**
+             * Vehicle
+             * Format: uuid
+             */
+            vehicle: string;
+            /**
+             * Spot
+             * @default
+             */
+            spot: string;
+        } & {
+            [key: string]: unknown;
+        };
         /**
          * TripTap
          * @description A tag tapped in a step (CAT-176): Web NFC's serial number, a QR label's id or a simulated
@@ -4643,6 +4893,12 @@ export interface components {
              */
             at: string;
             by: components["schemas"]["trainmeet.catalog-1.trip-tapped.TickBy"];
+            /**
+             * Spot
+             * @description På plats: where the vehicle stands, in the owner's words, such as the station and the track. Empty when the owner left it out.
+             * @default
+             */
+            spot: string;
         } & {
             [key: string]: unknown;
         };
@@ -4827,6 +5083,11 @@ export interface components {
             place_name: string | null;
             /** @default null */
             lending: components["schemas"]["trainmeet.catalog-1.trip-tapped.Lending"] | null;
+            /**
+             * @description The meet it is out on, packed or at the meet. Only the owner sees it.
+             * @default null
+             */
+            trip: components["schemas"]["trainmeet.catalog-1.trip-tapped.VehicleTrip"] | null;
             /** @default null */
             evn: components["schemas"]["trainmeet.catalog-1.trip-tapped.EvnParts"] | null;
             /** Field Sources */
@@ -4985,6 +5246,38 @@ export interface components {
              * Format: date-time
              */
             linked_at: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * VehicleTrip
+         * @description The meet a packed vehicle, or one at the meet, is out on: the owner's own (CAT-72).
+         */
+        "trainmeet.catalog-1.trip-tapped.VehicleTrip": {
+            /**
+             * Meet
+             * Format: uuid
+             */
+            meet: string;
+            /** Name */
+            name: string;
+            /**
+             * Spot
+             * @description Where it stands, in the owner's words.
+             * @default
+             */
+            spot: string;
+            /**
+             * At
+             * Format: date-time
+             * @description When it was packed, or came to the layout.
+             */
+            at: string;
+            /**
+             * Tapped
+             * @description The tag was tapped, and not the row pressed.
+             */
+            tapped: boolean;
         } & {
             [key: string]: unknown;
         };
@@ -6766,6 +7059,13 @@ export interface components {
         "trainmeet.catalog-1.prototype-list": {
             /** Prototypes */
             prototypes: components["schemas"]["trainmeet.catalog-1.prototype-list.Prototype"][];
+            /**
+             * Counts
+             * @description How many of each kind the search finds, whichever kinds are chosen.
+             */
+            counts?: {
+                [key: string]: number;
+            };
             /**
              * Reviewer
              * @description The person is a reviewer and sees the review queue.
@@ -9937,6 +10237,35 @@ export interface operations {
             };
         };
     };
+    clubmates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.catalog-1.clubmate"][];
+                };
+            };
+            /** @description Catalog säger nej */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.catalog-1.problem"];
+                };
+            };
+        };
+    };
     unlinkTag: {
         parameters: {
             query?: {
@@ -10789,6 +11118,89 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["trainmeet.catalog-1.tick-change"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.catalog-1.trip"];
+                };
+            };
+            /** @description Catalog säger nej */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.catalog-1.problem"];
+                };
+            };
+            /** @description Catalog säger nej */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.catalog-1.problem"];
+                };
+            };
+            /** @description Catalog säger nej */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.catalog-1.problem"];
+                };
+            };
+            /** @description Catalog säger nej */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.catalog-1.problem"];
+                };
+            };
+            /** @description Catalog säger nej */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.catalog-1.problem"];
+                };
+            };
+            /** @description Catalog säger nej */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.catalog-1.problem"];
+                };
+            };
+        };
+    };
+    spot: {
+        parameters: {
+            query?: {
+                /** @description The owner's id, to work in a fleet shared with the person. */
+                fleet?: string;
+            };
+            header?: never;
+            path: {
+                meet: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["trainmeet.catalog-1.spot-change"];
             };
         };
         responses: {

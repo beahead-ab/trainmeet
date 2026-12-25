@@ -24,6 +24,19 @@ export function isIos(agent: string = typeof navigator === "undefined" ? "" : na
   return /iPhone|iPad|iPod/.test(agent) || (/Macintosh/.test(agent) && /Mobile/.test(agent));
 }
 
+type Permissions = { query(descriptor: { name: string }): Promise<{ state: string }> };
+
+/** Does the phone already let Catalog read NFC? Then the reading starts without a press. */
+export async function nfcAllowed(
+  permissions: Permissions | undefined = (globalThis as unknown as { navigator?: { permissions?: Permissions } }).navigator?.permissions,
+): Promise<boolean> {
+  try {
+    return (await permissions?.query({ name: "nfc" }))?.state === "granted";
+  } catch {
+    return false;
+  }
+}
+
 /** Read the serial number of the next tag, also of an empty one or one with another address. */
 export async function scan(onSerial: (serial: string) => void, signal: AbortSignal, onError: () => void): Promise<void> {
   const Reader = readerClass();

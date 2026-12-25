@@ -81,6 +81,7 @@ function search(change: Partial<PrototypeSearch> = {}): PrototypeSearch {
     searched_at: NOW,
     revision: null,
     prototype: null,
+    trip: null,
     refunded: false,
     existing: null,
     ...change,

@@ -4,7 +4,7 @@ import type { Session, Trip, TripRow, TripSummary, Vehicle } from "./api";
 import { Shell } from "./App";
 import type { Ctx } from "./common";
 import { text } from "./i18n";
-import { meetLine, MeetsView, rowLine, simulatedTags, TripView } from "./TripsPage";
+import { lastLine, meetDay, meetLine, MeetsView, rowLine, simulatedTags, tripCounts, TripView, usedSpots, type TripViewProps } from "./TripsPage";
 
 const ctx = (language: "sv" | "en" = "sv"): Ctx => ({ t: (key, vars) => text(language, key, vars), language });
 const NOW = "2026-11-15T12:00:00Z";
@@ -37,13 +37,14 @@ function vehicle(id: string, litt: string, number: string, change: Partial<Vehic
     notices: [],
     picture: null,
     prototype: null,
+    trip: null,
     created_at: NOW,
     updated_at: NOW,
     ...change,
   };
 }
 
-const tick = (step: "pack" | "arrive" | "home", by: "tap" | "press" = "tap") => ({ step, at: NOW, by });
+const tick = (step: "pack" | "arrive" | "home", by: "tap" | "press" = "tap", spot = "") => ({ step, at: NOW, by, spot });
 
 function row(v: Vehicle, ticks: ReturnType<typeof tick>[]): TripRow {
   return { vehicle: v, added_at: NOW, ticks, last: ticks[ticks.length - 1] ?? null, missing: !ticks.some((k) => k.step === "home") };
@@ -177,6 +178,79 @@ describe("tapping in the trip", () => {
     expect(html).toContain("Taggens adress eller serienummer");
     expect(html).toContain(">SIM-001 · Hbis 2253<");
     expect(html).not.toContain("Blippa för att packa");
+  });
+});
+
+describe("where the vehicle stands at the meet", () => {
+  const arrived = (spot: string) => trip([row(RC6, [tick("pack"), tick("arrive", "tap", spot)]), row(B7, [tick("pack")])], { step: "arrive" });
+
+  it("asks when a vehicle is ticked at På plats, with the places used before, and can be left out", () => {
+    const html = renderToStaticMarkup(
+      <TripView ctx={ctx()} trip={arrived("Spår 3")} step="arrive" error={null} reader="nfc" placing={{ vehicle: B7.id, title: "B7 5180", spot: "" }} />,
+    );
+    expect(html).toContain("Var ställer du B7 5180?");
+    expect(html).toContain(">Spår 3</button>");
+    expect(html).toContain(">Hoppa över</button>");
+    expect(renderToStaticMarkup(<TripView ctx={ctx()} trip={arrived("Spår 3")} step="arrive" error={null} reader="nfc" />)).not.toContain("Var ställer du");
+  });
+
+  it("knows the places used in the trip, the latest first and each once", () => {
+    const at = (vehicle: Vehicle, spot: string, when: string) => row(vehicle, [{ ...tick("arrive", "tap", spot), at: when }]);
+    const rows = [at(RC6, "Spår 3", "2026-11-15T10:00:00Z"), at(B7, "Depån", "2026-11-15T11:00:00Z"), at(HBIS, "Spår 3", "2026-11-15T12:00:00Z"), at(GBS, "", "2026-11-15T13:00:00Z")];
+    expect(usedSpots(trip(rows))).toEqual(["Spår 3", "Depån"]);
+  });
+
+  it("stands on the row, and where it was last seen when it is missing", () => {
+    expect(rowLine(ctx(), arrived("Spår 3").rows[0]!, "arrive")).toMatch(/^På banan · Spår 3 15 nov/);
+    expect(rowLine(ctx(), arrived("").rows[0]!, "arrive")).toMatch(/^På banan · 15 nov/);
+    expect(lastLine(ctx(), arrived("Spår 3").rows[0]!)).toMatch(/^Senast blippad på Spår 3 15 nov/);
+    expect(lastLine(ctx(), row(RC6, [tick("arrive", "press", "Spår 3")]))).toMatch(/^Senast bockad på Spår 3 15 nov/);
+  });
+});
+
+describe("the meet on the computer", () => {
+  const rows = [row(RC6, [tick("pack"), tick("arrive", "tap", "Spår 3")]), row(B7, [tick("pack")]), row(HBIS, [])];
+  const wide = (change: Partial<Trip> = {}, extra: Partial<TripViewProps> = {}) =>
+    renderToStaticMarkup(<TripView ctx={ctx()} trip={trip(rows, change)} step="arrive" error={null} reader="none" wide {...extra} />);
+
+  it("has all three steps in one table, each cell a tick to press", () => {
+    const html = wide();
+    expect(html).toMatch(/<h1>Höstträffen<\/h1>/);
+    expect(html).toContain("Träffen · 13 november");
+    for (const head of ["1 · Packa", "2 · På plats", "3 · Hem"]) expect(html).toContain(`<th scope="col">${head}</th>`);
+    expect(html).toMatch(/aria-pressed="true"[^>]*><span class="cat-dold">Rc6 1340: <\/span><span class="cat-bock" aria-hidden="true"><\/span><span>Packad<\/span>/);
+    expect(html).toMatch(/På banan<span class="cat-under"> · Spår 3 15 nov/);
+    expect(html).toMatch(/aria-pressed="false"[^>]*><span class="cat-dold">B7 5180: <\/span><span class="cat-bock" aria-hidden="true"><\/span><span>I lådan<\/span>/);
+    expect(html).toContain('aria-label="Rc6 1340: ändra var"');
+  });
+
+  it("counts the vehicles that go, on the layout, in the box and missing", () => {
+    expect(tripCounts(trip(rows))).toEqual({ all: 3, layout: 1, box: 1, missing: 0 });
+    expect(wide()).toContain("Ett fordon står på banan och ett ligger kvar i lådan.");
+    // On the way home: what is not back in its box is missing.
+    const homeward = trip([row(RC6, [tick("pack"), tick("arrive"), tick("home")]), row(GBS, [tick("pack"), tick("arrive")])], { step: "home" });
+    expect(tripCounts(homeward)).toEqual({ all: 2, layout: 1, box: 1, missing: 1 });
+    expect(renderToStaticMarkup(<TripView ctx={ctx()} trip={homeward} step="home" error={null} reader="none" wide />)).toContain("Saknas · 1 fordon");
+  });
+
+  it("explains itself and lists the earlier meets beside the table", () => {
+    const spring: TripSummary = { id: "v", name: "Vårträffen", date: "2026-05-09", archived_at: NOW, created_at: NOW, template_of: null, vehicles: 6, done: { pack: 6, arrive: 6, home: 6 }, step: "home" };
+    const html = wide({}, { meets: [spring] });
+    expect(html).toContain("Så fungerar det");
+    expect(html).toContain("Tidigare träffar");
+    expect(html).toContain("9 maj · 6 fordon · alla kom hem");
+    expect(html).toContain(">Ny träff</button>");
+  });
+});
+
+describe("how far away the meet is", () => {
+  it("counts the days until it, and then shows the date", () => {
+    const now = new Date("2026-11-11T20:00:00");
+    expect(meetDay(ctx(), "2026-11-13", now)).toBe("om 2 dagar");
+    expect(meetDay(ctx(), "2026-11-12", now)).toBe("i morgon");
+    expect(meetDay(ctx(), "2026-11-11", now)).toBe("i dag");
+    expect(meetDay(ctx(), "2026-11-10", now)).toBe("10 november");
+    expect(meetDay(ctx(), "2027-01-16", now)).toBe("16 januari");
   });
 });
 

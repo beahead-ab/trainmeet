@@ -223,14 +223,17 @@ class Prototypes:
 
     # --- The catalog (CAT-173) -----------------------------------------------------------------
 
+    _SHOWN: Final = (
+        "FROM prototype p JOIN prototype_revision r ON r.prototype_id = p.id "
+        "AND r.number = coalesce(p.current_revision, 1) "
+    )
     _PROTOTYPE: Final = (
         "SELECT p.id, p.status, p.current_revision, p.created_at, r.name, r.kind, r.profile, "
         "r.fields, r.source_kind, r.source, r.reviewed_at, r.created_by, r.evidence, "
         "(SELECT count(*) FROM vehicle v WHERE v.prototype_id = p.id) AS vehicles, "
         "(SELECT count(*) FROM prototype_revision w WHERE w.prototype_id = p.id "
         "AND w.review = 'proposed' AND (w.created_by = %(person)s OR %(reviewer)s)) AS waiting "
-        "FROM prototype p JOIN prototype_revision r ON r.prototype_id = p.id "
-        "AND r.number = coalesce(p.current_revision, 1) "
+        + _SHOWN
     )
 
     @staticmethod
@@ -267,6 +270,8 @@ class Prototypes:
             )
             args["q"] = _like(text)
             args["squeezed"] = _like(squeezed(text))
+        # The filter buttons say how many each kind has, whichever kind is chosen.
+        any_kind = "WHERE " + " AND ".join(where)
         if kinds:
             where.append("r.kind = ANY(%(kinds)s)")
             args["kinds"] = [kind.value for kind in kinds]
@@ -274,6 +279,10 @@ class Prototypes:
             rows = conn.execute(
                 self._PROTOTYPE + "WHERE " + " AND ".join(where) + " "
                 "ORDER BY lower(r.name), p.created_at LIMIT %(most)s",
+                args,
+            ).fetchall()
+            counted = conn.execute(
+                "SELECT r.kind, count(*) AS n " + self._SHOWN + any_kind + " GROUP BY r.kind",
                 args,
             ).fetchall()
             waiting = (
@@ -285,6 +294,7 @@ class Prototypes:
             )
         return PrototypeList(
             prototypes=[self._prototype(row) for row in rows],
+            counts={VehicleKind(row["kind"]): int(row["n"]) for row in counted},
             reviewer=reviewer,
             to_review=int(waiting["n"]) if waiting else 0,
         )

@@ -58,7 +58,7 @@ const TITLES: Record<Page, TextKey> = {
   newPhoto: "photoTitle",
   newBatch: "batchTitle",
   batch: "batchTitle",
-  labels: "labelsTitle",
+  labels: "labelsCrumb",
   importFiles: "importTitle",
   vehicle: "cardEyebrow",
   editVehicle: "edit",
@@ -296,6 +296,7 @@ function PageContent(props: ShellProps & { t: T; account: Account | null }) {
     shareUrl: props.working ? (other?.share_url ?? null) : (props.session?.share_url ?? null),
     workIn: props.onWorkIn,
     fleets: props.fleets,
+    tokens: props.session?.tokens ?? null,
     tokensUrl: props.session?.tokens_url ?? null,
   };
   const fleetPages: Page[] = ["newVehicle", "newPhoto", "newBatch", "batch", "labels", "importFiles", "vehicle", "editVehicle", "lend", "places", "meets", "meet"];

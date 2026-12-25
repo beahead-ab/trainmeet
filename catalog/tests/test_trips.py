@@ -200,6 +200,58 @@ def test_the_whole_trip_with_one_vehicle_missing_at_home(
     assert state(owner, gbs) == ("at_meet", "Låda 3")
 
 
+def test_the_owner_says_where_the_vehicle_stands_at_the_meet(
+    owner: TestClient, other: TestClient
+) -> None:
+    """The phone asks where the vehicle stands when it is tapped in at the meet; it may be left
+    out. The card shows the meet and where, until the vehicle is home."""
+    hbis, gbs = vehicle(owner, HBIS), vehicle(owner, GBS)
+    uid = tagged(owner, hbis)
+    meet = new_meet(owner)
+    pack_list(owner, meet, hbis, gbs)
+
+    def stands(car: dict[str, Any], spot: str, client: TestClient = owner) -> Any:
+        return client.post(
+            f"{API}/meets/{meet['id']}/spot", json={"vehicle": car["id"], "spot": spot}
+        )
+
+    def trip_of(car: dict[str, Any]) -> Any:
+        return owner.get(f"{API}/vehicles/{car['id']}").json()["trip"]
+
+    assert trip_of(hbis) is None
+    assert press(owner, meet, hbis, "pack").status_code == 200
+    packed = trip_of(hbis)
+    assert (packed["meet"], packed["name"], packed["spot"]) == (meet["id"], "Höstträffen", "")
+    assert packed["tapped"] is False
+    # Not on the layout yet: nothing to say.
+    assert problem(stands(hbis, "Särö")) == (404, "not_found")
+
+    assert tap(owner, meet, uid, "arrive").status_code == 200
+    said = stands(hbis, "  Charlottendal, spår 3 ")
+    assert said.status_code == 200, said.text
+    ticks = row(said.json(), hbis)["ticks"]
+    assert [(t["step"], t["spot"]) for t in ticks] == [
+        ("pack", ""),
+        ("arrive", "Charlottendal, spår 3"),
+    ]
+    assert row(said.json(), hbis)["last"]["spot"] == "Charlottendal, spår 3"
+    seen = trip_of(hbis)
+    assert (seen["spot"], seen["tapped"]) == ("Charlottendal, spår 3", True)
+    assert seen["at"] == ticks[1]["at"]
+    listed = owner.get(f"{API}/vehicles").json()["vehicles"]
+    assert {v["litt"]: v["trip"] and v["trip"]["spot"] for v in listed} == {
+        "Hbis": "Charlottendal, spår 3",
+        "Gbs": None,
+    }
+    # Taken back, too long, and someone else's.
+    assert row(stands(hbis, "").json(), hbis)["ticks"][1]["spot"] == ""
+    assert stands(hbis, "x" * 81).status_code == 422
+    assert problem(stands(hbis, "Särö", other)) == (404, "not_found")
+    # Home again: the card says nothing about the meet.
+    assert press(owner, meet, hbis, "home").status_code == 200
+    assert trip_of(hbis) is None
+
+
 def test_a_double_tap_ticks_once(owner: TestClient) -> None:
     hbis = vehicle(owner, HBIS)
     uid = tagged(owner, hbis)
