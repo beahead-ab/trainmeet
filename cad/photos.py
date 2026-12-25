@@ -40,7 +40,7 @@ import logging
 import math
 import threading
 import uuid
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final
@@ -266,6 +266,8 @@ class Photos:
         self.modules = modules
         self._wake = threading.Event()
         self._last_sweep = datetime.min.replace(tzinfo=UTC)
+        self.swept: Callable[[], None] | None = None
+        """What else is tidied after a sweep: the rows of removed accounts (cad/accounts.py)."""
 
     # --- Rights, the consent and the price -------------------------------------------------------
 
@@ -1127,6 +1129,8 @@ class Photos:
                 busy = self.work_once()
                 if _now() - self._last_sweep > SWEEP_EVERY:
                     self.sweep()
+                    if self.swept is not None:
+                        self.swept()
             except Exception as error:  # the database or the store, for a moment
                 LOGGER.warning("Fotokön stannade en stund: %s", type(error).__name__)
                 busy = False

@@ -298,7 +298,7 @@ def create_app(
         if key := os.environ.get("TRAINMEET_ACCOUNT_KEY", "").strip():
             if len(key) < 32:
                 raise ValueError("TRAINMEET_ACCOUNT_KEY är för kort.")
-            app.include_router(account.router(login, running, preview, key))
+            app.include_router(account.router(login, running, preview, stations, key))
         # Stationspaketen (SYNK-30, TKL18): the owner is the one TKL's token from ID names.
         owners = IdOwners(with_id)
         app.state.owners = owners

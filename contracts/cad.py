@@ -33,6 +33,8 @@ Addresses:
     POST   /api/cad/1/modules/{module}/approve              ModuleApproval -> Module
     PUT    /api/cad/1/modules/{module}/visibility           VisibilityChange -> Module
     DELETE /api/cad/1/modules/{module}                      ModuleRemoved; soft, history stays
+    GET    /api/cad/1/id/export?person=                     CadExport; only TrainMeet ID (KONTO-31)
+    POST   /api/cad/1/id/removed                            OwnersRemoved -> RemovedCount; only ID
     POST   /api/cad/1/modules/{module}/drawing              DrawingEdit -> DrawingView
     POST   /api/cad/1/modules/{module}/drawing/save         DrawingEdit -> Module, a new version
     POST   /api/cad/1/modules/{module}/drawing/approve      DrawingEdit -> Module, approved
@@ -2724,6 +2726,53 @@ class AssemblyChange(Contract):
 
 class AssemblyRemoved(Contract):
     id: UUID
+
+
+# --- A removed account (KONTO-31, ID7, ID13) ------------------------------------------------
+#
+# Only TrainMeet ID's own API calls these two, with a token for its client.
+
+
+class ExportedModule(ModuleBrief):
+    """A module in the person's file: the newest version, as geometry (CAD-08)."""
+
+    positions: list[Gable] = Field(description="The gables with their tracks' places, in mm.")
+    versions: int = Field(ge=1)
+    approved_version: int | None = Field(default=None, ge=1)
+    photos: int = Field(ge=0, description="Measuring images CAD has. They are not in the file.")
+    created_at: datetime
+
+
+class ExportedAssembly(Contract):
+    id: UUID
+    name: Name
+    scale: Scale
+    modules: list[PlacedModule]
+    joints: list[Joint]
+    created_at: datetime
+    changed_at: datetime
+
+
+class CadExport(Contract):
+    """What CAD holds for the person, for the file they fetch in TrainMeet ID before removing
+    the account. The photos, the DXF and the drawings are fetched in CAD."""
+
+    owner: UUID
+    modules: list[ExportedModule] = Field(default_factory=list)
+    assemblies: list[ExportedAssembly] = Field(default_factory=list)
+    anyrail_files: list[Text] = Field(
+        default_factory=list, description="The names of the AnyRail files the person has read in."
+    )
+
+
+class OwnersRemoved(Contract):
+    """These owners are gone: a removed account, and the clubs that went with it (ID13)."""
+
+    owners: Annotated[list[UUID], Field(min_length=1, max_length=50)]
+
+
+class RemovedCount(Contract):
+    removed: int = Field(ge=0, description="How many of the owners CAD had something of.")
 
 
 class StudioSourceKind(StrEnum):
