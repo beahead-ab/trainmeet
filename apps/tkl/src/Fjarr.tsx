@@ -20,7 +20,7 @@
 // counter yet, and reading it keeps the one who remote-controls heard (FR28). Every button sends a station
 // command; Hubben's answer and the stations' reports are what the screen shows (FR13).
 import { BottomNav, commandId, Header, type NavItem } from "@trainmeet/design";
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { api, Problem, type Action, type CallHere, type Clearance, type Connection, type FoundHub, type State, type View } from "./api";
 import { usePlaceView } from "./usePlaceView";
 import { useConnection } from "./useConnection";
@@ -421,6 +421,22 @@ export function FjarrSida({ part, onProblem: given }: { part: "bild" | "klarerin
   const [askingLocal, setAskingLocal] = useState<{ place: string; code: string } | null>(null);
   const heardRings = useRef<Set<string> | null>(null);
   const screen = typeof location === "undefined" ? 1 : screenNumber(location.search);
+  const pictureId = useId();
+  const zoomButton = useRef<HTMLButtonElement>(null);
+  const [zoom, setZoom] = useState(false);
+  const picturePane = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    // Open at the selected route or a station we control. Do not pan back on each poll.
+    const pane = picturePane.current;
+    if (!zoom || !pane) return;
+    const here = pane.querySelector(".fj-blink")?.closest(".fj-station")
+      ?? pane.querySelector('.fj-station[data-mine="ja"]');
+    if (!here) return;
+    const target = here.getBoundingClientRect();
+    const frame = pane.getBoundingClientRect();
+    pane.scrollLeft += target.left + target.width / 2 - (frame.left + frame.width / 2);
+    pane.scrollTop += target.top + target.height / 2 - (frame.top + frame.height / 2);
+  }, [zoom]);
   const [view, setView] = useState<ScreenView>(readFjarrScreen(screen, storage()));
   // The fjärrtågklarerare's Stream Deck (#36 del d, SD37), on the screen as in Ställverket.
   const [deckOpen, setDeckOpen] = useState(() => readDeck(screen, storage(), REMOTE_ROLE).open);
@@ -668,6 +684,9 @@ export function FjarrSida({ part, onProblem: given }: { part: "bild" | "klarerin
             </button>
           ))}
         </div>
+        <button type="button" ref={zoomButton} aria-controls={pictureId} onClick={() => setZoom(!zoom)}>
+          {zoom ? t("Visa hela panelen") : t("Förstora panelen")}
+        </button>
         <button
           type="button"
           aria-pressed={deckOpen}
@@ -685,7 +704,21 @@ export function FjarrSida({ part, onProblem: given }: { part: "bild" | "klarerin
           {t("{v} Bilden är den senaste TKL fick{v2}.", { v: fjarr.message ?? t("Ingen kontakt med hubben."), v2: fjarr.heard ? ` ${new Date(fjarr.heard).toLocaleTimeString(LOCALE)}` : "" })}
         </p>
       ) : null}
-      <div className="fj-bild">
+      <div
+        id={pictureId}
+        ref={picturePane}
+        className={zoom ? "fj-bild fj-forstorad" : "fj-bild"}
+        style={zoom ? { "--fj-bredd": `${drawn.width * 1.75}rem` } as CSSProperties : undefined}
+        role={zoom ? "region" : undefined}
+        aria-label={zoom ? t("Fjärrbilden") : undefined}
+        tabIndex={zoom ? 0 : undefined}
+        onKeyDown={(event) => {
+          if (zoom && event.key === "Escape") {
+            setZoom(false);
+            zoomButton.current?.focus();
+          }
+        }}
+      >
         <FjarrbildView drawn={drawn} onHit={hit} onCode={(place, code, on, local) => void switchCode(place, code, on, local)} stale={fjarr.stale ?? false} />
       </div>
       <Automatknappar drawn={drawn} busy={busy} onCode={(place, code, on, local) => void switchCode(place, code, on, local)} />

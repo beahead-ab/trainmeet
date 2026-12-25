@@ -42,6 +42,15 @@ main.tkl.fjarr-sida {
   border: 1px solid #2a2d30;
   padding: 6px;
 }
+/* Panning stays within the picture. Keep the codes, offers and route buttons in view. */
+.fj-bild.fj-forstorad {
+  overflow: auto;
+  max-height: 65vh;
+}
+.fj-forstorad svg.fjarrbild {
+  min-width: max(150%, var(--fj-bredd));
+  max-height: none;
+}
 svg.fjarrbild {
   display: block;
   width: 100%;
