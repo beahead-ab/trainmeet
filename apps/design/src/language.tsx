@@ -57,7 +57,7 @@ export function LanguageChoice({ compact, className = "tm-knapp" }: { compact?: 
   const next = useLanguage() === "sv" ? "en" : "sv";
   const label = next === "en" ? "Change the language to English" : "Byt språk till svenska";
   return (
-    <button type="button" className={className} lang={next} aria-label={label}
+    <button type="button" className={className} lang={next} aria-label={compact ? `${next.toUpperCase()} · ${label}` : label}
       title={label} onClick={() => chooseLanguage(next)}>
       {compact ? next.toUpperCase() : next === "en" ? "English" : "Svenska"}
     </button>

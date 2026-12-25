@@ -38,6 +38,7 @@ it("works in private mode and names the new language in that language", () => {
   initLanguage();
   expect(language()).toBe("en");
   expect(renderToStaticMarkup(<LanguageChoice compact />)).toContain('lang="sv"');
+  expect(renderToStaticMarkup(<LanguageChoice compact />)).toContain('aria-label="SV · Byt språk till svenska"');
   chooseLanguage("sv");
   expect(renderToStaticMarkup(<LanguageChoice />)).toContain(">English<");
   expect(locale()).toBe("sv-SE");
