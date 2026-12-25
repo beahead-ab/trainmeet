@@ -461,6 +461,15 @@ jobs:
           PROV_BILDER: ${{ runner.temp }}/planering-data
         run: node --import ./apps/design/e2e/wcag.mjs apps/planering/e2e/stationsforslag.mjs
 
+      - name: Planering, Trafikledningen och skärmarna på engelska (ST10)
+        timeout-minutes: 4
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          PROV_ADRESS: http://127.0.0.1:8080
+          PROV_PIN: "482915"
+          PROV_BILDER: ${{ runner.temp }}/planering-data
+        run: node --import ./apps/design/e2e/wcag.mjs apps/hubben/e2e/engelska.mjs
+
       - name: Bilder av Data
         if: always()
         uses: actions/upload-artifact@v6

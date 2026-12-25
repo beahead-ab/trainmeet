@@ -1,4 +1,4 @@
-import { DRIFT_TABS, hub, Sidhuvud, useHub } from "@trainmeet/hubben";
+import { DRIFT_TABS, hub, Sidhuvud, tabLabel, useHub } from "@trainmeet/hubben";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type AiService, type AiServiceChange, type ClockControl, type NewDay, type TakeOver } from "./api";
 import type { DriftChange } from "./changes";
@@ -11,7 +11,8 @@ import { LoggPage } from "./Logg";
 import { NuPage } from "./Nu";
 import { SwitchPanel } from "./SwitchPanel";
 import { ProvbananPage } from "./Provbanan";
-import { DeltagarePage, languageOf, TEXT } from "./Deltagare";
+import { DeltagarePage, TEXT } from "./Deltagare";
+import { LANGUAGE, t } from "./i18n";
 import { ForarePage } from "./Forare";
 import { StartPage } from "./StartPage";
 
@@ -102,7 +103,7 @@ export function App() {
     };
   }, [page, readInfo]);
   const logDenied = useCallback((exporting: boolean) => {
-    say((exporting ? "Exporten avbröts. " : "") + "Du har inte längre tillgång till loggen.");
+    say(exporting ? t("Exporten avbröts. Du har inte längre tillgång till loggen.") : t("Du har inte längre tillgång till loggen."));
     void readInfo();
   }, [say, readInfo]);
 
@@ -135,23 +136,23 @@ export function App() {
   }, [owner, page, readAi]);
   const onAi = async (change: AiServiceChange) => {
     const kept = await act(() => hub.connectAi(change));
-    if (kept) say("AI-tjänsten är inkopplad. Modellen läste provbilden.");
+    if (kept) say(t("AI-tjänsten är inkopplad. Modellen läste provbilden."));
     await readAi();
     return kept;
   };
   const onRename = async (name: string) => {
     const kept = await act(() => hub.rename(name));
-    if (kept) say(`Hubben heter nu ${name}.`);
+    if (kept) say(t("Hubben heter nu {name}.", { name }));
     await readInfo();
     return kept;
   };
   const onPin = async (pin: string, newPin: string) => {
     const changed = await act(() => hub.changePin(pin, newPin));
-    if (changed) say("PIN-koden är bytt. Alla andra inloggningar har slutat gälla.");
+    if (changed) say(t("PIN-koden är bytt. Alla andra inloggningar har slutat gälla."));
     return changed;
   };
   const onAiOff = async () => {
-    if (await act(() => hub.disconnectAi())) say("AI-tjänsten är bortkopplad, och nyckeln är borta ur hubben.");
+    if (await act(() => hub.disconnectAi())) say(t("AI-tjänsten är bortkopplad, och nyckeln är borta ur hubben."));
     await readAi();
   };
 
@@ -207,24 +208,22 @@ export function App() {
     navigate("/");
   };
 
-  const bottom = isDrift(page) ? { label: "Drift", items: DRIFT_TABS.map(([label, href]) => ({ label, href, current: href === ADDRESS[page] })) } : undefined;
+  const bottom = isDrift(page) ? { label: t("Drift"), items: DRIFT_TABS.map(([label, href]) => ({ label: tabLabel(label), href, current: href === ADDRESS[page] })) } : undefined;
   const participant = page === "deltagare" || (page === "start" && info?.set_up && !info.logged_in);
-  const language = participant ? languageOf(navigator.languages ?? [navigator.language]) : undefined;
-  const byLeader = page === "nu" && !!now?.leader;
+    const byLeader = page === "nu" && !!now?.leader;
   const notice = <p id="message" className="meddelande" role="alert">{hubState.message}</p>;
 
   return (
     <>
       <Sidhuvud {...hubState.header({ current: ADDRESS[page], navigate, bottom })} archive={page === "logg" && archived}
         firstStart={page === "start" && info?.set_up === false}
-        language={language} clockMessages={language && TEXT[language]} showLogin={participant ? () => showLogin.current?.() : undefined} />
+        clockMessages={participant ? TEXT[LANGUAGE] : undefined} showLogin={participant ? () => showLogin.current?.() : undefined} />
       <main key={page === "forare" ? JSON.stringify([admin, owner, info?.meet_role]) : undefined} id="innehall" className={MAIN[participant ? "deltagare" : page] ?? "drift"}>
         {/* Deltagarna (DELT-01, S1): what everyone sees without logging in, on / and on /deltagare. */}
         {participant && (
           <DeltagarePage
             showLogin={showLogin}
             now={now}
-            language={language}
             elapsedMs={hubState.elapsedMs}
             nowStatus={hubState.nowStatus}
             message={hubState.message}
@@ -303,7 +302,7 @@ export function App() {
         )}
         {page === "provbanan" && <ProvbananPage />}
         {page === "installningar" && (
-          <SettingsPage admin={admin && !settings.denied} owner={owner} now={now} hubName={info?.name ?? "Hubben"} version={hubState.version} meetScope={settings.scope} automation={automation} onAutomation={settings.onAutomation} onDay={settings.onDay} phones={settings.phones} onPhones={settings.onPhones} ai={ai} onAi={onAi} onAiOff={() => void onAiOff()} onRename={onRename} onPin={onPin} />
+          <SettingsPage admin={admin && !settings.denied} owner={owner} now={now} hubName={info?.name ?? t("Hubben")} version={hubState.version} meetScope={settings.scope} automation={automation} onAutomation={settings.onAutomation} onDay={settings.onDay} phones={settings.phones} onPhones={settings.onPhones} ai={ai} onAi={onAi} onAiOff={() => void onAiOff()} onRename={onRename} onPin={onPin} />
         )}
         {!byLeader && (isDrift(page) || page === "installningar") && notice}
       </main>

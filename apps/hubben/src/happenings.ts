@@ -1,6 +1,7 @@
 import type { Now } from "./api";
 import type { Package } from "./andringar";
 import { currentLegs, minutesInWindow, minutesOf, type Leg, type Traffic } from "./bana";
+import { LANGUAGE } from "./i18n";
 
 // The next things that happen on the whole line, and the numbers above the line: the same on the
 // screens' Översikt (SKARM-18) and on the participant page (DELT-01), in the page's language.
@@ -45,7 +46,7 @@ export const ENGLISH: Words = {
 
 /** The next things that happen, from now on: departures, the trains that wait for an answer,
  * arrivals of those on the line and automatic stabling at their final stop. */
-export function nextHappenings(seen: Now, names: Map<string, string>, count = 4, words: Words = SWEDISH, pkg?: Package | null): Happening[] {
+export function nextHappenings(seen: Now, names: Map<string, string>, count = 4, words: Words = LANGUAGE === "en" ? ENGLISH : SWEDISH, pkg?: Package | null): Happening[] {
   const until = minutesInWindow(seen.clock, pkg, -10, 180);
   const name = (id: string) => names.get(id) ?? id;
   const found: Happening[] = [];
@@ -76,7 +77,7 @@ export function nextHappenings(seen: Now, names: Map<string, string>, count = 4,
 }
 
 /** The four numbers along the top. */
-export function numbers(traffic: Traffic, words: Words = SWEDISH): [number, string][] {
+export function numbers(traffic: Traffic, words: Words = LANGUAGE === "en" ? ENGLISH : SWEDISH): [number, string][] {
   const inside = [...traffic.tracks.values()].flatMap((tracks) => [...tracks.values()].flat()).filter((entry) => entry.state !== "coming").length + [...traffic.yards.values()].reduce((sum, count) => sum + count, 0);
   return [
     [traffic.online.length, words.numbers[0](traffic.online.length)],

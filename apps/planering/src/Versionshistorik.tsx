@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { publicationOf } from "@trainmeet/hubben";
 import { planning, type Version } from "./api";
+import { t } from "./i18n";
 
 type Details = NonNullable<Version["publication"]>;
 type Report = { meet_id: string; version: number; leader: NonNullable<Version["reported_by"]>; withdrawn: boolean };
@@ -83,12 +84,12 @@ export function usePublications(
 export function VersionDetails({ version, info }: { version: Version; info?: Details }) {
   return (
     <details className="versionshistorik">
-      <summary>{info?.change_note ? "Vad har ändrats?" : "Kontroll"}</summary>
+      <summary>{info?.change_note ? t("Vad har ändrats?") : t("Kontroll")}</summary>
       {info?.change_note && <p>{info.change_note}</p>}
       <dl>
-        <dt>Konflikter</dt><dd>{version.conflicts ?? 0}</dd>
-        <dt>Iakttagelser</dt><dd>{version.observations ?? 0}</dd>
-        <dt>Kontrollsumma</dt><dd className="kod" title={version.checksum}>{version.checksum.slice(0, 12)}</dd>
+        <dt>{t("Konflikter")}</dt><dd>{version.conflicts ?? 0}</dd>
+        <dt>{t("Iakttagelser")}</dt><dd>{version.observations ?? 0}</dd>
+        <dt>{t("Kontrollsumma")}</dt><dd className="kod" title={version.checksum}>{version.checksum.slice(0, 12)}</dd>
       </dl>
     </details>
   );

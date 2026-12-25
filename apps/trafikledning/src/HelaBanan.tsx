@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Banoversikt, DeladeSpar, clockText, ENGLISH, lineStrip, numbers, SWEDISH, type DriverIcons, type Now, type Package, type Traffic } from "@trainmeet/hubben";
+import { LANGUAGE } from "@trainmeet/design";
 import { closeUp, panBy } from "./narbild";
 
 type Props = {
@@ -32,7 +33,7 @@ function Open(props: Props) {
   );
 }
 
-function MapDialog({ now, pkg, drivers, traffic, elapsedMs, stale, language = "sv", close }: Props & { close: () => void }) {
+function MapDialog({ now, pkg, drivers, traffic, elapsedMs, stale, language = LANGUAGE, close }: Props & { close: () => void }) {
   const en = language === "en";
   const title = en ? "Track layout" : "Banöversikt";
   const lost = stale || now.external_clock?.available === false;

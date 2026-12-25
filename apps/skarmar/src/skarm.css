@@ -119,6 +119,16 @@ body {
   outline: 3px solid var(--text);
   outline-offset: 3px;
 }
+.anslut .tm-sprak {
+  min-height: 44px;
+  padding: 0 0.6em;
+  border: 0;
+  background: none;
+  color: var(--mute);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .anslut label {
   min-width: 0;
   font-size: 0.875em;
@@ -284,6 +294,10 @@ main:has(> .las-rad) > :is(.anslut, .vantar) {
 :is(.anslut, .vantar) + .las-rad p {
   flex: 1 1 16em;
 }
+/* The unlocked controls have the choice of language themselves. */
+main:has(> .las-rad) .anslut .tm-sprak {
+  display: none;
+}
 @media (max-height: 600px) {
   main:has(> .las-rad) .anslut {
     gap: 8px;
@@ -297,6 +311,9 @@ main:has(> .las-rad) > :is(.anslut, .vantar) {
   /* Leave room for the reply above the unlocked controls. */
   main:has(> .las-rad) .anslut {
     padding-block: 8px;
+  }
+  :is(.anslut, .vantar) + .las-rad {
+    padding-block: 4px;
   }
 }
 
