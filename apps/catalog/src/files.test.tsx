@@ -60,6 +60,7 @@ function vehicle(n: number, change: Partial<Vehicle> = {}): Vehicle {
     notices: [],
     picture: null,
     prototype: null,
+    trip: null,
     created_at: NOW,
     updated_at: NOW,
     ...change,
@@ -105,12 +106,36 @@ describe("the QR label sheet (CAT-184)", () => {
     const html = renderToStaticMarkup(<LabelSheet t={ctx().t} vehicles={[gbs, hbis]} size="small" />);
     expect(html).toContain('class="cat-ark cat-ark-small"');
     expect(html).toContain(`<img src="/api/catalog/1/tags/${label(1).uid}/qr.svg" alt="QR-kod för ${label(1).address}"/>`);
-    expect(html).toContain("<figcaption>Gbs 21 74 150 3 081</figcaption>");
+    expect(html).toContain("<figcaption>Gbs 3081</figcaption>");
     // Hbis has no label yet: it gets one when the sheet is printed.
     expect(html).toContain('aria-label="Ny etikett"');
     expect(html).toContain("<figcaption>Hbis 2253</figcaption>");
     expect(renderToStaticMarkup(<LabelSheet t={ctx().t} vehicles={[gbs]} size="large" />)).toContain("cat-ark-large");
     expect(labelText({ litt: "", number: "3087" })).toBe("3087");
+  });
+
+  it("prints the owner's mark in a row of its own, when the owner has one", () => {
+    const html = renderToStaticMarkup(<LabelSheet t={ctx().t} vehicles={[gbs]} size="small" mark="PA · Västby MJK" />);
+    expect(html).toContain('<figcaption>Gbs 3081<span class="cat-agarmarke">PA · Västby MJK</span></figcaption>');
+  });
+
+  it("prints labels itself, and shows the way to the card app one vehicle at a time (CAT-185)", () => {
+    const view = (chosen: Set<string>, card: string | null = null) =>
+      renderToStaticMarkup(<LabelsView ctx={ctx()} vehicles={[gbs, hbis, draft]} chosen={chosen} size="small" renew={false} card={card} />);
+    const html = view(new Set([ID(2)]));
+    expect(html).toContain("<h1>Etiketter här, kort i kortappen</h1>");
+    expect(html).toContain("Vagn- och lokkort");
+    // The first chosen vehicle is the card's, until another is chosen. A draft has no card.
+    expect(html).toContain(`href="/api/catalog/1/vehicles/${ID(2)}/tellurian"`);
+    expect(view(new Set([ID(2)]), ID(1))).toContain(`href="/api/catalog/1/vehicles/${ID(1)}/tellurian"`);
+    expect(html).not.toContain(`<option value="${ID(3)}"`);
+    for (const step of ["Välj fordonet", "Hämta filen", "Öppna kortappen"]) expect(html).toContain(`<h3>${step}</h3>`);
+  });
+
+  it("folds the list of vehicles away once some are chosen", () => {
+    const view = (chosen: Set<string>) => renderToStaticMarkup(<LabelsView ctx={ctx()} vehicles={[gbs, hbis, draft]} chosen={chosen} size="small" renew={false} startOpen={chosen.size === 0} />);
+    expect(view(new Set([ID(1)]))).toContain('<details class="cat-vik"><summary>Välj fordon · 1 av 2</summary>');
+    expect(view(new Set())).toContain('<details class="cat-vik" open=""><summary>Välj fordon · 0 av 2</summary>');
   });
 
   it("offers a small and a large label, and says how many fit an A4 sheet", () => {
@@ -169,7 +194,7 @@ describe("the QR label sheet (CAT-184)", () => {
     const list: VehicleList = { vehicles: [gbs], counts: { home: 1, packed: 0, at_meet: 0, lent: 0 }, total: 1 };
     const view = (c: Ctx, selected = new Map<string, Vehicle>()) =>
       renderToStaticMarkup(<VehiclesView ctx={c} account={account} list={list} q="" state={null} group="all" selected={selected} error={null} />);
-    expect(view(ctx())).toContain('<a class="tm-knapp" href="/fordon/etiketter">Skriv ut QR-etiketter</a>');
+    expect(view(ctx())).toContain('<a class="tm-knapp" href="/fordon/etiketter">Skriv ut</a>');
     expect(view(ctx(), new Map([[ID(1), gbs]]))).toContain(`href="/fordon/etiketter?fordon=${ID(1)}">Skriv ut etikett för 1 valt fordon</a>`);
     expect(view(editor)).not.toContain("/fordon/etiketter");
     const card = renderToStaticMarkup(<TagSection ctx={ctx()} vehicle={gbs} pending={null} />);
@@ -195,7 +220,7 @@ describe("Tellurian's format (CAT-185, CAT-186)", () => {
     expect(tellurianHref(ID(1))).toBe(`/api/catalog/1/vehicles/${ID(1)}/tellurian?fleet=2c4f6a8b-0000-4000-8000-000000000001`);
     workIn(null);
     const card = (c: Ctx) => renderToStaticMarkup(<CardView ctx={c} vehicle={vehicle(1)} events={[]} error={null} />);
-    expect(card(ctx())).toContain(`<a class="tm-knapp" href="/api/catalog/1/vehicles/${ID(1)}/tellurian" download="">Exportera till Tellurian</a>`);
+    expect(card(ctx())).toContain(`<a class="tm-knapp" href="/api/catalog/1/vehicles/${ID(1)}/tellurian" download="">Kort i kortappen</a>`);
     expect(card(editor)).not.toContain("/tellurian");
     expect(card(viewer)).not.toContain("/tellurian");
   });
@@ -205,7 +230,7 @@ describe("Tellurian's format (CAT-185, CAT-186)", () => {
     expect(tabOf("importFiles")).toBe("vehicles");
     const list: VehicleList = { vehicles: [], counts: { home: 0, packed: 0, at_meet: 0, lent: 0 }, total: 0 };
     const view = (c: Ctx) => renderToStaticMarkup(<VehiclesView ctx={c} account={account} list={list} q="" state={null} group="all" selected={new Map()} error={null} />);
-    expect(view(ctx())).toContain('<a class="tm-knapp" href="/fordon/importera">Importera från Tellurian</a>');
+    expect(view(ctx())).toContain('<a href="/fordon/importera">Importera från Tellurian</a>');
     expect(view(editor)).toContain('href="/fordon/importera"');
     expect(view(viewer)).not.toContain('href="/fordon/importera"');
   });

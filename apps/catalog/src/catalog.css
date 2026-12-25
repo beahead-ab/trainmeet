@@ -7,10 +7,13 @@
   outline: none;
 }
 .cat-sida h1 {
-  margin: 0 0 24px;
-  font-size: 40px;
+  margin: 0 0 8px;
+  font-size: 32px;
   line-height: 1.15;
   font-weight: 700;
+}
+.cat-sida [hidden] {
+  display: none;
 }
 .cat-laddar {
   color: var(--tm-mute);
@@ -100,7 +103,7 @@
     padding: 24px 16px 32px;
   }
   .cat-sida h1 {
-    font-size: 32px;
+    font-size: 26px;
   }
   .cat-fot {
     padding: 8px 16px calc(96px + env(safe-area-inset-bottom));
@@ -116,13 +119,13 @@
   justify-content: space-between;
   margin-bottom: 24px;
 }
-.cat-rubrikrad h1 {
-  margin-bottom: 8px;
+.cat-rubrikrad > div:first-child {
+  flex: 1 1 320px;
 }
 .cat-ingress {
   margin: 0 0 24px;
   color: var(--tm-mute);
-  font-size: 18px;
+  font-size: 17px;
 }
 .cat-rubrikrad .cat-ingress {
   margin: 0;
@@ -537,6 +540,9 @@
   justify-content: space-between;
   gap: 12px;
 }
+.cat-avsnitt > .cat-handelser {
+  width: 100%;
+}
 .cat-handelser time {
   display: inline;
   white-space: nowrap;
@@ -632,20 +638,23 @@
     padding: 14px 16px;
   }
   .cat-vagnpark .cat-tabell, .cat-vagnpark tbody { display: block; }
+  /* One row per vehicle: the picture, the name, and where it is at the side. The tags and the
+     place at the meet are on the card. */
   .cat-vagnpark tr {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 5px 12px;
-    padding: 12px;
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, auto);
+    gap: 0 12px;
+    align-items: center;
+    padding: 10px 12px;
     border-bottom: 1px solid var(--tm-line);
   }
   .cat-vagnpark tr:last-child { border-bottom: 0; }
   .cat-vagnpark .cat-tabell td { width: auto; padding: 0; border: 0; }
-  .cat-vagnpark .cat-bildcell { grid-row: 1 / 4; }
-  .cat-vagnpark :is(.cat-fordonscell, .cat-platscell, .cat-taggcell) { grid-column: 2; }
-  .cat-vagnpark tr:not(:has(.cat-bildcell)) { grid-template-columns: minmax(0, 1fr); }
-  .cat-vagnpark tr:not(:has(.cat-bildcell)) td { grid-column: 1; }
-  .cat-vagnpark .cat-pill { white-space: normal; }
+  .cat-vagnpark tr:not(:has(.cat-bildcell)) { grid-template-columns: minmax(0, 1fr) minmax(0, auto); }
+  .cat-vagnpark .cat-taggcell,
+  .cat-vagnpark .cat-platscell .cat-pill + span { display: none; }
+  .cat-vagnpark .cat-platscell { max-width: 30vw; text-align: right; }
+  .cat-vagnpark .cat-hemmaord { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   /* The phone is for tapping and the trip (CAT-203): the kinds are filtered on the computer. */
   .cat-segment {
     display: none;
@@ -655,6 +664,19 @@
     overflow-x: auto;
     width: 100%;
     padding-bottom: 4px;
+  }
+  .cat-vagnpark .cat-verktyg {
+    gap: 12px 8px;
+    padding: 12px;
+  }
+  .cat-vagnpark .cat-sok {
+    flex-basis: 100%;
+  }
+  .cat-vagnpark .cat-chips {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+    padding: 0;
   }
   .cat-chip {
     flex: none;
@@ -669,7 +691,7 @@
   .cat-kortet {
     grid-template-columns: 1fr;
   }
-  .cat-sida:not(:has(.cat-urval)) .cat-huvudknapp {
+  .cat-sida:not(:has(.cat-urval)) .tm-knapp.cat-huvudknapp {
     position: fixed;
     left: 16px;
     right: 16px;
@@ -739,12 +761,6 @@
   color: var(--tm-blue-text);
   font-weight: 600;
 }
-.cat-minikort .cat-listbild {
-  margin: 0 0 12px;
-}
-.cat-minikort .cat-ingress {
-  margin: 0 0 8px;
-}
 .cat-avsnitt {
   display: grid;
   gap: 12px;
@@ -778,7 +794,7 @@
 }
 
 /* Blippa, writing the address, the notices and the settings (#54). */
-.cat-blippa {
+.cat-blippa.tm-kort {
   gap: 12px;
 }
 .cat-skriv {
@@ -787,6 +803,9 @@
 }
 .cat-besked li {
   align-items: center;
+}
+.cat-besked .tm-knapp {
+  flex: none;
 }
 .cat-vaxel {
   display: flex;
@@ -845,12 +864,13 @@
   gap: 16px;
   min-width: 0;
 }
-.cat-bilder {
+/* The picture stands on the page, without a card around it. */
+.cat-bilder.tm-kort {
   display: grid;
-  gap: 16px;
-}
-.cat-bilder .cat-kortrubrik {
-  margin: 0;
+  gap: 12px;
+  padding: 0;
+  border: 0;
+  background: none;
 }
 .cat-huvudbild {
   display: grid;
@@ -863,8 +883,9 @@
   height: auto;
   max-height: 440px;
   object-fit: contain;
-  border-radius: 12px;
-  background: var(--tm-panel-2);
+  border: 1px solid var(--tm-line);
+  border-radius: var(--tm-radius);
+  background: var(--tm-panel);
 }
 .cat-miniatyrer {
   display: flex;
@@ -897,17 +918,6 @@
   height: 64px;
   object-fit: contain;
 }
-.cat-miniatyr-huvud {
-  color: var(--tm-mute);
-  font-size: 13px;
-  font-weight: 600;
-}
-.cat-nybild {
-  display: grid;
-  gap: 10px;
-  padding-top: 16px;
-  border-top: 1px solid var(--tm-line);
-}
 .cat-bildval {
   display: flex;
   flex-wrap: wrap;
@@ -923,18 +933,32 @@
   color: var(--tm-text);
   font: inherit;
 }
-.tm-knapp.cat-bildknapp {
+.cat-bildrad {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.cat-bildknapp {
   position: relative;
-  width: 100%;
-  min-height: 64px;
-  border-style: dashed;
-  background: var(--tm-panel-2);
+  display: grid;
+  place-items: center;
+  flex: 1 1 200px;
+  min-height: 68px;
+  padding: 8px 16px;
+  border: 1px dashed var(--tm-mute);
+  border-radius: 12px;
+  color: var(--tm-mute);
+  font-weight: 600;
+  cursor: pointer;
+}
+.cat-bildknapp:hover {
+  color: var(--tm-text);
 }
 .cat-bildknapp:focus-within {
   outline: 3px solid var(--tm-focus);
   outline-offset: 2px;
 }
-.tm-knapp.cat-av,
+.cat-bildknapp.cat-av,
 .cat-bilder .tm-knapp:disabled,
 .cat-dialog .tm-knapp:disabled {
   opacity: 0.55;
@@ -1485,6 +1509,10 @@
 .cat-forebilder td .cat-under {
   margin-top: 2px;
 }
+.cat-tabell ~ .cat-hjalp,
+section + .cat-hjalp {
+  margin-top: 16px;
+}
 .cat-licens {
   margin: 8px 0 0;
 }
@@ -1750,12 +1778,88 @@
   align-items: center;
   gap: 8px;
 }
-.cat-utskriftsval .tm-knapp.primar {
-  margin-top: 16px;
+.cat-utskriftsval > .cat-avsnitt {
+  margin-top: 0;
+  justify-items: stretch;
 }
-.cat-arkrubrik {
-  margin: 32px 0 12px;
-  font-size: 22px;
+.cat-utskriftsval .cat-avsnitt > p {
+  margin: 0;
+}
+fieldset.cat-val-lista {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.cat-val-lista legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-weight: 600;
+}
+/* The sheet as it is printed, on a table of its own, small enough to be seen across. */
+.cat-arkram {
+  max-height: 60vh;
+  padding: 24px;
+  overflow: auto;
+  border-radius: 12px;
+  background: var(--tm-panel-2);
+}
+.cat-arkram .cat-ark {
+  zoom: 0.72;
+  max-width: none;
+  margin: 0 auto;
+}
+.cat-skrivut {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.cat-stegen {
+  display: grid;
+  gap: 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: steg;
+}
+.cat-stegen li {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  position: relative;
+  padding-left: 44px;
+  counter-increment: steg;
+}
+.cat-stegen li::before {
+  content: counter(steg);
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--tm-blue-soft);
+  color: var(--tm-blue-text);
+  font-weight: 700;
+}
+.cat-stegen :is(h3, p) {
+  margin: 0;
+}
+.cat-stegen h3 {
+  font-size: 17px;
+  line-height: 28px;
+}
+.cat-stegen select {
+  min-height: 44px;
+  max-width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--tm-line);
+  border-radius: 12px;
+  background: var(--tm-panel);
+  color: var(--tm-text);
+  font: inherit;
 }
 .cat-ark {
   --etikett: 30mm;
@@ -1796,7 +1900,7 @@
 }
 /* The litt and the number in full, on two lines when they need it: never cut short. */
 .cat-qretikett figcaption {
-  min-height: 8mm;
+  min-height: 10mm;
   font: 600 2.9mm/3.6mm Inter, system-ui, sans-serif;
   text-align: center;
   overflow-wrap: anywhere;
@@ -1805,6 +1909,17 @@
 .cat-ark-large .cat-qretikett figcaption {
   font-size: 4mm;
   line-height: 4.8mm;
+}
+/* The owner's mark, in a row of its own under the name. */
+.cat-agarmarke {
+  display: block;
+  font-weight: 500;
+  font-size: 2.6mm;
+  line-height: 3.2mm;
+}
+.cat-ark-large .cat-agarmarke {
+  font-size: 3.4mm;
+  line-height: 4mm;
 }
 .cat-ark-tomt {
   grid-column: 1 / -1;
@@ -1825,16 +1940,29 @@
   body:has(.cat-etikettsida) .tm-bottenmeny,
   body:has(.cat-etikettsida) .cat-fot,
   body:has(.cat-etikettsida) .cat-annans,
-  .cat-etikettsida > *:not(.cat-ark) {
+  .cat-etikettsida *:not(:has(.cat-ark), .cat-ark, .cat-ark *) {
     display: none !important;
+  }
+  /* What is around the sheet gives it the whole paper. */
+  .cat-etikettsida *:has(.cat-ark) {
+    display: block;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    border: 0;
+    background: none;
+    box-shadow: none;
   }
   body:has(.cat-etikettsida) .cat-sida {
     padding: 0;
     max-width: none;
   }
-  .cat-ark {
+  .cat-arkram .cat-ark {
+    zoom: 1;
     width: auto;
     min-height: 0;
+    margin: 0;
     padding: 0;
     border: 0;
   }
@@ -2039,5 +2167,706 @@
   .cat-belaggtabell td {
     border-top: 0;
     padding-top: 6px;
+  }
+}
+
+/* A menu under a button: Lägg till fordon and Hantera (common.tsx, Menu). */
+.cat-meny {
+  position: relative;
+}
+.cat-meny > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.cat-meny > summary::-webkit-details-marker {
+  display: none;
+}
+.cat-meny > ul {
+  position: absolute;
+  z-index: 12;
+  top: calc(100% + 6px);
+  right: 0;
+  display: grid;
+  min-width: 240px;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  border: 1px solid var(--tm-line);
+  border-radius: 14px;
+  background: var(--tm-panel);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.18);
+}
+.cat-meny > ul :is(a, button) {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--tm-text);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.cat-meny > ul :is(a, button):hover {
+  background: var(--tm-panel-2);
+}
+.cat-mer {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -10px -12px -10px 0;
+  border-radius: 10px;
+  color: var(--tm-mute);
+  font-size: 20px;
+}
+
+/* What is folded away: the QR code, the picture choices, all type data, the vehicles to print. */
+.cat-vik > summary {
+  display: list-item;
+  min-height: 44px;
+  padding: 10px 0;
+  color: var(--tm-blue-text);
+  font-weight: 600;
+  cursor: pointer;
+}
+.cat-vik[open] {
+  display: grid;
+  gap: 12px;
+}
+.cat-vik h3 {
+  margin: 8px 0 0;
+  font-size: 16px;
+}
+.cat-vik p {
+  margin: 0;
+}
+
+/* The fleet's list: the less used filters in a row of their own. */
+.cat-filterrad {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  flex-basis: 100%;
+}
+.cat-hemma {
+  color: var(--tm-mute);
+}
+
+/* The vehicle card: where it is, the DCC plate, and the two buttons for the thumb. */
+.cat-laget h2 {
+  font-size: 24px;
+  overflow-wrap: anywhere;
+}
+.cat-laget-at_meet {
+  border-color: #1a7f37;
+  background: #e6f4ea;
+}
+.cat-laget-at_meet p {
+  color: #2f3a33;
+}
+.cat-laget-at_meet h2 {
+  color: #111317;
+}
+.cat-laget-at_meet .cat-pill {
+  background: #ffffff;
+}
+.cat-laget-packed {
+  border-color: var(--tm-blue);
+}
+.cat-dcckort p {
+  margin: 0;
+}
+.cat-dccadress {
+  display: inline-block;
+  padding: 2px 14px;
+  border-radius: 10px;
+  background: #ffd60a;
+  color: #111317;
+  font-size: 32px;
+  line-height: 1.3;
+}
+.cat-dcckort p .cat-under {
+  display: inline;
+  margin-left: 8px;
+}
+.cat-dccfunktioner {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.cat-dccfunktioner li {
+  padding: 10px 12px;
+  border: 1px solid var(--tm-line);
+  border-radius: 10px;
+  background: var(--tm-panel-2);
+  overflow-wrap: anywhere;
+}
+.cat-dccfunktioner b {
+  margin-right: 6px;
+  color: var(--tm-blue-text);
+}
+.cat-kortforebild th {
+  width: 38%;
+}
+.cat-kortforebild + .cat-vik {
+  border-top: 1px solid var(--tm-line);
+}
+.cat-bottenknappar {
+  display: none;
+}
+.cat-smal .cat-bottenknappar {
+  display: grid;
+  gap: 12px;
+}
+.cat-bottenknappar .tm-knapp {
+  min-height: 52px;
+}
+
+/* Platser: what lies in each box, and the settings beside them. */
+.cat-platsrubrik {
+  align-items: center;
+}
+.cat-platsrubrik h2 {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.cat-plats {
+  align-content: start;
+  gap: 10px;
+}
+.cat-plats p {
+  margin: 0;
+}
+.cat-ny-plats {
+  align-content: center;
+}
+.cat-iladan {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cat-iladan img {
+  display: block;
+  border-radius: 8px;
+  background: var(--tm-panel-2);
+  object-fit: contain;
+}
+.cat-iladan a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--tm-text);
+}
+.cat-inst {
+  padding-bottom: 8px;
+}
+.cat-inst ul {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.cat-inst li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 12px 0;
+}
+.cat-inst li + li {
+  border-top: 1px solid var(--tm-line);
+}
+.cat-inst li > :is(form, .cat-hjalp, .cat-vaxel) {
+  flex-basis: 100%;
+}
+.tm-knapp.cat-blaknapp {
+  border-color: transparent;
+  background: var(--tm-blue-soft);
+  color: var(--tm-blue-text);
+}
+
+/* Låna ut: the people in the owner's clubs, one card each. */
+.cat-personer,
+.cat-valkort {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.cat-person,
+.cat-valkort label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 64px;
+  padding: 12px 16px;
+  border: 1px solid var(--tm-line);
+  border-radius: 14px;
+  background: var(--tm-panel);
+  cursor: pointer;
+}
+.cat-personer legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-weight: 600;
+}
+:is(.cat-person, .cat-valkort label):has(:checked) {
+  border-color: var(--tm-blue);
+  background: var(--tm-blue-soft);
+}
+:is(.cat-person, .cat-valkort label):has(:checked) .cat-under {
+  color: var(--tm-text);
+}
+:is(.cat-person, .cat-valkort label):has(:focus-visible) {
+  outline: 3px solid var(--tm-focus);
+  outline-offset: 2px;
+}
+:is(.cat-person, .cat-valkort label) input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  min-height: 0;
+  margin: 0;
+}
+.cat-initialer {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #263247;
+  color: #e9ebef;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* The trip on the computer: four numbers and a table with the three steps. */
+.cat-siffror {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cat-siffra {
+  padding: 16px 20px;
+}
+.cat-siffra b {
+  display: block;
+  font-size: 32px;
+  line-height: 1.15;
+}
+.cat-siffra-layout:not(.cat-noll) b {
+  color: #17672c;
+}
+.cat-siffra-box:not(.cat-noll) b {
+  color: var(--tm-blue-text);
+}
+.cat-siffra-missing:not(.cat-noll) b {
+  color: #b42318;
+}
+.cat-resan .cat-kortrubrik {
+  margin: 0;
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--tm-line);
+}
+.cat-resan .cat-tabell thead th {
+  background: var(--tm-panel-2);
+  white-space: nowrap;
+}
+.cat-resan .cat-tabell tbody th {
+  padding: 14px 16px 14px 12px;
+  font-size: inherit;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--tm-text);
+  white-space: nowrap;
+}
+.cat-resan .cat-tabell tbody th b {
+  font-weight: 700;
+}
+.cat-resan .cat-tabell tr:last-child th {
+  border-bottom: 0;
+}
+.cat-resan .cat-stegcell {
+  padding: 8px 12px;
+}
+.cat-resan .cat-tabell :is(th, td):first-child {
+  padding-left: 24px;
+}
+.cat-stegrad {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 6px;
+}
+.cat-stegbock {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--tm-mute);
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.cat-stegbock[aria-pressed="true"] {
+  color: var(--tm-text);
+  font-weight: 600;
+}
+.cat-stegbock .cat-under {
+  display: inline;
+  font-weight: 400;
+  white-space: normal;
+}
+.cat-stegbock:disabled {
+  cursor: default;
+}
+.cat-stegbock .cat-bock {
+  width: 26px;
+  height: 26px;
+  font-size: 14px;
+}
+.cat-stegbock[aria-pressed="true"] .cat-bock {
+  border-color: #1a7f37;
+  background: #1a7f37;
+}
+.cat-stegbock[aria-pressed="true"] .cat-bock::after {
+  content: "✓";
+  color: #ffffff;
+  font-weight: 700;
+}
+.cat-lank {
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--tm-blue-text);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.cat-listfot {
+  padding: 12px 16px;
+  border-top: 1px solid var(--tm-line);
+}
+.cat-vart {
+  margin: 0 0 16px;
+  justify-items: stretch;
+}
+.cat-vart .cat-chip {
+  background: var(--tm-panel);
+}
+
+/* Blippa: the tag to hold the phone to, and the vehicles last tapped. */
+.cat-blippa:not(.tm-kort) {
+  display: grid;
+  gap: 20px;
+  max-width: 560px;
+  margin: 0 auto;
+}
+.cat-hall {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  text-align: center;
+}
+.cat-hall :is(h1, p) {
+  margin: 0;
+}
+.cat-hall > p:empty {
+  display: none;
+}
+.cat-ring {
+  display: grid;
+  place-items: center;
+  width: 148px;
+  height: 148px;
+  margin: 28px;
+  border: 2px solid var(--tm-blue);
+  border-radius: 50%;
+  background: var(--tm-blue-soft);
+  color: var(--tm-blue-text);
+  box-shadow:
+    0 0 0 27px var(--tm-bg),
+    0 0 0 28px var(--tm-blue-soft);
+}
+.cat-ring svg,
+.cat-taggikon svg {
+  width: 56px;
+  height: 56px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+.cat-ring.laser {
+  animation: cat-laser 1.6s ease-in-out infinite;
+}
+@keyframes cat-laser {
+  50% {
+    box-shadow:
+      0 0 0 14px var(--tm-blue-soft),
+      0 0 0 28px var(--tm-blue-soft);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cat-ring.laser {
+    animation: none;
+  }
+}
+.cat-senast {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  list-style: none;
+}
+.cat-senast li + li {
+  border-top: 1px solid var(--tm-line);
+}
+.cat-senast a {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 64px;
+  padding: 10px 16px;
+  color: var(--tm-text);
+  text-decoration: none;
+}
+.cat-senast a:focus-visible {
+  outline: 3px solid var(--tm-focus);
+  outline-offset: -3px;
+}
+.cat-senast time {
+  color: var(--tm-mute);
+  font-size: 15px;
+  white-space: nowrap;
+}
+.cat-senasttext {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cat-qrval > summary {
+  list-style: none;
+  width: 100%;
+  min-height: 52px;
+}
+.cat-qrval > summary::-webkit-details-marker {
+  display: none;
+}
+.cat-blippa .cat-avsnitt {
+  margin-top: 0;
+}
+.cat-blippa .cat-avsnitt p {
+  margin: 0;
+}
+.cat-qrval .cat-avsnitt {
+  margin-top: 12px;
+}
+.cat-bockat {
+  border-color: #1a7f37;
+  font-weight: 600;
+}
+
+/* A new tag, and someone else's vehicle. */
+.cat-smal:not(form) {
+  display: grid;
+  gap: 16px;
+}
+.cat-smal:not(form) > :is(h1, p) {
+  margin: 0;
+}
+.cat-taggikon {
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  border-radius: 16px;
+  background: var(--tm-blue-soft);
+  color: var(--tm-blue-text);
+}
+.cat-taggikon svg {
+  width: 28px;
+  height: 28px;
+}
+.cat-minikort {
+  padding: 0;
+  overflow: hidden;
+}
+.cat-minibild {
+  display: block;
+  width: 100%;
+  max-height: 260px;
+  object-fit: contain;
+  border-bottom: 1px solid var(--tm-line);
+}
+.cat-minirader {
+  margin: 0;
+}
+.cat-minirader div {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px 20px;
+}
+.cat-minirader div + div {
+  border-top: 1px solid var(--tm-line);
+}
+.cat-minirader dt {
+  color: var(--tm-mute);
+}
+.cat-minirader dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.cat-sagtill {
+  margin-top: 0;
+}
+.cat-sagtill > p {
+  margin: 0;
+}
+.cat-sagtill .tm-knapp.primar {
+  flex: 1 1 100%;
+  min-height: 52px;
+}
+.cat-attgranska {
+  margin-left: auto;
+}
+
+@media (prefers-color-scheme: dark) {
+  .cat-laget-at_meet {
+    border-color: #2f8f4e;
+    background: #12291b;
+  }
+  .cat-laget-at_meet :is(h2, p) {
+    color: var(--tm-text);
+  }
+  .cat-laget-at_meet .cat-pill {
+    background: #163322;
+  }
+  .cat-siffra-layout:not(.cat-noll) b {
+    color: #7fe0a0;
+  }
+  .cat-siffra-missing:not(.cat-noll) b {
+    color: #ff8a80;
+  }
+}
+
+@media (max-width: 760px) {
+  .cat-bara-dator {
+    display: none;
+  }
+  /* The phone's card: where it is first, then the picture, the DCC plate and the fields. */
+  .cat-kortet:has(.cat-laget) {
+    gap: 12px;
+  }
+  .cat-kortet:has(.cat-laget) > :is(.cat-huvudkolumn, .cat-sidokolumn) {
+    display: contents;
+  }
+  .cat-kortet > :is(.cat-huvudkolumn, .cat-sidokolumn) > * {
+    min-width: 0;
+  }
+  .cat-laget.tm-kort {
+    order: -3;
+    gap: 6px;
+    padding: 14px 16px;
+  }
+  .cat-laget h2 {
+    font-size: 19px;
+  }
+  .cat-kortet .cat-bilder {
+    order: -2;
+  }
+  .cat-kortet .cat-dcckort {
+    order: -1;
+  }
+  .cat-sida .tm-kort:not(.cat-lista, .cat-senast, .cat-minikort, .cat-saknas, .cat-bilder, .cat-laget) {
+    padding: 16px;
+  }
+  .cat-falttabell tr {
+    display: grid;
+    grid-template-columns: 34% minmax(0, 1fr);
+    border-top: 1px solid var(--tm-line);
+  }
+  .cat-falttabell :is(th, td) {
+    width: auto;
+    padding: 11px 0;
+    border-top: 0;
+    overflow-wrap: anywhere;
+  }
+  .cat-falttabell td.cat-extra {
+    grid-column: 2;
+    margin-top: -8px;
+    text-align: left !important;
+  }
+  .cat-falttabell td:empty {
+    display: none;
+  }
+  .cat-falttabell td:empty + td.cat-extra {
+    margin-top: 0;
+  }
+  .cat-bildknapp {
+    min-height: 48px;
+  }
+  .cat-sida:has(.cat-laget) .cat-bottenknappar {
+    position: fixed;
+    left: 16px;
+    right: 16px;
+    bottom: calc(76px + env(safe-area-inset-bottom));
+    z-index: 15;
+    display: grid;
+    grid-template-columns: 2fr 1fr;
+    gap: 10px;
+  }
+  .cat-sida:has(.cat-laget) .cat-bottenknappar > :only-child {
+    grid-column: 1 / -1;
+  }
+  .cat-meny:has(> .cat-huvudknapp) > ul {
+    position: fixed;
+    top: auto;
+    left: 16px;
+    right: 16px;
+    bottom: calc(140px + env(safe-area-inset-bottom));
+    z-index: 16;
+  }
+  .cat-siffror {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .cat-vagnpark .cat-filterrad .cat-filter {
+    flex: 1 1 40%;
+  }
+  .cat-attgranska {
+    margin-left: 0;
+  }
+  .cat-arkram {
+    padding: 12px;
+  }
+  .cat-arkram .cat-ark {
+    zoom: 0.4;
   }
 }

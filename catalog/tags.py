@@ -29,6 +29,7 @@ from psycopg import Connection
 from psycopg.rows import DictRow
 
 from catalog.db import Database
+from catalog.evn import vehicle_name
 from catalog.fleet import Refused, not_found
 from catalog.pictures import Store, StoreFailed, kind_of
 from contracts.catalog import (
@@ -391,7 +392,7 @@ class Tags:
         return PendingState(
             pending=PendingLink(
                 vehicle_id=row["vehicle_id"],
-                title=f"{row['litt']} {row['number']}".strip(),
+                title=vehicle_name(row["litt"], row["number"]),
                 replace=row["replace"],
                 expires_at=row["expires_at"],
             )

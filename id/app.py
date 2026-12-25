@@ -35,6 +35,7 @@ from contracts.id import (
     AccountExport,
     Answer,
     Club,
+    Clubmate,
     ClubName,
     ClubPage,
     ClubRoleChange,
@@ -491,6 +492,11 @@ def create_app(
     def app_clubs(person: UUID, _: App) -> list[Club]:
         """The person's clubs, with their role: CAD's visibility klubben (#89, CAD-05)."""
         return roles.clubs_for(person)
+
+    @app.get(API + "/apps/clubmates")
+    def app_clubmates(person: UUID, _: App) -> list[Clubmate]:
+        """The others in the person's clubs, by name: Låna ut in Catalog (CAT-74)."""
+        return roles.clubmates_for(person)
 
     # --- TrainMeet tokens (#79, TOKEN-08) ------------------------------------------------------
 

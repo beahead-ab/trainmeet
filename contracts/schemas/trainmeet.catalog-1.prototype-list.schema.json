@@ -394,6 +394,17 @@
       "title": "Prototypes",
       "type": "array"
     },
+    "counts": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "description": "How many of each kind the search finds, whichever kinds are chosen.",
+      "propertyNames": {
+        "$ref": "#/$defs/VehicleKind"
+      },
+      "title": "Counts",
+      "type": "object"
+    },
     "reviewer": {
       "description": "The person is a reviewer and sees the review queue.",
       "title": "Reviewer",

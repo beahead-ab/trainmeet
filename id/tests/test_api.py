@@ -803,6 +803,27 @@ def test_an_app_asks_for_the_persons_clubs(world: World) -> None:
     assert kim.client.get(f"{API}/apps/clubs", params={"person": kim.id}).status_code == 401
 
 
+def test_an_app_reads_the_names_of_the_persons_clubmates(world: World) -> None:
+    """Låna ut in Catalog (CAT-74): the others in the person's clubs, by name, with the club.
+    Never an e-mail address or an id, and never the person."""
+    kim, _club, people = club_with(
+        world, ("Jon Eriksson", "jon@example.com"), ("Sara Holm", "sara@example.com")
+    )
+    assert apps(world, "clubmates", person=kim.id).json() == [
+        {"name": "Jon Eriksson", "club": "Västby MJK"},
+        {"name": "Sara Holm", "club": "Västby MJK"},
+    ]
+    jon = people["Jon Eriksson"]
+    assert [m["name"] for m in apps(world, "clubmates", person=jon.id).json()] == [
+        "Kim Ek",
+        "Sara Holm",
+    ]
+    stranger = log_in(world, "Maja Lund", "maja@example.com")
+    stranger.id = stranger.client.get(f"{API}/session").json()["account"]["id"]
+    assert apps(world, "clubmates", person=stranger.id).json() == []
+    assert kim.client.get(f"{API}/apps/clubmates", params={"person": kim.id}).status_code == 401
+
+
 def test_the_admin_gives_the_role_to_another_and_a_club_keeps_an_admin(world: World) -> None:
     """KONTO-02: the admin makes a member admin, and the last admin cannot step down."""
     kim, club, people = club_with(world, ("Sara Holm", "sara@example.com"))

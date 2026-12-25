@@ -227,6 +227,12 @@
         },
         "by": {
           "$ref": "#/$defs/TickBy"
+        },
+        "spot": {
+          "default": "",
+          "description": "På plats: where the vehicle stands, in the owner's words, such as the station and the track. Empty when the owner left it out.",
+          "title": "Spot",
+          "type": "string"
         }
       },
       "required": [
@@ -535,6 +541,18 @@
           ],
           "default": null
         },
+        "trip": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/VehicleTrip"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The meet it is out on, packed or at the meet. Only the owner sees it."
+        },
         "evn": {
           "anyOf": [
             {
@@ -798,6 +816,48 @@
         "linked_at"
       ],
       "title": "VehicleTag",
+      "type": "object"
+    },
+    "VehicleTrip": {
+      "additionalProperties": true,
+      "description": "The meet a packed vehicle, or one at the meet, is out on: the owner's own (CAT-72).",
+      "properties": {
+        "meet": {
+          "format": "uuid",
+          "title": "Meet",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "spot": {
+          "default": "",
+          "description": "Where it stands, in the owner's words.",
+          "title": "Spot",
+          "type": "string"
+        },
+        "at": {
+          "description": "When it was packed, or came to the layout.",
+          "format": "date-time",
+          "title": "At",
+          "type": "string"
+        },
+        "tapped": {
+          "description": "The tag was tapped, and not the row pressed.",
+          "title": "Tapped",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "meet",
+        "name",
+        "at",
+        "tapped"
+      ],
+      "title": "VehicleTrip",
       "type": "object"
     }
   },

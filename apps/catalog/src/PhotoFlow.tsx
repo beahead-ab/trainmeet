@@ -220,7 +220,7 @@ export function PhotoStepView({ ctx, flow, previews, consent, trouble, problem, 
           <TroubleLine ctx={ctx} trouble={trouble} />
           {notHere ? null : (
             <button type="button" className={manual ? "tm-knapp" : "tm-knapp primar"} disabled={count === 0} onClick={onRead}>
-              {count === 1 ? t("readButtonOne") : t("readButton", { n: Math.max(count, 1) })}
+              {count <= 1 ? t("readButtonOne") : t("readButton", { n: count })}
             </button>
           )}
           <button type="button" className={manual ? "tm-knapp primar" : "tm-knapp"} onClick={onSkip}>
@@ -565,6 +565,11 @@ function PhotoFlow({ ctx }: { ctx: Ctx }) {
   useEffect(() => {
     api.readingConsent().then(setConsent, () => setConsent(null));
     api.places().then(setPlaces, () => setPlaces([]));
+    // The AI never says the scale, so the owner's own stands there until they change it.
+    api.settings().then(
+      ({ default_scale }) => setFlow((now) => (now.fields.scale || !default_scale ? now : { ...now, fields: { ...now.fields, scale: default_scale } })),
+      () => undefined,
+    );
   }, []);
 
   const read = async (agreedNow: boolean) => {

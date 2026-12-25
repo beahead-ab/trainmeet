@@ -20,7 +20,7 @@ import httpx
 
 from catalog.fleet import Refused
 from catalog.settings import IdSettings
-from contracts.catalog import ProblemCode
+from contracts.catalog import Clubmate, ProblemCode
 from contracts.id import PROTOTYPE_REVIEWERS, ResourceKind, Role
 
 LOGGER = logging.getLogger("catalog.id")
@@ -133,6 +133,15 @@ class IdRoles:
         body = self._get("tokens", {"person": str(person), "owner": f"person:{person}"})
         available = body.get("available") if isinstance(body, dict) else None
         return available if isinstance(available, int) else None
+
+    def clubmates(self, person: UUID) -> list[Clubmate]:
+        """The others in the person's clubs, by name, to lend a vehicle to (CAT-74)."""
+        body = self._get("clubmates", {"person": str(person)})
+        return [
+            Clubmate(name=str(item["name"]), club=str(item["club"]))
+            for item in (body if isinstance(body, list) else [])
+            if isinstance(item, dict) and item.get("name") and item.get("club")
+        ]
 
     def shared_fleets(self, person: UUID) -> list[SharedFleet]:
         body = self._get("fleets", {"person": str(person)})
