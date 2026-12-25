@@ -23,6 +23,7 @@ export const de: Text = {
   code: "Zahl unter dem QR-Code",
   codeNote: "Sechs Ziffern. Scanne den QR-Code beim Treffen oder gib die Zahl darunter ein.",
   start: "Losfahren",
+  help: "Hilfe und Fehler",
   idLogin: "Mit TrainMeet ID anmelden",
   idLoggedIn: (name: string) => `Mit TrainMeet ID als ${name} angemeldet.`,
   joinNote: "Du brauchst kein Konto. Dienste für deine Erfahrungsstufe stehen oben. Mit TrainMeet ID kannst du dein Profil zum nächsten Treffen mitnehmen.",

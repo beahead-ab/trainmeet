@@ -84,6 +84,7 @@ def info_of(
     ticket_name: str | None = None,
     tokens_of: Callable[[str], int | None] | None = None,
     tokens_url: str | None = None,
+    help_url: str | None = None,
 ) -> hub.HubInfo:
     """Who the session is here: the administrator with the PIN, someone let in with a code in
     the meet that runs (H56), someone logged in with TrainMeet ID (#78), or no one. may_run
@@ -112,6 +113,7 @@ def info_of(
         ticket_name=ticket_name if role is None else None,
         tokens=tokens,
         tokens_url=tokens_url if tokens is not None else None,
+        help_url=help_url if person is not None else None,
     )
 
 
@@ -146,6 +148,7 @@ def router(
             ticket_name=ticket_name(ticket),
             tokens_of=tokens_of,
             tokens_url=f"{with_id.settings.id_public}/tokens" if with_id is not None else None,
+            help_url=f"{with_id.settings.id_public}/hjalp" if with_id is not None else None,
         )
 
     @routes.get("")

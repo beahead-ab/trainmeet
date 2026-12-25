@@ -56,6 +56,10 @@ class HubInfo(Contract):
     tokens_url: str | None = Field(
         default=None, description="Tokens i TrainMeet ID, där saldot syns och fler köps."
     )
+    help_url: str | None = Field(
+        default=None,
+        description="Hjälp och fel i TrainMeet ID (KONTO-06), för den som är inloggad med ID.",
+    )
 
 
 class SetUp(Contract):

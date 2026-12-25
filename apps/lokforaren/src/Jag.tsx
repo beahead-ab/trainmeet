@@ -86,6 +86,11 @@ export function JagTab({ lok, state }: { lok: Lok; state: LokState }) {
                 {text.linkId}
               </a>
             )}
+            {state.hub?.help_url && state.hub.person ? (
+              <a className="lok-knapp mjuk" href={`${state.hub.help_url}?${new URLSearchParams({ app: "driver", sida: "/lokforaren/jag", version: "" })}`}>
+                {text.help}
+              </a>
+            ) : null}
             {editing ? (
               <form
                 className="lok-namnrad"

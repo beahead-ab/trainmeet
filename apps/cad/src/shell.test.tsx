@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { Shell, switcherApps, type ShellProps } from "./App";
+import { helpHref, Shell, switcherApps, type ShellProps } from "./App";
 import { routeFor } from "./routes";
 import { LIST, SESSION } from "./testdata";
 
@@ -15,6 +15,7 @@ function render(overrides: Partial<ShellProps> = {}): string {
     <Shell
       route={routeFor("/moduler")}
       host="cad.trainmeet.se"
+      path="/moduler"
       session={SESSION}
       version={{ product: "TrainMeet CAD", version: "0.1.0", commit: "abcdef1234", pr: 301, title: "CAD", built: null }}
       libraries={LIBRARIES}
@@ -46,6 +47,7 @@ describe("the header", () => {
     expect(html).toContain('aria-label="PA, Kontomenyn, Provkonto A"');
     expect(html).toContain("Provinloggning i testmiljön");
     expect(html).toContain("Hjälp och fel");
+    expect(html).toContain(helpHref(SESSION.help_url!, "/moduler", { product: "TrainMeet CAD", version: "0.1.0", commit: "abcdef1234", pr: 301, title: "CAD", built: null }).replaceAll("&", "&amp;"));
     expect(html).toContain("Logga ut");
     expect(html).toContain("TrainMeet CAD · Version 0.1.0");
   });
