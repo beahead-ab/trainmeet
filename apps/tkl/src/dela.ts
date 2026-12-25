@@ -11,13 +11,13 @@ import { t } from "./i18n";
  * signals in the area, or the signals at the border. */
 export type Tool = "area" | "switches" | "border" | "signals" | "border_signals";
 export const TOOLS: { tool: Tool; label: string; hint: string }[] = [
-  { tool: "area", label: t("Område"), hint: t("Klicka på spåren som hör till delen, sektion för sektion. Klicka igen för att ta bort.") },
-  { tool: "switches", label: t("Egna växlar"), hint: t("Klicka på växlarna delen lägger själv, fritt inom området.") },
-  { tool: "border", label: t("Gränsväxlar"), hint: t("Klicka på växlarna vid gränsen. Stationen äger dem tills du väljer delen (TKL99).") },
-  { tool: "signals", label: t("Signaler"), hint: t("Klicka på signalerna i området.") },
-  { tool: "border_signals", label: t("Gränssignaler"), hint: t("Klicka på signalerna vid gränsen, där vägarna ut går över.") },
+  { tool: "area", get label() { return t("Område"); }, get hint() { return t("Klicka på spåren som hör till delen, sektion för sektion. Klicka igen för att ta bort."); } },
+  { tool: "switches", get label() { return t("Egna växlar"); }, get hint() { return t("Klicka på växlarna delen lägger själv, fritt inom området."); } },
+  { tool: "border", get label() { return t("Gränsväxlar"); }, get hint() { return t("Klicka på växlarna vid gränsen. Stationen äger dem tills du väljer delen (TKL99)."); } },
+  { tool: "signals", get label() { return t("Signaler"); }, get hint() { return t("Klicka på signalerna i området."); } },
+  { tool: "border_signals", get label() { return t("Gränssignaler"); }, get hint() { return t("Klicka på signalerna vid gränsen, där vägarna ut går över."); } },
 ];
-export const SIDES: [PartSide, string][] = [
+export const sideLabels = (): [PartSide, string][] => [
   ["left", t("Vänster")],
   ["right", t("Höger")],
 ];

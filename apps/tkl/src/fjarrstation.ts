@@ -6,11 +6,11 @@ import type { AutomatKind, AutomatSpec, FjarrState, FjarrStudio, FunctionShown, 
 import { t } from "./i18n";
 
 export const MODE_NAMES: Record<PlaceMode, string> = {
-  manned: t("Bemannad"),
-  offered: t("Erbjuden"),
-  remote: t("Fjärrstyrd"),
-  no_contact: t("Kontakt saknas"),
-  automatic: t("Automatik"),
+  get manned() { return t("Bemannad"); },
+  get offered() { return t("Erbjuden"); },
+  get remote() { return t("Fjärrstyrd"); },
+  get no_contact() { return t("Kontakt saknas"); },
+  get automatic() { return t("Automatik"); },
 };
 
 /** The operating form as the bar says it, from the snapshot's mode and remote (FR5, FR8). */
@@ -109,12 +109,12 @@ export function tracksOf(candidates: RemoteCandidate[]): { id: string; label: st
 
 const KIND_CODE: Record<AutomatKind, string> = { a1: "A1", a2: "A2", a3: "A3", an: "AN", au: "AU", local_release: "L" };
 export const KIND_NAMES: Record<AutomatKind, string> = {
-  a1: t("A1 enstaka möte"),
-  a2: t("A2 enstaka förbigång"),
-  a3: t("A3 automatdrift"),
-  an: t("AN automatdrift på nedspåret"),
-  au: t("AU automatdrift på uppspåret"),
-  local_release: t("Lokalfrigivningsautomat"),
+  get a1() { return t("A1 enstaka möte"); },
+  get a2() { return t("A2 enstaka förbigång"); },
+  get a3() { return t("A3 automatdrift"); },
+  get an() { return t("AN automatdrift på nedspåret"); },
+  get au() { return t("AU automatdrift på uppspåret"); },
+  get local_release() { return t("Lokalfrigivningsautomat"); },
 };
 
 /** A new automat's code (FR40): its kind, and the entry signal's number when the station has

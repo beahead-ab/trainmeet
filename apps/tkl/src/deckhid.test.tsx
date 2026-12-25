@@ -10,7 +10,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { DeckFace, DeckModelId, DeckOpen, Decks, DeckView } from "./api";
 import { HidRow, modelName } from "./Deck.tsx";
-import { Bridge, bridges, connect, gridOf, MODELS, NOT_HERE, notConnected, pluggedIn, release, serialOf, watch, type BridgeApi, type HidDeck, type Pixels } from "./deckhid";
+import { Bridge, bridges, connect, gridOf, MODELS, browserSupport, notConnected, pluggedIn, release, serialOf, watch, type BridgeApi, type HidDeck, type Pixels } from "./deckhid";
 
 type Control = Record<string, unknown> & { type: string; index: number };
 
@@ -359,7 +359,7 @@ describe("Stream Deck with WebHID (#86 del b, SD50)", () => {
   it("shows Anslut Stream Deck where the browser has WebHID, and a short line elsewhere", () => {
     const decks: Decks = { usb: true, usb_problem: null, decks: [{ serial: "XL1", model: "xl", name: "XL", grid: GRID, workplace: "1", connection: "usb", tried: false, settings: null, blinking: false }] };
     const without = renderToStaticMarkup(<HidRow hid={false} decks={null} connected={[]} said={[]} />);
-    expect(without).toContain(NOT_HERE);
+    expect(without).toContain(browserSupport());
     expect(without).not.toContain("Anslut Stream Deck");
     const withHid = renderToStaticMarkup(<HidRow hid decks={decks} connected={[{ serial: "SD1", name: "Stream Deck +", contact: false }]} said={["Stream Deck + är inkopplat med WebHID."]} />);
     expect(withHid).toContain("Anslut Stream Deck");

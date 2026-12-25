@@ -20,7 +20,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type WheelEvent } from "react";
 import { api, type DeckFace, type DeckModel, type Decks, type DeckTile, type DeckView, type Panel } from "./api";
 import { facesOf, Holds, KEY, keyStyle, PLAN_COLOURS, readDeck, RELAY_DARK, RELAY_TRACK, REMOTE_ROLE, saveDeck, serialFor, soundOf, textSize, type Stored } from "./deck";
-import { bridges, connect, fetchPixels, hasHid, notConnected, NOT_HERE, OWNED, release as letGo, watch, type Bridge, type BridgeApi, type HidDeck } from "./deckhid";
+import { bridges, connect, fetchPixels, hasHid, notConnected, browserSupport, usbConnection, release as letGo, watch, type Bridge, type BridgeApi, type HidDeck } from "./deckhid";
 import { tone } from "./ljud";
 import type { Drawing } from "./stallverk";
 import "./deck.css";
@@ -316,7 +316,7 @@ export function HidRow({ hid, decks, connected, said, onConnect, onRelease }: Hi
     <div className="sd-hid" aria-label={t("Riktigt Stream Deck")}>
       {owned.map((d) => (
         <p key={d.serial} className="liten">
-          {d.name}: {OWNED}
+          {d.name}: {usbConnection()}
         </p>
       ))}
       {decks?.usb && decks.usb_problem ? <p className="liten">{decks.usb_problem}</p> : null}
@@ -335,7 +335,7 @@ export function HidRow({ hid, decks, connected, said, onConnect, onRelease }: Hi
           ))}
         </div>
       ) : (
-        <p className="liten">{NOT_HERE}</p>
+        <p className="liten">{browserSupport()}</p>
       )}
       {said.map((line, i) => (
         <p key={i} className="liten" role="status">
