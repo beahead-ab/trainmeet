@@ -255,6 +255,29 @@ describe("the fjärrbild in the skin 95", () => {
     expect(states(on)["vby:t2"]).toBe("local");
   });
 
+  it("draws just the off legs of known switches, even without locked routes (FR48)", () => {
+    const route_state = { gaps: { t1: "both", lv: "left", lo: "right", missing: "left" } } as const;
+    const fjarr = picture({ route_state });
+    const west = drawnAt(fjarr, "vby")!;
+    const tracks = elements(<FjarrbildView drawn={drawPicture(fjarr)} onHit={() => undefined} />)
+      .filter(el => el.props["data-gap"]);
+    expect(tracks).toHaveLength(3);
+    const line = (id: string) => tracks.find(el => el.props["data-piece"] === id)!.props;
+    const t1 = west.tracks.find(track => track.id === "t1")!;
+    expect(line("t1")).toMatchObject({ x1: t1.x1 + SKIN.gap, x2: t1.x2 - SKIN.gap, "data-state": "free" });
+    for (const link of west.links) {
+      const shown = line(link.id);
+      const left = Math.hypot(Number(shown.x1) - link.x1, Number(shown.y1) - link.y1);
+      const right = Math.hypot(Number(shown.x2) - link.x2, Number(shown.y2) - link.y2);
+      expect(left).toBeCloseTo(link.id === "lv" ? SKIN.gap : 0);
+      expect(right).toBeCloseTo(link.id === "lo" ? SKIN.gap : 0);
+    }
+    expect(markup(picture())).not.toContain("data-gap");
+    expect(markup(picture({ route_state, mode: "no_contact" }))).not.toContain("data-gap");
+    expect(markup(picture({ route_state }, {}, { stale: true }))).not.toContain("data-gap");
+    expect(renderToStaticMarkup(<FjarrbildView drawn={drawPicture(fjarr)} onHit={() => undefined} stale />)).not.toContain("data-gap");
+  });
+
   it("draws a locked route green, occupied red and free grey, and the train number red where the train is and green ahead (FR35)", () => {
     const fjarr = picture({
       route_state: { locked: [{ route: "11-1", by: "remote", request_id: "fj-1", automat: null }], automats: [], local_areas: [], occupied: [], part_requests: [], ready_to_send: [] },
