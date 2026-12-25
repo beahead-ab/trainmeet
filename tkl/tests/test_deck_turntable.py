@@ -24,10 +24,18 @@ from tkl.deck.models import MODELS, model_of
 from tkl.deck.profile import build, geography_of
 from tkl.stallverk import Interlocking, plant_of
 from tkl.tests.test_deck_logic import Hands, Station, provbanan
-from tkl.tests.test_deck_profile import station
+from tkl.tests.test_deck_profile import STATIONS, station
 from tkl.tests.test_standard_routes import turntable_station
 
 ARROW = "\N{RIGHTWARDS ARROW}"
+
+# The reference stations with a turntable, by how many tracks it has: the names stay in the
+# model files (RS13).
+WITH_TURNTABLE = sorted(
+    (name for name in STATIONS if station(name)[0].turntables),
+    key=lambda name: len(station(name)[0].turntables[0].tracks),
+)
+SMALL, BIG = WITH_TURNTABLE[0], WITH_TURNTABLE[-1]
 
 
 def at(model: StationModel) -> Station:
@@ -79,7 +87,7 @@ def shown(s: Station, deck: Deck) -> tuple[str, str, str]:
 
 
 def test_the_turntables_routes_have_a_page_of_their_own_to_it_then_from_it_then_over_it() -> None:
-    assert pages(made("saro", DeckModelId.FIFTEEN)) == [
+    assert pages(made(SMALL, DeckModelId.FIFTEEN)) == [
         (
             "Skivan",
             [
@@ -101,7 +109,7 @@ def test_the_turntables_routes_have_a_page_of_their_own_to_it_then_from_it_then_
 @pytest.mark.parametrize("model_id", [m.id for m in MODELS if m.id != DeckModelId.PEDAL])
 def test_every_route_to_and_from_a_big_turntable_is_on_a_page(model_id: DeckModelId) -> None:
     """Fourteen stalls and the way out: to the turntable on pages of their own, and from it."""
-    found = pages(made("charlottendal", model_id))
+    found = pages(made(BIG, model_id))
     every = [r for _, routes in found for r in routes]
     assert len(every) == len(set(every)) == 30
     for name, routes in found:
@@ -149,8 +157,8 @@ def test_the_key_says_the_track_and_which_way_over_the_whole_width() -> None:
 
 def test_the_pages_routes_count_as_reached() -> None:
     """SD44: Studio's check sees the turntable's routes as snabbvägar."""
-    _model, plant, panel = station("saro")
-    profile = made("saro", DeckModelId.FIFTEEN)
+    _model, plant, panel = station(SMALL)
+    profile = made(SMALL, DeckModelId.FIFTEEN)
     geo = geography_of(plant, panel)
     found = check(profile, plant, geo, known_of(plant, geo))
     assert found.quick == 10
@@ -176,7 +184,7 @@ def test_the_dial_turns_the_bridge_a_step_per_track_and_around() -> None:
 
 def test_the_tracks_come_in_the_order_around_the_turntable() -> None:
     """Turned to the right the bridge goes clockwise, whatever order the model has the tracks in."""
-    s = at(station("charlottendal")[0])
+    s = at(station(BIG)[0])
     table = s.model.turntables[0]
     clockwise = [t.piece for t in sorted(table.tracks, key=lambda t: -(t.angle % 360))]
     deck = on_the_page(s)
@@ -191,7 +199,7 @@ def test_the_tracks_come_in_the_order_around_the_turntable() -> None:
 
 def test_the_dial_goes_on_from_where_the_bridge_stands() -> None:
     """The panel turned it: the next step is from there, not from the dial's last."""
-    s = at(station("charlottendal")[0])
+    s = at(station(BIG)[0])
     table = s.model.turntables[0]
     clockwise = [t.piece for t in sorted(table.tracks, key=lambda t: -(t.angle % 360))]
     deck = on_the_page(s)
@@ -243,7 +251,7 @@ def test_text_longer_than_a_key_holds_is_cut_not_refused() -> None:
 
 def test_a_track_without_a_route_says_so() -> None:
     """A track that only crosses under the turntable's edge has no route: nothing is laid."""
-    s = at(station("charlottendal")[0])
+    s = at(station(BIG)[0])
     deck = on_the_page(s)
     assert s.it.function("Vändskivan", TklFunctionAction.SET, "p93").accepted
     label = shown(s, deck)[1]
