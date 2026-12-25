@@ -11,6 +11,7 @@ from __future__ import annotations
 import csv
 import io
 from collections import deque
+from dataclasses import replace
 from itertools import pairwise
 
 import pytest
@@ -213,6 +214,99 @@ def test_runs_that_share_everything_are_told_apart_on_exact_times() -> None:
         ("lt-7-2", [("18:00", None), (None, "18:25")]),
     ]
     assert [(s.place_a, s.place_b) for s in package.sections] == [("l-a", "l-b")]
+
+
+def twice(*second: list[str]) -> Lists:
+    """Ansby's list in the file two times, and Bodarna's: the second Ansby list has its own rows."""
+    found = read(
+        csv_list(
+            row("X 7", "1", "", "", "06:00", "Bodarna"),
+            row("X 9", "1", "", "", "08:00", "Bodarna"),
+        ),
+        "A Ansby.csv",
+    )
+    other = read(csv_list(*second), "A Ansby.csv").rows["A Ansby.csv"]
+    found.rows["Ny/A Ansby.csv"] = [replace(r, document="Ny/A Ansby.csv") for r in other]
+    found.rows.update(
+        read(
+            csv_list(
+                row("X 7", "2", "06:20", "Ansby", "", ""),
+                row("X 9", "2", "08:20", "Ansby", "", ""),
+            ),
+            "B Bodarna.csv",
+        ).rows
+    )
+    return found
+
+
+def test_a_station_listed_twice_is_one_visit_and_sure() -> None:
+    """Two sources that say the same make it säker (import 6), and the train comes once."""
+    result = derive.draft(
+        twice(
+            row("X 7", "1", "", "", "06:00", "Bodarna"),
+            row("X 9", "1", "", "", "08:00", "Bodarna"),
+        ),
+        meet=meet(),
+        source=source(),
+    )
+    assert [[(c.place, c.departure) for c in t.calls] for t in result.package.trains] == [
+        [("l-a", "06:00"), ("l-b", None)],
+        [("l-a", "08:00"), ("l-b", None)],
+    ]
+    facts = {f.ref: f for f in result.facts}
+    assert facts["call:lt-7.1"].certainty == Certainty.SURE
+    assert [o.at for o in facts["call:lt-7.1"].origins] == [
+        "A Ansby.csv, rad 2",
+        "Ny/A Ansby.csv, rad 2",
+    ]
+    assert facts["call:lt-7.2"].certainty == Certainty.LIKELY
+    assert result.questions == []
+
+
+def test_two_lists_that_disagree_give_a_question() -> None:
+    """Two sources of the same weight that say different things: a question, with where each
+    answer stands (IMPORT-16). Until it is answered the first list counts, marked osäker."""
+    result = derive.draft(
+        twice(
+            row("X 7", "1", "", "", "06:05", "Bodarna"),
+            row("X 9", "3", "", "", "08:00", "Bodarna"),
+        ),
+        meet=meet(),
+        source=source(),
+    )
+    assert [next((c.track, c.departure) for c in t.calls) for t in result.package.trains] == [
+        ("1", "06:00"),
+        ("1", "08:00"),
+    ]
+    assert [len(t.calls) for t in result.package.trains] == [2, 2]
+    assert [q.id for q in result.questions] == ["list-lt-7.1", "list-lt-9.1"]
+    question = result.questions[0]
+    assert (question.cause, question.refs) == ("list_row", ["call:lt-7.1"])
+    assert question.message == "Listorna för Ansby säger olika om tåg 7. Vilken gäller?"
+    assert [(a.label, a.origins[0].at) for a in question.alternatives] == [
+        ("Spår 1, avgång 06:00", "A Ansby.csv, rad 2"),
+        ("Spår 1, avgång 06:05", "Ny/A Ansby.csv, rad 2"),
+    ]
+    given = result.questions[1].alternatives[1].gives
+    assert given is not None and (given.track, given.arrival, given.departure) == (
+        "3",
+        None,
+        "08:00",
+    )
+    facts = {f.ref: f for f in result.facts}
+    assert facts["call:lt-7.1"].certainty == Certainty.UNSURE
+    assert facts["call:lt-7.1"].note == "Listorna för Ansby säger olika."
+
+
+def test_a_train_in_only_one_of_a_stations_lists_is_unsure() -> None:
+    result = derive.draft(
+        twice(row("X 7", "1", "", "", "06:00", "Bodarna")), meet=meet(), source=source()
+    )
+    facts = {f.ref: f for f in result.facts}
+    assert facts["call:lt-7.1"].certainty == Certainty.SURE
+    assert facts["call:lt-9.1"].certainty == Certainty.UNSURE
+    assert facts["call:lt-9.1"].note == "Ny/A Ansby.csv har inte tåget."
+    assert result.questions == []
 
 
 def test_a_place_known_by_its_code_takes_the_name_the_other_lists_give() -> None:

@@ -614,6 +614,11 @@ class PaperPrice(Contract):
         default=None, description="Vems saldo: klubbens, personens, eller hubbens egen AI."
     )
     available: int | None = Field(default=None, description="Saldot som är kvar.")
+    own_ai: Text | None = Field(
+        default=None,
+        description="Modellen i betalarens egen AI, som då läser fotona. Annars, när inte hubbens "
+        "egen AI läser, är det TrainMeets AI: Claude hos Anthropic, utanför EU (TOKEN-31).",
+    )
     ready: bool = Field(description="Går att läsa nu.")
     message: Text | None = Field(default=None, description="Varför inte, och vad föraren gör.")
     log_in: bool = Field(

@@ -196,6 +196,7 @@ class PaperReadings:
             paid_by=found.paid_by,
             payer=found.title,
             available=found.available,
+            own_ai=found.model,
             ready=not short,
             message=short_of(found.available or 0, cost) if short else None,
         )
