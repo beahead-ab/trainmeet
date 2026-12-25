@@ -428,6 +428,7 @@ def settings_for(database_url: str, port: int, web: Path, pictures: Path) -> Set
         database_url=database_url,
         migrate="auto",
         trial_login=True,
+        simulated_tags=True,
         web_dir=web,
         tag_base="https://localhost/t/",
         id=IdSettings(

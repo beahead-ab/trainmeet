@@ -395,6 +395,8 @@ export function Kamera({ busy = false, onPhotos, initial }: Props) {
       <input
         ref={picker}
         className="cad-dold"
+        aria-label="Bilden från telefonens kamera"
+        tabIndex={-1}
         type="file"
         name="mobil-kamera"
         accept="image/*"

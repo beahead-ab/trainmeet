@@ -134,7 +134,7 @@ def router(
     def remove_vehicle(
         vehicle: UUID, version: int, work: Own, background: BackgroundTasks
     ) -> Removed:
-        fleet.remove(work.owner, vehicle, version)
+        fleet.remove(work.owner, vehicle, version, work.person)
         if sweep is not None:
             background.add_task(sweep)
         return Removed(id=vehicle)

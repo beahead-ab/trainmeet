@@ -246,11 +246,11 @@ export function Canvas({ view, tool, layers, selected, checks, zoom = 1, onOps, 
     <div className="cad-duk">
       <div className="cad-duk-topp">
         <div className="cad-vaxel" role="tablist" aria-label="Lager under ritningen">
-          <button type="button" role="tab" aria-selected={plain} aria-pressed={plain} onClick={() => onLayers?.({ ...layers, photo: false, landscape: false })}>
+          <button type="button" role="tab" aria-selected={plain} onClick={() => onLayers?.({ ...layers, photo: false, landscape: false })}>
             Ritning
           </button>
           {view.photo ? (
-            <button type="button" role="tab" aria-selected={under} aria-pressed={under} onClick={() => onLayers?.({ ...layers, photo: true, landscape: false })}>
+            <button type="button" role="tab" aria-selected={under} onClick={() => onLayers?.({ ...layers, photo: true, landscape: false })}>
               Fotot under
             </button>
           ) : (
@@ -259,7 +259,7 @@ export function Canvas({ view, tool, layers, selected, checks, zoom = 1, onOps, 
             </button>
           )}
           {hasLandscape(landscape) ? (
-            <button type="button" role="tab" aria-selected={landscapeOn} aria-pressed={landscapeOn} onClick={() => onLayers?.({ ...layers, photo: false, landscape: true })}>
+            <button type="button" role="tab" aria-selected={landscapeOn} onClick={() => onLayers?.({ ...layers, photo: false, landscape: true })}>
               Landskap
             </button>
           ) : (

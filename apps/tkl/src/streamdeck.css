@@ -378,10 +378,10 @@ svg.panel .signal circle.traff {
   font-size: 26px;
 }
 .sds-rutor .gron b {
-  color: #1f7a3a;
+  color: light-dark(#1f7a3a, #6de897);
 }
 .sds-rutor .rod b {
-  color: #b91c1c;
+  color: light-dark(#b91c1c, #ff958e);
 }
 .sds-rutor .gul b {
   color: #b07800;
