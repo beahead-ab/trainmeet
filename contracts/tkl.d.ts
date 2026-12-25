@@ -4393,6 +4393,13 @@ export interface components {
         "trainmeet.station-1.reply.RouteState": {
             /** Locked */
             locked?: components["schemas"]["trainmeet.station-1.reply.LockedRoute"][];
+            /**
+             * Gaps
+             * @description Glipa i en spårbit eller ett streck i utsidans översikt, till vänster, höger eller på båda sidor. Inga växelnummer eller adresser. Tomt utan kända lägen.
+             */
+            gaps?: {
+                [key: string]: "left" | "right" | "both";
+            };
             /** Automats */
             automats?: components["schemas"]["trainmeet.station-1.reply.AutomatOn"][];
             /** Local Areas */
@@ -6389,6 +6396,13 @@ export interface components {
         "trainmeet.tkl-1.view.RouteState": {
             /** Locked */
             locked?: components["schemas"]["trainmeet.tkl-1.view.LockedRoute"][];
+            /**
+             * Gaps
+             * @description Glipa i en spårbit eller ett streck i utsidans översikt, till vänster, höger eller på båda sidor. Inga växelnummer eller adresser. Tomt utan kända lägen.
+             */
+            gaps?: {
+                [key: string]: "left" | "right" | "both";
+            };
             /** Automats */
             automats?: components["schemas"]["trainmeet.tkl-1.view.AutomatOn"][];
             /** Local Areas */
@@ -23015,6 +23029,13 @@ export interface components {
         "trainmeet.tkl-1.fjarr.RouteState": {
             /** Locked */
             locked?: components["schemas"]["trainmeet.tkl-1.fjarr.LockedRoute"][];
+            /**
+             * Gaps
+             * @description Glipa i en spårbit eller ett streck i utsidans översikt, till vänster, höger eller på båda sidor. Inga växelnummer eller adresser. Tomt utan kända lägen.
+             */
+            gaps?: {
+                [key: string]: "left" | "right" | "both";
+            };
             /** Automats */
             automats?: components["schemas"]["trainmeet.tkl-1.fjarr.AutomatOn"][];
             /** Local Areas */

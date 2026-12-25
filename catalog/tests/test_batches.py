@@ -256,6 +256,56 @@ def test_the_same_file_never_becomes_two_drafts(
     assert len(batch(sent(world.b, [one])).cards) == 1
 
 
+def test_discard_keeps_the_approved_photo_and_late_approval_never_restores_a_vehicle(
+    world: World, queue: Batches
+) -> None:
+    """CAT-149, CAT-150: add a photo to a batch after approval, then discard what is left.
+    Approval from an old tab must not put a deleted vehicle or its photo back."""
+    first, second = many(2)
+    made = batch(sent(world.a, [first], ai=False))
+    card_of(change(world.a, made.cards[0], litt="Gbs"))
+    before = shown(world.a, made.id)
+    (approved,) = batch(approve(world.a, before)).cards
+    assert approved.vehicle is not None
+    vehicle = world.a.get(f"{API}/vehicles/{approved.vehicle}").json()
+    picture = vehicle["picture"]["display_url"]
+    original = world.a.get(picture)
+    assert original.status_code == 200 and len(world.stored()) == 2
+
+    extra = batch(sent(world.a, [first, second], ident=made.id, ai=False))
+    assert extra.already == [approved.id] and len(world.stored()) == 4
+    world.id.roles[(B, A)] = "editor"
+    refused = world.b.delete(f"{API}/batches/{made.id}?fleet={A}")
+    assert problem(refused) == (404, "not_found")
+    assert len(world.stored()) == 4
+    assert world.a.delete(f"{API}/batches/{made.id}").status_code == 200
+    world.pictures.sweep()
+    assert [c.id for c in shown(world.a, made.id).cards] == [approved.id]
+    assert len(world.stored()) == 2
+    assert world.a.get(picture).content == original.content
+
+    path = f"{API}/vehicles/{approved.vehicle}?version={vehicle['version']}"
+    assert world.a.delete(path).status_code == 200
+    assert problem(approve(world.a, before)) == (409, "changed")
+    assert world.a.get(f"{API}/vehicles").json()["total"] == 0
+    assert world.stored() == []
+
+
+def test_a_bad_photo_in_a_batch_leaves_no_files_or_partial_batch(
+    world: World, queue: Batches, database_url: str
+) -> None:
+    """Even a good photo before an unreadable one can be sent again, with the same id."""
+    first, second = many(2)
+    ident = uuid.uuid4()
+    error = sent(world.a, [first, b"not a photo", second], ident=ident, ai=False)
+    assert problem(error) == (415, "bad_picture")
+    assert world.stored() == []
+    assert rows(database_url, "SELECT count(*) FROM batch") == [(0,)]
+    assert rows(database_url, "SELECT count(*) FROM batch_card") == [(0,)]
+    retried = batch(sent(world.a, [first, second], ident=ident, ai=False))
+    assert retried.already == [] and len(retried.cards) == 2
+
+
 def test_when_the_tokens_run_out_the_rest_are_filled_in_by_hand(
     world: World, pretend: QueueMeter, queue: Batches
 ) -> None:

@@ -12,11 +12,11 @@ import { t } from "./i18n";
 type Filter = "alla" | "raka" | "kurvor" | "utkast" | "godkanda";
 
 const FILTERS: { key: Filter; label: string; test: (m: ModuleBrief) => boolean }[] = [
-  { key: "alla", label: t("Alla"), test: () => true },
-  { key: "raka", label: t("Raka"), test: (m) => m.shape.kind !== "curve" },
-  { key: "kurvor", label: t("Kurvor"), test: (m) => m.shape.kind === "curve" },
-  { key: "utkast", label: t("Utkast"), test: (m) => m.status === "draft" },
-  { key: "godkanda", label: t("Godkända"), test: (m) => m.status === "approved" },
+  { key: "alla", get label() { return t("Alla"); }, test: () => true },
+  { key: "raka", get label() { return t("Raka"); }, test: (m) => m.shape.kind !== "curve" },
+  { key: "kurvor", get label() { return t("Kurvor"); }, test: (m) => m.shape.kind === "curve" },
+  { key: "utkast", get label() { return t("Utkast"); }, test: (m) => m.status === "draft" },
+  { key: "godkanda", get label() { return t("Godkända"); }, test: (m) => m.status === "approved" },
 ];
 
 type Props = {

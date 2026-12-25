@@ -12,13 +12,13 @@ import { t } from "./i18n";
 const POLL_MS = 2000;
 
 export const STEP_TEXT: Record<MobileStep, string> = {
-  start: t("0 Välj väg"),
-  matt: t("1 Mått"),
-  gavlar: t("2 Gavlar"),
-  fota: t("3 Fota"),
-  kontroll: t("4 Kontroll"),
-  fraga: t("4b AI:n frågar"),
-  klar: t("5 Klart"),
+  get start() { return t("0 Välj väg"); },
+  get matt() { return t("1 Mått"); },
+  get gavlar() { return t("2 Gavlar"); },
+  get fota() { return t("3 Fota"); },
+  get kontroll() { return t("4 Kontroll"); },
+  get fraga() { return t("4b AI:n frågar"); },
+  get klar() { return t("5 Klart"); },
 };
 
 function minutesLeft(until: string, now: number): number {

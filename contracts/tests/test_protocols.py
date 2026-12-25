@@ -131,6 +131,24 @@ def test_the_example_frame_has_full_lines_and_matching_cells() -> None:
     assert all(len(line) == frame.cols for line in frame.lines)
     assert frame.lcd.cells == [[ord(c) for c in line] for line in frame.lines]
 
+    assert frame.entry is not None
+    assert frame.entry.lcd.cells == [[ord(c) for c in line] for line in frame.entry.lines]
+
+
+@pytest.mark.parametrize(("cols", "rows"), [(16, 2), (20, 4)])
+def test_padding_and_blank_rows_are_display_cells_after_a_round_trip(cols: int, rows: int) -> None:
+    raw = example("terminal16.frame-message.json")
+    body = raw["frame"]
+    body.update(rows=rows, cols=cols)
+    for screen, title in [(body, "101>Asn".rjust(cols)), (body["entry"], "TAG: _____".ljust(cols))]:
+        lines = [title, *([" " * cols] * (rows - 2)), "06:00".rjust(cols)]
+        screen["lines"] = lines
+        screen["lcd"]["cells"] = [[ord(c) for c in line] for line in lines]
+    message = terminal.FrameMessage.model_validate(raw)
+    decoded = json.loads(message.model_dump_json())["frame"]
+    assert decoded["lines"] == body["lines"]
+    assert decoded["entry"]["lines"] == body["entry"]["lines"]
+
 
 def test_a_box_without_a_display_size_counts_as_16x2() -> None:
     hello = example("terminal16.hello.json")

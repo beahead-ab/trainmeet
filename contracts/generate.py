@@ -257,6 +257,7 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     "trainmeet.hub-1.login": hub.LogIn,
     "trainmeet.hub-1.session": hub.Session,
     "trainmeet.hub-1.rename": hub.Rename,
+    "trainmeet.hub-1.language": hub.LanguageChange,
     "trainmeet.hub-1.pin-change": hub.PinChange,
     "trainmeet.hub-1.wifi-status": hub.WifiStatus,
     "trainmeet.hub-1.wifi-profile-change": hub.WifiProfileChange,
@@ -1176,6 +1177,7 @@ def openapi() -> str:
     route("get", "/api/drift/1/let-in", "letIn", h + "let-in", bearer=True, many=True)
     route("post", "/api/drift/1/let-in/{person}/remove", "takeAwayLetIn", None, bearer=True)
     route("post", "/api/hub/name", "renameHub", h + "info", h + "rename", bearer=True)
+    route("post", "/api/hub/language", "setHubLanguage", h + "info", h + "language", bearer=True)
     route("post", "/api/hub/pin", "changePin", None, h + "pin-change", bearer=True)
     route("get", "/api/hub/wifi", "piWifi", h + "wifi-status", bearer=True)
     route("get", "/api/hub/update", "hubUpdate", h + "update-status", bearer=True)

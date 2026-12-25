@@ -49,7 +49,11 @@ export const provaCalls: Calls = {
   connect: (address, code) => call<Connection>(`${TKL}/connection`, "POST", { address, code, prova: true }),
 };
 
-export const RESULT_LABEL: Record<Result, string> = { passed: t("Gick igenom"), failed: t("Gick inte"), skipped: t("Hoppades över") };
+export const RESULT_LABEL: Record<Result, string> = {
+  get passed() { return t("Gick igenom"); },
+  get failed() { return t("Gick inte"); },
+  get skipped() { return t("Hoppades över"); },
+};
 const RESULT_MARK: Record<Result, string> = { passed: "✓", failed: "✗", skipped: "–" };
 const ORDER: Record<Result, number> = { failed: 0, skipped: 1, passed: 2 };
 

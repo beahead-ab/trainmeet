@@ -4,7 +4,7 @@ import { t } from "./i18n";
 
 export { clock, DAY, KIND, lines, marksOf, minutes, onLine, runTimes, runs, times, trafficDays, WEEK, type Line, type Mark, type Point } from "@trainmeet/hubben";
 
-export const DAY_FULL: Record<string, string> = { mon: t("Måndag"), tue: t("Tisdag"), wed: t("Onsdag"), thu: t("Torsdag"), fri: t("Fredag"), sat: t("Lördag"), sun: t("Söndag") };
+export const DAY_FULL: Record<string, string> = { get mon() { return t("Måndag"); }, get tue() { return t("Tisdag"); }, get wed() { return t("Onsdag"); }, get thu() { return t("Torsdag"); }, get fri() { return t("Fredag"); }, get sat() { return t("Lördag"); }, get sun() { return t("Söndag"); } };
 export const endTime = (minute: number) => minute >= DAY ? "24:00" : clock(minute);
 
 // Versioner and Graf use the same first occurrence in the meet's week and

@@ -28,7 +28,7 @@ import {
   renameStreet,
   routesOutAt,
   setBorder,
-  SIDES,
+  sideLabels,
   streetsAt,
   toggleRouteOut,
   TOOLS,
@@ -44,8 +44,11 @@ import "./dela.css";
 import { t } from "./i18n";
 
 const SAVE_AFTER_MS = 400;
-const REVIEW = t("Stationen eller delarna har ändrats. Åtgärden stoppades. Granska det nya underlaget innan du fortsätter.");
-const STATES: Record<string, string> = { draft: t("Utkast, sparat på datorn"), in_use: t("Används i Ställverket") };
+const reviewMessage = () => t("Stationen eller delarna har ändrats. Åtgärden stoppades. Granska det nya underlaget innan du fortsätter.");
+const STATES: Record<string, string> = {
+  get draft() { return t("Utkast, sparat på datorn"); },
+  get in_use() { return t("Används i Ställverket"); },
+};
 
 export function DelaStationen({ onChanged }: { onChanged?: () => void }) {
   const [plan, setPlan] = useState<TrackPlan | null | undefined>(undefined);
@@ -56,7 +59,9 @@ export function DelaStationen({ onChanged }: { onChanged?: () => void }) {
   const [detail, setDetail] = useState(false);
   const [side, setSide] = useState<PartSide>("left");
   const [marked, setMarked] = useState<Marked>(null);
-  const [message, setMessage] = useState("");
+  // A review is an outstanding warning even after a language change.
+  const [noticeText, setMessage] = useState<string | null>("");
+  const message = noticeText ?? reviewMessage();
   const [problems, setProblems] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -86,8 +91,8 @@ export function DelaStationen({ onChanged }: { onChanged?: () => void }) {
       setPlan(current.drawing);
       load(current.view);
       setRetryRead(null);
-      if (review) setMessage(REVIEW);
-      else if (used) setMessage(used.revision === current.view.revision ? USED :
+      if (review) setMessage(null);
+      else if (used) setMessage(used.revision === current.view.revision ? inUseMessage() :
         t("Delarna togs i bruk. Stationen ändrades sedan igen. Granska det nya underlaget."));
     } catch (error) {
       if (token !== reading.current) return;
@@ -204,7 +209,7 @@ export function DelaStationen({ onChanged }: { onChanged?: () => void }) {
   );
 }
 
-export const USED = t("Delarna är stationsmodellens. Ställverket kör dem, och utsidan listar delarna som är egna driftplatser.");
+export const inUseMessage = () => t("Delarna är stationsmodellens. Ställverket kör dem, och utsidan listar delarna som är egna driftplatser.");
 
 type VyProps = {
   plan: TrackPlan;
@@ -294,7 +299,7 @@ export function DelaVy({ plan, view, parts, chosen, tool, side, marked, detail =
         </div>
       ) : null}
       {message ? (
-        <div className={problems.length || message === REVIEW ? "fel" : "notis"} role="alert" ref={notice} tabIndex={-1}>
+        <div className={problems.length || message === reviewMessage() ? "fel" : "notis"} role="alert" ref={notice} tabIndex={-1}>
           <p>{message}</p>
           {problems.length ? (
             <ul>
@@ -371,7 +376,7 @@ export function DelaVy({ plan, view, parts, chosen, tool, side, marked, detail =
           </div>
           <div className="dela-listor dela-vagar">
             <div className="spar-val dela-ande" role="group" aria-label={t("Ände")}>
-              {SIDES.map(([id, name]) => (
+              {sideLabels().map(([id, name]) => (
                 <button key={id} type="button" aria-pressed={side === id} onClick={() => onSide(id)}>
                   {name}
                 </button>

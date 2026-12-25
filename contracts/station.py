@@ -511,6 +511,10 @@ class ReadyToSend(Contract):
     moved: bool = Field(default=False, description="Flyttat i listan, inte i planens ordning.")
 
 
+OverviewGap = Literal["left", "right", "both"]
+"""The end of an overview stroke that stops short of the junction in skin 95 (FR48)."""
+
+
 class RouteState(Contract):
     """route.state: the station at the overview level, whole each time it changes (FR13). The
     catalogue routes it holds locked and who locked them, those the station or an automat laid
@@ -519,6 +523,11 @@ class RouteState(Contract):
     (DRIFT-40)."""
 
     locked: list[LockedRoute] = Field(default_factory=list)
+    gaps: dict[Id, OverviewGap] = Field(
+        default_factory=dict,
+        description="Glipa i en spårbit eller ett streck i utsidans översikt, till vänster, "
+        "höger eller på båda sidor. Inga växelnummer eller adresser. Tomt utan kända lägen.",
+    )
     automats: list[AutomatOn] = Field(default_factory=list)
     local_areas: list[LocalArea] = Field(default_factory=list)
     occupied: list[Id] = Field(

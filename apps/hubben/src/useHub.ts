@@ -1,3 +1,4 @@
+import { applyHubLanguage } from "@trainmeet/design";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { hub, Problem, type Client, type HubInfo, type Joining, type MeetSummary, type Now, type Version, type Weekday } from "./api";
 import type { HeaderProps, Menu } from "./Sidhuvud";
@@ -61,6 +62,9 @@ export function useHub(): Hub {
   const [joinedAt, setJoinedAt] = useState(0);
   const [message, say] = useState("");
   const [, setTick] = useState(0);
+  useLayoutEffect(() => {
+    if (info) applyHubLanguage(info.default_language);
+  }, [info]);
   const owner = info?.admin ?? false;
   // Runs the meet that runs: the PIN, let in as Trafikledare (H56), or Administratör or
   // Trafikledare at the meet in TrainMeet ID (#78).

@@ -4,13 +4,13 @@
 import type { DrawingJob, DrawingQuestion, DrawingRead, Upload } from "./api";
 import { t } from "./i18n";
 
-export const OFFLINE = t("Ladda upp ritning kräver internet och inloggning med TrainMeet ID. Rita går alltid.");
+export const uploadUnavailable = () => t("Ladda upp ritning kräver internet och inloggning med TrainMeet ID. Rita går alltid.");
 
 /** Whether the way in is open: TKL says why not, and a browser without internet is never. */
 export function wayIn(upload: Upload | null, online: boolean): { open: boolean; reason: string | null } {
-  if (!online) return { open: false, reason: OFFLINE };
+  if (!online) return { open: false, reason: uploadUnavailable() };
   if (!upload) return { open: false, reason: null };
-  return { open: upload.available, reason: upload.available ? null : (upload.reason ?? OFFLINE) };
+  return { open: upload.available, reason: upload.available ? null : (upload.reason ?? uploadUnavailable()) };
 }
 
 export const working = (job: DrawingJob | null | undefined): boolean => job?.state === "queued" || job?.state === "running";

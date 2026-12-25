@@ -8,7 +8,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, Problem, type CadDiff, type CadSource, type FromCad } from "./api";
 import { t } from "./i18n";
 
-const KIND: Record<string, string> = { assembly: t("Anläggning"), module: t("Modul") };
+const KIND: Record<string, string> = { get assembly() { return t("Anläggning"); }, get module() { return t("Modul"); } };
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 

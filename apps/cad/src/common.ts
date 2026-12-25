@@ -27,17 +27,17 @@ export function status(module: Pick<ModuleBrief, "status" | "graph" | "photograp
   return { text: t("Utkast"), kind: "utkast" };
 }
 
-const MONTHS =
-  LANGUAGE === "sv"
-    ? ["jan", "feb", "mar", "apr", "maj", "jun", "jul", "aug", "sep", "okt", "nov", "dec"]
-    : ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MONTHS = {
+  sv: ["jan", "feb", "mar", "apr", "maj", "jun", "jul", "aug", "sep", "okt", "nov", "dec"],
+  en: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+};
 
 /** "i dag 13:04", or "30 okt", or "30 okt 2025" another year. */
 export function dateText(iso: string, now: Date = new Date()): string {
   const when = new Date(iso);
   const time = `${String(when.getHours()).padStart(2, "0")}:${String(when.getMinutes()).padStart(2, "0")}`;
   if (when.toDateString() === now.toDateString()) return t("i dag {time}", { time });
-  const day = `${when.getDate()} ${MONTHS[when.getMonth()]}`;
+  const day = `${when.getDate()} ${MONTHS[LANGUAGE][when.getMonth()]}`;
   return when.getFullYear() === now.getFullYear() ? day : `${day} ${when.getFullYear()}`;
 }
 
@@ -45,13 +45,13 @@ export function dateText(iso: string, now: Date = new Date()): string {
 export function stampText(iso: string): string {
   const when = new Date(iso);
   const time = `${String(when.getHours()).padStart(2, "0")}:${String(when.getMinutes()).padStart(2, "0")}`;
-  return `${when.getDate()} ${MONTHS[when.getMonth()]} ${time}`;
+  return `${when.getDate()} ${MONTHS[LANGUAGE][when.getMonth()]} ${time}`;
 }
 
 /** "19 nov 2026". */
 export function dayText(iso: string): string {
   const when = new Date(iso);
-  return `${when.getDate()} ${MONTHS[when.getMonth()]} ${when.getFullYear()}`;
+  return `${when.getDate()} ${MONTHS[LANGUAGE][when.getMonth()]} ${when.getFullYear()}`;
 }
 
 /** The norms' names, as contracts/cad.py's NORM_NAMES; FREMO N in scale N (CAD14). */
@@ -60,14 +60,14 @@ export const NORM_NAMES: Record<string, string> = {
   fremo_n: "FREMO N",
   mmm: "MMM",
   usms: "USMS",
-  club: t("Klubbens egen"),
+  get club() { return t("Klubbens egen"); },
   fremo_spur_0: "FREMO Spur 0",
 };
 
 export const VISIBILITY: Record<Visibility, string> = {
-  me: t("Bara jag"),
-  club: t("Min klubb"),
-  all: t("Alla i TrainMeet"),
+  get me() { return t("Bara jag"); },
+  get club() { return t("Min klubb"); },
+  get all() { return t("Alla i TrainMeet"); },
 };
 
 export function count(n: number, one: string, many: string): string {

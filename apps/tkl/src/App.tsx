@@ -34,7 +34,7 @@ import { StallverketSida } from "./Stallverk12";
 import { StudioInstallningar } from "./StreamDeckStudio";
 import { Stallverket } from "./Stallverket";
 import { Studio } from "./Studio";
-import { LanguageButton, t } from "./i18n";
+import { LanguageButton, t, useLanguage } from "./i18n";
 
 type Page = "stallverket" | "studio" | "installningar" | "fjarr";
 const PAGES: Record<Page, string> = { stallverket: "/", studio: "/studio", installningar: "/installningar", fjarr: "/fjarr" };
@@ -64,6 +64,7 @@ function onScreen(href: string) {
 }
 
 export function App() {
+  useLanguage();
   const [state, setState] = useState<State | null>(null);
   const [page, setPage] = useState<Page>(pageOf(location.pathname));
   const [path, setPath] = useState(location.pathname);

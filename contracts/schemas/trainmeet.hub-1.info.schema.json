@@ -25,6 +25,22 @@
       "title": "Name",
       "type": "string"
     },
+    "default_language": {
+      "anyOf": [
+        {
+          "enum": [
+            "sv",
+            "en"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Hubbens grundspråk, om ett har valts. Annars används webbläsarens språk.",
+      "title": "Default Language"
+    },
     "set_up": {
       "description": "Har hubben fått namn och PIN vid första start?",
       "title": "Set Up",

@@ -87,19 +87,19 @@ import { t } from "./i18n";
 export type Tool = "select" | "track" | "switch" | "derailer" | "signal" | "boundary" | "buffer" | "exit" | "junction" | "halt";
 
 export const TOOLS: { tool: Tool; label: string; hint: string }[] = [
-  { tool: "select", label: t("Markera"), hint: t("Klicka för att välja, dra en växel eller en spårände till en annan ruta, och dra i ett spår för att knäcka det. Skift-klick väljer flera växlar.") },
-  { tool: "track", label: t("Spår"), hint: t("Dra från ruta till ruta: vågrätt, lodrätt eller i 45°. Ett spår som når ett annat kopplas ihop med en växel eller en korsning.") },
-  { tool: "switch", label: t("Växel"), hint: t("Klicka på ett spår: växeln får ett avvikande ben åt sidan du valt. Klicka där tre spår möts, eller där två korsar, för att välja typen.") },
-  { tool: "derailer", label: t("Spårspärr"), hint: t("Klicka på ett spår, mellan två spårbitar. Spårspärren läggs på när den skyddar en väg bredvid och av när en väg går över den.") },
-  { tool: "signal", label: "Signal", hint: t("Klicka på ett spår eller en nod. Signalen gäller åt hållet du valt; spåret tåget kommer på är det på andra sidan.") },
-  { tool: "boundary", label: t("Spårledningsgräns"), hint: t("Klicka på ett spår: ett blockstreck där en spårledning slutar och nästa börjar.") },
-  { tool: "buffer", label: t("Stoppbock"), hint: t("Klicka där ett spår slutar.") },
-  { tool: "exit", label: t("Linjeutfart"), hint: t("Klicka där ett spår lämnar stationen mot linjen.") },
-  { tool: "junction", label: t("Förgrening"), hint: t("Klicka på en vanlig växel eller en Y-växel. Tågvägen ut slutar på varje ben, vid signalen eller punkten innan linjen, och inte längre.") },
-  { tool: "halt", label: t("Hållplats"), hint: t("Klicka på linjen. Hållplatsen gäller åt hållet du valt: tågvägen ut slutar där och inte längre.") },
+  { tool: "select", get label() { return t("Markera"); }, get hint() { return t("Klicka för att välja, dra en växel eller en spårände till en annan ruta, och dra i ett spår för att knäcka det. Skift-klick väljer flera växlar."); } },
+  { tool: "track", get label() { return t("Spår"); }, get hint() { return t("Dra från ruta till ruta: vågrätt, lodrätt eller i 45°. Ett spår som når ett annat kopplas ihop med en växel eller en korsning."); } },
+  { tool: "switch", get label() { return t("Växel"); }, get hint() { return t("Klicka på ett spår: växeln får ett avvikande ben åt sidan du valt. Klicka där tre spår möts, eller där två korsar, för att välja typen."); } },
+  { tool: "derailer", get label() { return t("Spårspärr"); }, get hint() { return t("Klicka på ett spår, mellan två spårbitar. Spårspärren läggs på när den skyddar en väg bredvid och av när en väg går över den."); } },
+  { tool: "signal", label: "Signal", get hint() { return t("Klicka på ett spår eller en nod. Signalen gäller åt hållet du valt; spåret tåget kommer på är det på andra sidan."); } },
+  { tool: "boundary", get label() { return t("Spårledningsgräns"); }, get hint() { return t("Klicka på ett spår: ett blockstreck där en spårledning slutar och nästa börjar."); } },
+  { tool: "buffer", get label() { return t("Stoppbock"); }, get hint() { return t("Klicka där ett spår slutar."); } },
+  { tool: "exit", get label() { return t("Linjeutfart"); }, get hint() { return t("Klicka där ett spår lämnar stationen mot linjen."); } },
+  { tool: "junction", get label() { return t("Förgrening"); }, get hint() { return t("Klicka på en vanlig växel eller en Y-växel. Tågvägen ut slutar på varje ben, vid signalen eller punkten innan linjen, och inte längre."); } },
+  { tool: "halt", get label() { return t("Hållplats"); }, get hint() { return t("Klicka på linjen. Hållplatsen gäller åt hållet du valt: tågvägen ut slutar där och inte längre."); } },
 ];
 
-const SWITCH_TYPES: [SwitchType, string][] = [
+const switchLabels = (): [SwitchType, string][] => [
   ["ordinary", t("Vanlig")],
   ["y", t("Y-växel")],
   ["single_slip", t("Enkel korsningsväxel")],
@@ -111,20 +111,24 @@ const SIDE_LABELS: [Side, string][] = [
   ["nw", "↖"],
   ["sw", "↙"],
 ];
-const SIGNAL_TYPES: [SignalType, string][] = [
+const signalLabels = (): [SignalType, string][] => [
   ["hsi", t("Hsi, huvudsignal")],
   ["hdvsi", t("Hdvsi, kombinerad")],
   ["dvsi", t("Dvsi, dvärgsignal")],
   ["fsi", t("Fsi, försignal")],
   ["stop_lamp", t("Slutpunktsstopplykta")],
 ];
-const CONTROLS: [SwitchControl, string][] = [
+const controlLabels = (): [SwitchControl, string][] => [
   ["tkl", t("TKL lägger den")],
   ["manual", t("Manuell, utan adress")],
   ["planned", t("Planerad")],
   ["not_laid", t("Läggs inte från ställverket")],
 ];
-const STATES: Record<string, string> = { new: t("Ny ritning"), draft: t("Utkast, sparat på datorn"), in_use: t("Används i Ställverket") };
+const STATES: Record<string, string> = {
+  get new() { return t("Ny ritning"); },
+  get draft() { return t("Utkast, sparat på datorn"); },
+  get in_use() { return t("Används i Ställverket"); },
+};
 const SAVE_AFTER_MS = 400;
 /** Screen pixels for the smaller side of a cell: the drawing keeps one scale and scrolls. */
 const CELL_ON_SCREEN = 24;
@@ -571,7 +575,7 @@ export function Rita({ onChanged, start = "rita", onLeaveSource }: {
               <label className="rad">
                 {t("Typ")}
                 <select aria-label={t("Växeltyp")} value={switchType} onChange={(e) => setSwitchType_(e.target.value as SwitchType)}>
-                  {SWITCH_TYPES.map(([value, label]) => (
+                  {switchLabels().map(([value, label]) => (
                     <option key={value} value={value}>
                       {label}
                     </option>
@@ -591,7 +595,7 @@ export function Rita({ onChanged, start = "rita", onLeaveSource }: {
               <label className="rad">
                 {t("Typ")}
                 <select aria-label={t("Signaltyp")} value={signalType} onChange={(e) => setSignalType(e.target.value as SignalType)}>
-                  {SIGNAL_TYPES.map(([value, label]) => (
+                  {signalLabels().map(([value, label]) => (
                     <option key={value} value={value}>
                       {label}
                     </option>
@@ -1405,7 +1409,7 @@ function Inspector({ drawing, circuits, selected, act, pick }: { drawing: FullDr
         <label>
           {t("Läggs av")}
           <select aria-label={t("Läggs av")} value={derailer.control ?? "tkl"} onChange={(e) => act((d) => setDerailerControl(d, derailer.number, e.target.value as SwitchControl))}>
-            {CONTROLS.map(([value, label]) => (
+            {controlLabels().map(([value, label]) => (
               <option key={value} value={value}>
                 {label}
               </option>
@@ -1438,7 +1442,7 @@ function Inspector({ drawing, circuits, selected, act, pick }: { drawing: FullDr
         <label>
           {t("Typ")}
           <select aria-label={t("Typ")} value={sw.type} onChange={(e) => act((d) => setSwitchType(d, sw.node, e.target.value as SwitchType), (d) => [{ kind: "switch", id: d.model.switches.find((s) => s.node === sw.node)?.number ?? sw.number }])}>
-            {(plain ? SWITCH_TYPES.slice(0, 2) : [...SWITCH_TYPES.slice(2), ["crossing", t("Korsning utan växel")] as [SwitchType, string]]).map(([value, label]) => (
+            {(plain ? switchLabels().slice(0, 2) : [...switchLabels().slice(2), ["crossing", t("Korsning utan växel")] as [SwitchType, string]]).map(([value, label]) => (
               <option key={value} value={value}>
                 {label}
               </option>
@@ -1450,7 +1454,7 @@ function Inspector({ drawing, circuits, selected, act, pick }: { drawing: FullDr
             <label>
               {t("Läggs av")}
               <select aria-label={t("Läggs av")} value={sw.control ?? "tkl"} onChange={(e) => act((d) => setControl(d, sw.node, e.target.value as SwitchControl))}>
-                {CONTROLS.map(([value, label]) => (
+                {controlLabels().map(([value, label]) => (
                   <option key={value} value={value}>
                     {label}
                   </option>
@@ -1485,7 +1489,7 @@ function Inspector({ drawing, circuits, selected, act, pick }: { drawing: FullDr
         <label>
           {t("Typ")}
           <select aria-label={t("Typ")} value={signal.type} onChange={(e) => act((d) => setSignal(d, signal.name, { type: e.target.value as SignalType, lamps: e.target.value === "hsi" ? 2 : null }))}>
-            {SIGNAL_TYPES.map(([value, label]) => (
+            {signalLabels().map(([value, label]) => (
               <option key={value} value={value}>
                 {label}
               </option>

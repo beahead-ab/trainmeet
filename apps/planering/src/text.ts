@@ -2,8 +2,8 @@
 import type { MeetSummary } from "./api";
 import { LOCALE, t } from "./i18n";
 
-export const COUNTRIES: Record<string, string> = { se: t("Sverige"), dk: t("Danmark"), no: t("Norge"), de: t("Tyskland") };
-const LEVELS: Record<number, string> = { 1: "Minimum", 2: t("Struktur"), 3: t("Exakt struktur"), 4: t("Facit") };
+export const COUNTRIES: Record<string, string> = { get se() { return t("Sverige"); }, get dk() { return t("Danmark"); }, get no() { return t("Norge"); }, get de() { return t("Tyskland"); } };
+const LEVELS: Record<number, string> = { 1: "Minimum", get 2() { return t("Struktur"); }, get 3() { return t("Exakt struktur"); }, get 4() { return t("Facit"); } };
 
 export const number = (value: number) => new Intl.NumberFormat(LOCALE).format(value);
 export const sourceSize = ({ size }: { size: number }) =>

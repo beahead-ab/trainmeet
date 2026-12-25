@@ -239,6 +239,8 @@ html { scroll-padding-top: var(--planering-header, 0px); }
 @media (max-height: 520px) {
   html { scroll-padding-top: 0; }
   .biblioteket .hubbhuvud { position: relative; }
+  /* On short screens the header scrolls away when skipping to main. */
+  main.planering { scroll-margin-block-start: 0; }
 }
 
 .tabell {

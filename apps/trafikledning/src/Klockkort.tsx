@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { clockText, DAY, type MeetChoice } from "@trainmeet/hubben";
 import type { ClockControl, Now, Package, Weekday } from "./api";
-import { clockAt, dayName, jumpNote, jumpText, minuteOf, SPEEDS, WEEKDAYS } from "./drift";
+import { clockAt, dayName, jumpNote, jumpText, minuteOf, SPEEDS, weekdayLabels } from "./drift";
 import { runningAt, trafficWeek, type TrafficDay } from "./trafikdygn";
 import { Chip, Chips } from "./ui";
 import { t } from "./i18n";
@@ -17,7 +17,7 @@ type Props = {
   children?: ReactNode;
 };
 
-const title = (day: Weekday) => WEEKDAYS.find(([id]) => id === day)?.[1] ?? dayName(day);
+const title = (day: Weekday) => weekdayLabels().find(([id]) => id === day)?.[1] ?? dayName(day);
 const position = (minute: number) => (minute / (DAY - 1)) * 100 + "%";
 
 function DayStrip({ days, current, minute, chosen, onPick, viewing, onView }: {
