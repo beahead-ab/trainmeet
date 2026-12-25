@@ -8,11 +8,26 @@ import { LendView } from "./LendPage";
 import { PlacesView } from "./PlacesPage";
 import { CardView, evnLine, eventText } from "./VehicleCard";
 import { EMPTY, FormView, outgoing, startFields } from "./VehicleForm";
-import { VehiclesView } from "./VehiclesPage";
+import { kindsFor, VehiclesView } from "./VehiclesPage";
 
 const ctx = (language: "sv" | "en" = "sv"): Ctx => ({ t: (key, vars) => text(language, key, vars), language });
 const account = { id: "8a3e1f0c-1111-5222-8333-944455556666", name: "Provkonto A", initials: "PA" };
 const NOW = "2026-11-15T12:00:00Z";
+
+it("filters by one kind without also requesting the whole group (CAT-65)", () => {
+  expect(kindsFor("all")).toEqual([]);
+  expect(kindsFor("wagons")).toEqual(["freight_wagon", "passenger_coach"]);
+  expect(kindsFor("engines")).toEqual(["locomotive", "multiple_unit"]);
+  for (const kind of ["locomotive", "multiple_unit", "freight_wagon", "passenger_coach", "other"] as const) {
+    expect(kindsFor(kind)).toEqual([kind]);
+  }
+  const html = renderToStaticMarkup(
+    <VehiclesView ctx={ctx("en")} account={account} list={list([])} q="" state={null} group="other" selected={new Map()} error={null} />,
+  );
+  expect(html).toContain('<option value="other" selected="">Other</option>');
+  expect(html).toContain('<option value="passenger_coach">Passenger coach</option>');
+  expect(html).not.toMatch(/<div id="fler-filter"[^>]* hidden=""/);
+});
 
 function vehicle(change: Partial<Vehicle> = {}): Vehicle {
   return {
