@@ -104,6 +104,7 @@ export type ShellProps = {
   onSave?: (body: ModuleChange) => Promise<void>;
   onApprove?: () => void;
   onVisibility?: (visibility: Visibility, club: string | null) => void;
+  onShare?: () => void;
   onRemove?: () => void;
   onNewProfile?: (body: NewProfile) => Promise<void>;
   now?: Date;
@@ -333,6 +334,7 @@ function Page(props: ShellProps) {
           navigate={navigate}
           onApprove={props.onApprove}
           onVisibility={props.onVisibility}
+          onShare={props.onShare}
           onRemove={props.onRemove}
           error={props.error}
           consent={props.consent}
@@ -879,6 +881,10 @@ function LibraryApp() {
         },
         (failure: unknown) => setError(message(failure)),
       );
+    },
+    onShare: () => {
+      if (!module) return;
+      api.share(module.id).then(({ page }) => window.location.assign(page), (failure: unknown) => setError(message(failure)));
     },
     onRemove: () => {
       if (!module || !window.confirm(`Ta bort ${module.name}? Historiken sparas.`)) return;

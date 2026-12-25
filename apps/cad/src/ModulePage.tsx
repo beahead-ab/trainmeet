@@ -25,6 +25,8 @@ type Props = {
   navigate?: Navigate;
   onApprove?: () => void;
   onVisibility?: (visibility: Visibility, club: string | null) => void;
+  /** To the module's page in TrainMeet ID, where its roles are handed out (KONTO-36). */
+  onShare?: () => void;
   onRemove?: () => void;
   error?: string | null;
   /** The Foto tab (part c1). */
@@ -99,7 +101,7 @@ function normName(norm: string): string {
   return NORM_NAMES[norm] ?? norm;
 }
 
-function Who({ module, clubs, onVisibility }: { module: Module; clubs: ClubChoice[]; onVisibility?: Props["onVisibility"] }) {
+function Who({ module, clubs, onVisibility, onShare }: { module: Module; clubs: ClubChoice[] } & Pick<Props, "onVisibility" | "onShare">) {
   const clubOwned = module.owner.kind === "club";
   const choices: Visibility[] = ["me", "club", "all"];
   const noClub = !clubOwned && clubs.length === 0;
@@ -135,10 +137,17 @@ function Who({ module, clubs, onVisibility }: { module: Module; clubs: ClubChoic
         </label>
       ) : null}
       <p className="cad-dampad">
-        Ägare: {clubOwned ? `klubben ${module.owner.name}` : module.may_edit ? "du, med TrainMeet ID" : module.owner.name}.{" "}
+        Ägare: {clubOwned ? `klubben ${module.owner.name}` : module.may_share ? "du, med TrainMeet ID" : module.owner.name}.{" "}
+        {module.may_edit && !module.may_share ? "Du får ändra den. " : ""}
         {noClub ? "Du är inte med i någon klubb i TrainMeet ID än. " : ""}Den som ser modulen får använda den; bara ägaren och de med
         rollen redigera ändrar den.
       </p>
+      {module.may_share ? (
+        <div className="cad-dela">
+          <button type="button" className="tm-knapp" onClick={onShare}>Dela med en person</button>
+          <p className="cad-dampad">Du bjuder in med en e-postadress på din sida i TrainMeet ID, för att titta eller för att redigera.</p>
+        </div>
+      ) : null}
     </fieldset>
   );
 }
@@ -200,7 +209,7 @@ function History({ module, history, navigate }: { module: Module; history: Modul
 }
 
 export function ModulePage(props: Props) {
-  const { module, history, tab, clubs, navigate, onApprove, onVisibility, onRemove, error } = props;
+  const { module, history, tab, clubs, navigate, onApprove, onVisibility, onShare, onRemove, error } = props;
   const s = status(module);
   const old = module.version !== module.latest;
   const tracks: [number[], number[]] = [module.gables[0]?.tracks ?? [], module.gables[1]?.tracks ?? []];
@@ -288,7 +297,7 @@ export function ModulePage(props: Props) {
             </div>
             <div className="cad-sidokolumn">
               <Facts module={module} />
-              <Who module={module} clubs={clubs} onVisibility={onVisibility} />
+              <Who module={module} clubs={clubs} onVisibility={onVisibility} onShare={onShare} />
               <Used module={module} navigate={navigate} />
             </div>
           </div>

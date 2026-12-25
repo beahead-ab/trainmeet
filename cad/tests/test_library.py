@@ -5,7 +5,20 @@ from __future__ import annotations
 
 from typing import Any
 
-from cad.tests.conftest import API, CLUB, OTHER_CLUB, A, B, C, D, World, curve, straight
+from cad.tests.conftest import (
+    API,
+    CLUB,
+    ID_API,
+    OTHER_CLUB,
+    PUBLIC,
+    A,
+    B,
+    C,
+    D,
+    World,
+    curve,
+    straight,
+)
 
 
 def make(world: World, body: dict[str, Any], person: Any = A) -> dict[str, Any]:
@@ -234,6 +247,76 @@ def test_the_role_redigera_from_id_changes_the_module(world: World) -> None:
     assert save(world, made, B, name="B redigerar").json()["version"] == 2
     history = world.as_(A.id).get(f"{API}/modules/{made['id']}/history").json()
     assert history[0]["by"] == "Provkonto B"
+
+
+def test_the_owner_shares_a_module_on_ids_page(world: World) -> None:
+    """KONTO-36: CAD says whose the module is, and ID's page hands out titta and redigera."""
+    made = make(world, straight(name="Kurvan"))
+    assert made["may_share"] is True
+    module = made["id"]
+    # ID hears of the module when it is made, so the app switcher shows CAD (KONTO-38).
+    said = {
+        "title": "Kurvan",
+        "owner": {"kind": "person", "id": str(A.id)},
+        "link": f"{PUBLIC}/moduler/{module}",
+    }
+    assert world.id.owned == {module: said}
+    world.id.owned.clear()
+    shared = world.as_(A.id).post(f"{API}/modules/{module}/share")
+    assert shared.status_code == 200, shared.text
+    assert shared.json() == {"page": f"{ID_API}/dela/module/{module}"}
+    assert world.id.owned == {module: said}
+
+    assert world.as_(B.id).post(f"{API}/modules/{module}/share").status_code == 404
+    world.id.module_roles[(B.id, module)] = ["editor"]
+    seen = world.as_(B.id).get(f"{API}/modules/{module}").json()
+    assert (seen["may_edit"], seen["may_share"]) == (True, False)
+    assert world.as_(B.id).post(f"{API}/modules/{module}/share").status_code == 403
+
+    renamed = save(world, made, B, name="Kurvan 2")
+    assert renamed.status_code == 200, renamed.text
+    assert world.id.owned[module] == {**said, "title": "Kurvan 2"}
+    assert world.as_(A.id).delete(f"{API}/modules/{module}").status_code == 200
+    assert world.id.owned == {}, "the sharing goes with the module"
+
+
+def test_the_library_lists_what_others_have_shared(world: World) -> None:
+    kept = make(world, straight(name="Kurvan"))
+    make(world, straight(name="Bara min"))
+    b = world.as_(B.id)
+
+    def libraries() -> list[str]:
+        return [found["id"] for found in b.get(f"{API}/libraries").json()]
+
+    def names(library: str) -> list[str]:
+        answer = b.get(f"{API}/modules", params={"library": library, "scale": "H0"})
+        assert answer.status_code == 200, answer.text
+        return [m["name"] for m in answer.json()["modules"]]
+
+    assert libraries() == ["mine", "all"]
+    assert names("all") == []
+    assert b.get(f"{API}/modules", params={"library": "shared"}).status_code == 404
+    world.id.module_roles[(B.id, kept["id"])] = ["viewer"]
+    assert libraries() == ["mine", "shared", "all"]
+    assert (names("mine"), names("shared"), names("all")) == ([], ["Kurvan"], ["Kurvan"])
+    assert world.as_(A.id).get(f"{API}/libraries").json()[1]["id"] == "all"
+
+
+def test_a_module_is_made_and_removed_though_id_does_not_answer(world: World) -> None:
+    world.id.down = True
+    made = make(world, straight())
+    refused = world.as_(A.id).post(f"{API}/modules/{made['id']}/share")
+    assert refused.status_code == 503
+    assert world.as_(A.id).delete(f"{API}/modules/{made['id']}").status_code == 200
+
+
+def test_the_clubs_administrator_shares_its_module(world: World) -> None:
+    world.id.join(A.id, CLUB, "Västby MJK", "admin")
+    world.id.join(B.id, CLUB, "Västby MJK", "member")
+    made = make(world, straight(owner=str(CLUB), visibility="club"))
+    assert world.id.owned[made["id"]]["owner"] == {"kind": "club", "id": str(CLUB)}
+    assert world.as_(A.id).post(f"{API}/modules/{made['id']}/share").status_code == 200
+    assert world.as_(B.id).post(f"{API}/modules/{made['id']}/share").status_code == 403
 
 
 def test_a_clubs_module_is_changed_by_the_clubs_administrators(world: World) -> None:

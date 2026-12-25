@@ -3,10 +3,10 @@
   "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.cad-1.library.schema.json",
   "title": "trainmeet.cad-1.library",
   "additionalProperties": true,
-  "description": "Ett modulbibliotek: the person's own, a club's, or everything the person sees.",
+  "description": "Ett modulbibliotek: the person's own, a club's, what others have shared with the person,\nor everything the person sees.",
   "properties": {
     "id": {
-      "pattern": "^(mine|all|club:[0-9a-f-]{36})$",
+      "pattern": "^(mine|shared|all|club:[0-9a-f-]{36})$",
       "title": "Id",
       "type": "string"
     },
@@ -20,6 +20,7 @@
       "enum": [
         "mine",
         "club",
+        "shared",
         "all"
       ],
       "title": "Kind",

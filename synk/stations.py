@@ -8,6 +8,8 @@ the outside ever goes on, to a meet or a Pi (SYNK-12).
 
 Who the owner is comes from TrainMeet ID (TKL18): the person TKL's token from ID names (#78,
 SYNK-30). A hub without the login with ID has no owners, and every call is refused with 403.
+Someone the owner has shared the station with in ID works in the owner's station: the hub asks
+ID, and calls here for the owner (KONTO-36, hub/synk_api.py).
 """
 
 from __future__ import annotations
@@ -105,6 +107,14 @@ class Stations:
             raise NotOwner("Stationen är någon annans.")
         return int(row[1])
 
+    def owner(self, station: str) -> str | None:
+        """Who owns the station, or None when Synk has no such station."""
+        with self._reading() as db:
+            row = db.execute(
+                "SELECT owner FROM sync_station WHERE station_id=? LIMIT 1", (station,)
+            ).fetchone()
+        return str(row[0]) if row is not None else None
+
     def save(self, owner: str, base: int, data: bytes) -> StationVersionInfo:
         """A new version on top of base, kept as the bytes that came. Raises Behind when base
         is not the latest, and NotOwner for someone else's station."""
@@ -161,14 +171,22 @@ class Stations:
     def owned(self, owner: str) -> list[StationVersionInfo]:
         """Dina stationer (TKL5): the latest version of each station the owner has, by name.
         Only the owner's; another owner's stations are never listed."""
+        return self._latest("owner=?", [owner])
+
+    def named(self, stations: list[str]) -> list[StationVersionInfo]:
+        """The latest version of each of these stations, by name: the ones others have shared
+        with the person (KONTO-36)."""
+        return self._latest(f"station_id IN ({','.join('?' * len(stations))})", stations)
+
+    def _latest(self, which: str, params: list[str]) -> list[StationVersionInfo]:
         with self._reading() as db:
             rows = db.execute(
                 "SELECT s.station_id, s.version, s.saved, s.checksum, s.name FROM sync_station s "
                 "JOIN (SELECT station_id, max(version) AS latest FROM sync_station "
-                "WHERE owner=? GROUP BY station_id) l "
+                f"WHERE {which} GROUP BY station_id) l "
                 "ON s.station_id = l.station_id AND s.version = l.latest "
-                "WHERE s.owner=? ORDER BY s.name, s.station_id",
-                (owner, owner),
+                "ORDER BY s.name, s.station_id",
+                params,
             ).fetchall()
         return [
             StationVersionInfo(

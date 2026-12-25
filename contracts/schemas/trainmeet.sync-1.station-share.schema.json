@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.sync-1.station-share.schema.json",
+  "title": "trainmeet.sync-1.station-share",
+  "additionalProperties": true,
+  "description": "Sidan i TrainMeet ID där ägaren delar stationen med en person (KONTO-36).",
+  "properties": {
+    "page": {
+      "maxLength": 500,
+      "pattern": "^https?://[^\\s]+$",
+      "title": "Page",
+      "type": "string"
+    }
+  },
+  "required": [
+    "page"
+  ],
+  "type": "object"
+}

@@ -72834,7 +72834,7 @@
       },
       "trainmeet.sync-1.station-list": {
         "additionalProperties": true,
-        "description": "Ägarens stationer i Synk (TKL5, TKLMOLN-02): den senaste versionen av var och en, för\nDina stationer i TKL i molnet. Bara den som ID:s token säger, aldrig någon annans.",
+        "description": "Ägarens stationer i Synk (TKL5, TKLMOLN-02): den senaste versionen av var och en, för\nDina stationer i TKL i molnet. Bara den som ID:s token säger, och det andra har delat med\npersonen.",
         "properties": {
           "stations": {
             "items": {
@@ -72843,9 +72843,52 @@
             "maxItems": 500,
             "title": "Stations",
             "type": "array"
+          },
+          "shared": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/trainmeet.sync-1.station-list.SharedStation"
+                },
+                "maxItems": 500,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Delade med personen; null när TrainMeet ID inte svarade.",
+            "title": "Shared"
           }
         },
         "title": "StationList",
+        "type": "object"
+      },
+      "trainmeet.sync-1.station-list.SharedStation": {
+        "additionalProperties": true,
+        "description": "En station som någon annan äger och har delat med personen i TrainMeet ID (KONTO-03,\nKONTO-36): den senaste versionen, vem som äger den, och om personen får spara nya.",
+        "properties": {
+          "station": {
+            "$ref": "#/components/schemas/trainmeet.sync-1.station-list.StationVersionInfo"
+          },
+          "owner_name": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Owner Name",
+            "type": "string"
+          },
+          "may_edit": {
+            "description": "Redigera i ID; annars titta.",
+            "title": "May Edit",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "station",
+          "owner_name",
+          "may_edit"
+        ],
+        "title": "SharedStation",
         "type": "object"
       },
       "trainmeet.sync-1.station-list.StationVersionInfo": {
@@ -72886,6 +72929,23 @@
           "name"
         ],
         "title": "StationVersionInfo",
+        "type": "object"
+      },
+      "trainmeet.sync-1.station-share": {
+        "additionalProperties": true,
+        "description": "Sidan i TrainMeet ID där ägaren delar stationen med en person (KONTO-36).",
+        "properties": {
+          "page": {
+            "maxLength": 500,
+            "pattern": "^https?://[^\\s]+$",
+            "title": "Page",
+            "type": "string"
+          }
+        },
+        "required": [
+          "page"
+        ],
+        "title": "StationShare",
         "type": "object"
       },
       "trainmeet.sync-1.relay-meets": {
