@@ -37,7 +37,10 @@ export function remember(old: Options, journal: Journal, filtered: boolean): Opt
     station(info["from_place"], info["departure"], event.seq);
     station(info["to_place"], info["arrival"], event.seq);
   }
-  for (const refusal of journal.refusals) station(refusal.place);
+  for (const refusal of journal.refusals) {
+    station(refusal.place);
+    if (refusal.train_number) numbers.add(refusal.train_number);
+  }
   return { run: journal.run, numbers: [...numbers], places: [...places] };
 }
 
@@ -51,6 +54,6 @@ export function optionsFor(now: Now | null, history: Options) {
 
 /** Older hubs do not understand the number parameter. Also verify the displayed value here. */
 export function numbered(rows: LogEntry[], number: string | null) {
-  return number ? rows.filter((row) => row.event &&
-    (row.train === number || correctedVisits(row.event).some(visit => visit.train_number === number))) : rows;
+  return number ? rows.filter((row) => row.train === number ||
+    (row.event && correctedVisits(row.event).some(visit => visit.train_number === number))) : rows;
 }

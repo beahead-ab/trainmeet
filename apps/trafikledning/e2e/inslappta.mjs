@@ -24,6 +24,13 @@ export async function admission(browser, origin) {
       { person: "jon", name: "Jon Eriksson", role: "loco_lead", since: "2026-10-10T02:58:00Z", until: "2026-10-17T02:58:00Z" },
       { person: "maja", name: "Maja Lund", role: "dispatcher", since: "2026-10-10T03:10:00Z", until: "2026-10-17T03:10:00Z" },
     ];
+    const at = clock => "2026-10-10T" + clock + ":00Z", historyRuns = [];
+    let codes = [
+      { name: "Sara Holm", role: "dispatcher", given: at("03:25"), expires: at("03:40"), state: "waiting", used: null, removed: null },
+      { name: "Maja Lund", role: "dispatcher", given: at("03:08"), expires: at("03:23"), state: "used", used: at("03:10"), removed: null },
+      { name: "Eva Lind", role: "loco_lead", given: at("02:50"), expires: at("03:05"), state: "removed", used: at("02:58"), removed: at("03:20") },
+      { name: null, role: "dispatcher", given: at("02:00"), expires: at("02:15"), state: "expired", used: null, removed: null },
+    ];
     let holdList = false, holdCode = false, denied = false, releaseList, releaseCode;
     const oldList = new Promise(resolve => { releaseList = resolve; });
     let oldCode = new Promise(resolve => { releaseCode = resolve; });
@@ -40,6 +47,10 @@ export async function admission(browser, origin) {
           await oldList;
         }
         return route.fulfill({ json });
+      }
+      if (path.endsWith("/codes") && req.method() === "GET") {
+        historyRuns.push(req.headers()["x-trainmeet-run"]);
+        return route.fulfill({ status: denied ? 403 : 200, json: denied ? {} : codes });
       }
       if (path.endsWith("/codes")) {
         if (holdCode) await oldCode;
@@ -89,6 +100,20 @@ export async function admission(browser, origin) {
     await box.getByRole("button", { name: "Klar" }).press("Enter");
     await give.waitFor();
 
+    // The history of codes (#367): read when it is opened, every state, and never a code.
+    assert.deepEqual(historyRuns, []);
+    const history = box.locator(".kodhistorik");
+    await box.getByText("Koder som getts", { exact: true }).press("Enter");
+    await history.getByText("Väntar, gäller till 05:40").waitFor();
+    assert.deepEqual(await history.locator(".kodlage").allTextContents(),
+      ["Väntar, gäller till 05:40", "Använd 05:10", "Använd 04:58, borttagen 05:20", "Gick ut 04:15"]);
+    assert.ok(!/\d{6}|•/.test((await history.innerText()).replace(/\s/g, " ")), "En kod syns i historiken.");
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    await history.scrollIntoViewIfNeeded();
+    await photo("kodhistorik");
+    await box.getByText("Koder som getts", { exact: true }).press("Enter");
+    await history.waitFor({ state: "detached" });
+
     // A poll sent before removal returns last. It must not restore Jon.
     holdList = true;
     const pending = page.waitForRequest(r => r.url().endsWith("/let-in"));
@@ -110,6 +135,7 @@ export async function admission(browser, origin) {
     assert.ok(calls.every(([, run]) => run === "first"));
     now.run_key = "second";
     people = [];
+    codes = [];
     await page.clock.fastForward(3500);
     await list.getByText("Ingen är insläppt med en kod.").waitFor();
     assert.deepEqual(calls.at(-1), ["let-in", "second"]);
@@ -149,11 +175,17 @@ export async function admission(browser, origin) {
     assert.equal(await code.count(), 0);
     await tab.close();
     await list.waitFor();
+    assert.ok(historyRuns.every(run => run === "first"), "Historiken lästes medan den var stängd.");
+    historyRuns.length = 0;
+    await box.getByText("Koder som getts", { exact: true }).click();
+    await box.getByText("Ingen kod har getts i träffen.").waitFor();
+    assert.ok(historyRuns.length && historyRuns.every(run => run === "second"), "Historiken lästes för fel körning.");
     denied = true;
     await page.clock.fastForward(10001);
     await box.getByText(/Kontrollera träffen och din behörighet/).waitFor();
     assert.equal(await list.count(), 0);
     assert.equal(await give.count(), 0);
+    assert.equal(await history.count(), 0);
     assert.deepEqual(errors, []);
     console.log(width, "Släpp in, fördröjt svar, borttagning, omstart, två flikar och indragen roll OK");
     await context.close();

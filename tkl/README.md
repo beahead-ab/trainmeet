@@ -139,6 +139,24 @@ docker run -d --name tkl -p 8090:8090 -e TKL_MODE=local -v tkl-data:/data \
 
 På macOS och Windows når Docker inte USB på det här sättet; där körs TKL från källkoden.
 
+## Stream Deck genom Network Dock
+
+Ett deck som sitter i Elgatos Network Dock hittas på samma nät och binds i Studio › Deck som ett deck över USB (SD57). TKL letar med DNS-SD efter `_elg._tcp` där dockan säger `dt=215`, och kopplar in decket som sitter i dockan. Det får den modellens förval, samma serienummer och samma inställningar som över USB: ljusstyrka, hålltid, roll och läge. Decket fungerar utan att någon flik är öppen.
+
+TKL i molnet letar inte. Dockan och TKL ska stå på samma nät, till exempel en TKL på stationens dator eller en Pi.
+
+När multicast inte går fram, som ur en container, kan adressen anges. Flera dockor skiljs med kommatecken. Utan port används 5343.
+
+```
+TKL_NETWORK_DOCK=192.168.1.20:5343
+```
+
+**En TKL i taget** styr ett deck i en Network Dock (#359). Flera TKL på samma nät ser samma docka, och den första som hittar decket får det. De andra visar i Studio › Deck vilken station som använder det, och där finns *Ta över*: den andra släpper decket direkt, och ett tryck når aldrig två stationer. Den som blev av med decket tar det inte tillbaka av sig själv; är det ledigt står *Använd här*. Startas en TKL om får den tillbaka sitt eget deck. En knapp som hölls nere när decket bytte TKL, eller när kontakten bröts, gör ingenting förrän den har släppts.
+
+TKL:erna hittar varandra med DNS-SD (`_trainmeet-deck._tcp`) och frågar varandra på en ledig port på stationens nät. Går multicast inte fram mellan dem ser de inte varandra. Ange då `TKL_NETWORK_DOCK` bara i den TKL som ska använda decket.
+
+Ingen modell är provad med ett riktigt deck i en docka än, så det står som *Inte provad* (SD58). Webbläsarprovet `apps/tkl/e2e/virtuellt-network-dock.mjs` kör ett virtuellt dock (`python -m tkl.deck.virtuell_dock`) som talar dockans eget protokoll, och två TKL som tar över decket från varandra. Om en riktig docka själv säger nej till en andra anslutning är inte provat än.
+
 ## Fjärrstyrning
 
 TKL kan startas som **Fjärrställverk (ingen egen station)** för rollen fjärrtågklarerare (FR1). Vid första start väljer man det bredvid stationens ställverk och skriver ett namn, planens fjärrområde eller driftplatserna i ordning längs linjen, och en PIN. Under Inställningar ansluter fjärrställverket till hubben; där kan man också välja bland planens fjärrområden. Trafikledningen godkänner det i Klienter för varje driftplats, och det ger bara rätt att ta emot (FR4).

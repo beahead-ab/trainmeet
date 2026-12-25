@@ -1665,6 +1665,12 @@ ul.chips {
 #inslappta .vem { flex: 1 1 170px; }
 #inslappta .vem b { font-size: clamp(16px, 1.1vw, 21px); }
 #inslappta .liten { font-size: clamp(14px, .85vw, 16px); }
+#slapp-in .kodlista details { max-width: none; margin: 0; border-top: 1px solid var(--tm-line); }
+#slapp-in .kodlista summary { padding-inline: clamp(16px, 1.4vw, 26px); }
+#slapp-in .kodlista details p { margin: 6px clamp(16px, 1.4vw, 26px) 12px; }
+.kodhistorik .vem { flex: 1 1 170px; }
+.kodhistorik .liten { font-size: clamp(14px, .85vw, 16px); }
+.kodlage { font-variant-numeric: tabular-nums; }
 .initialer {
   color: var(--tm-blue-text);
   background: var(--tm-blue-soft);

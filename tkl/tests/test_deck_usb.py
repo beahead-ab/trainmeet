@@ -13,6 +13,7 @@ nothing here names a real one (RS13).
 from __future__ import annotations
 
 import io
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -597,3 +598,83 @@ def test_native_turns_and_mirrors_as_the_deck_wants() -> None:
     assert back.getpixel((3, 1)) == (255, 0, 0)
     turned = {"size": (4, 2), "format": "BMP", "flip": (False, False), "rotation": 90}
     assert Image.open(io.BytesIO(usb.native(image, turned))).size == (2, 4)
+
+
+def test_a_look_that_takes_long_does_not_hold_up_the_deck(rig: Rig) -> None:
+    """A dock that does not answer takes seconds to give up on (SD57): the deck that is there
+    goes on working meanwhile, for the look is done beside it."""
+    deck = xl()
+    waiting = threading.Event()
+    answer = threading.Event()
+    looked: list[int] = []
+
+    def finder() -> list[Any]:
+        looked.append(1)
+        if len(looked) > 1:
+            waiting.set()
+            answer.wait(10)
+        return [deck]
+
+    driver = usb.Driver(rig.driver.desk, finder, beside=True)
+    driver.start()
+    try:
+        assert until(lambda: len(deck.images) == 32)
+        driver.look()
+        assert waiting.wait(5)
+        deck.down(rig.key("XL0001", "Plats O"))
+        deck.up(rig.key("XL0001", "Plats O"))
+        assert until(lambda: any(f.label.startswith("Mål") for f in rig.view("XL0001").keys))
+        assert not answer.is_set()
+    finally:
+        answer.set()
+        driver.stop()
+    assert deck.closed == 1
+
+
+def test_a_deck_someone_else_has_by_now_is_not_opened(rig: Rig) -> None:
+    """The look found it, and before it was opened another TKL took it over (#359)."""
+    deck = xl()
+    ours: list[str] = []
+    told: list[str] = []
+    driver = usb.Driver(
+        rig.driver.desk, lambda: [deck], may_open=lambda path: path in ours, closed=told.append
+    )
+    driver.step()
+    assert (deck.opened, driver.connected()) == (0, [])
+    ours.append(deck.path)
+    driver.look()
+    driver.step()
+    assert deck.opened == 1
+    driver.let_go(lambda path: path == "another")
+    assert deck.closed == 0
+    driver.let_go(lambda path: path == deck.path)
+    assert (deck.closed, driver.connected(), told) == (1, [], [deck.path])
+    driver.stop()
+
+
+def test_a_key_held_while_the_deck_is_opened_does_nothing(rig: Rig) -> None:
+    """The deck says only what changed, so the first press after it was opened comes together
+    with the key that was held already (#359). Neither is done; after that all is as usual."""
+    deck = xl()
+    rig.plugged.append(deck)
+    rig.step()
+    held, pressed = rig.key("XL0001", "Plats O"), rig.key("XL0001", "Plats V")
+    deck.down(held)
+    deck.down(pressed)
+    rig.step()
+    deck.up(pressed)
+    rig.step()
+    deck.up(held)
+    rig.step()
+    assert not any(f.label.startswith("Mål") for f in rig.view("XL0001").keys)
+    rig.press(deck, held)
+    assert any(f.label.startswith("Mål") for f in rig.view("XL0001").keys)
+
+
+def until(true: Callable[[], bool], seconds: float = 5) -> bool:
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if true():
+            return True
+        time.sleep(0.02)
+    return False

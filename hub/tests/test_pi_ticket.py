@@ -37,7 +37,8 @@ from hub.tests.test_synk import SYNC, follow, link, set_up, wire
 from synk.follower import Unreachable
 
 ID_API = "http://id-api:8080"
-ID_PUBLIC = "https://id.example.test"
+ID_PUBLIC = "https://id-appen.example.test"
+"""Who the tickets are from: ID's web app, which need not have Keycloak's address (ISSUER)."""
 PI = "http://pi.local"
 
 
@@ -146,8 +147,9 @@ def pi(cloud: TestClient, tmp_path: Path, internet: Internet) -> TestClient:
     follow(owner)
     started = owner.post(f"{DRIFT}/start", json={"meet": MEET, "version": 1})
     assert started.status_code == 201, started.text
-    # Each check asks ID again here, instead of every 30 seconds.
+    # Each check asks ID again here, instead of every 30 seconds, or 5 after no answer.
     made.state.roles_from_id.fresh = 0.0
+    made.state.roles_from_id.pause = 0.0
     return owner
 
 

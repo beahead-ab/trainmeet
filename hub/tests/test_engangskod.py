@@ -224,6 +224,94 @@ def test_the_dispatcher_takes_the_role_away(made: Any, admin: TestClient) -> Non
     assert admin.post("/api/drift/1/let-in/inte-ett-id/remove").status_code == 404
 
 
+def history(client: TestClient) -> list[contract.GivenCode]:
+    answer = client.get(CODES)
+    assert answer.status_code == 200 and answer.headers["cache-control"] == "no-store"
+    return [contract.GivenCode.model_validate(row) for row in answer.json()]
+
+
+def test_the_history_says_who_what_and_when_but_never_the_code(
+    made: Any, admin: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Koderna som getts (#367): the role, the time and where each stands, newest first."""
+    assert history(admin) == []
+    begun = datetime.now(UTC)
+    used = give(admin, "Sara")
+    lead = contract.OneTimeCode.model_validate(
+        admin.post(CODES, json={"name": "Jon", "role": "loco_lead"}).json()
+    )
+    let_in(made, used.code)
+    rows = history(admin)
+    assert [(r.name, r.role, r.state) for r in rows] == [
+        ("Jon", MeetRole.LOCO_LEAD, "waiting"),
+        ("Sara", MeetRole.DISPATCHER, "used"),
+    ]
+    assert rows[1].used is not None and rows[1].used >= rows[1].given >= begun
+    assert rows[0].expires == lead.expires and rows[0].used is None
+
+    monkeypatch.setattr(local, "_now", lambda: begun + timedelta(minutes=16))
+    waiting = give(admin)
+    assert [(r.name, r.state) for r in history(admin)] == [
+        (None, "waiting"),
+        ("Jon", "expired"),
+        ("Sara", "used"),
+    ]
+    # Taking the role away is in the history too; an unused code stays as it was.
+    (person,) = admin.get("/api/drift/1/let-in").json()
+    assert admin.post(f"/api/drift/1/let-in/{person['person']}/remove").status_code == 204
+    gone = history(admin)[2]
+    assert (gone.state, gone.removed) == ("removed", begun + timedelta(minutes=16))
+
+    # Neither the code nor its check value, which six digits would give away, is said or kept.
+    said = admin.get(CODES).text
+    with sqlite3.connect(tmp_path / "hubben.sqlite3") as db:
+        kept = repr(db.execute("SELECT * FROM given_code").fetchall())
+    db.close()
+    for given in (used, lead, waiting):
+        for secret in (
+            given.code,
+            local._token_hash(given.code),
+            local._token_hash(given.code)[:12],
+        ):
+            assert secret not in said.replace(person["person"], "") and secret not in kept
+
+
+def test_only_who_gives_codes_reads_their_history_and_only_in_the_meet(
+    made: Any, admin: TestClient
+) -> None:
+    sara = let_in(made, give(admin, "Sara").code)
+    jon = TestClient(made)
+    code = admin.post(CODES, json={"name": "Jon", "role": "loco_lead"}).json()["code"]
+    assert jon.post("/api/hub/login/code", json={"code": code}).status_code == 200
+    assert [r.name for r in history(sara)] == ["Jon", "Sara"]
+    # Lokledaren hands out services and lets nobody in, as for the list of who is in.
+    assert jon.get(CODES).status_code == jon.get("/api/drift/1/let-in").status_code == 401
+    assert TestClient(made).get(CODES).status_code == 401
+    # After a restart of the hub, the same; with the next meet, nothing of the old one.
+    assert [r.state for r in history(admin)] == ["used", "used"]
+    assert start_meet(admin).status_code == 201
+    assert history(admin) == []
+    assert sara.get(CODES).status_code == 401
+
+
+def test_the_history_outlives_a_restart_and_is_forgotten_with_the_logins(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "hubben.sqlite3"
+    login = local.LocalLogin(path, "Hubben")
+    login.set_up("Hubben", PIN)
+    code, _ = login.issue_code("träffen", name="Sara")
+    login.log_in_with_code(code, "träffen")
+    assert [c.state for c in local.LocalLogin(path, "Hubben").given_codes("träffen")] == ["used"]
+    later = datetime.now(UTC) + local.LET_IN_LIFETIME + timedelta(seconds=1)
+    monkeypatch.setattr(local, "_now", lambda: later)
+    assert login.given_codes("träffen") == []
+    local.LocalLogin(path, "Hubben")
+    with sqlite3.connect(path) as db:
+        assert db.execute("SELECT count(*) FROM given_code").fetchone() == (0,)
+    db.close()
+
+
 def test_the_role_ends_with_the_meet(made: Any, admin: TestClient) -> None:
     other = let_in(made, give(admin).code)
     unused = give(admin)

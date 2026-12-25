@@ -349,6 +349,24 @@ svg.panel .signal circle.traff {
 .sds-tabell .tm-chip {
   margin-right: 4px;
 }
+.sds-decklista h3 {
+  font-size: 15px;
+  margin: 16px 0 4px;
+}
+.sds-dockade {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+}
+.sds-dockade li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 6px;
+  border-top: 1px solid var(--tm-line);
+}
 .sds-provatab {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(240px, 320px);

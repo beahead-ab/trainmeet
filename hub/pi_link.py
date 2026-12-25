@@ -48,7 +48,7 @@ from hub.rights import NOT_LOGGED_IN, Rights
 from planering.store import Planning, PlanningError
 from synk.follower import Follower
 from synk.home import Homes
-from synk.link import ATTEMPT_LIFETIME, Attempt, LinkError, Links
+from synk.link import ATTEMPT_LIFETIME, OTHER_PROTOCOL, Attempt, LinkError, Links
 
 LOGGER = logging.getLogger("synk.link")
 
@@ -135,7 +135,7 @@ def cloud_router(
         """A Pi starts linking: the attempt, and the secret it alone keeps."""
         response.headers["Cache-Control"] = "no-store"
         if PROTOCOL not in asked.hello.protocols:
-            raise HTTPException(426, f"Hubben talar {PROTOCOL}.")
+            raise HTTPException(426, OTHER_PROTOCOL)
         back = urlparse(asked.back)
         if back.scheme not in ("http", "https") or not back.netloc or back.path != BACK_PATH:
             raise HTTPException(422, f"Adressen tillbaka ska vara Pi:ns {BACK_PATH}.")

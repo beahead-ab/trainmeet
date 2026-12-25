@@ -40,6 +40,7 @@ export type BridgeApi = {
 
 export const TKL = "/api/tkl/1";
 export const usbConnection = () => t("Decket sköts av TKL över USB.");
+export const networkConnection = () => t("Decket sköts av TKL genom Network Dock.");
 export const browserSupport = () => t("Ett riktigt Stream Deck kopplas in i Chrome eller Edge. Den här webbläsaren kan inte prata med USB-enheter (WebHID); decket på skärmen fungerar ändå.");
 const SWIPE = 40;
 const BLINK = 500;

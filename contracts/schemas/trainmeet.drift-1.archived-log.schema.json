@@ -2303,6 +2303,21 @@
           "default": null,
           "title": "Place"
         },
+        "train_number": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Tåget kommandot gällde, med numret det hade då. Tomt när kommandot inte säkert pekar ut ett tåg, och i äldre loggar.",
+          "title": "Train Number"
+        },
         "what": {
           "description": "Åtgärden, eller knappen på en box.",
           "maxLength": 500,

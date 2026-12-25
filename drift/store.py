@@ -138,7 +138,7 @@ CREATE TABLE IF NOT EXISTS screen (
 CREATE TABLE IF NOT EXISTS drift_refusal (
     run_id TEXT NOT NULL REFERENCES preview_run(id) ON DELETE CASCADE,
     at REAL NOT NULL, model_time TEXT NOT NULL, client_id TEXT NOT NULL, place TEXT,
-    what TEXT NOT NULL, reason TEXT, message TEXT NOT NULL
+    what TEXT NOT NULL, reason TEXT, message TEXT NOT NULL, train_number TEXT
 );
 CREATE TABLE IF NOT EXISTS mirror_run (
     run_id TEXT PRIMARY KEY REFERENCES preview_run(id) ON DELETE CASCADE,
@@ -490,7 +490,7 @@ class PreviewStore:
         self._automatik: dict[str, Automatik] = {}
         # Ready before any thread uses the file (core/sqlite.py).
         prepare(path, _SCHEMA)
-        add_columns(path, "drift_refusal", [("model_second", "INTEGER")])
+        add_columns(path, "drift_refusal", [("model_second", "INTEGER"), ("train_number", "TEXT")])
         add_columns(path, "driver", [("show_on_map", "INTEGER NOT NULL DEFAULT 0")])
 
     @contextmanager
@@ -1073,9 +1073,18 @@ class PreviewStore:
                 self._heard_box(run_id, boxes, boxes.boxes[heard])
             result = operation(boxes)
             self._save(db, run_id, drift.history[size:])
-            for client_id, place, key, message in boxes.refusals:
+            for press in boxes.refusals:
                 self._refused(
-                    db, run_id, drift, now, client_id, place, f"knapp {key}", None, message
+                    db,
+                    run_id,
+                    drift,
+                    now,
+                    press.client_id,
+                    press.place,
+                    f"knapp {press.key}",
+                    None,
+                    press.message,
+                    press.train_number,
                 )
             for cid, box in boxes.boxes.items():
                 state = box.to_json()
@@ -2389,6 +2398,7 @@ class PreviewStore:
                     command.action.value,
                     reason.value,
                     TEXT_SV[reason],
+                    drift.train_of(command),
                 )
             answer: dict[str, Any] = {
                 "message_id": command.message_id,
@@ -2802,13 +2812,14 @@ class PreviewStore:
         what: str,
         reason: str | None,
         message: str,
+        train_number: str | None = None,
     ) -> None:
         """What a client was told no, and why. Kept beside the events, never as one."""
         stamp = drift.clock.at(now)
         db.execute(
             "INSERT INTO drift_refusal "
-            "(run_id, at, model_time, model_second, client_id, place, what, reason, message) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "(run_id, at, model_time, model_second, client_id, place, what, reason, message, "
+            "train_number) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 run_id,
                 now.timestamp(),
@@ -2819,6 +2830,7 @@ class PreviewStore:
                 what,
                 reason,
                 message,
+                train_number,
             ),
         )
         db.execute(
@@ -2837,8 +2849,8 @@ class PreviewStore:
         even if two refusals have the same timestamp or the clock has moved back."""
         with self._reading() as db:
             rows = db.execute(
-                "SELECT at, model_time, model_second, client_id, place, what, reason, message "
-                "FROM drift_refusal WHERE run_id=? ORDER BY at DESC, rowid DESC",
+                "SELECT at, model_time, model_second, client_id, place, what, reason, message, "
+                "train_number FROM drift_refusal WHERE run_id=? ORDER BY at DESC, rowid DESC",
                 (run_id,),
             ).fetchall()
         marker = sha256(json.dumps([run_id, rows]).encode()).hexdigest()
@@ -2851,11 +2863,12 @@ class PreviewStore:
                 model_second=second,
                 client_id=client,
                 place=place,
+                train_number=train,
                 what=what,
                 reason=reason,
                 message=message,
             )
-            for at, model, second, client, place, what, reason, message in rows
+            for at, model, second, client, place, what, reason, message, train in rows
         ]
         return current, marker, False
 
@@ -3063,6 +3076,12 @@ class PreviewStore:
                 "WHERE person=? ORDER BY created",
                 (person,),
             ).fetchall()
+
+    def linked_people(self) -> set[str]:
+        """Everyone in TrainMeet ID with a driver here (LOK-16), as ID's ids."""
+        with self._reading() as db:
+            rows = db.execute("SELECT DISTINCT person FROM driver WHERE person IS NOT NULL")
+            return {str(row[0]) for row in rows.fetchall()}
 
     def remove_linked_drivers(self, person: str) -> None:
         """Leave as on the phone, releasing active duties before forgetting the keys."""

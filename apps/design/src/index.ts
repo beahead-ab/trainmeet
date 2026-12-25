@@ -4,6 +4,8 @@ export { commandId } from "./commandId";
 export { BottomNav, Header, linkClick, type Navigate, type NavItem } from "./Header";
 export { dotsFor } from "./glyphs";
 export { hostedLinks } from "./hostedLinks";
+export { NewVersion } from "./NewVersion";
+export { reloadOnNewBuild } from "./nyVersion";
 export { planChangeText } from "./planChange";
 export { ProductName } from "./ProductName";
 export { Skylt } from "./Skylt";

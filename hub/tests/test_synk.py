@@ -81,9 +81,11 @@ def cloud(tmp_path: Path) -> TestClient:
     return client
 
 
-def pi_for(cloud: TestClient, tmp_path: Path, spoil: bool = False) -> TestClient:
+def pi_for(
+    cloud: TestClient, tmp_path: Path, spoil: bool = False, commit: str | None = None
+) -> TestClient:
     app = create_app(
-        BuildInfo(version="0.1.0"),
+        BuildInfo(version="0.1.0", commit=commit),
         preview_db=tmp_path / "pi" / "p.db",
         sync_call=wire(cloud, spoil),
     )
@@ -423,6 +425,53 @@ def test_the_protocol_is_said_and_a_newer_one_refused(cloud: TestClient) -> None
     )
     assert other.status_code == 426
     assert cloud.get(f"{SYNC}/meets/{MEET}/versions").status_code == 401
+
+
+NEW = "b" * 40
+
+
+def test_the_pi_and_the_cloud_say_when_they_run_different_versions(
+    cloud: TestClient, tmp_path: Path
+) -> None:
+    """#348: the same version on the Pi and in the cloud during a meet. Each says its own in
+    every round, so an update on either side shows on both, and neither stops following."""
+    pi = pi_for(cloud, tmp_path, commit=NEW)
+    assert link(pi, cloud).status_code == 200
+
+    def seen() -> tuple[bool | None, bool | None]:
+        [there] = [sync.CloudLink.model_validate(c) for c in pi.get("/api/hub/cloud").json()]
+        [here] = [
+            sync.Follower.model_validate(f)
+            for f in cloud.get(f"{SYNC}/meets/{MEET}/followers").json()
+        ]
+        assert there.problem is None
+        return there.same_build, here.same_build
+
+    # The cloud does not say what it was built from: no one can tell.
+    assert seen() == (None, None)
+    # The cloud is updated, first to something else and then to the same.
+    for commit, same in (("a" * 40, False), (NEW, True), (NEW[:12], True)):
+        updated = TestClient(
+            create_app(
+                BuildInfo(version="0.1.0", commit=commit), preview_db=tmp_path / "moln" / "p.db"
+            )
+        )
+        follower(pi).call = wire(updated)
+        follow(pi)
+        cloud = updated
+        assert seen() == (same, same)
+    # The Pi is updated, or goes back to the one before: the cloud hears it in the next round.
+    again = TestClient(
+        create_app(
+            BuildInfo(version="0.1.0", commit="c" * 40),
+            preview_db=tmp_path / "pi" / "p.db",
+            sync_call=wire(cloud),
+        )
+    )
+    follow(again)
+    pi = again
+    assert again.post("/api/hub/login", json={"pin": PIN}).is_success
+    assert seen() == (False, False)
 
 
 def test_the_cloud_holds_the_question_until_something_changes(

@@ -20,12 +20,13 @@ from collections.abc import AsyncIterator, Callable
 from secrets import token_hex
 from typing import Annotated, Any, NoReturn
 
-from fastapi import APIRouter, Header, HTTPException, Path, Query, Request, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, Request, Response
 from fastapi.responses import StreamingResponse
 
 from contracts import station
 from contracts.common import Id
 from contracts.reasons import TEXT_SV, Reason
+from contracts.station import PROTOCOL
 from contracts.sync import RELAY_WAIT, RelayAnswer, RelayCall, RelayKind
 from drift.engine import Refused
 from drift.station_tracks import TrackConflict
@@ -59,6 +60,32 @@ Places = Annotated[str | None, Query(max_length=2000, pattern=r"^[A-Za-z0-9._:,-
 
 def _places(given: str | None) -> list[str]:
     return [place for place in (given or "").split(",") if place][:100]
+
+
+APP_OLDER = "Appen är äldre än hubben. Uppdatera TKL eller TMBox och anslut igen."
+HUB_OLDER = "Hubben är äldre än appen. Uppdatera Hubben och anslut igen."
+
+
+def _other_protocol(spoken: str) -> str:
+    """Which of the two to update, for a program that speaks another version (#348)."""
+    family, _, number = PROTOCOL.partition("/")
+    asked_family, _, asked = spoken.partition("/")
+    newer = asked_family == family and asked.isdecimal() and int(asked) > int(number)
+    return HUB_OLDER if newer else APP_OLDER
+
+
+async def _speaks(request: Request) -> None:
+    """A program that says it speaks another protocol is told so, in words, before what it
+    sent is read: an older one cannot be expected to send what this version asks for."""
+    if request.method != "POST":
+        return
+    try:
+        sent = await request.json()
+    except ValueError:
+        return
+    spoken = sent.get("protocol") if isinstance(sent, dict) else None
+    if isinstance(spoken, str) and spoken != PROTOCOL:
+        raise HTTPException(426, _other_protocol(spoken))
 
 
 def _key(authorization: str | None) -> str:
@@ -126,7 +153,7 @@ def router(
     """The station protocol on this hub. relay: the address of the cloud's relay to this hub,
     which the client is told when it connects (ConnectReply.relay). meet: the hub's own meet,
     which a client on the meet's network joins without a code (H23, KLAR-13)."""
-    routes = APIRouter(prefix="/api/station/1")
+    routes = APIRouter(prefix="/api/station/1", dependencies=[Depends(_speaks)])
     failures = FAILURES
 
     @routes.post("/connect", status_code=201)
@@ -366,7 +393,7 @@ def relayed(store: AnyRun, call: RelayCall, relay: Callable[[], str | None]) -> 
 def relay_router(relay: Relay) -> APIRouter:
     """In the cloud: the station protocol to a hub that is linked here, which fetches the calls
     itself. The cloud keeps nothing of them (SYNK-22)."""
-    routes = APIRouter(prefix="/relay/{hub_id}/api/station/1")
+    routes = APIRouter(prefix="/relay/{hub_id}/api/station/1", dependencies=[Depends(_speaks)])
 
     async def ask(hub_id: str, kind: RelayKind, **given: Any) -> RelayAnswer:
         call = RelayCall(id=token_hex(12), kind=kind, **given)

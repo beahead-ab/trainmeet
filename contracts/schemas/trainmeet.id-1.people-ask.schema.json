@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.id-1.people-ask.schema.json",
+  "title": "trainmeet.id-1.people-ask",
+  "additionalProperties": true,
+  "description": "The people an app holds something about, to hear whose account is gone (KONTO-31). The\nHub asks for a meet's Pi, which was without internet when ID told the apps (#345).",
+  "properties": {
+    "people": {
+      "items": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "maxItems": 500,
+      "title": "People",
+      "type": "array"
+    }
+  },
+  "required": [
+    "people"
+  ],
+  "type": "object"
+}

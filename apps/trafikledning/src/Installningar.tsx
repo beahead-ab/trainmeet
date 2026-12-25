@@ -904,6 +904,9 @@ export function Molnet({ admin, initial, initialSaid }: { admin: boolean; initia
                     ) : (
                       <div className="liten">{cloud.home_here ? t("Träffens hem är här: planera och publicera här, molnet följer.") : t("Träffens hem är {cloud_name}: där planeras och publiceras den.", { cloud_name: cloud.cloud_name })}</div>
                     )}
+                    {cloud.same_build === false && (
+                      <div className="liten varning" data-olika-versioner>{t("Pi:n och molnet kör olika versioner av TrainMeet. De ska köra samma under en träff. Uppdatera innan träffen startar.")}</div>
+                    )}
                     {cloud.problem && (move?.meet !== cloud.meet || cloud.problem !== move.message) && (
                       <div className="liten varning">{cloud.problem}</div>
                     )}

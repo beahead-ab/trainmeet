@@ -24,9 +24,15 @@ from pathlib import Path
 from threading import Lock
 from typing import Final
 
+from contracts.build import known, same
 from contracts.drift import ProposalStatus
-from contracts.sync import CloudLink, Follower, Hello, LinkCode
+from contracts.sync import PROTOCOL, CloudLink, Follower, Hello, LinkCode
 from core.sqlite import connect, prepare, reading
+
+# The cloud's answer to a Pi that speaks another protocol: the oldest one is updated (#348).
+OTHER_PROTOCOL: Final = (
+    f"Hubben talar {PROTOCOL}. Pi:n och molnet har för olika versioner. Uppdatera den som är äldst."
+)
 
 CODE_LIFETIME: Final = timedelta(minutes=15)
 ATTEMPT_LIFETIME: Final = timedelta(minutes=15)
@@ -302,7 +308,8 @@ class Links:
             heard=now,
         )
 
-    def followers(self, meet: str) -> list[Follower]:
+    def followers(self, meet: str, build: str | None = None) -> list[Follower]:
+        """build: what this hub is built from, to say whether a Pi runs the same (#348)."""
         with self._reading() as db:
             rows = db.execute(
                 "SELECT hello, linked, heard FROM sync_follower WHERE meet_id=? ORDER BY linked",
@@ -318,9 +325,31 @@ class Links:
                     software=hello.software,
                     linked=datetime.fromtimestamp(linked, UTC),
                     heard=_time(heard),
+                    same_build=same(hello.build, build),
                 )
             )
         return found
+
+    def pi_build(self, key: str, build: str | None) -> None:
+        """What the Pi with the key says it is built from in its last call (#348)."""
+        self._built("sync_follower", "hello", "key_hash", _hash(key), build)
+
+    def _built(self, table: str, column: str, by: str, row_id: str, build: str | None) -> None:
+        """Written only when it changes: this is asked in every round."""
+        said = known(build)
+        find = f"SELECT {column} FROM {table} WHERE {by}=?"
+        with self._reading() as db:
+            row = db.execute(find, (row_id,)).fetchone()
+        if row is None or Hello.model_validate_json(row[0]).build == said:
+            return
+        with self._transaction() as db:
+            row = db.execute(find, (row_id,)).fetchone()
+            if row is not None:
+                hello = Hello.model_validate_json(row[0]).model_copy(update={"build": said})
+                db.execute(
+                    f"UPDATE {table} SET {column}=? WHERE {by}=?",
+                    (hello.model_dump_json(), row_id),
+                )
 
     def revoke(self, meet: str, hub_id: str) -> bool:
         """Koppla bort en Pi: its key no longer works."""
@@ -371,26 +400,36 @@ class Links:
             rows = db.execute("SELECT meet_id, address, key FROM sync_leader").fetchall()
         return [Reach(str(m), str(a), str(k)) for m, a, k in rows]
 
-    def clouds(self, counts: dict[str, int]) -> list[CloudLink]:
-        """The meets the Pi follows, as the administrator sees them: never the key."""
+    def clouds(self, counts: dict[str, int], build: str | None = None) -> list[CloudLink]:
+        """The meets the Pi follows, as the administrator sees them: never the key. build: what
+        this Pi is built from, to say whether the cloud runs the same (#348)."""
         with self._reading() as db:
             rows = db.execute(
                 "SELECT meet_id, address, meet_name, cloud, linked, heard, problem"
                 " FROM sync_leader ORDER BY linked"
             ).fetchall()
-        return [
-            CloudLink(
-                address=address,
-                meet=meet,
-                meet_name=meet_name,
-                cloud_name=Hello.model_validate_json(cloud).hub_name,
-                linked=datetime.fromtimestamp(linked, UTC),
-                heard=_time(heard),
-                versions=counts.get(meet, 0),
-                problem=problem,
+        found = []
+        for meet, address, meet_name, cloud, linked, heard, problem in rows:
+            hello = Hello.model_validate_json(cloud)
+            found.append(
+                CloudLink(
+                    address=address,
+                    meet=meet,
+                    meet_name=meet_name,
+                    cloud_name=hello.hub_name,
+                    linked=datetime.fromtimestamp(linked, UTC),
+                    heard=_time(heard),
+                    versions=counts.get(meet, 0),
+                    problem=problem,
+                    same_build=same(hello.build, build),
+                )
             )
-            for meet, address, meet_name, cloud, linked, heard, problem in rows
-        ]
+        return found
+
+    def cloud_build(self, meet: str, build: str | None) -> None:
+        """What the cloud says it is built from in its last answer: it may have been updated, or
+        gone back, since the Pi was linked (#348)."""
+        self._built("sync_leader", "cloud", "meet_id", meet, build)
 
     def heard(self, meet: str, now: datetime, problem: str | None = None) -> None:
         """How the last call to the cloud went: heard, or why not."""

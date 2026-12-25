@@ -221,6 +221,20 @@
       ],
       "default": null,
       "description": "Träffens hem, som molnet ser det."
+    },
+    "build": {
+      "anyOf": [
+        {
+          "maxLength": 40,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Ändringen molnet är byggt från nu.",
+      "title": "Build"
     }
   },
   "required": [

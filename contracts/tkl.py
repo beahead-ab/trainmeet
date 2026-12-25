@@ -2947,10 +2947,12 @@ class TklDeckTouch(Contract):
 
 
 class DeckConnection(StrEnum):
-    """How a deck is connected (SD50): a local TKL owns it over USB; in the cloud the browser
-    drives it with WebHID; or it is the deck on the screen (SD59)."""
+    """How a deck is connected (SD50, SD57): a local TKL owns it over USB or through a Network
+    Dock; in the cloud the browser drives it with WebHID; or it is the deck on the screen
+    (SD59)."""
 
     USB = "usb"
+    NETWORK_DOCK = "network-dock"
     WEBHID = "webhid"
     SCREEN = "skarm"
 
@@ -2986,7 +2988,8 @@ class TklDeckStatus(Contract):
     grid: TklDeckGrid
     workplace: Name = "1"
     connection: DeckConnection | None = Field(
-        default=None, description="Ansluten nu: över USB, med WebHID eller på skärmen."
+        default=None,
+        description="Ansluten nu: över USB, genom Network Dock, med WebHID eller på skärmen.",
     )
     tried: bool = Field(default=False, description="Modellen är provad med ett riktigt deck.")
     settings: TklDeckSettings | None = Field(
@@ -3009,6 +3012,26 @@ class TklDeckRole(Contract):
     remote: bool = Field(default=False, description="Fjärrtågklareraren (SD37).")
 
 
+class TklDockUse(StrEnum):
+    """Why a deck in a Network Dock is not steered from here (#359)."""
+
+    BUSY = "busy"
+    FREE = "free"
+
+
+class TklDockDeck(Contract):
+    """A deck in a Network Dock that this TKL sees but does not steer (SD57, #359): one TKL at
+    a time has it. Another has it now, or had it last; it comes here only when someone says so."""
+
+    serial: Name
+    model: DeckModelId | None = None
+    name: Text = Field(description="Modellens namn.")
+    use: TklDockUse = Field(description="busy: en annan TKL styr det nu. free: ingen gör det nu.")
+    by: Text | None = Field(
+        default=None, description="Stationen i den TKL som styr decket, eller gjorde det senast."
+    )
+
+
 class TklDecks(Contract):
     """The decks this TKL knows (SD35), and whether it owns decks over USB itself: a local TKL
     does, so that a deck works without an open tab (SD50); TKL in the cloud never opens USB."""
@@ -3017,7 +3040,19 @@ class TklDecks(Contract):
     usb_problem: Text | None = Field(
         default=None, description="Varför TKL inte når USB just nu, till exempel utan libhidapi."
     )
+    network: bool = Field(
+        description="TKL hittar deck genom Network Dock på nätverket (SD57). "
+        "TKL i molnet gör det inte."
+    )
+    network_problem: Text | None = Field(
+        default=None,
+        description="Varför TKL inte hittar Network Dock just nu, till exempel utan mDNS.",
+    )
     decks: list[TklDeckStatus] = Field(default_factory=list)
+    docked: list[TklDockDeck] = Field(
+        default_factory=list,
+        description="Deck i en Network Dock som en annan TKL styr eller styrde senast (#359).",
+    )
     roles: list[TklDeckRole] = Field(
         default_factory=list, description="Rollerna ett deck kan ha: tågklareraren och delarna."
     )
