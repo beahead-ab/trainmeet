@@ -2,8 +2,10 @@
    by side on a station screen and one under the other on a tablet; Deck's list and the chosen
    deck's settings; Prova's results. The keys are the deck on the screen's own (deck.css). */
 
-.sds-ram {
-  grid-template-columns: 180px minmax(0, 1fr);
+@media (min-width: 761px) {
+  .sds-ram {
+    grid-template-columns: 180px minmax(0, 1fr);
+  }
 }
 .sds .sidrubrik h1 {
   margin: 4px 0;
