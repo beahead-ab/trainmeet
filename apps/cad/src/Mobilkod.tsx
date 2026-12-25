@@ -7,17 +7,18 @@ import { linkClick, type Navigate } from "@trainmeet/design";
 import { useEffect, useRef, useState } from "react";
 import { api, type MobileHandoff, type MobileStep, type Module, type PhotoJob } from "./api";
 import { modulePath, photoPath } from "./routes";
+import { t } from "./i18n";
 
 const POLL_MS = 2000;
 
 export const STEP_TEXT: Record<MobileStep, string> = {
-  start: "0 Välj väg",
-  matt: "1 Mått",
-  gavlar: "2 Gavlar",
-  fota: "3 Fota",
-  kontroll: "4 Kontroll",
-  fraga: "4b AI:n frågar",
-  klar: "5 Klart",
+  start: t("0 Välj väg"),
+  matt: t("1 Mått"),
+  gavlar: t("2 Gavlar"),
+  fota: t("3 Fota"),
+  kontroll: t("4 Kontroll"),
+  fraga: t("4b AI:n frågar"),
+  klar: t("5 Klart"),
 };
 
 function minutesLeft(until: string, now: number): number {
@@ -39,24 +40,24 @@ export function MobileFollow({ handoff, module, job, now = Date.now(), navigate,
   const { state } = handoff;
   if (state === "waiting") {
     return (
-      <div className="cad-mobilkod" role="group" aria-label="QR-koden">
-        {handoff.qr ? <img className="cad-qr" src={handoff.qr} alt="QR-kod till CAD i mobilen" width={220} height={220} /> : null}
+      <div className="cad-mobilkod" role="group" aria-label={t("QR-koden")}>
+        {handoff.qr ? <img className="cad-qr" src={handoff.qr} alt={t("QR-kod till CAD i mobilen")} width={220} height={220} /> : null}
         <div>
           <p>
-            <b>Skanna koden med mobilens kamera.</b> CAD öppnas i mobilens webbläsare, inloggad som du, utan ny inloggning.
+            <b>{t("Skanna koden med mobilens kamera.")}</b> {t("CAD öppnas i mobilens webbläsare, inloggad som du, utan ny inloggning.")}
           </p>
-          <p className="cad-dampad">Koden gäller en gång och i {minutesLeft(handoff.expires_at, now)} minuter till. Visa den inte för någon annan.</p>
+          <p className="cad-dampad">{t("Koden gäller en gång och i {minutesLeft} minuter till. Visa den inte för någon annan.", { minutesLeft: minutesLeft(handoff.expires_at, now) })}</p>
           {handoff.url ? (
             <details className="cad-mobillank">
-              <summary>Går det inte att skanna?</summary>
-              <p className="cad-dampad">Öppna adressen i mobilen, till exempel genom att skicka den till dig själv:</p>
+              <summary>{t("Går det inte att skanna?")}</summary>
+              <p className="cad-dampad">{t("Öppna adressen i mobilen, till exempel genom att skicka den till dig själv:")}</p>
               <a className="tm-mono" href={handoff.url} data-mobil-lank="">
                 {handoff.url}
               </a>
             </details>
           ) : null}
           <p role="status" aria-live="polite">
-            Väntar på mobilen …
+            {t("Väntar på mobilen …")}
           </p>
         </div>
       </div>
@@ -65,9 +66,9 @@ export function MobileFollow({ handoff, module, job, now = Date.now(), navigate,
   if (state === "expired") {
     return (
       <div className="cad-mobilkod" role="status">
-        <p>QR-koden har gått ut utan att någon mobil använt den.</p>
+        <p>{t("QR-koden har gått ut utan att någon mobil använt den.")}</p>
         <button type="button" className="tm-knapp primar" onClick={onNew}>
-          Visa en ny QR-kod
+          {t("Visa en ny QR-kod")}
         </button>
       </div>
     );
@@ -75,51 +76,51 @@ export function MobileFollow({ handoff, module, job, now = Date.now(), navigate,
   const step = handoff.step ?? "start";
   const done = step === "klar" && module;
   const reading = job && (job.state === "queued" || job.state === "running");
-  const ended = step === "klar" ? "Mobilen är klar" : "Mobilen är frånkopplad";
+  const ended = step === "klar" ? t("Mobilen är klar") : t("Mobilen är frånkopplad");
   return (
     <div className="cad-mobilkod cad-mobilfoljer" role="status" aria-live="polite">
       <p>
-        <span className={state === "opened" ? "cad-tagg gron" : "cad-tagg"}>{state === "opened" ? "Öppnad i mobilen" : ended}</span>{" "}
-        <b>Steg {STEP_TEXT[step]}</b>
+        <span className={state === "opened" ? "cad-tagg gron" : "cad-tagg"}>{state === "opened" ? t("Öppnad i mobilen") : ended}</span>{" "}
+        <b>{t("Steg {v}", { v: STEP_TEXT[step] })}</b>
       </p>
       {module ? (
         <p>
           {module.name} · {module.number}
-          {module.status === "approved" ? " · godkänd" : ""}
+          {module.status === "approved" ? t(" · godkänd") : ""}
         </p>
       ) : null}
       {reading ? (
         <p>
-          Fotot läses av: {job.step} · {job.progress} %
+          {t("Fotot läses av: {step} · {progress} %", { step: job.step, progress: job.progress })}
         </p>
       ) : null}
-      {job?.state === "failed" ? <p>Fotot gick inte att läsa av.</p> : null}
-      {job?.state === "done" && state === "opened" && step !== "klar" ? <p>Fotot är läst. Mobilen visar kontrollen.</p> : null}
+      {job?.state === "failed" ? <p>{t("Fotot gick inte att läsa av.")}</p> : null}
+      {job?.state === "done" && state === "opened" && step !== "klar" ? <p>{t("Fotot är läst. Mobilen visar kontrollen.")}</p> : null}
       {done ? (
         <p className="cad-knapprad">
           {job && job.module === module.id ? (
             <a className="tm-knapp primar" href={photoPath(module.id, job.id)} onClick={linkClick(navigate, photoPath(module.id, job.id))}>
-              Foto och kontroll
+              {t("Foto och kontroll")}
             </a>
           ) : null}
           <a className="tm-knapp" href={modulePath(module.id)} onClick={linkClick(navigate, modulePath(module.id))}>
-            Öppna modulen
+            {t("Öppna modulen")}
           </a>
         </p>
       ) : module ? (
         <p>
           <a href={modulePath(module.id)} onClick={linkClick(navigate, modulePath(module.id))}>
-            Följ modulen här
+            {t("Följ modulen här")}
           </a>
         </p>
       ) : null}
       {state === "opened" ? (
         <button type="button" className="tm-knapp liten" onClick={onEnd}>
-          Avsluta i mobilen
+          {t("Avsluta i mobilen")}
         </button>
       ) : (
         <button type="button" className="tm-knapp liten" onClick={onNew}>
-          Visa en ny QR-kod
+          {t("Visa en ny QR-kod")}
         </button>
       )}
     </div>
@@ -211,7 +212,7 @@ export function MobileHandoffPanel({ module = null, navigate, start, onBalanceCh
       } catch {
         if (stop) return;
         if (++failures < 3) timer = window.setTimeout(follow, POLL_MS);
-        else setError("Kunde inte hämta det senaste från mobilen. Öppna modulen igen i biblioteket.");
+        else setError(t("Kunde inte hämta det senaste från mobilen. Öppna modulen igen i biblioteket."));
       }
     };
     void follow();
@@ -248,7 +249,7 @@ export function MobileHandoffPanel({ module = null, navigate, start, onBalanceCh
       },
       (failure: unknown) => {
         setBusy(false);
-        setError(failure instanceof Error ? failure.message : "Något gick fel. Försök igen.");
+        setError(failure instanceof Error ? failure.message : t("Något gick fel. Försök igen."));
       },
     );
   };
@@ -266,7 +267,7 @@ export function MobileHandoffPanel({ module = null, navigate, start, onBalanceCh
         <MobileFollow handoff={handoff} module={followed} job={job?.id === jobId ? job : null} now={now} navigate={navigate} onNew={make} onEnd={end} />
       ) : (
         <button type="button" className="tm-knapp primar" disabled={busy} onClick={make}>
-          {busy ? "Gör QR-koden …" : module ? "Fota med mobilen" : "Visa QR-koden"}
+          {busy ? t("Gör QR-koden …") : module ? t("Fota med mobilen") : t("Visa QR-koden")}
         </button>
       )}
       {error ? (

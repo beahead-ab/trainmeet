@@ -10,7 +10,7 @@ let browser;
 try {
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
   for (const width of [1920, 390, 320, 1024]) {
-    const page = await browser.newPage({ viewport: { width, height: width === 1920 ? 1245 : 844 } });
+    const page = await browser.newPage({ locale: "sv-SE", viewport: { width, height: width === 1920 ? 1245 : 844 } });
     page.setDefaultTimeout(5500);
     await page.clock.install();
     const svg = (number) => ({ contentType: "image/svg+xml", body:
@@ -163,7 +163,7 @@ try {
     await page.close();
   }
   for (const width of [1920, 390]) {
-    const page = await browser.newPage({ hasTouch: width === 390, viewport: { width, height: width === 390 ? 844 : 1245 } });
+    const page = await browser.newPage({ locale: "sv-SE", hasTouch: width === 390, viewport: { width, height: width === 390 ? 844 : 1245 } });
     await page.route("**/api/drift/1/drivers/connect.svg", (r) => r.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg"/>' }));
     await page.goto(server.resolvedUrls.local[0] + "apps/trafikledning/e2e/forare.html");
     const pending = () => page.waitForFunction(() => window.pendingReads() === 1);

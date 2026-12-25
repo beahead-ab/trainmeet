@@ -4,6 +4,7 @@ import { api, type Route, type TrackPlan } from "./api";
 import { toDrawing, type FullDrawing } from "./rita";
 import type { Tool } from "./Rita";
 import { PanelView } from "./Sparplan";
+import { t } from "./i18n";
 
 const paths: Record<Tool, string> = {
   select: "M5 3l14 9-6 1-3 6z M13 14l4 7",
@@ -28,8 +29,8 @@ export function ToolSymbol({ tool }: { tool: Tool }) {
 
 export function Zoom({ value, onChange }: { value: number; onChange: (value: number) => void }) {
   return (
-    <select value={value} aria-label="Förstoring" onChange={(e) => onChange(Number(e.target.value))}>
-      <option value={0}>Anpassa</option>
+    <select value={value} aria-label={t("Förstoring")} onChange={(e) => onChange(Number(e.target.value))}>
+      <option value={0}>{t("Anpassa")}</option>
       {[50, 75, 100, 125, 150, 200].map(size => <option key={size} value={size}>{size} %</option>)}
     </select>
   );
@@ -45,18 +46,18 @@ export function DrawingPanel({ drawing, route, zoom }: { drawing: FullDrawing; r
     api.previewDrawing(toDrawing(drawing)).then(
       plan => { if (current) setPreview({ drawing, plan }); },
       (error: unknown) => {
-        if (current) setPreview({ drawing, error: error instanceof Error ? error.message : "TKL svarar inte." });
+        if (current) setPreview({ drawing, error: error instanceof Error ? error.message : t("TKL svarar inte.") });
       },
     );
     return () => { current = false; };
   }, [drawing, retry]);
 
-  if (preview?.drawing !== drawing) return <p role="status">Räknar fram panelen …</p>;
+  if (preview?.drawing !== drawing) return <p role="status">{t("Räknar fram panelen …")}</p>;
   if ("error" in preview) {
     return (
       <div role="alert" className="fel">
-        Det gick inte att visa panelen. {preview.error}{" "}
-        <button type="button" onClick={() => { setPreview(null); setRetry(retry + 1); }}>Försök igen</button>
+        {t("Det gick inte att visa panelen. {error}", { error: preview.error })}{" "}
+        <button type="button" onClick={() => { setPreview(null); setRetry(retry + 1); }}>{t("Försök igen")}</button>
       </div>
     );
   }
@@ -64,14 +65,14 @@ export function DrawingPanel({ drawing, route, zoom }: { drawing: FullDrawing; r
   if (!panel) {
     return (
       <div className="rita-panel-fel" role="status">
-        <h2>Panelen kan inte visas än</h2>
-        <p>Gå tillbaka till Ritningen och följ kontrollerna.</p>
+        <h2>{t("Panelen kan inte visas än")}</h2>
+        <p>{t("Gå tillbaka till Ritningen och följ kontrollerna.")}</p>
         <ul>{checks.problems?.map(problem => <li key={problem}>{problem}</li>)}</ul>
       </div>
     );
   }
   return (
-    <div className="rita-panel" role="region" aria-label="Förhandsvisning av panelen" tabIndex={0}>
+    <div className="rita-panel" role="region" aria-label={t("Förhandsvisning av panelen")} tabIndex={0}>
       <div style={{ width: zoom ? `${zoom}%` : "100%" }}>
         <PanelView panel={panel} form="schematic" route={route} />
       </div>

@@ -141,7 +141,7 @@ try {
   if (process.env.PROV_BILDER) await mkdir(process.env.PROV_BILDER, {recursive:true});
   for (const scenario of ["lost", "pending", "slow", "rollback", "manual", "missed", "locked"]) await interruptions(scenario);
   for (const width of [1920, 390, 320]) {
-    const page = await browser.newPage({ colorScheme: width === 320 ? "light" : "dark", viewport: { width, height: width === 1920 ? 1200 : 844 } });
+    const page = await browser.newPage({ locale: "sv-SE", colorScheme: width === 320 ? "light" : "dark", viewport: { width, height: width === 1920 ? 1200 : 844 } });
     page.setDefaultTimeout(7500);
     const errors = [];
     const posts = [];

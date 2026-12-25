@@ -12,12 +12,13 @@
 // order (STV-18).
 import type { Manover } from "./api";
 import type { SignalType, TrackState } from "./stallverk";
+import { t } from "./i18n";
 
 export type SkinId = "85" | "95" | "59" | "manover" | "foto";
 /** The standard skins, which Manöver takes its symbols from (STV-46). */
 export type StandardId = "85" | "95" | "59";
 /** Every skin by name, in the order they are offered. */
-export const SKIN_NAMES: Record<SkinId, string> = { "85": "85", "95": "95", "59": "59", manover: "Manöver", foto: "Foto" };
+export const SKIN_NAMES: Record<SkinId, string> = { "85": "85", "95": "95", "59": "59", manover: t("Manöver"), foto: t("Foto") };
 export const SKIN_ORDER: SkinId[] = ["85", "95", "59", "manover", "foto"];
 
 /** A shape in the symbol's own frame: x along the direction the signal applies, y across it

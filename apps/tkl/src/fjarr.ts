@@ -22,6 +22,7 @@
 // and marked Skickat, as the clearer's box has them.
 import type { Fjarr, LocalRequestHere, OfferHere, OverviewPlace, PartRequest, PlaceMode, ReadyToSend, RemoteRoute, RemoteRouteHere, SectionOverview } from "./fjarrapi";
 import { STANDARD, type Skin } from "./skal";
+import { t } from "./i18n";
 
 /** The skin 95, exactly as the station's own picture has it (FR47). */
 export const SKIN: Skin = STANDARD["95"];
@@ -40,30 +41,30 @@ export const COLOURS = {
 } as const;
 
 export const MODE_TEXT: Record<PlaceMode, string> = {
-  manned: "bemannad",
-  offered: "erbjuden",
-  remote: "fjärrstyrd",
-  no_contact: "kontakt saknas",
-  automatic: "automatik",
+  manned: t("bemannad"),
+  offered: t("erbjuden"),
+  remote: t("fjärrstyrd"),
+  no_contact: t("kontakt saknas"),
+  automatic: t("automatik"),
 };
 
 /** What the station's interlocking, or Hubben, says when it says no, as TEXT_SV has it. */
 export const REASONS: Record<string, string> = {
-  conflicting_route: "En fientlig väg är lagd.",
-  switch_not_in_control: "Växlarna ligger inte i kontroll.",
-  area_released: "Området är lokalt frigivet.",
-  track_occupied: "Spåret är upptaget av ett annat tåg.",
-  station_not_answering: "Stationens ställverk svarar inte.",
-  not_controller: "Du styr inte driftplatsen.",
-  not_in_catalog: "Tågvägen finns inte i stationens fjärrkatalog.",
-  route_already_requested: "Tågvägen är redan begärd.",
-  part_not_ringing: "Delen ringer inte.",
-  route_not_pending: "Begäran om tågvägen finns inte, eller gäller inte längre.",
-  offer_not_pending: "Erbjudandet gäller inte längre.",
-  no_contact: "Kontakten med den som fjärrstyr saknades. Inga nya tågvägar gick under tiden. Läs om läget och försök igen.",
+  conflicting_route: t("En fientlig väg är lagd."),
+  switch_not_in_control: t("Växlarna ligger inte i kontroll."),
+  area_released: t("Området är lokalt frigivet."),
+  track_occupied: t("Spåret är upptaget av ett annat tåg."),
+  station_not_answering: t("Stationens ställverk svarar inte."),
+  not_controller: t("Du styr inte driftplatsen."),
+  not_in_catalog: t("Tågvägen finns inte i stationens fjärrkatalog."),
+  route_already_requested: t("Tågvägen är redan begärd."),
+  part_not_ringing: t("Delen ringer inte."),
+  route_not_pending: t("Begäran om tågvägen finns inte, eller gäller inte längre."),
+  offer_not_pending: t("Erbjudandet gäller inte längre."),
+  no_contact: t("Kontakten med den som fjärrstyr saknades. Inga nya tågvägar gick under tiden. Läs om läget och försök igen."),
 };
 
-export const reasonText = (reason: string | null | undefined): string => (reason ? (REASONS[reason] ?? reason) : "Nej.");
+export const reasonText = (reason: string | null | undefined): string => (reason ? (REASONS[reason] ?? reason) : t("Nej."));
 
 // --- The grid (FR48) -------------------------------------------------------------------------
 
@@ -184,7 +185,7 @@ export function arrowOf(place: OverviewPlace): "remote" | "automat" | null {
 
 export function modeText(place: OverviewPlace, me: string | null): string {
   const mode = modeOf(place);
-  if (mode === "remote" && place.controller) return place.controller.client_id === me ? "fjärrstyrd härifrån" : `fjärrstyrd från ${place.controller.name}`;
+  if (mode === "remote" && place.controller) return place.controller.client_id === me ? t("fjärrstyrd härifrån") : t("fjärrstyrd från {name}", { name: place.controller.name });
   return MODE_TEXT[mode];
 }
 
@@ -298,8 +299,8 @@ export function readyStep(trains: ReadyToSend[], number: string, step: number): 
 
 /** What a train in the list says: the part, the track and the planned departure. */
 export function readyText(train: ReadyToSend): string {
-  const bits = [train.part_name ?? train.part ?? "", train.track ? `spår ${train.track}` : "", train.departure ? `avgår ${train.departure}` : ""].filter(Boolean);
-  return bits.join(" · ") + (train.moved ? " · flyttat" : "");
+  const bits = [train.part_name ?? train.part ?? "", train.track ? t("spår {track}", { track: train.track }) : "", train.departure ? t("avgår {departure}", { departure: train.departure }) : ""].filter(Boolean);
+  return bits.join(" · ") + (train.moved ? t(" · flyttat") : "");
 }
 
 export function routeOf(fjarr: Fjarr | null, place: string, route: string): RemoteRoute | null {
@@ -309,8 +310,8 @@ export function routeOf(fjarr: Fjarr | null, place: string, route: string): Remo
 
 export function routeLabel(route: RemoteRoute | null, id: string): string {
   if (!route) return id;
-  const target = route.end === route.track ? `spår ${route.track}` : `${route.end}, spår ${route.track}`;
-  return route.direction === "in" ? `${route.start} → ${target}` : `${route.start} (spår ${route.track}) → ${route.end}`;
+  const target = route.end === route.track ? t("spår {track}", { track: route.track }) : t("{end}, spår {track}", { end: route.end, track: route.track });
+  return route.direction === "in" ? `${route.start} → ${target}` : t("{start} (spår {track}) → {end}", { start: route.start, track: route.track, end: route.end });
 }
 
 /** How a route TKL sent stands now, as the picture has it; null before Hubben lists it. */
@@ -745,7 +746,7 @@ export function drawPicture(fjarr: Fjarr | null, choice: Choice | null = null): 
           points: [[a.x, a.y], [a.x + 2.5, a.y]],
           occupied,
           number: number ? { text: number, x: a.x + 1.2, y: a.y - 0.35 } : null,
-          label: { text: `${right.name} · rad ${rowOf(right)} ▶`, x: a.x + 2.8, y: a.y + 0.2, anchor: "start" },
+          label: { text: t("{name} · rad {rowOf} ▶", { name: right.name, rowOf: rowOf(right) }), x: a.x + 2.8, y: a.y + 0.2, anchor: "start" },
           arrow: null,
         });
         lines.push({
@@ -753,7 +754,7 @@ export function drawPicture(fjarr: Fjarr | null, choice: Choice | null = null): 
           points: [[b.x - 2.5, b.y], [b.x, b.y]],
           occupied,
           number: null,
-          label: { text: `▶ ${left.name} · rad ${rowOf(left)}`, x: b.x - 2.8, y: b.y + 0.2, anchor: "end" },
+          label: { text: t("▶ {name} · rad {rowOf}", { name: left.name, rowOf: rowOf(left) }), x: b.x - 2.8, y: b.y + 0.2, anchor: "end" },
           arrow: null,
         });
       }
@@ -818,16 +819,16 @@ export function fjarrHappenings(before: Fjarr | null, now: Fjarr): FjarrHappenin
   const name = (place: string) => names.get(place) ?? place;
   const add = (id: string, place: string, text: string) => found.push({ id: `${id}:${time}:${found.length}`, time, text, place });
   const offered = new Set((before.offers ?? []).map((o) => o.place));
-  for (const offer of now.offers ?? []) if (!offered.has(offer.place)) add(`offer:${offer.place}`, offer.place, `${name(offer.place)} erbjuder sig`);
+  for (const offer of now.offers ?? []) if (!offered.has(offer.place)) add(`offer:${offer.place}`, offer.place, t("{name} erbjuder sig", { name: name(offer.place) }));
   const had = new Set(before.controls ?? []);
   const has = new Set(now.controls ?? []);
-  for (const place of has) if (!had.has(place)) add(`took:${place}`, place, `${name(place)} fjärrstyrs härifrån`);
+  for (const place of has) if (!had.has(place)) add(`took:${place}`, place, t("{name} fjärrstyrs härifrån", { name: name(place) }));
   // A part's request a controlled station forwards (FR50).
   const askedBefore = new Set(partAsks(before).map((a) => `${a.place}:${a.request.request_id}`));
   for (const a of partAsks(now)) if (!askedBefore.has(`${a.place}:${a.request.request_id}`)) add(`part:${a.place}:${a.request.request_id}`, a.place, `${name(a.place)}: ${a.request.text}`);
   const rangBefore = new Set(partRings(before).map((r) => `${r.place}:${r.part}`));
-  for (const r of partRings(now)) if (!rangBefore.has(`${r.place}:${r.part}`)) add(`ring:${r.place}:${r.part}`, r.place, `${name(r.place)}: ${r.partName} ringer.`);
-  for (const place of had) if (!has.has(place)) add(`gone:${place}`, place, `${name(place)} styrs inte längre härifrån`);
+  for (const r of partRings(now)) if (!rangBefore.has(`${r.place}:${r.part}`)) add(`ring:${r.place}:${r.part}`, r.place, t("{name}: {partName} ringer.", { name: name(r.place), partName: r.partName }));
+  for (const place of had) if (!has.has(place)) add(`gone:${place}`, place, t("{name} styrs inte längre härifrån", { name: name(place) }));
   const was = new Map(placesOf(before).map((p) => [p.place.place, p]));
   for (const place of placesOf(now)) {
     const id = place.place.place;
@@ -837,9 +838,9 @@ export function fjarrHappenings(before: Fjarr | null, now: Fjarr): FjarrHappenin
     for (const r of place.routes ?? []) {
       if (r.by !== now.client_id || asked.get(r.request_id) === r.state) continue;
       const label = routeLabel(catalogue(place).find((c) => c.id === r.route) ?? null, r.route);
-      if (r.state === "locked") add(`locked:${r.request_id}`, id, `Tågväg ${label} låst i ${name(id)}s ställverk`);
-      else if (r.state === "refused") add(`refused:${r.request_id}`, id, `Tågväg ${label} nekad: ${reasonText(r.reason)}`);
-      else if ((r.state === "released" || r.state === "cancelled") && (asked.get(r.request_id) === "locked" || asked.get(r.request_id) === "requested")) add(`gone:${r.request_id}`, id, `Tågväg ${label} borttagen`);
+      if (r.state === "locked") add(`locked:${r.request_id}`, id, t("Tågväg {label} låst i {name}s ställverk", { label, name: name(id) }));
+      else if (r.state === "refused") add(`refused:${r.request_id}`, id, t("Tågväg {label} nekad: {reasonText}", { label, reasonText: reasonText(r.reason) }));
+      else if ((r.state === "released" || r.state === "cancelled") && (asked.get(r.request_id) === "locked" || asked.get(r.request_id) === "requested")) add(`gone:${r.request_id}`, id, t("Tågväg {label} borttagen", { label }));
     }
   }
   return found.reverse();

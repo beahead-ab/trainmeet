@@ -30,7 +30,7 @@ try {
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
   {
     // Both places have left the plan. One is recorded only on a refusal (#524).
-    const page = await browser.newPage({ viewport: { width: 320, height: 844 } });
+    const page = await browser.newPage({ locale: "sv-SE", viewport: { width: 320, height: 844 } });
     const old = events[1];
     const latest = { ...old, seq: 30, train: "b", data: { ...old.data, leg_at_event: {
       ...old.data.leg_at_event, train_number: "73", departure: "Västra",
@@ -69,7 +69,7 @@ try {
   }
   {
     // Drop contact while a read or a file is already on its way.
-    const page = await browser.newPage({viewport:{width:390,height:844}});
+    const page = await browser.newPage({ locale: "sv-SE", viewport:{width:390,height:844}});
     page.setDefaultTimeout(5000);
     await page.clock.install({ time: new Date("2026-12-12T16:43:00Z") });
     await page.clock.pauseAt(new Date("2026-12-12T16:43:01Z"));
@@ -187,7 +187,7 @@ try {
     await page.close();
   }
   for (const width of [1920, 390]) {
-    const page = await browser.newPage({ viewport: { width, height: width === 390 ? 844 : 1363 } });
+    const page = await browser.newPage({ locale: "sv-SE", viewport: { width, height: width === 390 ? 844 : 1363 } });
     page.setDefaultTimeout(8000);
     const errors = [], files = [];
     page.on("pageerror", (err) => errors.push(err.message));
@@ -318,7 +318,7 @@ try {
   }
   {
     // Both streams have to succeed before either position can advance.
-    const page = await browser.newPage();
+    const page = await browser.newPage({ locale: "sv-SE" });
     page.setDefaultTimeout(7000);
     await page.clock.install({ time: new Date("2026-12-12T16:43:00Z") });
     await page.clock.pauseAt(new Date("2026-12-12T16:43:01Z"));
@@ -399,7 +399,7 @@ try {
     await page.close();
   }
   for (const width of [1440,390,320]) {
-    const page = await browser.newPage({viewport:{width,height:width===1440?1000:844}});
+    const page = await browser.newPage({ locale: "sv-SE", viewport:{width,height:width===1440?1000:844}});
     page.setDefaultTimeout(7500);
     await page.clock.install({ time:new Date("2026-12-12T16:43:00Z") });
     await page.clock.pauseAt(new Date("2026-12-12T16:43:01Z"));
@@ -475,7 +475,7 @@ try {
     console.log("Arkiv",width,"bara rätt körning, hela loggen, urval, PDF, återkallelse och borttagning OK");
   }
   for (const width of [1920, 1366, 390]) {
-    const page = await browser.newPage({ timezoneId:"Europe/Stockholm", viewport:{width, height:width === 1920 ? 1363 : 844} });
+    const page = await browser.newPage({ locale: "sv-SE", timezoneId:"Europe/Stockholm", viewport:{width, height:width === 1920 ? 1363 : 844} });
     page.setDefaultTimeout(6000);
     const sample = example();
     const url = server.resolvedUrls.local[0] + "apps/trafikledning/e2e/logg.html";

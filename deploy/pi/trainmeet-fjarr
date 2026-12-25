@@ -65,6 +65,8 @@ wait_for_tkl() {
 
 open_browser() {
   # --class is the window labwc places on this HDMI output.
+  # The page is in Swedish until someone presses English there (ST10): the Pi has no
+  # language of its own, and Chromium would ask for English.
   "$CHROMIUM" \
     --kiosk \
     --app="$URL" \
@@ -75,6 +77,7 @@ open_browser() {
     --disable-infobars \
     --disable-session-crashed-bubble \
     --disable-translate \
+    --accept-lang=sv-SE,sv \
     --overscroll-history-navigation=0 \
     --password-store=basic \
     --ozone-platform=wayland \

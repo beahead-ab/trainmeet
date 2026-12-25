@@ -60,8 +60,10 @@ import {
   type Said,
   type Valet,
 } from "./stallverk";
-import { readLanguage, saveLanguage, text, type Language, type Say } from "./texter";
+import { text, type Language, type Say } from "./texter";
 import { play, type Sounds } from "./ljud";
+import { changeLanguage, otherLanguage } from "@trainmeet/design";
+import { LANGUAGE, LOCALE, t } from "./i18n";
 
 type Props = {
   display?: { settings: Screen; change: (patch: Partial<Screen>) => void };
@@ -158,9 +160,9 @@ export function StallverketSida(props: Props) {
   }, [initial]);
 
   const banner = bus ? <BusBanner loconet={bus.loconet} message={bus.message} /> : null;
-  const zero = view ? <Stallverket view={view} outside={outside} journal={journal} sounds={sounds} busy={busy} onSend={onSend} onExit={onExit} /> : <p className="tom">{hubNote ?? "Väntar på hubben …"}</p>;
+  const zero = view ? <Stallverket view={view} outside={outside} journal={journal} sounds={sounds} busy={busy} onSend={onSend} onExit={onExit} /> : <p className="tom">{hubNote ?? t("Väntar på hubben …")}</p>;
   if (level < 1) return banner ? <>{banner}{zero}</> : zero;
-  if (plan === undefined || (plan && state === undefined)) return <p className="tom">{text(initial?.language ?? "sv", "loading")}</p>;
+  if (plan === undefined || (plan && state === undefined)) return <p className="tom">{text(initial?.language ?? LANGUAGE, "loading")}</p>;
   if (!plan?.panel || !state) {
     return (
       <>
@@ -227,7 +229,7 @@ export function Stallverk12({ plan, panel, state: raw, manover = null, automats 
   const [screen] = useState(() => (typeof location === "undefined" ? 1 : screenNumber(location.search)));
   const [local, setSettings] = useState<Screen>(() => display?.settings ?? initial?.screen ?? readScreen(screen, storage()));
   const settings = display?.settings ?? local;
-  const [language, setLanguage] = useState<Language>(() => initial?.language ?? readLanguage(storage()));
+  const language = initial?.language ?? LANGUAGE;
   const [valet, setValet] = useState<Valet>(initial?.valet ?? NOTHING);
   const [refusals, setRefusals] = useState<Said[]>(initial?.refusals ?? []);
   const [working, setWorking] = useState(false);
@@ -349,11 +351,7 @@ export function Stallverk12({ plan, panel, state: raw, manover = null, automats 
         <span className="niva-chip">{say("level", { n: state.level })}</span>
         {!combined && state.level !== 3 && <span>{say("levelText")}</span>}
         <span className="tm-fyll" />
-        <ScreenBar screen={screen} settings={settings} say={say} clock={!!display} fotoReady={fotoReady} softReady={!!projection} symbols={symbols} onChange={change} onLanguage={() => {
-          const next: Language = language === "sv" ? "en" : "sv";
-          setLanguage(next);
-          saveLanguage(next, storage());
-        }} />
+        <ScreenBar screen={screen} settings={settings} say={say} clock={!!display} fotoReady={fotoReady} softReady={!!projection} symbols={symbols} onChange={change} onLanguage={() => changeLanguage(otherLanguage(language))} />
         <button
           type="button"
           className="sd-oppna"
@@ -936,7 +934,7 @@ function Events({ state, refusals, journal, say }: { state: Filled; refusals: Sa
   ].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
   const time = (at: string) => {
     const d = new Date(at);
-    return Number.isNaN(d.getTime()) ? at : d.toLocaleTimeString("sv-SE");
+    return Number.isNaN(d.getTime()) ? at : d.toLocaleTimeString(LOCALE);
   };
   return (
     <section className="kolumn" aria-labelledby="kol-handelser">
