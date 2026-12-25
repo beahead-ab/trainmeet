@@ -387,11 +387,32 @@ class StationVersions(Contract):
     versions: list[StationVersionInfo] = Field(default_factory=list)
 
 
+class SharedStation(Contract):
+    """En station som någon annan äger och har delat med personen i TrainMeet ID (KONTO-03,
+    KONTO-36): den senaste versionen, vem som äger den, och om personen får spara nya."""
+
+    station: StationVersionInfo
+    owner_name: Text
+    may_edit: bool = Field(description="Redigera i ID; annars titta.")
+
+
 class StationList(Contract):
     """Ägarens stationer i Synk (TKL5, TKLMOLN-02): den senaste versionen av var och en, för
-    Dina stationer i TKL i molnet. Bara den som ID:s token säger, aldrig någon annans."""
+    Dina stationer i TKL i molnet. Bara den som ID:s token säger, och det andra har delat med
+    personen."""
 
     stations: list[StationVersionInfo] = Field(default_factory=list, max_length=500)
+    shared: list[SharedStation] | None = Field(
+        default_factory=list,
+        max_length=500,
+        description="Delade med personen; null när TrainMeet ID inte svarade.",
+    )
+
+
+class StationShare(Contract):
+    """Sidan i TrainMeet ID där ägaren delar stationen med en person (KONTO-36)."""
+
+    page: str = Field(pattern=r"^https?://[^\s]+$", max_length=500)
 
 
 # --- Träffarna genom reläet (TKLMOLN-03, TKLMOLN-06) ------------------------------------------

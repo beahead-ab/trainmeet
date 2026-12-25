@@ -184,6 +184,7 @@ AVG|DEP|AFG|AVG|AB
 ANK|ARR|ANK|ANK|AN
 VÄNTAR PÅ|WAITING FOR|VENTER PÅ|VENTER PÅ|WARTE AUF
 TILLDELNING|ASSIGNMENT|TILDELING|TILDELING|ZUWEISUNG
+KOPPLA BOXEN|ASSIGN BOX|TILDEL BOKS|TILDEL BOKS|BOX ZUORDNEN
 {name} väntar på att trafikledningen tilldelar en driftplats.|{name} is waiting for the dispatcher to assign a place.|{name} venter på at trafikledelsen tildeler en driftplads.|{name} venter på at trafikkledelsen tildeler et driftssted.|{name} wartet, bis die Fahrdienstleitung eine Betriebsstelle zuweist.
 """
 

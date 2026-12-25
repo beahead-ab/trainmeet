@@ -180,6 +180,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cad/1/modules/{module}/share": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["cadShareModule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cad/1/modules/{module}/drawing": {
         parameters: {
             query?: never;
@@ -1129,7 +1145,8 @@ export interface components {
         "trainmeet.cad-1.problem.ProblemCode": "login" | "not_found" | "forbidden" | "changed" | "invalid" | "unavailable" | "no_tokens" | "too_many" | "reading_failed" | "bad_photo" | "storage_full" | "consent_required" | "busy" | "bad_drawing";
         /**
          * Library
-         * @description Ett modulbibliotek: the person's own, a club's, or everything the person sees.
+         * @description Ett modulbibliotek: the person's own, a club's, what others have shared with the person,
+         *     or everything the person sees.
          */
         "trainmeet.cad-1.library": {
             /** Id */
@@ -1140,7 +1157,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "mine" | "club" | "all";
+            kind: "mine" | "club" | "shared" | "all";
             /**
              * Club
              * @default null
@@ -1552,7 +1569,8 @@ export interface components {
         };
         /**
          * Library
-         * @description Ett modulbibliotek: the person's own, a club's, or everything the person sees.
+         * @description Ett modulbibliotek: the person's own, a club's, what others have shared with the person,
+         *     or everything the person sees.
          */
         "trainmeet.cad-1.module-list.Library": {
             /** Id */
@@ -1563,7 +1581,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "mine" | "club" | "all";
+            kind: "mine" | "club" | "shared" | "all";
             /**
              * Club
              * @default null
@@ -1903,6 +1921,12 @@ export interface components {
              * @description The person may change it (CAD-21).
              */
             may_edit: boolean;
+            /**
+             * May Share
+             * @description The person hands out its roles in TrainMeet ID: the owner, or the administrator of the club that owns it (KONTO-36).
+             * @default false
+             */
+            may_share: boolean;
             /**
              * Latest
              * @description The newest version; version is the one shown.
@@ -3195,6 +3219,16 @@ export interface components {
          * @enum {string}
          */
         "trainmeet.cad-1.visibility-change.Visibility": "me" | "club" | "all";
+        /**
+         * ModuleShare
+         * @description Where the module is shared with a person: its page in TrainMeet ID (KONTO-36).
+         */
+        "trainmeet.cad-1.module-share": {
+            /** Page */
+            page: string;
+        } & {
+            [key: string]: unknown;
+        };
         /**
          * ModuleEvent
          * @description Historik: one thing that happened to the module.
@@ -15004,6 +15038,64 @@ export interface operations {
             };
             /** @description CAD säger nej */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.cad-1.problem"];
+                };
+            };
+            /** @description CAD säger nej */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.cad-1.problem"];
+                };
+            };
+        };
+    };
+    cadShareModule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                module: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.cad-1.module-share"];
+                };
+            };
+            /** @description CAD säger nej */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.cad-1.problem"];
+                };
+            };
+            /** @description CAD säger nej */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.cad-1.problem"];
+                };
+            };
+            /** @description CAD säger nej */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -81,6 +81,7 @@ from contracts.cad import (
     ModuleEvent,
     ModuleList,
     ModuleRemoved,
+    ModuleShare,
     NewModule,
     NewProfile,
     ProblemCode,
@@ -473,6 +474,10 @@ def create_app(settings: Settings | None = None, *, id_http: httpx.Client | None
     @app.delete(API + "/modules/{module}")
     def remove_module(module: UUID, asker: Who = Depends(who)) -> ModuleRemoved:  # noqa: B008
         return modules.remove(asker, module)
+
+    @app.post(API + "/modules/{module}/share")
+    def share_module(module: UUID, asker: Who = Depends(who)) -> ModuleShare:  # noqa: B008
+        return modules.share(asker, module)
 
     @app.get(API + "/modules/{module}/versions/{version}")
     def module_version(module: UUID, version: int, asker: Who = Depends(who)) -> Module:  # noqa: B008

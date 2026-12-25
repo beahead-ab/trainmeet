@@ -1940,6 +1940,12 @@
       "title": "May Edit",
       "type": "boolean"
     },
+    "may_share": {
+      "default": false,
+      "description": "The person hands out its roles in TrainMeet ID: the owner, or the administrator of the club that owns it (KONTO-36).",
+      "title": "May Share",
+      "type": "boolean"
+    },
     "latest": {
       "description": "The newest version; version is the one shown.",
       "minimum": 1,

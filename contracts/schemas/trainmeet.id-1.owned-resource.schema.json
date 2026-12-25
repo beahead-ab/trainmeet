@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/beahead-ab/trainmeet/blob/main/contracts/schemas/trainmeet.id-1.owned-resource.schema.json",
+  "title": "trainmeet.id-1.owned-resource",
+  "$defs": {
+    "ResourceOwner": {
+      "additionalProperties": true,
+      "description": "Who owns a module or a station: a person, or a club, whose administrator then shares it\n(KONTO-36).",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/ResourceOwnerKind"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "title": "ResourceOwner",
+      "type": "object"
+    },
+    "ResourceOwnerKind": {
+      "enum": [
+        "person",
+        "club"
+      ],
+      "title": "ResourceOwnerKind",
+      "type": "string"
+    }
+  },
+  "additionalProperties": true,
+  "description": "What the app that owns the thing says about it, so that ID knows who may share it\n(KONTO-36, KONTO-09): its name and its owner, never its contents.",
+  "properties": {
+    "title": {
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Title",
+      "type": "string"
+    },
+    "owner": {
+      "$ref": "#/$defs/ResourceOwner"
+    },
+    "link": {
+      "description": "The thing's own page in the app, where the page in ID leads back.",
+      "maxLength": 300,
+      "pattern": "^https?://[^\\s]+$",
+      "title": "Link",
+      "type": "string"
+    }
+  },
+  "required": [
+    "title",
+    "owner",
+    "link"
+  ],
+  "type": "object"
+}

@@ -20,6 +20,10 @@ For the person, with ID's session cookie (the web app at id.trainmeet.se):
     DELETE /api/id/1/clubs/{club}/members/{person}        ClubPage; admin removes, member leaves
     GET    /api/id/1/fleets/{owner}                       FleetPage; the owner's sharing
     POST   /api/id/1/fleets/{owner}/invitations           FleetInvite -> Invitation
+    GET    /api/id/1/resources                            [ResourceAccess], the person's modules
+                                                          and stations, own and shared (KONTO-36)
+    GET    /api/id/1/resources/{kind}/{id}                ResourcePage; who it is shared with
+    POST   /api/id/1/resources/{kind}/{id}/invitations    FleetInvite -> Invitation
     GET    /api/id/1/meets                                [Meet], the person's clubs' (ID10)
     GET    /api/id/1/meets/{meet}                         MeetPage: the roles at the meet
     PUT    /api/id/1/meets/{meet}                         NewMeet -> MeetPage; admin, organizer
@@ -37,6 +41,10 @@ For the person, with ID's session cookie (the web app at id.trainmeet.se):
 For the apps, with an access token from Keycloak's client credentials (KONTO-34):
     GET    /api/id/1/apps/access?person=&resource=        Access
     GET    /api/id/1/apps/fleets?person=                  [FleetAccess], the fleets shared with
+    PUT    /api/id/1/apps/resources/{kind}/{id}           OwnedResource -> ResourceKept: the app
+                                                          says who owns its module or station
+    DELETE /api/id/1/apps/resources/{kind}/{id}           ResourceKept; gone, with its roles
+    GET    /api/id/1/apps/resources?person=&kind=         [ResourceAccess], own and shared
     GET    /api/id/1/apps/switcher?person=                Switcher: the apps to show (ID11)
     GET    /api/id/1/apps/clubs?person=                   [Club], the person's own (CAD's klubben)
 
@@ -109,11 +117,14 @@ PROTOTYPE_REVIEWERS = "prototypes"
 catalog: catalog:prototypes (KONTO-30, ID6, CAT-165)."""
 
 
+ResourceId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$")]
+
+
 class Resource(Contract):
     """One thing a role applies to: its kind and its id in the app that owns it."""
 
     kind: ResourceKind
-    id: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$")]
+    id: ResourceId
 
 
 class Role(StrEnum):
@@ -394,6 +405,80 @@ class FleetPage(Contract):
     invitations: list[Invitation]
 
 
+class FleetAccessRole(StrEnum):
+    """How a person may work in a fleet that is not their own, or in a module or a station."""
+
+    VIEWER = "viewer"
+    EDITOR = "editor"
+    OWNER = "owner"
+    """A club's administrators have the owner's right to the club's fleet (C36, C39)."""
+
+
+class SharedKind(StrEnum):
+    """The things an app owns that ID shares per person, besides a fleet (KONTO-03, KONTO-36)."""
+
+    MODULE = "module"
+    """A module in CAD (CAD-21)."""
+    STATION = "station"
+    """A station's package in the Hub's Synk, drawn and run in TKL (TKLMOLN-05)."""
+
+
+class ResourceOwnerKind(StrEnum):
+    PERSON = "person"
+    CLUB = "club"
+
+
+class ResourceOwner(Contract):
+    """Who owns a module or a station: a person, or a club, whose administrator then shares it
+    (KONTO-36)."""
+
+    kind: ResourceOwnerKind
+    id: UUID
+
+
+class OwnedResource(Contract):
+    """What the app that owns the thing says about it, so that ID knows who may share it
+    (KONTO-36, KONTO-09): its name and its owner, never its contents."""
+
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+    owner: ResourceOwner
+    link: Annotated[str, StringConstraints(pattern=r"^https?://[^\s]+$", max_length=300)] = Field(
+        description="The thing's own page in the app, where the page in ID leads back."
+    )
+
+
+class ResourceKept(Contract):
+    """ID knows the resource, or has let it go."""
+
+    resource: Resource
+    page: str | None = Field(
+        default=None, description="ID's page where the owner shares it; null when it is gone."
+    )
+
+
+class ResourceAccess(Contract):
+    """A module or a station the person owns, or that is shared with them (KONTO-03)."""
+
+    resource: Resource
+    title: Text
+    role: FleetAccessRole = Field(
+        description="owner: the person's own, or their club's as its administrator."
+    )
+    owner_name: Text = Field(max_length=80)
+    link: str
+
+
+class ResourcePage(Contract):
+    """Who a module or a station is shared with, and who is invited, for the one who may share
+    it (KONTO-36)."""
+
+    resource: Resource
+    title: Text
+    link: str
+    grants: list[Grant]
+    invitations: list[Invitation]
+
+
 class ReviewerGrant(Contract):
     """The owner page gives the role Granskare in Catalog to a person, by the verified address
     they log in to ID with (KONTO-30, ID6)."""
@@ -442,15 +527,6 @@ class Access(Contract):
     person: UUID
     resource: Resource
     roles: list[Role]
-
-
-class FleetAccessRole(StrEnum):
-    """How a person may work in a fleet that is not their own."""
-
-    VIEWER = "viewer"
-    EDITOR = "editor"
-    OWNER = "owner"
-    """A club's administrators have the owner's right to the club's fleet (C36, C39)."""
 
 
 class FleetAccess(Contract):

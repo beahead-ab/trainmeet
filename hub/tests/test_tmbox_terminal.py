@@ -271,11 +271,12 @@ def test_input_rejects_six_digits_letters_and_foreign_context(lab: Lab) -> None:
         assert answer["status"] == "rejected"
 
 
-def test_a_box_without_a_place_waits(lab: Lab) -> None:
-    box = Box(client_id="box-new", name="Box 7")
+def test_a_box_without_a_place_waits_and_shows_its_code(lab: Lab) -> None:
+    """The code is what the dispatcher looks for under Väntar in Klienter (BOX-04)."""
+    box = Box(client_id="box-new", name="TMBOX-A7K2C3")
     view = Boxes(lab.drift, {box.client_id: box}, epoch="e1", now=lab.now)
     frame = view.frame(box)
-    assert frame["lines"][0] == idle("VÄNTAR PÅ")
+    assert frame["lines"] == [idle("KOPPLA BOXEN"), idle("TMBOX-A7K2C3")]
     assert frame["waiting"] is True
     Frame.model_validate(frame)
     answer = view.press(box, {"command_id": "w-1", "view_token": frame["view_token"], "key": "A"})
