@@ -7,6 +7,7 @@ import { CERTAINTY, sourceKind, type Fact, type Facts, type Origin, type Package
 /** The causes in the order the planner answers them: what the plan says, the station, CAD. */
 const CAUSES: [cause: string, label: string][] = [
   ["train_type", "Tågslag"],
+  ["list_row", "Stationslistor som säger olika"],
   ["station_part", "Stationens delar"],
   ["station_track", "Spår i stationen"],
   ["cad_place", "Driftplatser i anläggningen"],
@@ -26,11 +27,15 @@ const rank = (cause: string) => {
 export const byCause = (questions: readonly Question[]): Question[] =>
   [...questions].sort((a, b) => rank(a.cause) - rank(b.cause));
 
-/** The places a question is about: its place, or the ends of its section. */
-export function questionPlaces(question: Question, pkg: Pick<Package, "places" | "sections">): string[] {
+/** The places a question is about: its place, its visit's, or the ends of its section. */
+export function questionPlaces(question: Question, pkg: Pick<Package, "places" | "sections" | "trains">): string[] {
   const found = new Set<string>();
   for (const ref of question.refs ?? []) {
     for (const place of pkg.places) if (ref === `place:${place.id}` || ref.startsWith(`place:${place.id}.`)) found.add(place.id);
+    if (ref.startsWith("call:")) {
+      const visit = pkg.trains?.flatMap((train) => train.calls).find((call) => ref === `call:${call.id}`);
+      if (visit) found.add(visit.place);
+    }
     for (const section of pkg.sections ?? []) {
       if (ref !== `section:${section.id}` && !ref.startsWith(`section:${section.id}.`)) continue;
       found.add(section.place_a);

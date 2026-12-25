@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Draft } from "./api";
 import { DataPage } from "./Data.tsx";
 import { Facts } from "./data";
-import { byCause, FragaKort, questionFacts, questionPlaces, Varifran } from "./Fragor";
+import { byCause, causeText, FragaKort, questionFacts, questionPlaces, Varifran } from "./Fragor";
 
 // Frågorna i Data › Kontroll (IMPORT-02): grouped by their cause, with where each alternative
 // comes from: the file, and the page and row in it, with the file to open.
@@ -55,6 +55,13 @@ describe("Frågorna grupperade per orsak (IMPORT-02)", () => {
 
   it("filters a question by the places it is about", () => {
     expect(questions.map(q => questionPlaces(q, draft.package!))).toEqual([[], ["nby"], [], ["nby", "sjv"]]);
+  });
+
+  it("knows the visit two station lists disagree about, and its place (IMPORT-16)", () => {
+    const pkg = { ...draft.package!, trains: [{ id: "lt-7", number: "7", days: ["mon"], calls: [{ id: "lt-7.1", place: "sjv", stops: true }] }] } as unknown as NonNullable<Draft["package"]>;
+    const asked = { ...questions[0]!, id: "list-lt-7.1", cause: "list_row", refs: ["call:lt-7.1"] };
+    expect(questionPlaces(asked, pkg)).toEqual(["sjv"]);
+    expect(causeText("list_row")).toBe("Stationslistor som säger olika");
   });
 
   it("shows each alternative with the file, the page and the row, and a link to the file for the planner", () => {

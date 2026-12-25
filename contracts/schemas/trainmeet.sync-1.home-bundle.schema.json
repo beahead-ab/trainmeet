@@ -82,6 +82,18 @@
           },
           "title": "Origins",
           "type": "array"
+        },
+        "gives": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ListedCall"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Tågbesöket som svaret ger, när två listor säger olika om det (IMPORT-16)."
         }
       },
       "required": [
@@ -2406,6 +2418,59 @@
         "agreeing"
       ],
       "title": "ListVerdict",
+      "type": "object"
+    },
+    "ListedCall": {
+      "additionalProperties": true,
+      "description": "What one station list says about a train's visit, when the lists disagree (IMPORT-16).",
+      "properties": {
+        "track": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Track"
+        },
+        "arrival": {
+          "anyOf": [
+            {
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Arrival"
+        },
+        "departure": {
+          "anyOf": [
+            {
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Departure"
+        },
+        "stops": {
+          "default": true,
+          "title": "Stops",
+          "type": "boolean"
+        }
+      },
+      "title": "ListedCall",
       "type": "object"
     },
     "MapPoint": {

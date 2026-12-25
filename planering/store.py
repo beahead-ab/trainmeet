@@ -1916,6 +1916,24 @@ def _replay(
     attachments = list(package.attachments)
     meet = draft.meet
     imported_week = draft.imported_week
+    for asked_about in draft.questions:
+        # Two station lists said different things about a visit (IMPORT-16): the chosen one's.
+        answer = answers.get(asked_about.id)
+        said = next((a for a in asked_about.alternatives if a.value == answer), None)
+        if said is None or said.gives is None:
+            continue
+        for call_id in (ref.removeprefix("call:") for ref in asked_about.refs):
+            if call_id not in owner:
+                continue
+            given = said.gives.model_dump(include={"track", "arrival", "departure", "stops"})
+            train = trains[owner[call_id]]
+            calls = [c.model_copy(update=given) if c.id == call_id else c for c in train.calls]
+            trains[train.id] = train.model_copy(update={"calls": calls})
+            facts[f"call:{call_id}"] = Fact(
+                ref=f"call:{call_id}",
+                certainty=Certainty.CONFIRMED,
+                origins=[*said.origins, *planner],
+            )
     for change in draft.changes:
         if isinstance(change, InstructionsChange):
             # De allmänna instruktionerna (PLAN-40): the text in about, the PDF as attachment.
