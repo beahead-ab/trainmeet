@@ -90,7 +90,9 @@ jobs:
   bilden:
     name: Hubbens bild
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Some thirty browser tests one after the other: 10 to 13 minutes before they also went
+    # through the accessibility check (ST13), a few more with it.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
 
