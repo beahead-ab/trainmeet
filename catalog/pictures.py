@@ -925,7 +925,7 @@ class Pictures:
         A save that finds more storage to pay (_Unpaid) pays it outside the transaction and is
         tried again; when it cannot be paid, the files go."""
         keys = [file.key for file in files]
-        self._mark(keys)
+        self._mark(owner, keys)
         try:
             for file in files:
                 self.store.put(file.key, file.data, file.kind)
@@ -949,10 +949,10 @@ class Pictures:
             raise
         return row
 
-    def _mark(self, keys: list[str]) -> None:
+    def _mark(self, owner: UUID, keys: list[str]) -> None:
         """New files' keys, marked in picture_trash before the files are stored, due an hour
         later: the transaction that saves them takes the marks away."""
-        with self.db.transaction() as conn:
+        with self.db.owner_transaction(owner) as conn:
             conn.execute(
                 "INSERT INTO picture_trash (key, due_at) "
                 "SELECT k, now() + %s FROM unnest(%s::text[]) k",
@@ -980,7 +980,7 @@ class Pictures:
             size = len(picture.display) + len(picture.thumb)
             kept.append(Kept(display.key, thumb.key, picture.width, picture.height, size))
         keys = [file.key for file in files]
-        self._mark(keys)
+        self._mark(owner, keys)
         try:
             for file in files:
                 self.store.put(file.key, file.data, file.kind)
@@ -1264,6 +1264,18 @@ class Pictures:
 
         return self._picture(self._keep(owner, new, save, club), time.time())
 
+    def _clear_marks(self, keys: list[str]) -> None:
+        """Lock remaining owners in id order (CAT-40). Keys survive a deleted account.
+        All file operations are already over when this short transaction starts."""
+        owners = {UUID(key.split("/", 1)[0]) for key in keys if _KEY.fullmatch(key)}
+        with self.db.transaction() as conn:
+            if owners:
+                conn.execute(
+                    "SELECT id FROM owner WHERE id = ANY(%s) ORDER BY id FOR UPDATE",
+                    (list(owners),),
+                )
+            conn.execute("DELETE FROM picture_trash WHERE key = ANY(%s)", (keys,))
+
     def _discard(self, keys: list[str]) -> None:
         """New files that were never saved, from an upload or a change of background that
         failed: they go now. What cannot go now stays marked in picture_trash, and the sweep
@@ -1278,8 +1290,7 @@ class Pictures:
         if not gone:
             return
         try:
-            with self.db.transaction() as conn:
-                conn.execute("DELETE FROM picture_trash WHERE key = ANY(%s)", (gone,))
+            self._clear_marks(gone)
         except Exception as error:  # the marks stay; the sweep finds nothing to delete
             LOGGER.warning("Bildens markeringar finns kvar: %s", type(error).__name__)
 
@@ -1432,8 +1443,7 @@ class Pictures:
                     break
                 done.append(key)
             if done:
-                with self.db.transaction() as conn:
-                    conn.execute("DELETE FROM picture_trash WHERE key = ANY(%s)", (done,))
+                self._clear_marks(done)
             deleted += len(done)
             if len(done) < len(due):
                 LOGGER.warning("%d bildfiler väntar på att tas bort.", len(due) - len(done))
