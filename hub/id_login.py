@@ -352,7 +352,9 @@ class IdLogin:
 
     # --- An app's token (TKL18, SYNK-30) ----------------------------------------------------
 
-    def app_subject(self, authorization: str | None, apps: frozenset[str]) -> str | None:
+    def app_subject(
+        self, authorization: str | None, apps: frozenset[str], removed_ns: int
+    ) -> str | None:
         """The person an app's access token from ID belongs to: signed by ID, not run out, and
         issued to one of the apps (azp). None for anything else; never why in the answer."""
         scheme, _, token = (authorization or "").partition(" ")
@@ -374,7 +376,27 @@ class IdLogin:
         except (jwt.PyJWTError, httpx.HTTPError, LookupError, ValueError) as error:
             LOGGER.info("En apps token godtas inte: %s", type(error).__name__)
             return None
-        return subject if claims.get("azp") in apps else None
+        if claims.get("azp") not in apps:
+            return None
+        # A signed access token can outlive its account (KONTO-31). Only a token that
+        # could predate a removal needs a fresh check with ID, allowing the same clock
+        # skew as above. Never send a token to a URL supplied by the caller.
+        if removed_ns and int(claims["iat"]) <= removed_ns // 1_000_000_000 + 30:
+            try:
+                reply = self.http.get(
+                    f"{self.settings.internal}/protocol/openid-connect/userinfo",
+                    headers={"Authorization": f"Bearer {token}"},
+                    follow_redirects=False,
+                )
+                if reply.status_code in (401, 403):
+                    return None
+                reply.raise_for_status()
+                person = reply.json()
+            except (httpx.HTTPError, ValueError) as error:
+                raise LoginFailed("TrainMeet ID svarar inte just nu. Försök igen.") from error
+            if not isinstance(person, dict) or person.get("sub") != subject:
+                return None
+        return subject
 
     # --- Logging out ------------------------------------------------------------------------
 

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import sqlite3
+import time
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from datetime import UTC, datetime
@@ -35,6 +36,9 @@ CREATE TABLE IF NOT EXISTS sync_station (
     station_id TEXT NOT NULL, version INTEGER NOT NULL, owner TEXT NOT NULL,
     saved REAL NOT NULL, checksum TEXT NOT NULL, name TEXT NOT NULL, body BLOB NOT NULL,
     PRIMARY KEY (station_id, version)
+);
+CREATE TABLE IF NOT EXISTS sync_station_removal (
+    id INTEGER PRIMARY KEY CHECK (id=1), changed_ns INTEGER NOT NULL
 );
 """
 
@@ -115,7 +119,19 @@ class Stations:
             ).fetchone()
         return str(row[0]) if row is not None else None
 
-    def save(self, owner: str, base: int, data: bytes) -> StationVersionInfo:
+    @staticmethod
+    def _last_removal(db: sqlite3.Connection) -> int:
+        row = db.execute("SELECT changed_ns FROM sync_station_removal WHERE id=1").fetchone()
+        return int(row[0]) if row else 0
+
+    def last_removal(self) -> int:
+        """One time for the whole hub. Keep no list of people who have left (KONTO-31)."""
+        with self._reading() as db:
+            return self._last_removal(db)
+
+    def save(
+        self, owner: str, base: int, data: bytes, *, checked_at: int | None = None
+    ) -> StationVersionInfo:
         """A new version on top of base, kept as the bytes that came. Raises Behind when base
         is not the latest, and NotOwner for someone else's station."""
         if len(data) > MAX_BYTES:
@@ -123,6 +139,12 @@ class Stations:
         package = StationPackage.model_validate_json(data)
         now = datetime.now(UTC)
         with self._transaction() as db:
+            # A first save can arrive after ID removed even an owner with no station yet.
+            # Check under the same write lock as the insert, also across two processes.
+            if checked_at is not None and self._last_removal(db) != checked_at:
+                raise StationError(
+                    "Kontot eller versionen har ändrats. Granska uppgifterna innan du väljer igen."
+                )
             latest = self._owned(db, package.station_id, owner)
             if base != latest:
                 raise Behind(latest)
@@ -195,6 +217,10 @@ class Stations:
                 "SELECT count(DISTINCT station_id) FROM sync_station WHERE owner=?", (owner,)
             ).fetchone()
             db.execute("DELETE FROM sync_station WHERE owner=?", (owner,))
+            db.execute(
+                "INSERT OR REPLACE INTO sync_station_removal VALUES (1, ?)",
+                (max(time.time_ns(), self._last_removal(db) + 1),),
+            )
         return int(row[0])
 
     def named(self, stations: list[str]) -> list[StationVersionInfo]:
