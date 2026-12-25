@@ -589,7 +589,8 @@ def router(
         """A new version of the whole package, on top of base (the latest). The body is the
         package as TKL wrote it; it is kept as it came."""
         response.headers["Cache-Control"] = "no-store"
-        who = owner_of(authorization)
+        checked_at = await run_in_threadpool(kept().last_removal)
+        who = await run_in_threadpool(owner_of, authorization)
         data = await request.body()
         try:
             package = StationPackage.model_validate_json(data)
@@ -599,7 +600,7 @@ def router(
             raise HTTPException(422, "Paketet hör till en annan station.")
         try:
             owner = await run_in_threadpool(works_for, who, station, edit=True)
-            saved = await run_in_threadpool(kept().save, owner, base, data)
+            saved = await run_in_threadpool(kept().save, owner, base, data, checked_at=checked_at)
         except Behind as error:
             raise HTTPException(
                 409, str(error), headers={"TrainMeet-Latest": str(error.latest)}

@@ -14,7 +14,7 @@ from typing import Any, Final
 from uuid import UUID
 
 import httpx
-from fastapi import FastAPI, Request, Response
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import PlainTextResponse
 
@@ -104,11 +104,17 @@ class IdOwners:
     """Stationspaketen (SYNK-06, SYNK-30): the owner is the person TKL's token from TrainMeet ID
     names (TKL18). Only tokens ID gave TKL count."""
 
-    def __init__(self, with_id: id_login.IdLogin) -> None:
+    def __init__(self, with_id: id_login.IdLogin, stations: Stations) -> None:
         self.with_id = with_id
+        self.stations = stations
 
     def owner(self, authorization: str | None) -> str | None:
-        return self.with_id.app_subject(authorization, frozenset({"tkl"}))
+        try:
+            return self.with_id.app_subject(
+                authorization, frozenset({"tkl"}), self.stations.last_removal()
+            )
+        except id_login.LoginFailed as error:
+            raise HTTPException(503, "TrainMeet ID svarar inte just nu. Försök igen.") from error
 
 
 def create_app(
@@ -302,7 +308,7 @@ def create_app(
                 raise ValueError("TRAINMEET_ACCOUNT_KEY är för kort.")
             app.include_router(account.router(login, running, preview, stations, key))
         # Stationspaketen (SYNK-30, TKL18): the owner is the one TKL's token from ID names.
-        owners = IdOwners(with_id)
+        owners = IdOwners(with_id, stations)
         app.state.owners = owners
         # The roles at a meet, asked of ID's API at every call (ID10, KONTO-34).
         if id_settings.api is not None:
