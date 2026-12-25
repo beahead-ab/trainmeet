@@ -26,6 +26,7 @@ import {
 import { bendText, count } from "./common";
 import { f, GableView, ModuleDrawing } from "./Drawing";
 import { CloseupApproval, MeasurementImage, PhotoImage, PriceText, Sketch, SketchUpload, tapSide } from "./Foto";
+import { Icon, type IconName } from "./Icon";
 import { Kamera } from "./Kamera";
 import {
   answerOps,
@@ -192,10 +193,10 @@ export function StartPage({
   onChoose: (way: "foto" | "skiss" | "matt") => void;
   onCancel?: () => void;
 }) {
-  const way = (key: "foto" | "skiss" | "matt", icon: string, title: string, text: string, tags: ReactNode, first = false) => (
+  const way = (key: "foto" | "skiss" | "matt", icon: IconName, title: string, text: string, tags: ReactNode, first = false) => (
     <button type="button" className={`mob-vag${first ? " forst" : ""}`} onClick={() => onChoose(key)}>
       <span className="mob-vag-ikon" aria-hidden="true">
-        {icon}
+        <Icon name={icon} />
       </span>
       <span>
         <b>{title}</b>
@@ -210,7 +211,7 @@ export function StartPage({
       <div className="mob-vagar">
         {way(
           "foto",
-          "◉",
+          "kamera",
           "Fota modulen",
           "Mät, fota uppifrån och låt AI:n rita spåren.",
           <>
@@ -218,8 +219,8 @@ export function StartPage({
           </>,
           true,
         )}
-        {way("skiss", "✎", "Fota en skiss", "Handritad spårplan med modulramar. Mått ± 20 mm.", <span className="cad-tagg">◎ 12 tokens per bild</span>)}
-        {way("matt", "📏", "Bara mått nu", "Längd, bredd och gavlar. Fota senare.", <span className="cad-tagg gron">Gratis</span>)}
+        {way("skiss", "skiss", "Fota en skiss", "Handritad spårplan med modulramar. Mått ± 20 mm.", <span className="cad-tagg">◎ 12 tokens per bild</span>)}
+        {way("matt", "matt", "Bara mått nu", "Längd, bredd och gavlar. Fota senare.", <span className="cad-tagg gron">Gratis</span>)}
       </div>
       <p className="mob-saldo">
         {name ? (

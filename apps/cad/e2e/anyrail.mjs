@@ -25,7 +25,7 @@ export async function anyrail(page, { base, shot, check }) {
   await page.locator('input[name="fil"]').setInputFiles(file);
 
   // Förslaget: sex moduler på ritningen, fyra växlar varav en antagen och gul.
-  await page.getByText("74 delar · 6 moduler · 4 växlar, varav 1 antagna · 1 korsningar").waitFor();
+  await page.getByText("74 delar · 6 moduler · 4 växlar, varav 1 antagen · 1 korsning").waitFor();
   check((await page.locator("svg.cad-anyrail-bild .cad-skiva").count()) === 6, "Ritningen ska visa sex moduler.");
   check((await page.locator("svg.cad-anyrail-bild .cad-anyrail-vaxel.antagen").count()) === 1, "Den antagna växeln ska vara gul på ritningen.");
   for (const number of ["1", "2a", "2b", "3", "Ä1", "Ä2"]) {
@@ -41,6 +41,17 @@ export async function anyrail(page, { base, shot, check }) {
   await page.locator('input[name="crossing_angle"]').waitFor();
   check((await page.locator('input[name="tight_radius"]').inputValue()) === "400", "Den snäva radien ska vara 400 mm.");
   await shot(page, "41-anyrail-fler-matt");
+
+  // Ett ändrat mått märks, filen tolkas om, och tolkningen jämförs med förvalen (AR5). Sedan tillbaka.
+  await page.getByLabel("Skarvar sammanfogas inom").fill("0,5");
+  await page.getByRole("button", { name: "Återställ Skarvar sammanfogas inom till förvalet 4 cm" }).waitFor();
+  await page.getByRole("button", { name: "Tolka om filen" }).click();
+  await page.getByRole("heading", { name: "Vad som ändras" }).waitFor();
+  await page.getByText("Filen är läst med ändrade mått: skarvar sammanfogas inom.").waitFor();
+  await shot(page, "41b-anyrail-vad-som-andras");
+  await page.getByRole("button", { name: "Återställ förvalen" }).click();
+  await page.getByText("Filen är läst med förvalen.").waitFor();
+  check(!(await page.getByRole("heading", { name: "Vad som ändras" }).count()), "Jämförelsen ska försvinna med förvalen.");
 
   // Den antagna växeln bekräftas (AR3).
   await page.getByLabel("Bekräfta växel 4").check();
@@ -77,7 +88,7 @@ export async function anyrail(page, { base, shot, check }) {
   check(!(await second.isChecked()) && (await yellow.count()) === 1, "En växel bekräftade båda modulerna.");
   await page.locator('li.antagen[data-vaxel="2"]').waitFor();
   await shot(page, "44-anyrail-tva-moduler");
-  await page.getByRole("button", { name: "Läs om med måtten" }).click();
+  await page.getByRole("button", { name: "Tolka om filen" }).click();
   await page.locator('li.antagen[data-vaxel="1"]').waitFor();
   check(!(await first.isChecked()) && (await yellow.count()) === 2, "En ny tolkning behöll ett tidigare godkännande.");
   await second.check();

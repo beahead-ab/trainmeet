@@ -5,6 +5,7 @@ import type { ModuleBrief, ModuleList } from "./api";
 import { count, dateText, shapeText, status } from "./common";
 import { ModuleDrawing } from "./Drawing";
 import { metres } from "./geometry";
+import { MobileHandoffPanel } from "./Mobilkod";
 import { modulePath, PATHS } from "./routes";
 
 type Filter = "alla" | "raka" | "kurvor" | "utkast" | "godkanda";
@@ -23,13 +24,14 @@ type Props = {
   search?: string;
   onSearch?: (q: string) => void;
   now?: Date;
+  onBalanceChange?: () => void;
 };
 
-export function LibraryPage({ list, navigate, search = "", onSearch, now }: Props) {
+export function LibraryPage({ list, navigate, search = "", onSearch, now, onBalanceChange }: Props) {
   const [filter, setFilter] = useState<Filter>("alla");
   const [view, setView] = useState<"lista" | "ritningar">("lista");
   const modules = list.modules;
-  if (!modules.length && !search && list.library.kind === "mine") return <EmptyLibrary navigate={navigate} />;
+  if (!modules.length && !search && list.library.kind === "mine") return <EmptyLibrary navigate={navigate} onBalanceChange={onBalanceChange} />;
   const shown = modules.filter(FILTERS.find((f) => f.key === filter)?.test ?? (() => true));
   const length = modules.reduce((sum, m) => sum + m.track_length, 0);
   const gableCount = list.gables.reduce((sum, g) => sum + g.count, 0);
@@ -179,7 +181,7 @@ export function LibraryPage({ list, navigate, search = "", onSearch, now }: Prop
 }
 
 /** Första gången: så går det till. */
-export function EmptyLibrary({ navigate }: { navigate?: Navigate }) {
+export function EmptyLibrary({ navigate, onBalanceChange }: Pick<Props, "navigate" | "onBalanceChange">) {
   return (
     <section className="cad-sida cad-tom" aria-labelledby="rubrik">
       <h1 id="rubrik">Bygg ditt modulbibliotek</h1>
@@ -219,6 +221,9 @@ export function EmptyLibrary({ navigate }: { navigate?: Navigate }) {
           <svg viewBox="0 0 320 150" aria-hidden="true">
             <rect x="60" y="45" width="200" height="70" className="cad-skiva" />
             <path d="M60 75H260M60 95H140C180 95 190 75 230 75" className="cad-spar" strokeWidth="3" fill="none" />
+            <path d="M50 52V35H72M248 35H270V52M50 108V125H72M248 125H270V108" className="cad-mattlinje" strokeWidth="3" />
+            <rect x="138" y="8" width="44" height="20" rx="4" className="cad-stegbild" />
+            <circle cx="160" cy="18" r="5" className="cad-stegbild" />
           </svg>
           <span className="cad-stegnr">3</span>
           <h2>Fota uppifrån</h2>
@@ -228,6 +233,8 @@ export function EmptyLibrary({ navigate }: { navigate?: Navigate }) {
           <svg viewBox="0 0 320 150" aria-hidden="true">
             <rect x="60" y="45" width="200" height="70" className="cad-skiva" />
             <path d="M60 75H260M60 95H140C180 95 190 75 230 75" className="cad-forslag" strokeWidth="3" fill="none" />
+            <circle cx="264" cy="46" r="19" className="cad-stegklar" />
+            <path d="M255 46l7 7 12-13" className="cad-stegklar bock" />
             <text x="95" y="140" fontSize="11" className="cad-forslag-text">FÖRSLAG TILLS DU GODKÄNT</text>
           </svg>
           <span className="cad-stegnr">4</span>
@@ -249,7 +256,8 @@ export function EmptyLibrary({ navigate }: { navigate?: Navigate }) {
         </div>
         <div className="cad-kort">
           <h2>Mät vid modulen med mobilen</h2>
-          <p>Mobilen leder dig genom måtten, gavlarna och fotot, och modulen dyker upp här direkt.</p>
+          <p>Skanna koden. Mobilen leder dig genom måtten, gavlarna och fotot, och modulen dyker upp här direkt.</p>
+          <MobileHandoffPanel navigate={navigate} onBalanceChange={onBalanceChange} />
         </div>
       </div>
     </section>

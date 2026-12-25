@@ -1094,6 +1094,7 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
           PROV_ADRESS: http://127.0.0.1:8002
+          PROV_BILDER: ${{ runner.temp }}/id-sidor
         run: |
           npm ci --no-audit --no-fund
           node --import ./apps/design/e2e/wcag.mjs apps/id/e2e/sidbyte.mjs

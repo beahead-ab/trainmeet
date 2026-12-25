@@ -445,6 +445,7 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     "trainmeet.id-1.meter-search-state": tokens.MeterSearchState,
     "trainmeet.id-1.token-package": tokens.TokenPackage,
     "trainmeet.id-1.token-shop": tokens.TokenShop,
+    "trainmeet.id-1.token-use": tokens.TokenUse,
     "trainmeet.id-1.token-purchase": tokens.TokenPurchase,
     "trainmeet.id-1.token-checkout": tokens.TokenCheckout,
     "trainmeet.id-1.own-ai-state": tokens.OwnAiState,

@@ -29,6 +29,8 @@ export type ClubRole = Schemas["trainmeet.id-1.club-role-change"]["role"];
 export type TokenBalance = Schemas["trainmeet.id-1.token-balance"];
 /** The packages, and whether buying is open: only Stripe's test mode yet (TOKEN-02, MOMS). */
 export type TokenShop = Schemas["trainmeet.id-1.token-shop"];
+/** The latest draws and today's use of the caps per day (TOKEN-18). */
+export type TokenUse = Schemas["trainmeet.id-1.token-use"];
 export type TokenPurchase = Schemas["trainmeet.id-1.token-purchase"];
 export type TokenCheckout = Schemas["trainmeet.id-1.token-checkout"];
 /** Egen AI på kontot (TOKEN-03): the key is sent when it is put in, and never shown again. */
@@ -113,6 +115,7 @@ export const api = {
   giveAtMeet: (id: string, person: string, role: MeetRole) => call<MeetPage>("POST", `${A}/meets/${id}/grants`, { person, role }),
   tokens: () => call<TokenBalance[]>("GET", `${A}/tokens`),
   shop: () => call<TokenShop>("GET", `${A}/tokens/shop`),
+  tokenUse: () => call<TokenUse>("GET", `${A}/tokens/use`),
   buy: (purchase: TokenPurchase) => call<TokenCheckout>("POST", `${A}/tokens/purchases`, purchase),
   connectOwnAi: (owner: string, change: OwnAiChange) =>
     call<OwnAiState>("PUT", `${A}/tokens/own-ai?${new URLSearchParams({ owner })}`, change),
