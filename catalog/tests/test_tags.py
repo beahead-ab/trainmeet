@@ -491,6 +491,33 @@ def test_a_vehicle_waits_ten_minutes_for_a_tag(owner: TestClient) -> None:
     assert owner.get(API + "/tags/pending").json() == {"pending": None}
 
 
+def test_a_stale_replace_request_cannot_displace_a_newer_wait(owner: TestClient) -> None:
+    car, another = vehicle(owner), vehicle(owner, litt="Gbs", number="3087")
+    stale = link(owner, UID, car["id"]).json()["tags"][0]["assignment"]
+    pending = API + "/tags/pending"
+    waiting = {"vehicle": car["id"], "replace": stale}
+    assert owner.post(pending, json=waiting).json()["pending"]["replace"] == stale
+    assert owner.post(
+        f"{API}/vehicles/{car['id']}/tags/unlink", json={"assignment": stale, "confirm": True}
+    ).is_success
+    assert owner.post(pending, json={"vehicle": another["id"]}).is_success
+    assert problem(owner.post(pending, json=waiting)) == (409, "tag_changed")
+    assert owner.get(pending).json()["pending"]["vehicle_id"] == another["id"]
+    assert owner.get(f"{API}/vehicles/{car['id']}").json()["tags"] == []
+
+
+def test_a_replacement_must_belong_to_the_vehicle_on_the_card(owner: TestClient) -> None:
+    car, other = vehicle(owner), vehicle(owner, litt="Gbs", number="3087")
+    seen = link(owner, UID, car["id"]).json()["tags"][0]["assignment"]
+    pending = API + "/tags/pending"
+    assert problem(owner.post(pending, json={"vehicle": other["id"], "replace": seen})) == (
+        409,
+        "tag_changed",
+    )
+    assert owner.get(pending).json()["pending"] is None
+    assert lookup(owner, UID).json()["vehicle_id"] == car["id"]
+
+
 def test_the_waiting_ends_after_ten_minutes_or_when_cancelled(owner: TestClient) -> None:
     car = vehicle(owner)
     owner.post(API + "/tags/pending", json={"vehicle": car["id"]})

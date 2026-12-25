@@ -400,7 +400,12 @@ export function TagPage({ ctx, uid, account, retryFleets }: {
           const vehicle = await api.vehicle(pending.vehicle_id);
           const current = tagIn(vehicle, tagUid);
           // Ersätt tagg on the card carried the link seen there (CAT-89).
-          setAsk({ vehicle, replace: current && current.assignment === pending.replace ? current : null });
+          if ((current?.assignment ?? null) !== pending.replace) {
+            setChosen(null);
+            setError(t("problem_tag_changed"));
+            return;
+          }
+          setAsk({ vehicle, replace: current ?? null });
         } catch (failure) {
           setError(problemText(t, failure));
           if (failure instanceof ApiError && failure.code === "not_found") setPending(null);
