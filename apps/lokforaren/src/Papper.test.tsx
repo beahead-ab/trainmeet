@@ -355,7 +355,7 @@ describe("the körplan after the paper (LOK-13, LOK-29, papper.jpg)", () => {
     expect(approved).toContain('<span class="lok-papper">Efter pappret</span>');
     expect(approved).not.toContain("Väntar på trafikledningen");
     const english = draw({ me: paperMe(), korplan: paperKorplan(), route: "korplan", language: "en" }, "06:45:00").html;
-    expect(english).toContain("<b>Waiting for the dispatcher.</b> Read from your photos.");
+    expect(english).toContain("<b>Waiting for traffic control.</b> Read from your photos.");
     expect(english).toContain('<span class="lok-papper">After the paper</span>');
     const rejected = me({ service: null, start: null, paper: paperService({ status: "rejected", reason: "Tjänst 3 är samma. Ta den." }) });
     const plan = draw({ me: rejected, route: "korplan" }).html;

@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import type { Automation, Client, CoupleTrack, LetIn, Now } from "./api";
 import { APPROVAL, CLIENT_GROUPS, KINDS, LANGUAGES, SIDES, VIEWS, clientDetails, contactAge, lostContact, modeText, placeName, waits, wantedRows, type ClientGroup } from "./drift";
 import { Chip, Chips, LoginFirst, Select } from "./ui";
+import { t } from "./i18n";
 
 // Klienter (S3, TRAFIK-04): boxes, TKL and screens, with the new ones under Väntar. Godkänn a
 // TKL for a place, give a box its place, side and language, give a screen its view, and take
@@ -24,7 +25,7 @@ export type ClientAction =
 
 type Question = NonNullable<Client["questions"]>[number];
 
-const SIDE_WORD: Record<string, string> = { left: "vänster", right: "höger" };
+const SIDE_WORD: Record<string, string> = { left: t("vänster"), right: t("höger") };
 
 /** Hubben frågar om en utfart (H26, TRAFIK-05): stationen i TKL eller trafikledningen här
  * svarar, och det första svaret gäller. */
@@ -36,8 +37,8 @@ export function ExitQuestions({ client, onAnswer }: { client: Client; onAnswer: 
       {questions.map((question: Question) => (
         <div key={question.section} className="utfartsfraga">
           <p>
-            <b>Hubben frågar:</b> {`Vilken utfart går mot ${question.other_name}?`}
-            {question.side ? <span className="liten">{` Sträckan ligger åt ${SIDE_WORD[question.side] ?? question.side}.`}</span> : null}
+            <b>{t("Hubben frågar:")}</b> {t("Vilken utfart går mot {other_name}?", { other_name: question.other_name })}
+            {question.side ? <span className="liten">{t(" Sträckan ligger åt {v}.", { v: SIDE_WORD[question.side] ?? question.side })}</span> : null}
           </p>
           <div className="kontroller">
             {question.alternatives.map((choice) => (
@@ -48,7 +49,7 @@ export function ExitQuestions({ client, onAnswer }: { client: Client; onAnswer: 
           </div>
         </div>
       ))}
-      <p className="liten">Stationen kan också svara i TKL. Det första svaret gäller hela träffen.</p>
+      <p className="liten">{t("Stationen kan också svara i TKL. Det första svaret gäller hela träffen.")}</p>
     </div>
   );
 }
@@ -120,43 +121,43 @@ export function KlienterPage({ admin, now, clients, automation, onPlace, group: 
     <>
       <div className="klientintro">
         <div className={remote?.hasPanel ? "sidrubrik fjarrintro" : "sidrubrik"}>
-          <h1>{remote?.hasPanel ? "Klienter · fjärrstyrning" : "Klienter"}</h1>
+          <h1>{remote?.hasPanel ? t("Klienter · fjärrstyrning") : t("Klienter")}</h1>
           {remote?.hasPanel
-            ? <p>Godkänn fjärrställverket för de stationer som ingår i fjärrområdet. Här kan du också ta över en station och lämna tillbaka den.</p>
-            : <span className="liten">Allt som är anslutet till träffen</span>}
+            ? <p>{t("Godkänn fjärrställverket för de stationer som ingår i fjärrområdet. Här kan du också ta över en station och lämna tillbaka den.")}</p>
+            : <span className="liten">{t("Allt som är anslutet till träffen")}</span>}
         </div>
-        {now && <nav className="klientgenvagar" aria-label="På sidan">
-          {overview && <button type="button" onClick={() => jump("fjarr-rubrik")}>Fjärrstyrning</button>}
-          <button type="button" onClick={() => jump("client-places-title")}>Driftplatser</button>
-          <button type="button" onClick={() => jump("slapp-in-rubrik")}>Släpp in</button>
+        {now && <nav className="klientgenvagar" aria-label={t("På sidan")}>
+          {overview && <button type="button" onClick={() => jump("fjarr-rubrik")}>{t("Fjärrstyrning")}</button>}
+          <button type="button" onClick={() => jump("client-places-title")}>{t("Driftplatser")}</button>
+          <button type="button" onClick={() => jump("slapp-in-rubrik")}>{t("Släpp in")}</button>
         </nav>}
       </div>
       {waiting.length > 0 && (
         <section className={onlyRemote ? "klientko fjarrko" : "klientko"} aria-labelledby="queue-title">
           <div className="ko-rubrik">
-            <h2 id="queue-title" aria-live="polite">Väntar <span>{waiting.length}</span></h2>
-            {!onlyRemote && <span className="liten">Godkänn ställverk, tilldela boxar och välj vy för skärmar.</span>}
+            <h2 id="queue-title" aria-live="polite">{t("Väntar")} <span>{waiting.length}</span></h2>
+            {!onlyRemote && <span className="liten">{t("Godkänn ställverk, tilldela boxar och välj vy för skärmar.")}</span>}
           </div>
           <ul id="waiting-clients" className="lista">{waiting.map(row)}</ul>
         </section>
       )}
       {remote?.hasPanel && overview}
       <div className="klientgrid">
-        <section className="klientlista" aria-label="Övriga klienter">
-          <Chips label="Visa">
+        <section className="klientlista" aria-label={t("Övriga klienter")}>
+          <Chips label={t("Visa")}>
             {CLIENT_GROUPS.map(([key, label, matches]) => (
               <Chip key={key} label={label} pressed={group === key} onClick={() => setGroup(key)} count={other.filter(matches).length} />
             ))}
           </Chips>
-          <table id="clients" aria-label="Övriga klienter">
+          <table id="clients" aria-label={t("Övriga klienter")}>
             <thead>
               <tr>
-                {["Klient", "Typ", "Kopplad till", "Status", "Senast", "Åtgärd"].map(label => <th scope="col" key={label}>{label}</th>)}
+                {[t("Klient"), t("Typ"), t("Kopplad till"), "Status", t("Senast"), t("Åtgärd")].map(label => <th scope="col" key={label}>{label}</th>)}
               </tr>
             </thead>
             <tbody>
               {shown.length ? shown.map(row) : (
-                <tr><td className="tom" colSpan={6}>{group === "all" ? "Inga övriga klienter. Anslut finns i sidhuvudet." : "Inga klienter i den här gruppen."}</td></tr>
+                <tr><td className="tom" colSpan={6}>{group === "all" ? t("Inga övriga klienter. Anslut finns i sidhuvudet.") : t("Inga klienter i den här gruppen.")}</td></tr>
               )}
             </tbody>
           </table>
@@ -171,11 +172,11 @@ export function KlienterPage({ admin, now, clients, automation, onPlace, group: 
 
 /** Only Drift knows who actually operates a place. A granted key alone is not contact. */
 function Places({ now, clients, automation }: { now: Now; clients: Client[]; automation?: Automation | null }) {
-  const name = (id: string) => clients.find((client) => client.client_id === id)?.name ?? "Okänd klient";
+  const name = (id: string) => clients.find((client) => client.client_id === id)?.name ?? t("Okänd klient");
   const halts = Object.values(automation?.halts ?? {});
   return (
     <aside className="klientplatser" aria-labelledby="client-places-title">
-      <h2 id="client-places-title" tabIndex={-1}>Driftplatser <span className="liten">{now.places.length + halts.length} i planen</span></h2>
+      <h2 id="client-places-title" tabIndex={-1}>{t("Driftplatser")} <span className="liten">{t("{v} i planen", { v: now.places.length + halts.length })}</span></h2>
       <ul>
         {now.places.map(({ place, name: title }) => {
           const status = automation?.places?.find((item) => item.place === place);
@@ -187,13 +188,13 @@ function Places({ now, clients, automation }: { now: Now; clients: Client[]; aut
           return (
             <li key={place} className={status?.mode}>
               <b>{title}</b>
-              <span className="liten">{status ? modeText(status, name) : "Status saknas"}</span>
+              <span className="liten">{status ? modeText(status, name) : t("Status saknas")}</span>
               {present.length > 0 && <span className="liten">{present.map(name).join(", ")}</span>}
-              {waiting.map(c => <span className="liten" key={c.client_id}>{c.name} väntar</span>)}
+              {waiting.map(c => <span className="liten" key={c.client_id}>{t("{name} väntar", { name: c.name })}</span>)}
             </li>
           );
         })}
-        {halts.length > 0 && <li><b>{halts.join(" · ")}</b><span className="liten">Hållplats eller industri, ingen klarering</span></li>}
+        {halts.length > 0 && <li><b>{halts.join(" · ")}</b><span className="liten">{t("Hållplats eller industri, ingen klarering")}</span></li>}
       </ul>
     </aside>
   );
@@ -205,7 +206,7 @@ export function WantedPlaces({ client, now, onChange }: { client: Client; now: N
   const rows = wantedRows(client, now);
   if (!rows.length) return null;
   return (
-    <ul className="driftplatser" aria-label={`Driftplatser för ${client.name}`}>
+    <ul className="driftplatser" aria-label={t("Driftplatser för {name}", { name: client.name })}>
       {rows.map((row) => (
         <li key={row.place} className={row.status === "waiting" ? "vantar" : undefined}>
           <span className="vem">
@@ -214,13 +215,13 @@ export function WantedPlaces({ client, now, onChange }: { client: Client; now: N
           </span>
           <span className="kontroller">
             {row.approve && (
-              <button type="button" aria-label={`Godkänn ${row.name}`} onClick={() => row.approve && onChange?.(row.approve)}>
-                Godkänn
+              <button type="button" aria-label={t("Godkänn {name}", { name: row.name })} onClick={() => row.approve && onChange?.(row.approve)}>
+                {t("Godkänn")}
               </button>
             )}
             {row.refuse && (
-              <button type="button" className="fara" aria-label={`Neka ${row.name}`} onClick={() => row.refuse && onChange?.(row.refuse)}>
-                Neka
+              <button type="button" className="fara" aria-label={t("Neka {name}", { name: row.name })} onClick={() => row.refuse && onChange?.(row.refuse)}>
+                {t("Neka")}
               </button>
             )}
           </span>
@@ -244,9 +245,9 @@ function ClientRow({ client, now, busy, onChange }: { client: Client; now: Now |
   if (client.kind === "screen") {
     controls = (
       <>
-        <Select label={`Vy för ${client.name}`} options={Object.entries(VIEWS)} value={view} onChange={setView} />
+        <Select label={t("Vy för {name}", { name: client.name })} options={Object.entries(VIEWS)} value={view} onChange={setView} />
         <button type="button" onClick={() => onChange({ action: "view", client_id: id, view })}>
-          {client.view ? "Byt vy" : "Visa"}
+          {client.view ? t("Byt vy") : t("Visa")}
         </button>
       </>
     );
@@ -258,12 +259,12 @@ function ClientRow({ client, now, busy, onChange }: { client: Client; now: Now |
     }
     controls = (
       <>
-        <Select label={`Driftplats för ${client.name}`} options={places} value={place} onChange={firstPlace} />
+        <Select label={t("Driftplats för {name}", { name: client.name })} options={places} value={place} onChange={firstPlace} />
         {places.length > 1 && (
           <details className="boxplatser">
-            <summary>Fler driftplatser{others.length > 0 && ` (${others.length})`}</summary>
-            <div role="group" aria-label={`Fler driftplatser för ${client.name}`}>
-              <p className="liten">Boxen börjar i {placeName(now, place)}. Byt plats med C och D i översikten. A visar kön för alla valda platser.</p>
+            <summary>{t("Fler driftplatser")}{others.length > 0 && ` (${others.length})`}</summary>
+            <div role="group" aria-label={t("Fler driftplatser för {name}", { name: client.name })}>
+              <p className="liten">{t("Boxen börjar i {placeName}. Byt plats med C och D i översikten. A visar kön för alla valda platser.", { placeName: placeName(now, place) })}</p>
               {places.filter(([key]) => key !== place).map(([key, title]) => (
                 <label key={key}>
                   <input type="checkbox" checked={others.includes(key)}
@@ -274,17 +275,17 @@ function ClientRow({ client, now, busy, onChange }: { client: Client; now: Now |
             </div>
           </details>
         )}
-        <Select label={`Sida för ${client.name}`} options={Object.entries(SIDES)} value={side} onChange={(value) => setSide(value as Client["side"])} />
-        <Select label={`Språk för ${client.name}`} options={Object.entries(LANGUAGES)} value={language} onChange={setLanguage} />
+        <Select label={t("Sida för {name}", { name: client.name })} options={Object.entries(SIDES)} value={side} onChange={(value) => setSide(value as Client["side"])} />
+        <Select label={t("Språk för {name}", { name: client.name })} options={Object.entries(LANGUAGES)} value={language} onChange={setLanguage} />
         <button type="button" disabled={!place} onClick={() => onChange({ action: "assign", client_id: id, places: [place, ...others], side, language })}>
-          {at.length ? "Ändra" : "Tilldela"}
+          {at.length ? t("Ändra") : t("Tilldela")}
         </button>
       </>
     );
   } else if (client.status === "approved") {
     controls = (
       <button type="button" className="fara" onClick={() => onChange({ action: "revoke", client_id: id })}>
-        Återkalla
+        {t("Återkalla")}
       </button>
     );
   } else if ((client.wanted ?? []).some((row) => row.status === "waiting")) {
@@ -293,9 +294,9 @@ function ClientRow({ client, now, busy, onChange }: { client: Client; now: Now |
   } else {
     controls = (
       <>
-        <Select label={`Driftplats för ${client.name}`} options={places} value={place} onChange={setPlace} />
+        <Select label={t("Driftplats för {name}", { name: client.name })} options={places} value={place} onChange={setPlace} />
         <button type="button" disabled={!place} onClick={() => onChange({ action: "approve", client_id: id, places: [place] })}>
-          Godkänn
+          {t("Godkänn")}
         </button>
       </>
     );
@@ -306,7 +307,7 @@ function ClientRow({ client, now, busy, onChange }: { client: Client; now: Now |
     <>
       {showPlaces && <WantedPlaces client={client} now={now} onChange={onChange} />}
       {client.kind === "remote" && (
-        <p className="liten">Du godkänner stationerna var för sig. Det ger bara rätt att ta emot dem. Varje station lämnar själv över.</p>
+        <p className="liten">{t("Du godkänner stationerna var för sig. Det ger bara rätt att ta emot dem. Varje station lämnar själv över.")}</p>
       )}
       <TrackQuestions
         questions={client.track_questions}
@@ -334,9 +335,9 @@ function ClientRow({ client, now, busy, onChange }: { client: Client; now: Now |
     : assigned ? at.map(key => placeName(now, key)).join(" + ") : "";
   const remote = client.controls?.map(key => placeName(now, key)).join(", ");
   const active = assigned && client.in_contact === true;
-  const status = lostContact(client) ? "Kontakt saknas"
-    : active && client.kind === "screen" ? "Visar"
-    : active && (box || client.kind === "tmbox_app") ? "Ansluten" : APPROVAL[client.status];
+  const status = lostContact(client) ? t("Kontakt saknas")
+    : active && client.kind === "screen" ? t("Visar")
+    : active && (box || client.kind === "tmbox_app") ? t("Ansluten") : APPROVAL[client.status];
   const more = client.kind === "remote" || Boolean(client.track_questions?.length || client.questions?.length || showPlaces);
   return (
     <>
@@ -349,13 +350,13 @@ function ClientRow({ client, now, busy, onChange }: { client: Client; now: Now |
         <td>
           {link || "–"}
           {box && <span className="liten">{[SIDES[client.side], client.language && LANGUAGES[client.language]].filter(Boolean).join(" · ")}</span>}
-          {remote && <span className="liten">Fjärrstyr {remote}</span>}
+          {remote && <span className="liten">{t("Fjärrstyr {remote}", { remote })}</span>}
         </td>
         <td><span className={"klientstatus" + (lostContact(client) ? " tappad" : active ? " ansluten" : "")}>{status}</span></td>
-        <td className="liten"><span className="smal">Senast </span>{contactAge(client)}</td>
+        <td className="liten"><span className="smal">{t("Senast")} </span>{contactAge(client)}</td>
         <td>{client.kind === "screen" && !client.view ? <div className="kontroller">{controls}</div> : editable ? (
-          <button type="button" aria-expanded={editing} aria-label={`${editing ? "Stäng" : "Ändra"} för ${client.name}`} onClick={() => setEditing(!editing)}>
-            {editing ? "Stäng" : "Ändra"}
+          <button type="button" aria-expanded={editing} aria-label={t("{v} för {name}", { v: editing ? t("Stäng") : t("Ändra"), name: client.name })} onClick={() => setEditing(!editing)}>
+            {editing ? t("Stäng") : t("Ändra")}
           </button>
         ) : assigned ? controls : null}</td>
       </tr>

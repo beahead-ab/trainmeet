@@ -1,6 +1,7 @@
 import { reminderMinutes, sectionLabel } from "@trainmeet/hubben";
 import type { Clearance, Leg, Now, Package } from "./api";
 import { placeName } from "./drift";
+import { t } from "./i18n";
 
 type Section = NonNullable<Package["sections"]>[number];
 type Movement = Pick<Leg, "from_place" | "to_place" | "section">;
@@ -36,11 +37,12 @@ function passage(now: Now, train: Leg | Clearance, c?: Clearance) {
   const leg = "leg" in train ? train : null;
   const state = leg?.state === "on_the_way" || c?.departed ? "on_the_way" :
     leg?.state === "cleared" || c?.status === "approved" ? "cleared" : "requested";
-  const label = {on_the_way:"Belagd", cleared:"Klar", requested:"Väntar på svar"}[state];
+  const clear = t("klar");
+  const label = { on_the_way: t("Belagd"), cleared: clear[0]!.toUpperCase() + clear.slice(1), requested: t("Väntar på svar") }[state];
   const from = placeName(now, train.from_place);
   const to = placeName(now, train.to_place);
   const details = state === "on_the_way"
-    ? ["till " + to, leg?.track && "spår " + leg.track, leg?.arrival]
+    ? [t("till {place}", { place: to }), leg?.track ? t("spår {track}", { track: String(leg.track) }) : null, leg?.arrival]
     : [from + " → " + to, state === "requested" && c?.reminders ? "≥" + reminderMinutes(c.reminders) + " min" : null];
   return {state, label, number:train.train_number, note:details.filter(Boolean).join(" · ")};
 }
@@ -48,8 +50,8 @@ function passage(now: Now, train: Leg | Clearance, c?: Clearance) {
 export function Strackor({pkg, now}: {pkg: Package; now: Now}) {
   const rows = sectionRows(pkg,now);
   return (
-    <table className="tabell" id="nu-strackor" aria-label="Sträckor just nu">
-      <thead><tr><th>Sträcka</th><th>Klarering</th><th>Tillstånd</th><th>Vad händer</th></tr></thead>
+    <table className="tabell" id="nu-strackor" aria-label={t("Sträckor just nu")}>
+      <thead><tr><th>{t("Sträcka")}</th><th>{t("Klarering")}</th><th>{t("Tillstånd")}</th><th>{t("Vad händer")}</th></tr></thead>
       <tbody>
         {rows.map(({section, from, to, via, events, detected}) => {
           const label = sectionLabel(section);
@@ -59,14 +61,14 @@ export function Strackor({pkg, now}: {pkg: Package; now: Now}) {
             <td>
               {label && <span className="strackkod">{label}</span>}
               <strong>{placeName(now,from)}{two ? " → " : " – "}{placeName(now,to)}</strong>
-              <span className="liten block">{two ? "Dubbelspår" : "Enkelspår"}{via.length > 0 && " via " + via.join(", ")}</span>
+              <span className="liten block">{two ? t("Dubbelspår") : t("Enkelspår")}{via.length > 0 && " via " + via.join(", ")}</span>
             </td>
-            <td>{mode === "direct" ? "Direkt" : "Begärd"}</td>
+            <td>{mode === "direct" ? t("Direkt") : t("Begärd")}</td>
             <td>
-              {section.closed && <span className="pill no_contact">Stängd</span>}
-              {detected && <span className="pill no_contact">Belagd enligt detekteringen</span>}
+              {section.closed && <span className="pill no_contact">{t("Stängd")}</span>}
+              {detected && <span className="pill no_contact">{t("Belagd enligt detekteringen")}</span>}
               {events.map((event,i) => <div key={i}><span className={"pill " + event.state}>{event.label}</span></div>)}
-              {!section.closed && !detected && !events.length && <span className="pill">Fri</span>}
+              {!section.closed && !detected && !events.length && <span className="pill">{t("Fri")}</span>}
             </td>
             <td>{events.length ? events.map(({number,note},i) => <div key={i}><b>{number}</b> {note}</div>) : "–"}</td>
           </tr>;

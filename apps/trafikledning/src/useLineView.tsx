@@ -1,12 +1,13 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Banoversikt, BanaSvep, lineStrip, type BanoversiktProps } from "@trainmeet/hubben";
+import { LANGUAGE } from "@trainmeet/design";
 
 type Props = Omit<BanoversiktProps, "strip" | "aspect"> & { participant?: boolean };
 
 // H47, H49. Fit a long line in the room available on a laptop. On a
 // phone, keep the full-size fields and the shortcuts to adjacent stations.
 export function useLineView({ participant, ...props }: Props) {
-  const { pkg, language, label } = props;
+  const { pkg, language = LANGUAGE, label } = props;
   const title = useRef<HTMLDivElement>(null);
   const [detail, setDetail] = useState(false);
   const [room, setRoom] = useState({ width: 0, height: 0 });
@@ -48,14 +49,14 @@ export function useLineView({ participant, ...props }: Props) {
     return { ...line, scale: Math.min(width / line.width, height / line.height) };
   }, [pkg, room]);
   const en = language === "en";
-  const close = participant ? (en ? "Exit close-up" : "Avsluta närbild") : "Visa hela banan";
+  const close = participant ? (en ? "Exit close-up" : "Avsluta närbild") : en ? "Show the whole layout" : "Visa hela banan";
   const toggle = strip && (
     <button className="forstora-spar" type="button" onClick={() => setDetail(!detail)}>
       {detail ? close : en ? "Enlarge tracks" : "Förstora spåren"}
     </button>
   );
   const map = strip && !detail ? (
-    <div className="bana-svep hela-linjen" role="region" aria-label={label ?? "Spårplan"} tabIndex={0}
+    <div className="bana-svep hela-linjen" role="region" aria-label={label ?? (en ? "Track plan" : "Spårplan")} tabIndex={0}
       style={{ height: Math.ceil(strip.scale * strip.height) }}>
       <Banoversikt {...props} strip={strip} />
     </div>

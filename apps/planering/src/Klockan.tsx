@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { ClockLayers, handAngles, Problem } from "@trainmeet/hubben";
+import { LANGUAGE, LOCALE } from "./i18n";
 import { planning, reviewConflict, type ClockCheck, type ClockPackSeen, type ClockStamp, type Draft } from "./api";
 
 // Egna urtavlor (F13, H75, SKARM-05): the organiser uploads a clock pack, confirms the right
@@ -114,7 +115,7 @@ export function chosenStyle(styles: string[] | undefined): string {
 function when(stamp: ClockStamp): string {
   const at = stamp.at ? new Date(stamp.at) : null;
   if (!at || Number.isNaN(at.getTime())) return "";
-  return at.toLocaleString("sv-SE", { dateStyle: "medium", timeStyle: "short" });
+  return at.toLocaleString(LOCALE, { dateStyle: "medium", timeStyle: "short" });
 }
 
 /** The approval, one clock at a time, before anything is saved. */
@@ -257,7 +258,7 @@ export function KlockanPage({
   draft,
   stamps,
   preview = null,
-  language = "sv",
+  language = LANGUAGE,
   onDraft,
   onTell,
   onFail,

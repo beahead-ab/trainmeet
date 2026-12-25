@@ -1,5 +1,6 @@
 import { hub, openOnOutput, Problem, useRelock } from "@trainmeet/hubben";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { LanguageButton, t } from "./i18n";
 
 // Skärmlåset (S4, SKARM-03): on the Pi's own outputs keyboard and mouse do nothing to the
 // screen. A key or a click asks for the hub's PIN, the same PIN as at Första start. Unlocked,
@@ -92,7 +93,7 @@ export function Skarmlas({ output, setUp, joined, onReconnect, leave = goTo, ini
       }
       setState("open");
     } catch (error) {
-      if (sent === attempt.current) setSaid(error instanceof Problem ? error.message : "Det gick inte.");
+      if (sent === attempt.current) setSaid(error instanceof Problem ? error.message : t("Det gick inte."));
     } finally {
       setBusy(false);
       setPin("");
@@ -106,7 +107,7 @@ export function Skarmlas({ output, setUp, joined, onReconnect, leave = goTo, ini
   if (!setUp) {
     return (
       <p id="lock-none" className="las-rad">
-        Hubben har ingen PIN-kod än, så skärmen är inte låst.{" "}
+        {t("Hubben har ingen PIN-kod än, så skärmen är inte låst.")}{" "}
         <a
           href="/"
           onClick={(event) => {
@@ -114,27 +115,28 @@ export function Skarmlas({ output, setUp, joined, onReconnect, leave = goTo, ini
             toHub();
           }}
         >
-          Välj PIN-kod på hubben
+          {t("Välj PIN-kod på hubben")}
         </a>
       </p>
     );
   }
   if (state === "open") {
     return (
-      <div ref={box} id="lock-open" className="las-rad" role="region" aria-label="Skärmlåset">
+      <div ref={box} id="lock-open" className="las-rad" role="region" aria-label={t("Skärmlåset")}>
         <p>
-          Skärm {output} är upplåst. Den låses igen efter två minuter utan tangenttryck eller klick.
+          {t("Skärm {output} är upplåst. Den låses igen efter två minuter utan tangenttryck eller klick.", { output })}
         </p>
         <button id="to-hub" type="button" onClick={toHub}>
-          Till hubben
+          {t("Till hubben")}
         </button>
         {joined && (
           <button id="reconnect" type="button" className="andra" onClick={onReconnect}>
-            Anslut på nytt
+            {t("Anslut på nytt")}
           </button>
         )}
+        <LanguageButton className="andra" />
         <button id="lock" type="button" className="andra" onClick={lock}>
-          Lås
+          {t("Lås")}
         </button>
       </div>
     );
@@ -143,15 +145,15 @@ export function Skarmlas({ output, setUp, joined, onReconnect, leave = goTo, ini
     return (
       <div className="las-bakgrund">
         <div ref={box} id="lock-dialog" className="las" role="dialog" aria-modal="true" aria-labelledby="lock-title">
-          <h2 id="lock-title">Skärmen är låst</h2>
-          <p>Skriv hubbens PIN-kod för att använda tangentbordet och musen.</p>
+          <h2 id="lock-title">{t("Skärmen är låst")}</h2>
+          <p>{t("Skriv hubbens PIN-kod för att använda tangentbordet och musen.")}</p>
           <form id="unlock-form" onSubmit={(event) => void unlock(event)}>
             <label>
-              PIN-kod{" "}
+              {t("PIN-kod")}{" "}
               <input id="unlock-pin" type="password" inputMode="numeric" autoComplete="off" autoFocus readOnly={busy} maxLength={12} value={pin} onChange={(event) => setPin(event.target.value)} />
             </label>
             <button type="submit" disabled={busy || !pin}>
-              {busy ? "Väntar på Hubben" : "Lås upp"}
+              {busy ? t("Väntar på Hubben") : t("Lås upp")}
             </button>
           </form>
           <p id="unlock-message" role="alert">

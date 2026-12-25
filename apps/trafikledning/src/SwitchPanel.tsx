@@ -2,6 +2,7 @@ import { leaderSilent, publicationOf, type Hub } from "@trainmeet/hubben";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { api, Problem, type Now, type Package, type PlanVersion, type SwitchPreview } from "./api";
 import { newer, sameSelection, VersionNote, Versionsbyte } from "./Versionsbyte";
+import { t } from "./i18n";
 
 // One instance per visit, account, running version and pending decision (#474).
 // Invalidate outstanding reads and writes before the next panel can be used.
@@ -16,7 +17,7 @@ export function SwitchPanel({ now, pkg, hub }: { now: Now; pkg: Package | null; 
   const target = newer(versions, now.version).at(-1)?.number;
 
   const fail = useCallback((error: unknown) => {
-    say(error instanceof Problem ? error.message : "Det gick inte att nå Hubben.");
+    say(error instanceof Problem ? error.message : t("Det gick inte att nå Hubben."));
     if (error instanceof Problem && (error.status === 401 || error.status === 403)) {
       active.current = false;
       setDenied(true);
@@ -78,7 +79,7 @@ export function SwitchPanel({ now, pkg, hub }: { now: Now; pkg: Package | null; 
         say("");
       } else {
         setPreview(null);
-        say("Träffen har ändrats. Granska bytet på nytt.");
+        say(t("Träffen har ändrats. Granska bytet på nytt."));
         void readNow();
       }
     } catch (error) {
@@ -115,7 +116,7 @@ export function SwitchPanel({ now, pkg, hub }: { now: Now; pkg: Package | null; 
     <>
       {running && publicationOf(running)?.change_note && (
         <section className="kort" aria-labelledby="running-note">
-          <h2 id="running-note">{`${confirmed ? "Senast bekräftad" : "Kör"} v${running.number} · från Planering`}</h2>
+          <h2 id="running-note">{t("{v} v{number} · från Planering", { v: confirmed ? t("Senast bekräftad") : t("Kör"), number: running.number })}</h2>
           <VersionNote version={running} />
         </section>
       )}

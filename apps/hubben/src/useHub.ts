@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { hub, Problem, type Client, type HubInfo, type Joining, type MeetSummary, type Now, type Version, type Weekday } from "./api";
 import type { HeaderProps, Menu } from "./Sidhuvud";
 import { askedChoice, meetChoices, waitingCount, type MeetChoice } from "./traff";
+import { t } from "./i18n";
 
 // What the header needs, kept fresh the same way on every page: Den här hubben once and after
 // each login, Nu every other second, the clients every third (logged in), and the meets when
@@ -181,7 +182,7 @@ export function useHub(): Hub {
   }, [starts]);
 
   useEffect(() => {
-    document.title = `TrainMeet Hub · ${info?.name ?? "Hubben"}`;
+    document.title = `TrainMeet Hub · ${info?.name ?? t("Hubben")}`;
   }, [info]);
 
   const act = useCallback(
@@ -239,7 +240,7 @@ export function useHub(): Hub {
     try {
       // H82: never reinterpret an old choice as a fresh start after reading Nu.
       if (nowStatus !== "ready" || (now && !now.run_key)) {
-        notice = "Körningen kunde inte bekräftas. Kontrollera läget och välj på nytt.";
+        notice = t("Körningen kunde inte bekräftas. Kontrollera läget och välj på nytt.");
       } else {
         await hub.start({
           meet: choice.meet, version: choice.version, traffic_day: day, game_day: 1,
@@ -249,7 +250,7 @@ export function useHub(): Hub {
     } catch (error) {
       if (error instanceof Problem && error.status === 412) notice = error.message;
       else if (error instanceof Problem && error.status > 0 && error.status < 500) fail(error);
-      else notice = "Svaret på starten saknas. Kontrollera körningen innan du väljer igen.";
+      else notice = t("Svaret på starten saknas. Kontrollera körningen innan du väljer igen.");
     } finally {
       // Re-read on a lost response too. Do not retry the POST, even on timeout.
       void readInfo();
@@ -312,7 +313,7 @@ export function useHub(): Hub {
       current,
       viewed,
       bottom,
-      hubName: info?.name ?? "Hubben",
+      hubName: info?.name ?? t("Hubben"),
       admin,
       owner: starts,
       loggedIn: info?.logged_in ?? false,

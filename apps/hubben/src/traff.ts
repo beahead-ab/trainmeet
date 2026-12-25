@@ -1,15 +1,16 @@
 // The meet as the header shows it, without React: the clock, the meet's name and the meets
 // Byt träff offers. The same words as the old pages (hub/static/drift.js).
 import type { Client, MeetSummary, Now, Weekday } from "./api";
+import { LANGUAGE, t } from "./i18n";
 
 export const WEEKDAYS: [Weekday, string][] = [
-  ["mon", "Måndag"],
-  ["tue", "Tisdag"],
-  ["wed", "Onsdag"],
-  ["thu", "Torsdag"],
-  ["fri", "Fredag"],
-  ["sat", "Lördag"],
-  ["sun", "Söndag"],
+  ["mon", t("Måndag")],
+  ["tue", t("Tisdag")],
+  ["wed", t("Onsdag")],
+  ["thu", t("Torsdag")],
+  ["fri", t("Fredag")],
+  ["sat", t("Lördag")],
+  ["sun", t("Söndag")],
 ];
 const SHORT_DAYS: Record<Weekday, string> = { mon: "mån", tue: "tis", wed: "ons", thu: "tor", fri: "fre", sat: "lör", sun: "sön" };
 const SHORT_DAYS_EN: Record<Weekday, string> = { mon: "Mon", tue: "Tue", wed: "Wed", thu: "Thu", fri: "Fri", sat: "Sat", sun: "Sun" };
@@ -32,10 +33,14 @@ export function clockText(now: Now | null, elapsedMs: number): string {
 }
 
 /** The small text after the clock in the header: the traffic day and the speed. */
-export const clockNote = (now: Now, language: "sv" | "en" = "sv") =>
+export const clockNote = (now: Now, language: "sv" | "en" = LANGUAGE) =>
   `${(language === "en" ? SHORT_DAYS_EN : SHORT_DAYS)[now.traffic_day]} · ×${now.clock.speed}`;
 
-export const dayName = (day: Weekday) => (WEEKDAYS.find(([key]) => key === day)?.[1] ?? day).toLowerCase();
+/** A day in a sentence: måndag, but Monday. */
+export const dayName = (day: Weekday) => {
+  const name = WEEKDAYS.find(([key]) => key === day)?.[1] ?? day;
+  return LANGUAGE === "sv" ? name.toLowerCase() : name;
+};
 
 /** The meet's name in the header: Provbanan as it is, a meet from Planering with its version. */
 export const meetVersion = (now: Now) => now.meet_id === "provbanan" ? null : `version ${now.version}`;
@@ -47,7 +52,7 @@ export const meetTitle = (now: Now) => {
 /** One meet the hub can run: a published version from Planering, or Provbanan (steg 4a). */
 export type MeetChoice = { value: string; meet: string; version: number; name: string; note: string; startDay?: Weekday };
 
-export const PROVBANAN: MeetChoice = { value: "provbanan:1", meet: "provbanan", version: 1, name: "Provbanan", note: "för prov" };
+export const PROVBANAN: MeetChoice = { value: "provbanan:1", meet: "provbanan", version: 1, name: "Provbanan", note: t("för prov") };
 
 export function meetChoices(meets: MeetSummary[]): MeetChoice[] {
   const choices: MeetChoice[] = [];
