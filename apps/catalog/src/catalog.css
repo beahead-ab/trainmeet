@@ -36,6 +36,21 @@
 .cat-tomt .tm-knapp {
   margin-top: 12px;
 }
+.cat-kontakt {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+.cat-kontakt .tm-knapp {
+  max-width: 100%;
+  white-space: normal;
+}
+/* Leave room for Logga in beside the wordmark even on a 320 px phone. */
+@media (max-width: 380px) {
+  .tm-sidhuvud { gap: 8px; flex-wrap: wrap; padding-inline: 12px; }
+  .tm-sidhuvud .tm-marke { gap: 8px; }
+  .tm-sidhuvud .tm-hoger { gap: 0; margin-left: auto; }
+  .tm-sidhuvud .tm-hoger > .tm-knapp { padding-inline: 10px; }
+}
 .cat-provkonton {
   list-style: none;
   margin: 16px 0 0;
