@@ -340,7 +340,7 @@ describe("an unreadable character and the uncertain digit (CAT-138, CAT-140)", (
 });
 
 describe("when the reading does not work (CAT-19, CAT-20, CAT-144, CAT-146)", () => {
-  it("402: says so, that nothing was drawn, and links to Köp tokens i TrainMeet ID", async () => {
+  it("402: says so, that nothing was drawn, and offers buying or one's own AI (TOKEN-04)", async () => {
     answers(problem(402, "no_tokens"));
     const outcome = await attemptReading(ID, [photo()], consent({ given: true }), false);
     expect(outcome).toMatchObject({ kind: "failed", keepId: false });
@@ -349,6 +349,7 @@ describe("when the reading does not work (CAT-19, CAT-20, CAT-144, CAT-146)", ()
     const html = photoStep(twoPhotos(), { trouble });
     expect(html).toContain('role="alert"><p class="cat-fel">Saldot räcker inte för avläsningen. Inget drogs.</p>');
     expect(html).toContain('<a class="tm-knapp" href="https://test.id.trainmeet.app/tokens">Köp tokens i TrainMeet ID</a>');
+    expect(html).toContain('<a class="tm-knapp" href="https://test.id.trainmeet.app/tokens?egen-ai=1">Använd egen AI</a>');
   });
 
   it("429: waits as long as Catalog says", async () => {

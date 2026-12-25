@@ -1,3 +1,4 @@
+import { TokensUrl } from "@trainmeet/design";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { readQuote } from "./api";
@@ -47,6 +48,16 @@ describe("Ny modul ur ett foto", () => {
     expect(off).toContain("AI-avläsningen kräver TrainMeet ID. Utan AI är det gratis");
     const own = renderToStaticMarkup(<UploadPage scale="H0" consent={{ ...CONSENT, own_ai: "Claude via egen nyckel", price: 0 }} />);
     expect(own).toContain("<b>Gratis</b> med din egen AI (Claude via egen nyckel).");
+  });
+
+  it("says when the balance is too short, and offers buying or one's own AI (TOKEN-04)", () => {
+    const upload = <UploadPage scale="H0" consent={{ ...CONSENT, balance: 11 }} storage={STORAGE} />;
+    const short = renderToStaticMarkup(<TokensUrl.Provider value="https://id.example.test/tokens">{upload}</TokensUrl.Provider>);
+    expect(short).toContain("Saldot räcker inte.");
+    expect(short).toContain('<a href="https://id.example.test/tokens">Köp fler tokens i TrainMeet ID</a>');
+    expect(short).toContain('<a href="https://id.example.test/tokens?egen-ai=1">koppla in egen AI</a>');
+    expect(renderToStaticMarkup(upload)).toContain("Saldot räcker inte. Köp fler tokens i TrainMeet ID, eller koppla in egen AI.");
+    expect(renderToStaticMarkup(<UploadPage scale="H0" consent={{ ...CONSENT, balance: 12 }} />)).not.toContain("Saldot räcker inte");
   });
 });
 

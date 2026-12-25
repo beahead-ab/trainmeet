@@ -590,9 +590,7 @@ class Fleet:
                 _event(conn, vehicle, current.state, place_name)
             return self._read(conn, owner, vehicle)
 
-    def remove(
-        self, owner: UUID, vehicle: UUID, version: int, person: UUID | None = None
-    ) -> None:
+    def remove(self, owner: UUID, vehicle: UUID, version: int, person: UUID | None = None) -> None:
         """Remove a vehicle after the owner has confirmed. Its tags become free (CAT-68), and
         its pictures' files go to picture_trash, for the sweep. That the person removed a
         vehicle is a privacy event (CAT-192)."""

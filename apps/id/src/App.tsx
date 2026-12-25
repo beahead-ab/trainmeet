@@ -342,6 +342,7 @@ function Content(props: ShellProps & { t: T }) {
           admin={(data.clubs ?? []).filter((club) => club.role === "admin").map((club) => club.id)}
           buy={actions.buy}
           bought={new URLSearchParams(props.search ?? "").get("kop")}
+          ownAi={new URLSearchParams(props.search ?? "").has("egen-ai")}
           connect={actions.connectOwnAi}
           remove={actions.removeOwnAi}
           owner={props.session?.owner ?? false}
@@ -902,6 +903,7 @@ function TokensCard({
   admin = [],
   buy,
   bought = null,
+  ownAi = false,
   connect,
   remove,
   owner = false,
@@ -914,6 +916,8 @@ function TokensCard({
   admin?: string[];
   buy?: Actions["buy"];
   bought?: string | null;
+  /** Använd egen AI in another app when the balance is out (TOKEN-04): the person's form is open. */
+  ownAi?: boolean;
   connect?: Actions["connectOwnAi"];
   remove?: Actions["removeOwnAi"];
   owner?: boolean;
@@ -964,7 +968,7 @@ function TokensCard({
                   ))}
                 </div>
               ) : null}
-              {connect && remove && mayBuy(balance) ? <OwnAiForm t={t} balance={balance} connect={connect} remove={remove} /> : null}
+              {connect && remove && mayBuy(balance) ? <OwnAiForm t={t} balance={balance} asked={ownAi && balance.owner.kind === "person"} connect={connect} remove={remove} /> : null}
             </li>
           ))}
         </ul>
@@ -982,7 +986,7 @@ function TokensCard({
 }
 
 /** Egen AI på kontot (TOKEN-03, TK4): the first choice, with which no AI tokens are drawn. */
-function OwnAiForm({ t, balance, connect, remove }: { t: T; balance: TokenBalance; connect: NonNullable<Actions["connectOwnAi"]>; remove: NonNullable<Actions["removeOwnAi"]> }) {
+function OwnAiForm({ t, balance, asked, connect, remove }: { t: T; balance: TokenBalance; asked: boolean; connect: NonNullable<Actions["connectOwnAi"]>; remove: NonNullable<Actions["removeOwnAi"]> }) {
   const owner = `${balance.owner.kind}:${balance.owner.id}`;
   const [format, setFormat] = useState<OwnAiChange["format"]>("chat");
   const [address, setAddress] = useState("");
@@ -1003,7 +1007,7 @@ function OwnAiForm({ t, balance, connect, remove }: { t: T; balance: TokenBalanc
           </button>
         </p>
       ) : null}
-      <details>
+      <details open={asked}>
         <summary>{balance.own_ai ? t("ownAiChange") : t("ownAiOpen")}</summary>
         <p className="id-detalj">{t("ownAiIntro")}</p>
         <form onSubmit={(event) => void send(event)} className="id-formular">

@@ -1,3 +1,4 @@
+import { TokensUrl } from "@trainmeet/design";
 import { Problem, Sidhuvud, useHub } from "@trainmeet/hubben";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { planning, reviewConflict, type Check, type Deviation, type Draft, type DoubleTrackQuestion, type Home, type IdMeetChoice, type MeetSummary, type Proposal, type StationProposal, type Version } from "./api";
@@ -477,7 +478,7 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
     </p>
   );
   return (
-    <>
+    <TokensUrl.Provider value={hubState.info?.tokens_url ?? null}>
       <Sidhuvud {...hubState.header({ current: route.page === "traffar" ? "/planering" : `/planering/${encodeURIComponent(route.meet)}/${route.page}`, viewed: meet, navigate })} />
       <main id="innehall" className="planering">
         {meet && person && !owner && listFailed && (
@@ -621,6 +622,6 @@ function PlanningSession({ route, setPath, home, refresh, changed, onPending }: 
         )}
         {route.page !== "bana" && message}
       </main>
-    </>
+    </TokensUrl.Provider>
   );
 }

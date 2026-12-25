@@ -6,6 +6,7 @@ import { changedFields, changesOf, clockValue, DataPage, shownValue, type Edit }
 import { byStation, days, describePreview, Facts, reportSummary, sourceKind } from "./data";
 import { defaultsFrom, defaultsText, describeDefaults, StandardTracks, trainTypes } from "./StandardTracks";
 import { Skriv, Underlag } from "./Underlag";
+import { TokensUrl } from "@trainmeet/design";
 import { describeWeek, Trafikvecka, weekFrom, weekText } from "./Trafikvecka";
 
 const go = () => undefined;
@@ -501,6 +502,9 @@ describe("a scanned file, before anything goes to the AI (IMPORT-05)", () => {
     expect(own).toContain("2 sidor att skriva av · cirka 3\u00a0460 tokens");
     const poor = renderToStaticMarkup(<Skriv pages={{ ...pages, trainmeet_ai: { ...pages.trainmeet_ai, available: 10 } }} writing={false} onWrite={go} />);
     expect(poor).toContain("Saldot räcker inte. Köp fler tokens i TrainMeet ID, eller koppla in egen AI.");
+    // With ID's address both choices are links (TOKEN-04).
+    const linked = renderToStaticMarkup(<TokensUrl.Provider value="https://id.example.test/tokens"><Skriv pages={{ ...pages, trainmeet_ai: { ...pages.trainmeet_ai, available: 10 } }} writing={false} onWrite={go} /></TokensUrl.Provider>);
+    expect(linked).toContain('Saldot räcker inte. <a href="https://id.example.test/tokens">Köp fler tokens i TrainMeet ID</a>, eller <a href="https://id.example.test/tokens?egen-ai=1">koppla in egen AI</a>.');
     expect(radio(poor, "trainmeet")).toContain('disabled=""');
     // The club's own AI on its account in ID reads for nothing (TK4, TOKEN-03).
     const theirs = renderToStaticMarkup(<Skriv pages={{ ...pages, trainmeet_ai: { ...pages.trainmeet_ai, price: 0, available: 0, own_ai: "en-modell" } }} writing={false} onWrite={go} />);
