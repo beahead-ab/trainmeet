@@ -19,9 +19,11 @@ from fastapi.testclient import TestClient
 from contracts import station
 from contracts.reasons import Reason
 from contracts.station_outside import StationOutside
-from contracts.tkl import TklConnection, TklFjarr, TklRemoteAreas, TklState
+from contracts.tkl import TklConnection, TklDeckView, TklFjarr, TklRemoteAreas, TklState
 from tkl.app import create_app
+from tkl.tests.provstation import provby
 from tkl.tests.test_app import API, PIN, set_up
+from tkl.tests.test_app_stallverk import with_model
 
 KEY = "fjarr-nyckel"
 HUB = "http://hubben.invalid"
@@ -430,6 +432,34 @@ def test_a_station_has_no_remote_connection_but_reads_the_same_picture(tmp_path:
     assert hub.commands[-1].client_id == "tkl-1"
     view = client.get(API + f"/places/{HOME}").json()
     assert view["snapshot"]["controls"] == [NEXT]
+
+
+def test_the_stations_deck_takes_the_neighbour_with_its_alarm_key(tmp_path: Path) -> None:
+    """SD15, TKL76: a station offered to a TKL with a station of its own waits on the deck's alarm
+    key, and Ta emot goes to Hubben for the offered station."""
+    hub = PretendHub()
+    client = tkl_with(tmp_path, hub)
+    assert set_up(client).status_code == 201
+    with_model(client, provby())
+    assert client.post(API + "/connection", json={"address": HUB}).status_code == 200
+    hub.approved = [HOME]
+    client.get(API + "/connection")
+    deck = API + "/deck/skarm-1"
+    quiet = TklDeckView.model_validate(client.post(deck, json={"model": "15"}).json())
+    assert not any(f.type == "alarm" for f in quiet.keys)
+    assert hub.overviews == 0, "Hubben's overview is not read when nothing is afar"
+    hub.offers[NEXT] = 45
+    client.get(API + f"/places/{HOME}")
+    seen = TklDeckView.model_validate(client.get(deck).json())
+    key = next(i for i, f in enumerate(seen.keys) if f.type == "alarm")
+    assert (seen.keys[key].top, seen.keys[key].text) == ("erbjuden", NAMES[NEXT])
+    opened = TklDeckView.model_validate(client.post(deck + "/press", json={"key": key}).json())
+    assert [f.text for f in opened.keys[1:3]] == ["Ta emot", "Avböj"]
+    taken = TklDeckView.model_validate(client.post(deck + "/press", json={"key": 1}).json())
+    assert taken.accepted, taken.message
+    assert hub.commands[-1].place == NEXT
+    assert hub.commands[-1].payload == {"accept": True}
+    assert hub.controls == [NEXT]
 
 
 def test_offers_are_taken_or_declined(remote: tuple[TestClient, PretendHub]) -> None:

@@ -33,6 +33,22 @@ export function rings(before: Set<string> | null, now: Set<string>): boolean {
   return false;
 }
 
+/** How long Visa i panelen marks the route (SD16). */
+export const POINTED_MS = 12000;
+
+/** The request a Stream Deck has just asked every panel to show (SD16, Visa i panelen): its time
+ * has changed since the last picture. The first picture points at nothing. */
+export function shownNow(before: Interlocking | null, now: Interlocking): PartRequest | null {
+  if (!before) return null;
+  const seen = new Map((before.parts ?? []).flatMap((p) => p.requests ?? []).map((r) => [r.id, r.shown ?? null]));
+  return boxOf(now).asking.find(({ request }) => !!request.shown && request.shown !== seen.get(request.id))?.request ?? null;
+}
+
+/** The request pointed at, while it still waits for its answer. */
+export function pointedAt(state: Interlocking, id: number | null): PartRequest | null {
+  return boxOf(state).asking.find(({ request }) => request.id === id)?.request ?? null;
+}
+
 /** A part by its id in the interlocking's state. */
 export function partOf(state: Interlocking, id: string): PartShown | null {
   return (state.parts ?? []).find((p) => p.id === id) ?? null;

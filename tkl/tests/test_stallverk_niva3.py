@@ -18,7 +18,7 @@ from contracts.tkl import (
     TklInterlocking,
     TklReportKind,
 )
-from tkl.loconet.objects import changed
+from tkl.loconet.objects import SignalReported, changed
 from tkl.loconet.simulator import PretendLoconet
 from tkl.stallverk import Interlocking, load, plant_of
 from tkl.stallverk import automats as automat
@@ -119,6 +119,83 @@ def test_a_switch_that_reports_another_position_holds_the_route() -> None:
     held = shown(r, "In", "22")
     assert held.held == "växel 1 rapporterar +, men vägen kräver \N{MINUS SIGN}"  # type: ignore[attr-defined]
     assert not r.layout.proceed("In")
+
+
+def faults(r: Rig) -> list[str]:
+    field = r.it.view().field
+    assert field is not None
+    return [f.text for f in field.faults]
+
+
+def test_a_signal_that_shows_something_else_than_ordered_is_a_fault() -> None:
+    """SD15: fel på signal waits on the deck's alarm key. The card has six seconds, as a switch."""
+    r = rig()
+    r.it.field_reports([SignalReported("In", TklAspect.PROCEED)])
+    r.run(5.0)
+    assert faults(r) == []
+    r.run(1.5)
+    assert faults(r) == ["Signal In visar kör, men ska visa stopp."]
+    assert r.it.events[0].text == "Signal In visar kör, men ska visa stopp."
+    revision = r.it.revision
+    r.run(1.0)
+    assert r.it.revision == revision, "said once"
+    r.it.field_reports([SignalReported("In", TklAspect.STOP)])
+    r.run(0.1)
+    assert faults(r) == []
+
+
+def test_a_signal_that_only_takes_its_time_is_no_fault() -> None:
+    r = rig()
+    r.do(r.it.set_route("In", "22"))
+    for _ in range(4):
+        r.run(2.0)
+        assert faults(r) == []
+
+
+def test_a_switch_laid_by_hand_outside_a_route_is_a_fault_until_it_lies_right() -> None:
+    r = rig()
+    r.do(r.it.set_route("In", "22"))
+    r.run(1.0)
+    r.do(r.it.release(route(r, "In", "22")))
+    r.layout.lay_by_hand("1", PLUS)
+    r.run(7.0)
+    assert faults(r) == ["Växel 1 rapporterar +, men ska ligga i \N{MINUS SIGN}."]
+    r.layout.lay_by_hand("1", MINUS)
+    r.run(0.2)
+    assert faults(r) == []
+
+
+def test_a_switch_tkl_has_not_laid_since_connecting_is_no_fault() -> None:
+    """The layout may stand as it was left: TKL knows where a switch should lie once it has laid
+    it, and until then a report is only how it lies."""
+    r = rig()
+    r.layout.lay_by_hand("1", MINUS)
+    r.run(7.0)
+    assert faults(r) == []
+
+
+def test_a_restart_keeps_the_faults() -> None:
+    r = rig()
+    r.do(r.it.set_route("In", "22"))
+    r.run(1.0)
+    r.do(r.it.release(route(r, "In", "22")))
+    r.layout.lay_by_hand("1", PLUS)
+    r.run(7.0)
+    again = Interlocking(r.it.plant, r.it.view(), now=r.now)
+    r.it = again
+    assert faults(r) and faults(r)[0].startswith("Växel 1 ")
+    r.run(7.0)
+    assert len(faults(r)) == 1
+
+
+def test_a_held_route_says_it_itself_and_not_twice() -> None:
+    r = rig()
+    r.do(r.it.set_route("In", "22"))
+    r.run(1.0)
+    r.layout.lay_by_hand("1", PLUS)
+    r.run(7.0)
+    assert shown(r, "In", "22").held  # type: ignore[attr-defined]
+    assert faults(r) == []
 
 
 def test_the_train_number_follows_the_track_circuits_and_releases_behind_it() -> None:

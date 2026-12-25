@@ -142,6 +142,13 @@
           "title": "Small",
           "type": "string"
         },
+        "kind": {
+          "default": "",
+          "description": "Tågslaget på tågknappen (SD7).",
+          "maxLength": 60,
+          "title": "Kind",
+          "type": "string"
+        },
         "bg": {
           "default": "#0d0f11",
           "pattern": "^#[0-9a-f]{6}$",
@@ -295,7 +302,7 @@
         "label": {
           "default": "",
           "description": "För skärmläsare: vad knappen är.",
-          "maxLength": 60,
+          "maxLength": 200,
           "title": "Label",
           "type": "string"
         }

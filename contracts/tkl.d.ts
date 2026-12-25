@@ -4081,6 +4081,11 @@ export interface components {
              * @default null
              */
             note: string | null;
+            /**
+             * Since
+             * @description När delen begärde den, som för PartRing.
+             */
+            since?: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -6093,6 +6098,11 @@ export interface components {
              * @default null
              */
             note: string | null;
+            /**
+             * Since
+             * @description När delen begärde den, som för PartRing.
+             */
+            since?: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -14343,6 +14353,12 @@ export interface components {
          */
         "trainmeet.tkl-1.interlocking.ExitSignalAspect": "stop" | "proceed" | "unknown";
         /**
+         * ObjectKind
+         * @description What Koppla in connects: a switch part, a signal or a track circuit.
+         * @enum {string}
+         */
+        "trainmeet.tkl-1.interlocking.ObjectKind": "switch" | "signal" | "track_circuit";
+        /**
          * PanelFunctionType
          * @description The panel functions' catalogue. New functions are added here for all (STD-19).
          * @enum {string}
@@ -14461,6 +14477,25 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * TklFault
+         * @description A switch or a signal that shows something else than TKL has ordered (SD15).
+         */
+        "trainmeet.tkl-1.interlocking.TklFault": {
+            kind: components["schemas"]["trainmeet.tkl-1.interlocking.ObjectKind"];
+            /** Name */
+            name: string;
+            /** Text */
+            text: string;
+            /**
+             * Since
+             * Format: date-time
+             * @description När det började.
+             */
+            since: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * TklField
          * @description Ställverket på nivå 3 med LocoNet: what the layout has reported, and what TKL has
          *     ordered. Unknown is None: nothing counts as free or in place until it is reported.
@@ -14515,6 +14550,11 @@ export interface components {
             dropping?: {
                 [key: string]: string;
             };
+            /**
+             * Faults
+             * @description Växlar och signaler som i sex sekunder har visat något annat än TKL har beordrat. En väg som hålls av sin växel säger det själv.
+             */
+            faults?: components["schemas"]["trainmeet.tkl-1.interlocking.TklFault"][];
         } & {
             [key: string]: unknown;
         };
@@ -14796,6 +14836,11 @@ export interface components {
              * @default null
              */
             answered: string | null;
+            /**
+             * Shown
+             * @description Visa i panelen från ett Stream Deck (SD16): panelerna markerar vägen en stund när den ändras.
+             */
+            shown?: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -15342,6 +15387,12 @@ export interface components {
          */
         "trainmeet.tkl-1.interlocking-answer.ExitSignalAspect": "stop" | "proceed" | "unknown";
         /**
+         * ObjectKind
+         * @description What Koppla in connects: a switch part, a signal or a track circuit.
+         * @enum {string}
+         */
+        "trainmeet.tkl-1.interlocking-answer.ObjectKind": "switch" | "signal" | "track_circuit";
+        /**
          * PanelFunctionType
          * @description The panel functions' catalogue. New functions are added here for all (STD-19).
          * @enum {string}
@@ -15460,6 +15511,25 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * TklFault
+         * @description A switch or a signal that shows something else than TKL has ordered (SD15).
+         */
+        "trainmeet.tkl-1.interlocking-answer.TklFault": {
+            kind: components["schemas"]["trainmeet.tkl-1.interlocking-answer.ObjectKind"];
+            /** Name */
+            name: string;
+            /** Text */
+            text: string;
+            /**
+             * Since
+             * Format: date-time
+             * @description När det började.
+             */
+            since: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * TklField
          * @description Ställverket på nivå 3 med LocoNet: what the layout has reported, and what TKL has
          *     ordered. Unknown is None: nothing counts as free or in place until it is reported.
@@ -15514,6 +15584,11 @@ export interface components {
             dropping?: {
                 [key: string]: string;
             };
+            /**
+             * Faults
+             * @description Växlar och signaler som i sex sekunder har visat något annat än TKL har beordrat. En väg som hålls av sin växel säger det själv.
+             */
+            faults?: components["schemas"]["trainmeet.tkl-1.interlocking-answer.TklFault"][];
         } & {
             [key: string]: unknown;
         };
@@ -15908,6 +15983,11 @@ export interface components {
              * @default null
              */
             answered: string | null;
+            /**
+             * Shown
+             * @description Visa i panelen från ett Stream Deck (SD16): panelerna markerar vägen en stund när den ändras.
+             */
+            shown?: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -17840,7 +17920,7 @@ export interface components {
          * @description What a dial does in a mode (SD83): turn chooses, press does it.
          * @enum {string}
          */
-        "trainmeet.tkl-1.deck-profile.DeckDial": "tag" | "spar" | "sida" | "lagd-vag" | "start" | "mal" | "del" | "sidled" | "hojdled" | "signal" | "begar" | "gata" | "klart-tag";
+        "trainmeet.tkl-1.deck-profile.DeckDial": "tag" | "spar" | "sida" | "lagd-vag" | "start" | "mal" | "del" | "sidled" | "hojdled" | "signal" | "begar" | "gata" | "klart-tag" | "ring";
         /**
          * DeckKeyType
          * @description The fixed catalogue of keys (SD4): a new type is added for all, never for a station.
@@ -17866,7 +17946,7 @@ export interface components {
          * DeckPageKind
          * @enum {string}
          */
-        "trainmeet.tkl-1.deck-profile.DeckPageKind": "nu" | "dagens" | "favoriter" | "platser" | "delar" | "del" | "signaler" | "alla" | "hela" | "utsnitt" | "egen" | "bangard" | "fjarr";
+        "trainmeet.tkl-1.deck-profile.DeckPageKind": "nu" | "dagens" | "favoriter" | "platser" | "delar" | "del" | "signaler" | "alla" | "skivan" | "hela" | "utsnitt" | "egen" | "bangard" | "fjarr";
         /**
          * DeckPan
          * @enum {string}
@@ -18098,6 +18178,11 @@ export interface components {
              * @default null
              */
             part: number | null;
+            /**
+             * Turntable
+             * @description Vändskivan sidan gäller; ratten för spår vrider den (SKIVAN, SD33).
+             */
+            turntable?: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -18417,6 +18502,12 @@ export interface components {
              * @default
              */
             small: string;
+            /**
+             * Kind
+             * @description Tågslaget på tågknappen (SD7).
+             * @default
+             */
+            kind: string;
             /**
              * Bg
              * @default #0d0f11
@@ -19131,7 +19222,7 @@ export interface components {
          * DeckPageKind
          * @enum {string}
          */
-        "trainmeet.tkl-1.deck-deviations.DeckPageKind": "nu" | "dagens" | "favoriter" | "platser" | "delar" | "del" | "signaler" | "alla" | "hela" | "utsnitt" | "egen" | "bangard" | "fjarr";
+        "trainmeet.tkl-1.deck-deviations.DeckPageKind": "nu" | "dagens" | "favoriter" | "platser" | "delar" | "del" | "signaler" | "alla" | "skivan" | "hela" | "utsnitt" | "egen" | "bangard" | "fjarr";
         /**
          * DeckPageRef
          * @description A page by its kind and its name, never by its place among the pages (SD40): a page the
@@ -19447,7 +19538,7 @@ export interface components {
          * @description What a dial does in a mode (SD83): turn chooses, press does it.
          * @enum {string}
          */
-        "trainmeet.tkl-1.deck-studio.DeckDial": "tag" | "spar" | "sida" | "lagd-vag" | "start" | "mal" | "del" | "sidled" | "hojdled" | "signal" | "begar" | "gata" | "klart-tag";
+        "trainmeet.tkl-1.deck-studio.DeckDial": "tag" | "spar" | "sida" | "lagd-vag" | "start" | "mal" | "del" | "sidled" | "hojdled" | "signal" | "begar" | "gata" | "klart-tag" | "ring";
         /**
          * DeckKeyType
          * @description The fixed catalogue of keys (SD4): a new type is added for all, never for a station.
@@ -19473,7 +19564,7 @@ export interface components {
          * DeckPageKind
          * @enum {string}
          */
-        "trainmeet.tkl-1.deck-studio.DeckPageKind": "nu" | "dagens" | "favoriter" | "platser" | "delar" | "del" | "signaler" | "alla" | "hela" | "utsnitt" | "egen" | "bangard" | "fjarr";
+        "trainmeet.tkl-1.deck-studio.DeckPageKind": "nu" | "dagens" | "favoriter" | "platser" | "delar" | "del" | "signaler" | "alla" | "skivan" | "hela" | "utsnitt" | "egen" | "bangard" | "fjarr";
         /**
          * DeckPageRef
          * @description A page by its kind and its name, never by its place among the pages (SD40): a page the
@@ -19680,6 +19771,12 @@ export interface components {
              * @default
              */
             small: string;
+            /**
+             * Kind
+             * @description Tågslaget på tågknappen (SD7).
+             * @default
+             */
+            kind: string;
             /**
              * Bg
              * @default #0d0f11
@@ -19984,6 +20081,11 @@ export interface components {
              * @default null
              */
             part: number | null;
+            /**
+             * Turntable
+             * @description Vändskivan sidan gäller; ratten för spår vrider den (SKIVAN, SD33).
+             */
+            turntable?: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -20980,7 +21082,7 @@ export interface components {
          * DeckPageKind
          * @enum {string}
          */
-        "trainmeet.tkl-1.deck-edit.DeckPageKind": "nu" | "dagens" | "favoriter" | "platser" | "delar" | "del" | "signaler" | "alla" | "hela" | "utsnitt" | "egen" | "bangard" | "fjarr";
+        "trainmeet.tkl-1.deck-edit.DeckPageKind": "nu" | "dagens" | "favoriter" | "platser" | "delar" | "del" | "signaler" | "alla" | "skivan" | "hela" | "utsnitt" | "egen" | "bangard" | "fjarr";
         /**
          * DeckPageRef
          * @description A page by its kind and its name, never by its place among the pages (SD40): a page the
@@ -21282,7 +21384,7 @@ export interface components {
          * DeckPageKind
          * @enum {string}
          */
-        "trainmeet.tkl-1.deck-suggest.DeckPageKind": "nu" | "dagens" | "favoriter" | "platser" | "delar" | "del" | "signaler" | "alla" | "hela" | "utsnitt" | "egen" | "bangard" | "fjarr";
+        "trainmeet.tkl-1.deck-suggest.DeckPageKind": "nu" | "dagens" | "favoriter" | "platser" | "delar" | "del" | "signaler" | "alla" | "skivan" | "hela" | "utsnitt" | "egen" | "bangard" | "fjarr";
         /**
          * DeckPageRef
          * @description A page by its kind and its name, never by its place among the pages (SD40): a page the
@@ -22557,6 +22659,11 @@ export interface components {
              * @default null
              */
             note: string | null;
+            /**
+             * Since
+             * @description När delen begärde den, som för PartRing.
+             */
+            since?: string | null;
         } & {
             [key: string]: unknown;
         };
