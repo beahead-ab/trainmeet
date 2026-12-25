@@ -1,6 +1,14 @@
 // Trafikledningen in English (ST10). The key is the Swedish text in the source, and a text that is missing here is a
 // compile error in t(). {name} is filled in; both languages use the same values.
 export const en = {
+  "Grundspråk på den här hubben": "Default language on this Hub",
+  "Följ grundspråket": "Use the default language",
+  "Webbläsarens språk": "Browser language",
+  "Spara grundspråket": "Save default language",
+  "Gäller inloggade i Hubben som inte har valt eget språk. Deltagare och träffens skärmar behåller sina språk.":
+    "For people signed in to the Hub without a personal choice. Participants and room displays keep their own languages.",
+  "Kontrollera grundspråket igen när du har kontakt med Hubben.":
+    "Check the default language again when the Hub reconnects.",
   // api.ts
   "Banan har ändrats. Hämtar på nytt.": "The layout has changed. Fetching again.",
   "Hubbens svar om provkörningen kunde inte läsas.": "The Hub’s answer about the test run could not be read.",
