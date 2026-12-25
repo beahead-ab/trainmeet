@@ -138,6 +138,7 @@ from contracts.tkl import (
     ObjectKind,
     TklAspect,
     TklExitShown,
+    TklFault,
     TklField,
     TklFieldMode,
     TklFjarrState,
@@ -189,6 +190,7 @@ from tkl.stallverk.plant import (
     Way,
     not_laid,
     sign,
+    turntable_name,
 )
 from tkl.standard import PointKind, RouteKind
 
@@ -214,6 +216,13 @@ FEEDBACK_SECONDS: Final = 6
 """How long a route waits for its switches' feedback at level 3 (cda-tkl: commandTimeoutMs)."""
 CONNECTED_HELD: Final = "LocoNet anslöts: lägg vägen på nytt när återrapporterna har kommit"
 DISCONNECTED_HELD: Final = "LocoNet kopplades från: lägg vägen på nytt"
+SHOWS: Final = {
+    TklAspect.STOP: "stopp",
+    TklAspect.PROCEED: "kör",
+    TklAspect.SHUNT: "växling",
+    TklAspect.LOCAL: "lokal växling",
+}
+"""What a signal shows, in words."""
 STATION_BY: Final = "Tågklareraren"
 """Who the station is in the events (RANG-05): whoever runs its interlocking."""
 WAITING, APPROVED = TklPartRequestState.WAITING, TklPartRequestState.APPROVED
@@ -371,6 +380,7 @@ class _Request:
     asked: datetime
     route: int | None = None
     answered: datetime | None = None
+    shown: datetime | None = None
 
 
 @dataclass
@@ -397,6 +407,11 @@ class _Field:
     dropping: dict[str, datetime] = field(default_factory=dict)
     """Circuits whose sensor went free, still occupied until their släpptid has gone
     (STUDIO-35): when the sensor went free."""
+    laid: set[str] = field(default_factory=set)
+    """The switches TKL has laid since connecting: only then does it know how they should lie."""
+    odd: dict[tuple[ObjectKind, str], datetime] = field(default_factory=dict)
+    """What shows something else than ordered, and since when: a fault once the time is out."""
+    faults: dict[tuple[ObjectKind, str], TklFault] = field(default_factory=dict)
 
     def shown(self) -> TklField:
         return TklField(
@@ -408,6 +423,7 @@ class _Field:
             ordered_switches=dict(self.ordered_switches),
             ordered_signals=dict(self.ordered_signals),
             dropping=dict(self.dropping),
+            faults=list(self.faults.values()),
         )
 
 
@@ -584,7 +600,9 @@ class Interlocking:
             table, piece = way.turntable
             bridge = locks.turntables.get(table)
             if bridge is not None and piece not in plant.alignment(table, bridge[0]):
-                return f"Vändskivan {table} står mot ett annat spår för vägen {bridge[1].name}."
+                return (
+                    f"{turntable_name(table)} står mot ett annat spår för vägen {bridge[1].name}."
+                )
         for part, position in way.route.positions.items():
             control = plant.control.get(part)
             if control is None:
@@ -1851,6 +1869,19 @@ class Interlocking:
             return remote
         return self._reply(request_id, approved, STATION_BY)
 
+    def part_show(self, request_id: int) -> Outcome:
+        """Visa i panelen (SD16): every panel marks the route a part has asked for. Nothing is
+        answered, and nothing is written among the events."""
+        if (stale := self._refuse_stale()) is not None:
+            return stale
+        found = self._request(request_id)
+        if found is None:
+            return Outcome(False, "Begäran finns inte längre.")
+        part, asked = found
+        asked.shown = self.now()
+        self.revision += 1
+        return Outcome(True, f"{_genitive(part.name)} begäran {asked.said} visas i panelen.")
+
     def remote_reply(
         self, request_id: int, approved: bool, by: str, reason: str | None = None
     ) -> Outcome:
@@ -2501,6 +2532,7 @@ class Interlocking:
         for part, position in self.positions.items():
             if field_.ordered_switches.get(part) != position:
                 field_.ordered_switches[part] = position
+                field_.laid.add(part)
                 orders.append(Order(ObjectKind.SWITCH, part, position=position))
         for name, aspect in self._aspects().items():
             if field_.ordered_signals.get(name) != aspect:
@@ -2590,12 +2622,49 @@ class Interlocking:
             said.append(
                 f"Vägen {route.name} står i stopp: {route.held}. Lägg den på nytt eller lös ut den."
             )
-        if not said and not due:
+        known = set(self.field.faults)
+        said += self._find_faults(now)
+        if not said and not due and known == set(self.field.faults):
             return Outcome(True, "")
         self.revision += 1
         for line in said:
             self._log(line)
         return Outcome(True, " ".join(said), None, (*up, *self._exit_reports(before)))
+
+    def _find_faults(self, now: datetime) -> list[str]:
+        """SD15: a switch or a signal that has shown something else than TKL ordered for the
+        time a route waits for its switches. What a held route already says is not said twice,
+        and a switch in a locally released area is the module's to lay."""
+        assert self.field is not None
+        found = self.field
+        theirs = {p for f in self._active(LOCAL) for p in f.switches}
+        theirs |= {p for r in self.routes if r.held for p in r.locked_parts()}
+        odd: dict[tuple[ObjectKind, str], str] = {}
+        for part in found.laid - theirs:
+            wanted, reported = self.positions.get(part), found.switches.get(part)
+            if wanted is None or reported == wanted:
+                continue
+            told = "inget läge" if reported is None else sign(reported)
+            odd[ObjectKind.SWITCH, part] = (
+                f"Växel {part} rapporterar {told}, men ska ligga i {sign(wanted)}."
+            )
+        for name, shows in found.signals.items():
+            ordered = found.ordered_signals.get(name)
+            if shows is None or ordered is None:
+                continue
+            if (shows == TklAspect.STOP) != (ordered == TklAspect.STOP):
+                odd[ObjectKind.SIGNAL, name] = (
+                    f"Signal {name} visar {SHOWS[shows]}, men ska visa {SHOWS[ordered]}."
+                )
+        found.odd = {key: found.odd.get(key, now) for key in odd}
+        faults = {
+            (kind, name): TklFault(kind=kind, name=name, text=odd[kind, name], since=since)
+            for (kind, name), since in found.odd.items()
+            if (now - since).total_seconds() >= FEEDBACK_SECONDS
+        }
+        said = [f.text for key, f in faults.items() if key not in found.faults]
+        found.faults = faults
+        return said
 
     def _switch_reported(self, part: str, position: Position | None) -> tuple[bool, list[str]]:
         assert self.field is not None
@@ -3179,6 +3248,7 @@ class Interlocking:
                     route=r.route,
                     asked=r.asked,
                     answered=r.answered,
+                    shown=r.shown,
                 )
                 for r in state.requests
             ],
@@ -3336,7 +3406,17 @@ class Interlocking:
                 return
             outs = plant.parts[kept_part.id].routes_out
             requests = [
-                _Request(r.id, r.part, r.route_out, r.said, r.state, r.asked, r.route, r.answered)
+                _Request(
+                    r.id,
+                    r.part,
+                    r.route_out,
+                    r.said,
+                    r.state,
+                    r.asked,
+                    r.route,
+                    r.answered,
+                    r.shown,
+                )
                 for r in kept_part.requests
                 if r.route_out in outs and (r.state == WAITING or r.id in held)
             ]
@@ -3373,6 +3453,14 @@ class Interlocking:
                     and plant.sections[n].drop > 0
                     and kept.sections.get(n) is not False
                 },
+                laid={
+                    p
+                    for p, at in kept.switches.items()
+                    if at is not None and at == kept.ordered_switches.get(p)
+                }
+                | {f.name for f in kept.faults if f.kind == ObjectKind.SWITCH},
+                odd={(f.kind, f.name): f.since for f in kept.faults},
+                faults={(f.kind, f.name): f for f in kept.faults},
             )
 
     def _stale(self, saved: TklInterlocking) -> None:

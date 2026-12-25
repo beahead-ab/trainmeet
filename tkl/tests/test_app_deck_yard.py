@@ -80,6 +80,38 @@ def test_the_deck_on_the_parts_screen_opens_in_its_role(client: TestClient) -> N
     assert DeckMode.YARD not in station.modes, "the tågklarerare's deck has no Bangård"
 
 
+def test_the_stations_alarm_key_answers_the_shunter(client: TestClient) -> None:
+    """SD15, SD16, TKL59: what the shunter's deck asks for waits on the station's alarm key. Visa
+    marks it for every panel, Godkänn lays it, and a ring is answered with a press."""
+    shunter = view(client.post(D + "/del-1", json={"model": "15", "role": PART}))
+    view(client.post(D + "/skarm-1", json={"model": "15"}))
+
+    def alarm() -> int:
+        found = view(client.get(D + "/skarm-1"))
+        return next(i for i, f in enumerate(found.keys) if f.type == "alarm")
+
+    def request() -> Any:
+        state = TklInterlocking.model_validate(client.get(API + "/stallverk").json())
+        return state.parts[0].requests[0]
+
+    out = next(i for i, f in enumerate(shunter.keys) if f.type == "request")
+    view(client.post(D + "/del-1/press", json={"key": out}))
+    opened = view(client.post(D + "/skarm-1/press", json={"key": alarm()}))
+    assert [f.text for f in opened.keys[1:4]] == ["Godkänn", "Neka", "Visa"]
+    assert request().shown is None
+    view(client.post(D + "/skarm-1/press", json={"key": 3}))
+    assert request().shown is not None and request().state.value == "waiting"
+    done = view(client.post(D + "/skarm-1/press", json={"key": 1}))
+    assert done.accepted, done.message
+    assert request().state.value == "approved"
+    ring = next(i for i, f in enumerate(shunter.keys) if f.text == "Ring")
+    view(client.post(D + "/del-1/press", json={"key": ring}))
+    answered = view(client.post(D + "/skarm-1/press", json={"key": alarm()}))
+    assert answered.accepted, answered.message
+    state = TklInterlocking.model_validate(client.get(API + "/stallverk").json())
+    assert state.parts[0].rings is None
+
+
 def test_the_role_is_set_in_studio_deck(client: TestClient) -> None:
     """Studio, Deck: Roll, the tågklarerare or a part; the deck opens again in it, and never
     reaches the other role's modes."""
