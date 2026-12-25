@@ -434,6 +434,7 @@ export const en = {
   " · sett {when}": " · seen {when}",
   Senast: "Last time",
   "En träff pågår. Uppdatera när klockan står still och träffen är slut.": "A meet is running. Update when the clock is stopped and the meet is over.",
+  "Träffen pågår till och med {day}. Uppdatera när den är slut.": "The meet goes on until {day}. Update when it is over.",
   "Aldrig under en träff.": "Never during a meet.",
   "Uppdaterar …": "Updating …",
   "Uppdatera nu": "Update now",
