@@ -448,7 +448,7 @@ function Tagtabell({now, onLine}: {now: Now; onLine: boolean}) {
   const detected = new Set((now.detected ?? []).map((d) => d.section));
   return (
     <>
-      <h2>{onLine ? t("På linjen") : t("Tågen")}</h2>
+      <h2 id="nu-tag-rubrik">{onLine ? t("På linjen") : t("Tågen")}</h2>
       {!onLine && <Chips label={t("Visa")}>
         <Chip label={t("Alla")} pressed={filter === "all"} onClick={() => setFilter("all")} count={now.legs.length} />
         {(Object.entries(STATES) as [Leg["state"], string][]).map(([state, label]) => (
@@ -456,26 +456,27 @@ function Tagtabell({now, onLine}: {now: Now; onLine: boolean}) {
         ))}
       </Chips>}
       {!legs.length && <p className="liten">{t("Inga tåg i det här läget.")}</p>}
-      <div className="ram">
-        <table className="tabell">
-          <thead>
-            <tr>
-              <th>{t("Tåg")}</th>
-              <th>{t("Sträcka")}</th>
-              <th>{t("Avgång")}</th>
-              <th>{t("Ankomst")}</th>
-              <th>{t("Läge")}</th>
-              <th>{t("Spår")}</th>
+      <div className="ram nu-taglista">
+        {/* Keep the table roles even when a narrow row uses a grid. */}
+        <table className="tabell" role="table" aria-labelledby="nu-tag-rubrik">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader" scope="col">{t("Tåg")}</th>
+              <th role="columnheader" scope="col">{t("Sträcka")}</th>
+              <th role="columnheader" scope="col">{t("Avgång")}</th>
+              <th role="columnheader" scope="col">{t("Ankomst")}</th>
+              <th role="columnheader" scope="col">{t("Läge")}</th>
+              <th role="columnheader" scope="col">{t("Spår")}</th>
             </tr>
           </thead>
-          <tbody id="legs">
+          <tbody id="legs" role="rowgroup">
             {legs.map((leg) => (
-              <tr key={leg.leg} className={leg.state === "arrived" ? "klar" : undefined}>
-                <td className="tag">
-                  {leg.train_number}
+              <tr key={leg.leg} role="row" className={leg.state === "arrived" ? "klar" : undefined}>
+                <td className="tag" role="cell">
+                  <span>{leg.train_number}</span>
                   {leg.paper && <span className="markt"> {t("efter pappret")}</span>}
                 </td>
-                <td>
+                <td role="cell" className="stracka">
                   {`${placeName(now, leg.from_place)} → ${placeName(now, leg.to_place)}`}
                   {detected.has(leg.section) && leg.state !== "arrived" && leg.state !== "planned" ? (
                     <span className="belagd" title={t("Belagd enligt detekteringen")}>
@@ -483,12 +484,21 @@ function Tagtabell({now, onLine}: {now: Now; onLine: boolean}) {
                     </span>
                   ) : null}
                 </td>
-                <td>{leg.departure ?? "–"}</td>
-                <td>{leg.arrival ?? "–"}</td>
-                <td>
+                <td role="cell" className="avgang">
+                  <span className="ledtext" aria-hidden="true">{t("Avgång")}</span>
+                  <span>{leg.departure ?? "–"}</span>
+                </td>
+                <td role="cell" className="ankomst">
+                  <span className="ledtext" aria-hidden="true">{t("Ankomst")}</span>
+                  <span>{leg.arrival ?? "–"}</span>
+                </td>
+                <td role="cell" className="lage">
                   <span className={`pill ${leg.state}`}>{STATES[leg.state]}</span>
                 </td>
-                <td>{leg.track ?? "–"}</td>
+                <td role="cell" className="spar">
+                  <span className="ledtext" aria-hidden="true">{t("Spår")}</span>
+                  <span>{leg.track ?? "–"}</span>
+                </td>
               </tr>
             ))}
           </tbody>
