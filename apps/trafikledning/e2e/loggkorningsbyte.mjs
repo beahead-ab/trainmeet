@@ -52,6 +52,36 @@ try {
   const live = tab => tab.locator(".log-status .live");
   const search = admin.getByRole("searchbox", {name:"Sök i loggen"});
 
+  // The log can arrive before the first Nu snapshot. A search already made
+  // in that journal belongs to it. A real restart must still clear it.
+  await restart();
+  await clock();
+  for (const change of [false, true]) {
+    const first = Promise.withResolvers();
+    const endpoint = "**" + api + "/now";
+    await admin.route(endpoint, async route => { await first.promise; await route.continue(); });
+    try {
+      await admin.goto("/drift/logg", { waitUntil: "domcontentloaded" });
+      await live(admin).waitFor();
+      await search.fill("Klockan");
+      await admin.locator("#log tr:not(:has(.tom))").nth(1).waitFor();
+      if (!change) await picture(admin, "tidig-sokning");
+      if (change) await restart();
+      first.resolve();
+      await admin.locator("#clock").filter({hasText: "06:00"}).waitFor();
+      await picture(admin, change ? "annan-korning" : "samma-korning");
+      assert.equal(await search.inputValue(), change ? "" : "Klockan", "Sökningen ska följa körningen i Logg.");
+      if (!change) {
+        assert.ok(await search.evaluate(field => field === document.activeElement));
+        await live(admin).waitFor();
+        await admin.locator("#log tr:not(:has(.tom))").nth(1).waitFor();
+      }
+    } finally {
+      first.resolve();
+      await admin.unroute(endpoint);
+    }
+  }
+
   // Keep the log requests waiting. Nu already knows about the new run.
   await restart();
   await clock();

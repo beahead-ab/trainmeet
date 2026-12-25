@@ -1,6 +1,6 @@
 // Planeringens API (PLAN-37), with the types generated from the contracts
 // (contracts/planning.py). Everyone may look; what changes something needs the login.
-import { call, Problem, type MeetSummary } from "@trainmeet/hubben";
+import { call, hub, Problem, type MeetSummary } from "@trainmeet/hubben";
 import type { components } from "../../../contracts/types";
 
 type Schemas = components["schemas"];
@@ -59,12 +59,15 @@ async function fileCall<T>(url: string, file: File | null, failed: string): Prom
   return answer as T;
 }
 
+function hasIdentity(meet: { id: string; name: string }) {
+  return typeof meet?.id === "string" && !!meet.id.trim() && typeof meet.name === "string" && !!meet.name.trim();
+}
+
 // A response can end after the HTTP headers, even with status 200 or 201.
 // Do not replace an open plan or confirm a write without its actual result.
 async function checkedDraft(id: string | null, answer: Promise<Draft>): Promise<Draft> {
   const draft = await answer;
-  if (typeof draft?.meet?.id !== "string" || !draft.meet.id || (id !== null && draft.meet.id !== id) ||
-    typeof draft.meet.name !== "string" || !draft.meet.name.trim() ||
+  if (!hasIdentity(draft?.meet) || (id !== null && draft.meet.id !== id) ||
     !Number.isSafeInteger(draft.revision) || (draft.revision ?? -1) < 0) {
     throw new Problem("Hubben skickade ett ofullständigt utkast. Läs in det igen innan du gör fler ändringar.", 502);
   }
@@ -91,6 +94,49 @@ async function confirmedVersion(id: string, answer: Promise<Version>, withdrawal
   return version;
 }
 
+function named(value: unknown): value is string {
+  return typeof value === "string" && value.trim() !== "";
+}
+
+function count(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
+function comparison(answer: ImportPreview, fromCad = false): ImportPreview {
+  const { source, report, review, cad } = answer ?? {};
+  // Older hubs have no review. We can still show the report read-only.
+  if (!named(source?.id) || !named(source.kind) || report?.source !== source.id ||
+    !count(report.level) || report.level < 1 || report.level > 4 || typeof answer.first !== "boolean" ||
+    (review != null && (!count(review.revision) || !named(review.fingerprint) || !/^[0-9a-f]{64}$/.test(review.fingerprint))) ||
+    (fromCad && (source.kind !== "cad_assembly" || !cad || !named(cad.name) || !count(cad.revision) ||
+      !cad.revision || !Array.isArray(cad.modules)))) {
+    throw new Problem("Hubben skickade en ofullständig jämförelse. Läs in underlaget igen.", 502);
+  }
+  return answer;
+}
+
+// A quote and its headers go together. In particular, saved counts distinct
+// pages, while rewrite and expired refer to page numbers in the original PDF.
+function transcription(answer: AiPages, headers: Headers, format: AiPages["format"], rewrite?: number[]): AiPages {
+  const quote = headers.get("X-TrainMeet-Quote");
+  if (!quote || headers.get("X-TrainMeet-Quote-For") !== format) {
+    throw new Problem("Hubben behöver uppdateras för att kunna bekräfta priset. Ingen avskrift beställdes.", 409);
+  }
+  const pageCount = headers.has("X-TrainMeet-Page-Count") ? Number(headers.get("X-TrainMeet-Page-Count")) : undefined;
+  const expired = headers.get("X-TrainMeet-Expired")?.split(",").map(Number);
+  const { filename, pages, saved, model, trainmeet_ai: offer } = answer ?? {};
+  const limit = 40; // integrationer.scanned.MAX_PAGES
+  if (!named(filename) || !count(pages) || pages < 1 || pages > limit || !count(saved) || saved > pages ||
+    (pageCount !== undefined && (!count(pageCount) || pageCount < pages || pageCount > limit)) ||
+    expired?.some(page => !count(page) || page < 1 || page > (pageCount ?? pages)) ||
+    (model != null && !named(model)) ||
+    (offer != null && (!count(offer.price) || !count(offer.available) || !named(offer.payer) ||
+      !named(offer.where) || (offer.own_ai != null && !named(offer.own_ai))))) {
+    throw new Problem("Prisbeskedet är ofullständigt. Kontrollera villkoren igen innan du väljer avskrift.", 502);
+  }
+  return { ...answer, format, quote, pageCount, expired, rewrite };
+}
+
 const MEETS = "/api/planering/1/meets";
 const meet = (id: string) => `${MEETS}/${encodeURIComponent(id)}`;
 export const originalUrl = (id: string, duty: string) => `${meet(id)}/duties/${encodeURIComponent(duty)}/original.pdf`;
@@ -98,10 +144,18 @@ export const originalUrl = (id: string, duty: string) => `${meet(id)}/duties/${e
 export const planning = {
   original: (id: string, duty: string, revision: number, file: File | null) =>
     checkedDraft(id, fileCall<Draft>(`${originalUrl(id, duty)}?revision=${revision}${file ? "" : "&remove=true"}`, file, "Originalet kunde inte sparas.")),
-  meets: () => call<MeetSummary[]>(MEETS),
+  meets: hub.meets,
   create: (fresh: NewMeet) => checkedDraft(null, call<Draft>(MEETS, fresh)),
   /** Ny träff for someone logged in with TrainMeet ID: the meets in ID they plan (ID10). */
-  idMeets: () => call<IdMeetChoice[]>("/api/planering/1/id-meets"),
+  idMeets: async () => {
+    const choices = await call<IdMeetChoice[]>("/api/planering/1/id-meets");
+    if (!Array.isArray(choices) || choices.some(choice => !hasIdentity(choice) ||
+      typeof choice.club_name !== "string" || typeof choice.starts_on !== "string" || typeof choice.ends_on !== "string" ||
+      (choice.hub_meet !== null && (typeof choice.hub_meet !== "string" || !choice.hub_meet)))) {
+      throw new Problem("Hubben skickade en ofullständig lista över träffarna i ID.", 502);
+    }
+    return choices;
+  },
   draft: (id: string, signal?: AbortSignal) => checkedDraft(id, call<Draft>(meet(id), undefined, {}, undefined, signal)),
   check: (id: string) => call<Check>(`${meet(id)}/check`),
   picture: (id: string) => call<TrackPicture>(`${meet(id)}/picture`),
@@ -163,7 +217,8 @@ export const planning = {
     checkedDraft(id, call<Draft>(`${meet(id)}/sources/${encodeURIComponent(source)}/apply`, review)),
   /** Anläggning från CAD (CAD-11): the planner's assemblies, and one read as a source. */
   cadAssemblies: (id: string) => call<CadAssemblies>(`${meet(id)}/cad`),
-  readCad: (id: string, assembly: string) => call<ImportPreview>(`${meet(id)}/cad/${encodeURIComponent(assembly)}`, {}),
+  readCad: async (id: string, assembly: string) =>
+    comparison(await call<ImportPreview>(`${meet(id)}/cad/${encodeURIComponent(assembly)}`, {}), true),
   /** The source file as it came, for the administrator. */
   sourceFile: (id: string, source: string) => `${meet(id)}/sources/${encodeURIComponent(source)}`,
   /** Lägg till underlag: the file's own bytes, its name in the address; nothing is put in yet. */
@@ -186,15 +241,9 @@ export const planning = {
     }
     if (response.status === 202) {
       const format = transcribe ?? quoteFor ?? "lists";
-      const marker = response.headers.get("X-TrainMeet-Quote");
-      if (!marker || response.headers.get("X-TrainMeet-Quote-For") !== format) {
-        throw new Problem("Hubben behöver uppdateras för att kunna bekräfta priset. Ingen avskrift beställdes.", 409);
-      }
-      const pageCount = Number(response.headers.get("X-TrainMeet-Page-Count")) || undefined;
-      const expired = response.headers.get("X-TrainMeet-Expired")?.split(",").map(Number);
-      return { pages: { ...(answer as AiPages), format, quote: marker, pageCount, expired, rewrite } };
+      return { pages: transcription(answer as AiPages, response.headers, format, rewrite) };
     }
-    return { preview: answer as ImportPreview };
+    return { preview: comparison(answer as ImportPreview) };
   },
 };
 

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { InstructionText } from "@trainmeet/hubben";
-import { planning, reviewConflict, type Draft, type InstructionLanguage, type PaperReadingPayer, type PaperReadingSettings } from "./api";
+import { planning, reviewWrite, type Draft, type InstructionLanguage, type PaperReadingPayer, type PaperReadingSettings } from "./api";
 import type { Duty, Package } from "./data";
 import { Originals } from "./Originals";
 
@@ -58,6 +58,11 @@ export const TEXT = {
     clear: "Använd det tomma fältet",
     text: "Instruktionerna som text",
     save: "Spara texten",
+    textLost: "Sparningen kunde inte bekräftas.",
+    textRejected: "Utkastet har ändrats. Ditt val sparades inte.",
+    textHere: "Samma text finns i utkastet.",
+    textEmpty: "Det finns ingen text på det här språket i utkastet.",
+    textLocal: "Din text skiljer sig från utkastet. Kontrollera den innan du sparar igen.",
     saved: "Instruktionerna är sparade i utkastet. De följer med nästa version.",
     pdf: "Instruktionerna som PDF",
     noPdf: "Ingen PDF är inlagd.",
@@ -66,8 +71,12 @@ export const TEXT = {
     remove: "Ta bort PDF:en",
     show: "Visa",
     readOnly: "Bara arrangören ändrar instruktionerna.",
+    oldCopy: "Du ser den gamla kopian. Spara undan egen text innan du laddar om.",
+    previous: "Tidigare fil",
     pdfSaved: "PDF:en är inlagd i utkastet.",
     pdfRemoved: "PDF:en är borttagen ur utkastet.",
+    pdfRejected: "Utkastet har ändrats. Ditt val sparades inte. Granska PDF:en i det nya utkastet.",
+    pdfUncertain: "Sparningen kunde inte bekräftas. Kontrollera om rätt PDF finns i utkastet innan du väljer igen.",
     size: (kilobytes: number) => `${kilobytes} kB`,
     paper: "När en förare fotar ett köruppdrag",
     paperNote: "Saknas tjänsten i planen kan Lokföraren läsa tidtabellen från förarens foton.",
@@ -118,6 +127,11 @@ export const TEXT = {
     clear: "Use the empty field",
     text: "The instructions as text",
     save: "Save the text",
+    textLost: "We could not confirm the save.",
+    textRejected: "The draft has changed. Your choice was not saved.",
+    textHere: "The same text is in the draft.",
+    textEmpty: "The draft has no text for this language.",
+    textLocal: "Your text differs from the draft. Check it before you save again.",
     saved: "The instructions are saved in the draft. They go with the next version.",
     pdf: "The instructions as PDF",
     noPdf: "No PDF is added.",
@@ -126,8 +140,12 @@ export const TEXT = {
     remove: "Remove the PDF",
     show: "Show",
     readOnly: "Only the organiser changes the instructions.",
+    oldCopy: "You are viewing the old copy. Keep a copy of your own text before reloading.",
+    previous: "Previous file",
     pdfSaved: "The PDF is added to the draft.",
     pdfRemoved: "The PDF is removed from the draft.",
+    pdfRejected: "The draft has changed. Your choice was not saved. Review the PDF in the new draft.",
+    pdfUncertain: "We could not confirm the save. Check whether the right PDF is in the draft before choosing again.",
     size: (kilobytes: number) => `${kilobytes} kB`,
     paper: "When a driver photographs a duty",
     paperNote: "If the plan lacks a duty, Lokföraren can read the timetable from the driver’s photos.",
@@ -171,6 +189,8 @@ export function byLevel(pkg: Package): [string, Duty[]][] {
 
 export type ForarnaProps = {
   onPending?: (pending: boolean) => void;
+  onUnavailable?: () => void;
+  stale?: boolean;
   admin: boolean;
   meet: string;
   draft: Draft | null;
@@ -226,7 +246,7 @@ function PayerChoice({ meet, admin, onFail, onTell, paperReading, text }: Pick<F
   return <PaperReading reading={{ ...reading, may_change: admin && reading.may_change }} busy={choosing} text={text} onChoose={(payer) => void choose(payer)} />;
 }
 
-export function ForarnaPage({ admin, onPending, meet, draft, language = "sv", onDraft, onTell, onFail, paperReading = null }: ForarnaProps) {
+export function ForarnaPage({ admin, onPending, onUnavailable, stale, meet, draft, language = "sv", onDraft, onTell, onFail, paperReading = null }: ForarnaProps) {
   const text: Text = TEXT[language];
   const pkg = draft?.package ?? null;
   const [lang, setLang] = useState<InstructionLanguage>("sv");
@@ -237,6 +257,16 @@ export function ForarnaPage({ admin, onPending, meet, draft, language = "sv", on
   const field = useRef<HTMLTextAreaElement>(null);
   const comparison = useRef<HTMLElement>(null);
   const focusReview = useRef<InstructionLanguage | null>(null);
+  const [textReview, setTextReview] = useState<{ draft: Draft; lang: InstructionLanguage; uncertain: boolean } | null>(null);
+  const textNotice = useRef<HTMLParagraphElement>(null);
+  const reviewingText = textReview && textReview.draft === draft && textReview.lang === lang;
+  const [pdfReview, setPdfReview] = useState<{ draft: Draft; uncertain: boolean } | null>(null);
+  const pdfNotice = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    if (!pdfReview || document.activeElement === field.current) return;
+    pdfNotice.current?.focus({ preventScroll: true });
+    pdfNotice.current?.scrollIntoView({ block: "center" });
+  }, [pdfReview]);
   const written = edits[lang]?.value ?? kept;
   const saved = languages.filter(key => pkg?.about?.[key]?.instructions?.trim());
   const pending = languages.filter(key => edits[key] !== undefined &&
@@ -261,8 +291,9 @@ export function ForarnaPage({ admin, onPending, meet, draft, language = "sv", on
   useLayoutEffect(() => {
     if (saving) return;
     if (focusReview.current === lang && document.activeElement !== field.current) {
-      comparison.current?.focus({ preventScroll: true });
-      comparison.current?.scrollIntoView({ block: "end" });
+      const target = comparison.current ?? textNotice.current;
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView({ block: comparison.current ? "end" : "center" });
     }
     focusReview.current = null;
   }, [saving, lang, conflict]);
@@ -277,6 +308,7 @@ export function ForarnaPage({ admin, onPending, meet, draft, language = "sv", on
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
   const edit = (value: string, base = edits[lang]?.base ?? kept) => {
+    if (reviewingText) setTextReview(null);
     const next = { ...edits, [lang]: { value, base } };
     if (value === kept && !saving) delete next[lang];
     setEdits(next);
@@ -292,6 +324,7 @@ export function ForarnaPage({ admin, onPending, meet, draft, language = "sv", on
     event.preventDefault();
     if (!admin || !draft || saving || conflict || written === kept) return;
     setSaving(true);
+    setTextReview(null);
     try {
       const next = await planning.change(meet, { revision: draft.revision ?? 0, changes: [{ instructions: "text", language: lang, text: written.trim() || null, pdf: null }] });
       onDraft(next);
@@ -306,34 +339,37 @@ export function ForarnaPage({ admin, onPending, meet, draft, language = "sv", on
       });
       onTell(text.saved, true);
     } catch (error) {
-      onFail(await reviewConflict(error, meet, fresh => {
-        focusReview.current = lang;
-        onDraft(fresh);
-      }));
+      const result = await reviewWrite(error, meet);
+      if (!result) return onFail(error);
+      onTell("");
+      if (!result.fresh) return onUnavailable?.();
+      focusReview.current = lang;
+      setTextReview({ draft: result.fresh, lang, uncertain: result.uncertain });
+      onDraft(result.fresh);
+      if (!result.uncertain) onFail(error);
     } finally {
       setSaving(false);
     }
   };
-  const upload = async (file: File | undefined) => {
-    if (!admin || !draft || !file || saving) return;
+  const savePdf = async (file: File | null) => {
+    if (!admin || !draft || saving || (!file && !pdf)) return;
     setSaving(true);
+    setPdfReview(null);
     try {
-      onDraft(await planning.instructionsPdf(meet, draft.revision ?? 0, file));
-      onTell(text.pdfSaved, true);
+      const revision = draft.revision ?? 0;
+      const next = file
+        ? await planning.instructionsPdf(meet, revision, file)
+        : await planning.change(meet, { revision, changes: [{ instructions: "pdf", language: "sv", text: null, pdf: null }] });
+      onDraft(next);
+      onTell(file ? text.pdfSaved : text.pdfRemoved, true);
     } catch (error) {
-      onFail(await reviewConflict(error, meet, onDraft));
-    } finally {
-      setSaving(false);
-    }
-  };
-  const remove = async () => {
-    if (!admin || !draft || saving) return;
-    setSaving(true);
-    try {
-      onDraft(await planning.change(meet, { revision: draft.revision ?? 0, changes: [{ instructions: "pdf", language: "sv", text: null, pdf: null }] }));
-      onTell(text.pdfRemoved, true);
-    } catch (error) {
-      onFail(await reviewConflict(error, meet, onDraft));
+      const result = await reviewWrite(error, meet);
+      if (!result) return onFail(error);
+      onTell("");
+      if (!result.fresh) return onUnavailable?.();
+      onDraft(result.fresh);
+      setPdfReview({ draft: result.fresh, uncertain: result.uncertain });
+      if (!result.uncertain) onFail(error);
     } finally {
       setSaving(false);
     }
@@ -359,14 +395,21 @@ export function ForarnaPage({ admin, onPending, meet, draft, language = "sv", on
           <div className="forarkolumner">
             <section id="forarna-instruktioner" className="kort" tabIndex={-1} aria-labelledby="instruktioner-rubrik">
               <h2 id="instruktioner-rubrik">{text.instructions}</h2>
-              <p className="liten">{admin ? text.instructionsNote : text.readOnly}</p>
+              <p className="liten">{stale ? text.oldCopy : admin ? text.instructionsNote : text.readOnly}</p>
               <h3>{text.pdf}</h3>
+              {pdfReview && pdfReview.draft === draft && (
+                <p id="pdf-review" ref={pdfNotice} tabIndex={-1} className="att-kolla" role="status">
+                  {pdfReview.uncertain ? text.pdfUncertain : text.pdfRejected}
+                </p>
+              )}
               <div className="instruktionsfil">
                 {pdf ? (
                   <p id="instruktioner-pdf">
-                    <a href={`/api/planering/1/meets/${encodeURIComponent(meet)}/attachments/${encodeURIComponent(pdf.id)}`} target="_blank" rel="noreferrer">
-                      {`${text.show} ${pdf.filename}`}
-                    </a>{" "}
+                    {stale ? `${text.previous} · ${pdf.filename}` : (
+                      <a href={`/api/planering/1/meets/${encodeURIComponent(meet)}/attachments/${encodeURIComponent(pdf.id)}`} target="_blank" rel="noreferrer">
+                        {`${text.show} ${pdf.filename}`}
+                      </a>
+                    )}{" "}
                     <span className="liten filstorlek">{text.size(Math.max(1, Math.round(pdf.size / 1024)))}</span>
                   </p>
                 ) : (
@@ -379,11 +422,11 @@ export function ForarnaPage({ admin, onPending, meet, draft, language = "sv", on
                       <input type="file" disabled={saving} accept="application/pdf,.pdf" className="osynlig" onChange={(event) => {
                         const file = event.target.files?.[0];
                         event.target.value = "";
-                        void upload(file);
+                        if (file) void savePdf(file);
                       }} />
                     </label>
                     {pdf && (
-                      <button type="button" className="fara" disabled={saving} onClick={() => void remove()}>
+                      <button type="button" className="fara" disabled={saving} onClick={() => void savePdf(null)}>
                         {text.remove}
                       </button>
                     )}
@@ -407,12 +450,19 @@ export function ForarnaPage({ admin, onPending, meet, draft, language = "sv", on
                   {review.length > 0 && <span className="granska-sprak">{text.review} · {review.map(key => text.languages[key]).join(", ")}</span>}
                   {!written.trim() && saved.some(key => key !== lang) && <span id="annat-sprak">{text.fallback}</span>}
                 </div>
+                {reviewingText && admin && !conflict && (
+                  <p id="text-review" ref={textNotice} className="att-kolla" role="status" tabIndex={-1}>
+                    <b>{text.languages[lang]}</b>{" · "}{textReview.uncertain ? text.textLost : text.textRejected}{" "}
+                    {written !== kept ? text.textLocal : kept ? text.textHere : text.textEmpty}
+                  </p>
+                )}
                 <label className="block">
                   {conflict ? `${text.mine} · ${text.languages[lang]}` : text.text}
                   <textarea ref={field} id="instruktioner-text" lang={lang} rows={conflict ? 3 : 12} placeholder={text.noText} maxLength={20000} value={written} readOnly={!admin} onChange={(event) => edit(event.target.value)} />
                 </label>
                 {conflict && admin && (
                   <section ref={comparison} id="jamfor-instruktioner" className="block" tabIndex={-1} aria-labelledby="jamfor-rubrik">
+                    {reviewingText && textReview.uncertain && <p role="status">{text.textLost}</p>}
                     <h3 id="jamfor-rubrik">{text.changed} · {text.languages[lang]}</h3>
                     {kept ? <div className="sparad-text" lang={lang} tabIndex={0}>{kept}</div> : <p>{text.removed}</p>}
                     <p>{text.compare}</p>
@@ -473,7 +523,7 @@ export function ForarnaPage({ admin, onPending, meet, draft, language = "sv", on
               {admin && draft && !!pkg.duties?.length && (
                 <Originals key={meet} meet={meet} revision={draft.revision ?? 0} language={language}
                   duties={pkg.duties.map(d => ({id:d.id, label:d.name + " · " + dutyFront(d, pkg), attached:!!d.original_sha256}))}
-                  saving={saving} setSaving={setSaving} onDraft={onDraft} onFail={onFail} onTell={onTell} />
+                  saving={saving} setSaving={setSaving} onUnavailable={onUnavailable} onDraft={onDraft} onFail={onFail} onTell={onTell} />
               )}
             </div>
           </div>

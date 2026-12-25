@@ -17,7 +17,6 @@ try {
   for (const width of [390, 320, 1440]) {
     screenWidth = width;
     const page = await browser.newPage({ viewport: { width, height: 844 }, colorScheme: width === 320 ? "dark" : "light" });
-    page.setDefaultTimeout(5000);
     const errors = [];
     page.on("pageerror", e => errors.push(e.message));
     page.on("console", e => { if (e.text().includes("ResizeObserver loop")) errors.push(e.text()); });
@@ -39,7 +38,10 @@ try {
       }
       if (path === "/api/drift/1/drivers/map") {
         if (!participant?.full) return route.fulfill({ status: 403, json: { detail: "No access" } });
-        const icons = [{ place: "nby", initials: "IA", fading: false, photo: null }];
+        const icons = [
+          { place: "nby", initials: "IA", fading: false, photo: null },
+          ...["BP", "EK", "LS"].map(initials => ({ place: "lvh", initials, fading: false, photo: null })),
+        ];
         return route.fulfill({ json: { revision: "revision-1", icons } });
       }
       if (path === "/api/drift/1/package") {
@@ -78,12 +80,23 @@ try {
     };
     await page.clock.install();
     await page.goto(server.resolvedUrls.local[0] + "apps/trafikledning/e2e/deltagare.html");
+    // The initial Vite transform is separate from the page responding to a user.
+    page.setDefaultTimeout(5000);
     await page.locator(".deltagare-bana").waitFor();
     await connect.waitFor();
     await page.evaluate(() => document.fonts.ready.then(() => true));
     const checkin = page.locator('.bana-svep [data-station="nby"] .forarikoner');
     await checkin.waitFor();
     assert.equal(await checkin.locator("text").textContent(), "IA");
+    const halt = page.locator(".bana-svep .hallplats .forarikoner");
+    assert.deepEqual(await halt.locator("text").allTextContents(), ["BP", "+2"]);
+    assert.ok(await halt.evaluate(group => {
+      const area = group.getBoundingClientRect();
+      return [...group.ownerSVGElement.querySelectorAll(".falt, .hallplats > text, .plats-namn")].every(el => {
+        const r = el.getBoundingClientRect();
+        return r.right <= area.left || r.left >= area.right || r.bottom <= area.top || r.top >= area.bottom;
+      });
+    }), "Ikonerna vid Furö ska lämna namn och tågfält fria");
     await shot("deltagare");
     const shortcut = page.locator("#snabb-anslut");
     const events = page.locator("#visa-handelser");
@@ -285,7 +298,31 @@ try {
       assert.equal(await advance(path), 200);
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       assert.deepEqual(reads, ["map", "photo", "map", "photo", "map"]);
+      // A stalled image must not consume every future attempt. Authorise a
+      // new photo through the next map, never from a cached list.
+      const other = photo.replace(/(ab)+$/, "cd".repeat(32));
+      let pictures = 0;
+      const image = "**" + other + "*";
       await page.unroute(repl);
+      await page.unroute(path);
+      await page.route(path, route => route.fulfill({ json: { revision: "revision-1",
+        icons: [{ place: "nby", initials: "IA", fading: false, photo: other }] } }));
+      await page.route(image, route => {
+        if (++pictures === 1) return;
+        return route.fulfill({ path: "apps/trafikledning/public/favicon.svg" });
+      });
+      const first = page.waitForRequest(image);
+      await advance(path);
+      await first;
+      await page.clock.fastForward(4100);
+      await checkin.locator("image").waitFor({ state: "detached" });
+      assert.equal(await checkin.locator("text").textContent(), "IA");
+      assert.equal(pictures, 1);
+      assert.equal(await advance(image), 200);
+      assert.equal(pictures, 2);
+      await advance(path);
+      assert.equal(pictures, 2);
+      await page.unroute(image);
       await page.unroute(path);
     }
     await page.evaluate(() => window.events(8, "sv"));
@@ -553,6 +590,7 @@ try {
     // A public map must not keep even the spoken check-in while the
     // participant request is still in flight (LF28, S8).
     assert.equal(await checkin.count(), 0);
+    assert.equal(await halt.count(), 0);
     assert.doesNotMatch(await pan.locator(".banoversikt").getAttribute("aria-label"), /Incheckade förare|Östby · IA/);
     await shot("utloggad");
     assert.ok(!(await text()).includes("provkod-fiktiv"), "Förra nätets uppgifter visas efter utloggning.");
@@ -633,11 +671,21 @@ try {
     await page.evaluate(() => window.dispatchEvent(new Event("online")));
     await share.click();
     await sheet.waitFor();
-    await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "onLine", { value: false, configurable: true });
+      window.dispatchEvent(new Event("offline"));
+    });
     await publicOnly.waitFor();
     await checkAccessFocus();
     assert.equal(await sheet.count(), 0);
-    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    assert.equal(await checkin.count(), 0);
+    // No online event. Only new answers from the local Pi may restore a marker.
+    const rejoined = page.waitForResponse("**/api/drift/1/drivers/map");
+    await page.clock.fastForward(6100);
+    assert.equal((await rejoined).status(), 200);
+    await checkin.waitFor();
+    assert.equal(await sheet.count(), 0);
+    await page.evaluate(() => { delete navigator.onLine; });
     await share.click();
     await sheet.waitFor();
 
@@ -647,7 +695,7 @@ try {
     delay = Promise.withResolvers();
     const fetching = page.waitForRequest("**/api/drift/1/package");
     await page.evaluate(() => window.visa("var", false));
-    await fetching;
+    const oldPackage = await fetching;
     assert.ok(!(await text()).includes("Östby"), "Gamla orter under nya träffen.");
     assert.equal(await sheet.count(), 0);
     assert.equal(await page.locator(".deltagare-bana").count(), 0);
@@ -656,9 +704,8 @@ try {
     firstPlace = "Gårdsjö";
     await page.evaluate(() => window.visa("var", false, "en", 2));
     await page.locator(".handelser").getByText(/Gårdsjö/).waitFor();
-    const arrived = page.waitForResponse("**/api/drift/1/package");
     previous.resolve();
-    await (await arrived).finished();
+    assert.equal(await oldPackage.response(), null, "Hämtningen av den gamla banan ska vara avbruten");
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     assert.doesNotMatch(await text(), /Slättby|Östby/);
     assert.match(await page.locator(".deltagare-bana").innerText(), /Gårdsjö/);
@@ -696,6 +743,32 @@ try {
     firstPlace = "Alvik";
     await page.evaluate(() => window.visa("var", false, "sv", 5));
     await page.locator(".handelser").getByText(/Alvik/).waitFor();
+    if (width === 390) {
+      // The clock keeps running while the request for the track layout hangs.
+      // Retry the GET without a reload. A late old answer cannot replace it.
+      const path = "**/api/drift/1/package";
+      firstPlace = "Före avbrottet";
+      revision = "revision-6";
+      delay = Promise.withResolvers();
+      const blocked = delay;
+      const sent = page.waitForRequest(path);
+      await page.evaluate(() => window.visa("var", false, "sv", 6));
+      await sent;
+      await page.clock.fastForward(8100);
+      await page.getByText(/gick inte att hämta banan/).waitFor();
+      assert.equal(await pan.count(), 0);
+      assert.match(await text(), /14:32/);
+      firstPlace = "Lekby";
+      delay = null;
+      await page.clock.fastForward(11000);
+      await page.locator(".handelser").getByText(/Lekby/).waitFor();
+      blocked.resolve();
+      await page.clock.fastForward(11000);
+      await pan.waitFor();
+      assert.doesNotMatch(await text(), /Före avbrottet|Alvik/);
+      firstPlace = "Alvik";
+      revision = "revision-5";
+    }
     await page.evaluate(() => window.visa(null, false));
     await page.locator("#deltagare-ingen").waitFor();
     assert.equal(await page.locator(".deltagare-bana, .handelser").count(), 0);
@@ -732,6 +805,28 @@ try {
       await findTrain.press("Enter");
       await visibleHeight();
       assert.ok(await onScreen("8042"), "Tåg 8042 vid Torp ska synas efter ett tryck");
+      // H49. Either edge can cut 8042 into a different, plausible number.
+      // Keep the occupied field and the text alternative through the swipe.
+      const moving = pan.locator(".strecka .tagnummer").filter({ hasText: "8042" });
+      await moving.waitFor();
+      const position = await pan.evaluate(el => el.scrollLeft);
+      for (const right of [false, true]) {
+        await moving.evaluate((el, right) => {
+          const area = el.closest(".bana-svep");
+          const b = area.getBoundingClientRect(), r = el.getBoundingClientRect();
+          area.scrollLeft += (r.left + r.right) / 2 - (right ? b.right : b.left);
+        }, right);
+        await moving.waitFor({ state: "hidden" });
+        assert.ok(await moving.evaluate((el, right) => {
+          const area = el.closest(".bana-svep");
+          const b = area.getBoundingClientRect(), r = el.getBoundingClientRect();
+          const edge = right ? b.right : b.left;
+          return r.left < edge && r.right > edge && el.previousElementSibling.matches("rect.belagt") &&
+            area.querySelector("desc").textContent.includes("Tåg 8042");
+        }, right), "8042 should never show just a few digits");
+        await pan.evaluate((el, left) => { el.scrollLeft = left; }, position);
+        await moving.waitFor();
+      }
       if (width === 390) {
         const east = pan.locator(".driftplats").filter({ hasText: "Östby" }).locator(".ruta");
         assert.ok(await east.evaluate(el => el.getBoundingClientRect().right <= el.closest(".bana-svep").getBoundingClientRect().right),
@@ -784,6 +879,17 @@ try {
     }
     if (width <= 390) {
       const publicMap = options => page.evaluate(([visitor, options]) => window.bildprov(visitor, options), [outside, options]);
+      // A time to the right of track 3 must not widen the target or leave
+      // part of Östby outside the phone when the user asks for 6131.
+      await publicMap({ language: "en", stabling: "14:35" });
+      await page.locator("#deltagare-tal button").press("Enter");
+      await page.getByRole("button", { name: /Östby.*6131/ }).press("Space");
+      assert.ok(await pan.locator('[data-station="o"] .ruta').evaluate(node => {
+        const area = node.closest(".bana-svep");
+        const view = area.getBoundingClientRect(), box = node.getBoundingClientRect();
+        return document.activeElement === area && box.left >= view.left && box.right <= view.right;
+      }), "Östby should fit in the viewport");
+      assert.match(await pan.locator("desc").textContent(), /Stabling 14:35/);
       const two = { language: "en", branch: true };
       await publicMap(two);
       const choose = page.getByRole("button", { name: /Choose train/ });
@@ -1030,6 +1136,45 @@ try {
     assert.ok(await night.locator("th").evaluate(el => el.clientWidth > 90), "Läsbart stationsnamn");
     assert.ok(await fits());
     await page.evaluate(() => document.documentElement.style.fontSize = "");
+    if (width === 1440) {
+      // S8 and H49. The whole layout should fit on a desk outside the meet too.
+      await page.setViewportSize({ width, height: 920 });
+      await page.evaluate(person => window.longLine(person), outside);
+      const board = page.locator(".deltagare-bana");
+      await board.locator('[data-station="p15"]').waitFor();
+      const wholeLine = () => board.locator(".driftplats").evaluateAll(nodes =>
+        nodes.length === 16 && nodes.every(n => {
+          const box = n.getBoundingClientRect();
+          return box.left >= 0 && box.right <= innerWidth;
+        }));
+      assert.ok(await wholeLine(), "All 16 places on the public landing page");
+      await page.evaluate(() => window.scrollTo(0, 0));
+      assert.match(await board.locator(":scope > .delade-spar").innerText(), /6131[\s\S]*6132/);
+      assert.ok(await board.locator("#deltagare-tal").evaluate(el =>
+        el.getBoundingClientRect().bottom + scrollY <= innerHeight), "Shared track and train counts in view");
+      assert.equal(await board.locator(".strecka .tagnummer").count(), 8);
+      assert.equal(await board.locator(".forarikoner").count(), 0);
+      assert.doesNotMatch(await text(), /Provnät|provkod-fiktiv/);
+      await board.locator("#deltagare-tal button").press("Enter");
+      await board.getByRole("button", { name: /Station 16.*6131/ }).press("Space");
+      const siding = board.locator('[data-station="p15"] .ruta');
+      assert.ok(await siding.evaluate(el => {
+        const area = el.closest(".bana-svep"), view = area.getBoundingClientRect(), box = el.getBoundingClientRect();
+        return document.activeElement === area && area.scrollWidth > area.clientWidth && area.scrollLeft > 0
+          && box.left >= view.left && box.right <= view.right;
+      }), "Train 6131 opens its station at full size");
+      await board.getByRole("button", { name: "Avsluta närbild" }).press("Enter");
+      await board.getByRole("button", { name: "Förstora spåren" }).waitFor();
+      assert.ok(await wholeLine());
+      await page.evaluate(person => window.longLine(person, "en"), outside);
+      await board.getByRole("button", { name: "Enlarge tracks" }).press("Enter");
+      await board.getByRole("button", { name: "Exit close-up" }).press("Enter");
+      assert.ok(await wholeLine());
+      await page.setViewportSize({ width: 390, height: 844 });
+      await board.getByRole("button", { name: "Enlarge tracks" }).waitFor({ state: "detached" });
+      await board.locator(".bana-hoger button").first().waitFor();
+      assert.ok(await fits());
+    }
     assert.deepEqual(errors, []);
     assert.deepEqual(writes, []);
     console.log(width, "Dela, Anslut, utloggning, 503, återanslutning, banbyte, sen version, tom vy, tåg på banan och tidtabell OK");

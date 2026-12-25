@@ -961,6 +961,39 @@ main.deltagare {
 }
 .paminnelse strong { color: #f5b925; }
 .paminnelse button { max-width: 100%; }
+#leader:not(.varning) {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  padding-block: 12px;
+}
+#leader:not(.varning) :is(h2, p) { margin: 0; overflow-wrap: anywhere; }
+#leader:not(.varning) p { flex: 1 1 28rem; color: var(--tm-mute); }
+.bana-svep.hela-linjen .banoversikt { height: 100%; }
+.banrubrik .forstora-spar {
+  margin-left: auto;
+  padding: 6px 12px;
+  background: var(--tm-bg);
+  color: var(--tm-blue-text);
+  border: 1px solid var(--tm-line);
+  border-radius: 9px;
+  font-size: 0.9375rem;
+}
+.banrubrik .forstora-spar + .oppna-bana { margin-left: 0; }
+.nu-bana .bantecken {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--tm-line);
+  color: var(--tm-mute);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+.nu-bana .bantecken > span:first-child { flex: 1 1 29rem; }
 .nu-bana .strecka:focus, #cases li:focus {
   outline: 3px solid var(--tm-focus);
   outline-offset: 3px;
@@ -1155,6 +1188,7 @@ html:has(.stor-bana[open]) { overflow: hidden; }
   height: auto;
 }
 @media (prefers-color-scheme: light) {
+  body:not(.kontrollrummet) .nu-bana .bantecken,
   body:not(.kontrollrummet) :is(.bana-svep, .stor-karta) .banoversikt {
     --bana-bg: var(--tm-panel);
     --bana-ruta: var(--tm-bg);

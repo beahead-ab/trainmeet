@@ -385,6 +385,7 @@ main.planering :is(#add-source, #fjarromraden button) {
 }
 .kalla.station { color: #6532a7; background: #f3effa; border-color: transparent; }
 #data #source-review { margin: 12px; }
+#source-review:focus, #unverified:focus, #create-review:focus { outline: 3px solid var(--tm-focus); outline-offset: 2px; }
 .chiprad { display: flex; gap: 12px; align-items: center; padding: 16px 20px;
   border-bottom: 1px solid var(--tm-line); }
 .chiprad .chips { display: flex; gap: 8px; flex-wrap: wrap; flex: 1; }
@@ -634,8 +635,9 @@ html:has(.lada[open]) { overflow: hidden; }
 .lada-innehall { padding: 18px 22px; overflow-y: auto; overscroll-behavior: contain; flex: 1; }
 .lada-panel summary, main.planering .lada-panel button { min-height: 44px; max-width: 100%; white-space: normal; }
 main.planering .lada-panel .ikon { min-width: 44px; }
-.lada-panel :is(button, summary, #filval):focus-visible, .slapp:focus-within {
+.lada-panel :is(button, summary, #filval, #drawer-problem):focus-visible, .slapp:focus-within {
   outline: 3px solid var(--tm-focus); outline-offset: 2px; }
+#drawer-problem { scroll-margin-block: 8px; }
 .lada-panel .filformat { margin-top: 12px; }
 .filformat summary { cursor: pointer; color: var(--tm-blue-text); font-weight: 600; padding-block: 11px; }
 .filformat p { margin: 0 0 8px; }
@@ -1370,7 +1372,8 @@ main.planering:has(.forarkolumner) { max-width: 1920px; padding-top: 16px; }
 #forarna-original input, #forarna-original select { box-sizing: border-box; width: 100%; min-width: 0; min-height: 44px; }
 #forarna-original .original-sidor { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 #forarna-original .rad { flex-wrap: wrap; }
-#original-review { margin: 12px 0; }
+#original-review, #pdf-review, #text-review { margin: 12px 0; }
+#original-review:focus, #pdf-review:focus, #text-review:focus { outline: 2px solid var(--tm-focus); outline-offset: 2px; }
 #forarna-original .original-val { overflow-wrap: anywhere; }
 #forarna-instruktioner > h3 { margin: 22px 0 8px; color: #595954; font-size: 15px; }
 .instruktionsfil { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap;

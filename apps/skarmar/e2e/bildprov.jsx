@@ -21,8 +21,13 @@ window.showClock = ({ view = "clock", running = true, reason, theme = "morkt", w
 };
 window.showClock({});
 
-window.showTraffic = (view, after = 0, { meet, running, silent = false, long = false, busy = false } = {}) => {
+window.showTraffic = (view, after = 0, { meet, running, silent = false, long = false, busy = false, stabling } = {}) => {
   const { pkg, now } = long ? longLine(busy) : grimslov();
+  if (stabling !== undefined) {
+    now.legs.find(leg => leg.train_number === "6131").terminus = {
+      arrived_at: "14:30", stabling_at: stabling, set_aside: false,
+    };
+  }
   if (meet !== undefined) now.name = pkg.meet.name = meet;
   if (running !== undefined) now.clock.running = running;
   const picture = { view, name: "Entrén", meet: now.name, traffic_day: now.traffic_day, clock: now.clock, now, package: "demo", share: null, leader_silent: silent };

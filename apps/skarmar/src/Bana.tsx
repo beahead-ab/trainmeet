@@ -1,4 +1,4 @@
-import { Banoversikt, useDriverIcons, BanaSvep, reminderMinutes, summary, trafficOf, type Leg, type Package as HubPackage, type Traffic } from "@trainmeet/hubben";
+import { Banoversikt, useDriverIcons, BanaSvep, Bantecken, reminderMinutes, summary, trafficOf, type Leg, type Package as HubPackage, type Traffic } from "@trainmeet/hubben";
 import { useNarrow } from "./useNarrow";
 import type { Package, ScreenPicture } from "./api";
 import { clockText, WaitingForPackage, type ClockReading } from "./Klocka";
@@ -118,14 +118,7 @@ export function BanaView(props: ClockReading & { pkg: Package | null }) {
             return `ankom ${leg.terminus?.arrived_at ?? leg.arrival ?? "–"}`;
           } },
       ]} />
-      <footer className="bana-fot">
-        <span>Utan detektering följer tågnumret knapparna: startspåret, sträckan vid avgång och målspåret vid ankomst.</span>
-        <span className="teckning klar">klart</span>
-        <span className="teckning belagt">belagt</span>
-        <span className="teckning begard">begärt</span>
-        <span className="teckning kommer">på väg hit</span>
-        <span className="teckning slutar">slutar här</span>
-      </footer>
+      <Bantecken />
     </section>
   );
 }

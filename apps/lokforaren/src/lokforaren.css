@@ -889,6 +889,22 @@ section > .lok-lista {
   fill: var(--tm-text);
   font-weight: 700;
 }
+.lok-incheckningar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  padding: 0;
+  margin: 10px 0 0;
+  list-style: none;
+}
+.lok-incheckningar li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.lok-incheckningar svg { flex: none; }
 .lok-topologi-forklaring {
   display: flex;
   flex-wrap: wrap;
