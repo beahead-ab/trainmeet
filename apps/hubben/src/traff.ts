@@ -3,7 +3,7 @@
 import type { Client, MeetSummary, Now, Weekday } from "./api";
 import { LANGUAGE, t } from "./i18n";
 
-export const WEEKDAYS: [Weekday, string][] = [
+export const weekdayLabels = (): [Weekday, string][] => [
   ["mon", t("Måndag")],
   ["tue", t("Tisdag")],
   ["wed", t("Onsdag")],
@@ -38,7 +38,7 @@ export const clockNote = (now: Now, language: "sv" | "en" = LANGUAGE) =>
 
 /** A day in a sentence: måndag, but Monday. */
 export const dayName = (day: Weekday) => {
-  const name = WEEKDAYS.find(([key]) => key === day)?.[1] ?? day;
+  const name = weekdayLabels().find(([key]) => key === day)?.[1] ?? day;
   return LANGUAGE === "sv" ? name.toLowerCase() : name;
 };
 
@@ -52,7 +52,7 @@ export const meetTitle = (now: Now) => {
 /** One meet the hub can run: a published version from Planering, or Provbanan (steg 4a). */
 export type MeetChoice = { value: string; meet: string; version: number; name: string; note: string; startDay?: Weekday };
 
-export const PROVBANAN: MeetChoice = { value: "provbanan:1", meet: "provbanan", version: 1, name: "Provbanan", note: t("för prov") };
+export const PROVBANAN: MeetChoice = { value: "provbanan:1", meet: "provbanan", version: 1, name: "Provbanan", get note() { return t("för prov"); } };
 
 export function meetChoices(meets: MeetSummary[]): MeetChoice[] {
   const choices: MeetChoice[] = [];

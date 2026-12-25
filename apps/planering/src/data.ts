@@ -27,13 +27,13 @@ export type Fact = NonNullable<Draft["facts"]>[number];
 export type Origin = Fact["origins"][number];
 export type Question = NonNullable<Draft["questions"]>[number];
 
-export const KINDS: Record<string, string> = { manned: t("Bemannad"), remote: t("Fjärrstyrd"), unmanned: t("Obemannad"), shadow_yard: t("Skuggbangård"), halt: t("Industri/hållplats") };
-export const KINDS_MANY: Record<string, string> = { manned: t("bemannade"), remote: t("fjärrstyrda"), unmanned: t("obemannade"), shadow_yard: t("skuggbangårdar"), halt: t("industrier/hållplatser") };
-export const CERTAINTY: Record<string, string> = { sure: t("säker"), likely: t("trolig"), unsure: t("osäker"), confirmed: t("bekräftad") };
-export const CONTENT: Record<string, string> = { passengers: t("Resande"), goods: t("Gods"), service: t("Tjänst") };
-export const MODES: Record<string, string> = { requested: t("Begärd"), direct: t("Direkt") };
-export const TRACKS: Record<string, string> = { single: t("Enkel"), double: t("Dubbel") };
-export const LEVELS: [number, string][] = [
+export const KINDS: Record<string, string> = { get manned() { return t("Bemannad"); }, get remote() { return t("Fjärrstyrd"); }, get unmanned() { return t("Obemannad"); }, get shadow_yard() { return t("Skuggbangård"); }, get halt() { return t("Industri/hållplats"); } };
+export const KINDS_MANY: Record<string, string> = { get manned() { return t("bemannade"); }, get remote() { return t("fjärrstyrda"); }, get unmanned() { return t("obemannade"); }, get shadow_yard() { return t("skuggbangårdar"); }, get halt() { return t("industrier/hållplatser"); } };
+export const CERTAINTY: Record<string, string> = { get sure() { return t("säker"); }, get likely() { return t("trolig"); }, get unsure() { return t("osäker"); }, get confirmed() { return t("bekräftad"); } };
+export const CONTENT: Record<string, string> = { get passengers() { return t("Resande"); }, get goods() { return t("Gods"); }, get service() { return t("Tjänst"); } };
+export const MODES: Record<string, string> = { get requested() { return t("Begärd"); }, get direct() { return t("Direkt"); } };
+export const TRACKS: Record<string, string> = { get single() { return t("Enkel"); }, get double() { return t("Dubbel"); } };
+export const levelLabels = (): [number, string][] => [
   [1, "ST"],
   [2, t("+ BILD")],
   [3, t("+ GRAF")],
@@ -43,7 +43,7 @@ export const LEVELS: [number, string][] = [
 export const SHOWN = 300;
 
 const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
-const DAY_NAMES = [t("Mån"), t("Tis"), t("Ons"), t("Tor"), t("Fre"), t("Lör"), t("Sön")];
+const dayNames = () => [t("Mån"), t("Tis"), t("Ons"), t("Tor"), t("Fre"), t("Lör"), t("Sön")];
 
 /** The English words whose Swedish is the same for one and for many. */
 const ONE: Record<string, string> = {
@@ -57,8 +57,8 @@ export function days(list: readonly string[]): string {
   if (list.length === 7) return t("Dagl");
   const indexes = list.map((day) => DAYS.indexOf(day));
   const run = indexes.every((value, i) => i === 0 || value === (indexes[i - 1] ?? -2) + 1);
-  if (run && indexes.length > 2) return `${DAY_NAMES[indexes[0] ?? 0]}–${DAY_NAMES[indexes[indexes.length - 1] ?? 0]}`;
-  return indexes.map((i) => DAY_NAMES[i]).join(", ");
+  if (run && indexes.length > 2) return `${dayNames()[indexes[0] ?? 0]}–${dayNames()[indexes[indexes.length - 1] ?? 0]}`;
+  return indexes.map((i) => dayNames()[i]).join(", ");
 }
 
 export const trainName = (train: Train) => [train.train_type, train.number].filter(Boolean).join(" ");
@@ -141,12 +141,12 @@ export class Facts {
 
 /** A filename cannot distinguish e.g. a JSON plan from a station or an assembly. */
 export const SOURCE_KINDS = {
-  planning_json: { tag: "JSON", name: t("Tellurians planeringsfil") },
-  station_lists: { tag: "ST", name: t("Stationslistor") },
-  track_picture: { tag: t("BILD"), name: t("Banbild") },
-  graph_picture: { tag: t("GRAF"), name: t("Graf") },
-  station_outside: { tag: "STN", name: t("Stationens utsida") },
-  cad_assembly: { tag: "CAD", name: t("Anläggning från CAD") },
+  planning_json: { tag: "JSON", get name() { return t("Tellurians planeringsfil"); } },
+  station_lists: { tag: "ST", get name() { return t("Stationslistor"); } },
+  track_picture: { get tag() { return t("BILD"); }, get name() { return t("Banbild"); } },
+  graph_picture: { get tag() { return t("GRAF"); }, get name() { return t("Graf"); } },
+  station_outside: { tag: "STN", get name() { return t("Stationens utsida"); } },
+  cad_assembly: { tag: "CAD", get name() { return t("Anläggning från CAD"); } },
 } satisfies Record<Source["kind"], { tag: string; name: string }>;
 
 export function sourceType(kind: Source["kind"]) {

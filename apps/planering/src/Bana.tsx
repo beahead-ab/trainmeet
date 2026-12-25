@@ -599,7 +599,7 @@ function Origins({ draft, facts, ref_ }: { draft: Draft; facts: Facts; ref_: str
 }
 
 /** What a field of a fact is about, as Varifrån says it. */
-const FIELDS: Record<string, string> = { length: t("längd"), modules: t("moduler"), phone: t("telefon"), tracks: t("spår"), station: "station" };
+const FIELDS: Record<string, string> = { get length() { return t("längd"); }, get modules() { return t("moduler"); }, get phone() { return t("telefon"); }, get tracks() { return t("spår"); }, station: "station" };
 
 type Save = (change: Changes["changes"][number] | Changes["changes"], text: string) => void;
 

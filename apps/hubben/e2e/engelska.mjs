@@ -92,6 +92,23 @@ try {
   };
   await walk(page, { ...ramen, ...planering }, PLANERING);
   await walk(page, { ...ramen, ...trafikledning }, TRAFIKLEDNING);
+  // Byt medan ett nytt hubbnamn skrivs. Inget ska skickas eller laddas om.
+  await page.goto("/installningar");
+  const hubName = page.locator("#hub-name");
+  await hubName.fill("Nytt namn 42");
+  const navigations = [];
+  const writes = [];
+  page.on("framenavigated", frame => navigations.push(frame.url()));
+  page.on("request", r => { if (r.method() !== "GET") writes.push(r.url()); });
+  for (const [button, lang, heading] of [["Svenska", "sv", "Namn och version"], ["English", "en", "Name and version"]]) {
+    await page.locator("#hubben").getByRole("button", { name: button }).click();
+    await page.getByRole("heading", { name: heading, exact: true }).waitFor();
+    assert.equal(await page.locator("html").getAttribute("lang"), lang);
+    assert.equal(await hubName.inputValue(), "Nytt namn 42");
+    assert.ok(await page.locator("#hub-rename").isEnabled());
+  }
+  assert.deepEqual(navigations, []);
+  assert.deepEqual(writes, []);
   // Den som inte är inloggad ser träffens sidor och vägen in.
   const guest = await browser.newContext({ baseURL, locale: "sv-SE" });
   await guest.addInitScript(ENGLISH);
@@ -110,6 +127,12 @@ try {
   await look(screen, skarmar, "/skarm", 1920);
   await screen.locator("#name").fill("TV");
   await screen.locator("#code").fill(code);
+  for (const [button, text] of [["Svenska", "Anslut skärmen"], ["English", "Connect the screen"]]) {
+    await screen.locator("#login").getByRole("button", { name: button }).click();
+    await screen.getByRole("heading", { name: text }).waitFor();
+    assert.equal(await screen.locator("#name").inputValue(), "TV");
+    assert.equal(await screen.locator("#code").inputValue(), code);
+  }
   await screen.locator("#login-form button").click();
   await screen.locator("#waiting").waitFor();
   await look(screen, skarmar, "/skarm väntar", 1920);

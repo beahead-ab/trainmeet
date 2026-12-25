@@ -6,7 +6,7 @@ import { t } from "./i18n";
 
 const kinds = ["section", "place"] as const;
 type Kind = typeof kinds[number];
-const titles = { section: t("Sträckor"), place: t("Driftplatser") };
+const titles = { get section() { return t("Sträckor"); }, get place() { return t("Driftplatser"); } };
 type Groups = Record<Kind, Array<{ id: string; name: string; note: string; uncertain: boolean }>>;
 
 function mapItems({ pkg, unsure }: MapProps): Groups {

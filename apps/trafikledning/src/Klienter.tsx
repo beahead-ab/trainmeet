@@ -3,7 +3,7 @@ import { SlappIn } from "./SlappIn";
 import { Fjarrstyrning, remoteStations, type StationAction } from "./Fjarrstyrning";
 import { useRef, useState } from "react";
 import type { Automation, Client, CoupleTrack, LetIn, Now } from "./api";
-import { APPROVAL, CLIENT_GROUPS, KINDS, LANGUAGES, SIDES, VIEWS, clientDetails, contactAge, lostContact, modeText, placeName, waits, wantedRows, type ClientGroup } from "./drift";
+import { APPROVAL, clientGroups, KINDS, LANGUAGES, SIDES, VIEWS, clientDetails, contactAge, lostContact, modeText, placeName, waits, wantedRows, type ClientGroup } from "./drift";
 import { Chip, Chips, LoginFirst, Select } from "./ui";
 import { t } from "./i18n";
 
@@ -25,7 +25,7 @@ export type ClientAction =
 
 type Question = NonNullable<Client["questions"]>[number];
 
-const SIDE_WORD: Record<string, string> = { left: t("vänster"), right: t("höger") };
+const SIDE_WORD: Record<string, string> = { get left() { return t("vänster"); }, get right() { return t("höger"); } };
 
 /** Hubben frågar om en utfart (H26, TRAFIK-05): stationen i TKL eller trafikledningen här
  * svarar, och det första svaret gäller. */
@@ -96,7 +96,7 @@ export function KlienterPage({ admin, now, clients, automation, onPlace, group: 
   const waiting = clients.filter(waits);
   const onlyRemote = waiting.length > 0 && waiting.every(client => client.kind === "remote");
   const other = clients.filter((client) => !waits(client));
-  const test = CLIENT_GROUPS.find(([key]) => key === group)?.[2] ?? (() => true);
+  const test = clientGroups().find(([key]) => key === group)?.[2] ?? (() => true);
   const shown = other.filter(test);
   const remote = now && remoteStations(now, clients, automation);
   // Keep the usual client list first if only neighbouring stations are involved.
@@ -145,7 +145,7 @@ export function KlienterPage({ admin, now, clients, automation, onPlace, group: 
       <div className="klientgrid">
         <section className="klientlista" aria-label={t("Övriga klienter")}>
           <Chips label={t("Visa")}>
-            {CLIENT_GROUPS.map(([key, label, matches]) => (
+            {clientGroups().map(([key, label, matches]) => (
               <Chip key={key} label={label} pressed={group === key} onClick={() => setGroup(key)} count={other.filter(matches).length} />
             ))}
           </Chips>

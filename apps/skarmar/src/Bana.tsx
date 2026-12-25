@@ -10,7 +10,7 @@ import { t } from "./i18n";
 
 type Now = NonNullable<ScreenPicture["now"]>;
 const SHOWN = 3;
-const DAYS: Record<string, string> = { mon: t("måndag"), tue: t("tisdag"), wed: t("onsdag"), thu: t("torsdag"), fri: t("fredag"), sat: t("lördag"), sun: t("söndag") };
+const DAYS: Record<string, string> = { get mon() { return t("måndag"); }, get tue() { return t("tisdag"); }, get wed() { return t("onsdag"); }, get thu() { return t("torsdag"); }, get fri() { return t("fredag"); }, get sat() { return t("lördag"); }, get sun() { return t("söndag"); } };
 
 type TrainList = { title: string; legs: Leg[]; line: (leg: Leg) => string; note: (leg: Leg) => string; state: string };
 
