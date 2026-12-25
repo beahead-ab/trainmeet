@@ -211,6 +211,30 @@ def test_a_reminder_counts_from_one_in_the_contract() -> None:
         )
 
 
+def test_the_16x2_box_is_unchanged_by_a_reminder(drift: Drift) -> None:
+    """DRIFT-33: the reminder goes to TKL, the app and Nu; the 16×2 box is unchanged."""
+    from drift.terminal import Box, Boxes
+
+    request(drift, at(0))
+    boxes = {
+        "nby": Box(client_id="box-nby", name="Box Norrby"),
+        "asn": Box(client_id="box-asn", name="Box Åsen"),
+    }
+
+    def lines(when: datetime) -> dict[str, list[str]]:
+        view = Boxes(drift, {box.client_id: box for box in boxes.values()}, epoch="e1", now=when)
+        for place, box in boxes.items():
+            view.assign(box, place)
+        view.catch_up()
+        return {place: list(view.frame(boxes[place])["lines"]) for place in boxes}
+
+    before = lines(at(180))
+    tick(drift, 180)
+    assert reminders(drift) == [1]
+    assert lines(at(180)) == before
+    assert all(len(row) == 16 for rows in before.values() for row in rows)
+
+
 def test_the_hubs_tick_reminds_also_with_the_automation_off(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
