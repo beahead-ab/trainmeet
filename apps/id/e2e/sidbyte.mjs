@@ -53,6 +53,7 @@ try {
     switch (resource) {
       case "session": return { account: method === "GET" ? kim : null, logout_url: null, owner: false, apps: method === "GET" ? ["hub", "catalog", "id"] : [] };
       case "invitations": return [];
+      case "account": return { clubs_removed: [{ id: A, name: "Klubb A" }], clubs_blocking: [] };
       case "tokens": return id === "shop" ? shop : id === "use" ? use : id === "purchases" ? { url: new URL("/tokens?kop=klart", origin).href } : balances;
       case "clubs":
         if (method === "POST") return club(A);
@@ -247,6 +248,16 @@ try {
   await visit("/agare");
   await main.getByText("85 % använt").waitFor();
   await picture("agarsidan");
+  // Ta bort mitt konto (KONTO-31): what goes in each app, and the button waits for the word.
+  await visit("/konto/ta-bort");
+  await main.getByText(/sin vagnpark och sina moduler: Klubb A\./).waitFor();
+  assert.deepEqual(await main.locator(".id-appruta .id-namn").allTextContents(),
+    ["TrainMeet ID", "TrainMeet Catalog", "TrainMeet CAD", "TrainMeet TKL", "TrainMeet Hub"]);
+  const gone = main.getByRole("button", { name: "Ta bort mitt konto" });
+  assert.ok(await gone.isDisabled());
+  await main.getByLabel("Skriv TA BORT för att bekräfta").fill("ta bort");
+  assert.ok(await gone.isEnabled());
+  await picture("ta-bort");
   members = [];
   // Dela en station (KONTO-36): from the person's roles to its page, and an invitation from there.
   things = [thing("station", "asn", "Stationen Åsen", "owner"), thing("module", A, "Modulen Kurvan", "editor")];

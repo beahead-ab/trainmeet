@@ -1,7 +1,8 @@
 """Provar inloggningen i TrainMeet ID från början till slut, som en webbläsare och Catalog gör.
 
     python -m id.prov_inloggning <ID> <mejlfil> <klienthemlighet> <Catalog> [--catalog]
-        [--id-app=<ID:s webbapp>] [--hub=<Hubben>] [--tkl=<TKL>] [--tkl-moln=<TKL i molnet>]
+        [--id-app=<ID:s webbapp>] [--cad=<CAD>] [--hub=<Hubben>] [--tkl=<TKL>]
+        [--tkl-moln=<TKL i molnet>]
 
 Skapa konto med namn och e-post, koden ur mejlet, sedan Catalogs utbyte av koden mot en token
 med verifierad e-post (KONTO-10, KONTO-27). Sedan en ny inloggning med samma e-post utan namn, och
@@ -19,7 +20,9 @@ Med --id-app körs ID:s API och webbapp på den adressen (#67): en klubb skapas,
 bjuds in med mejl och svarar ja, och klubben får en träff där medlemmen blir trafikledare
 (ID10). Med båda delas en vagnpark i ID och syns i Catalog (#49), och klubbens vagnpark provas:
 administratören gör ägarens saker, medlemmen tittar (CAT-51, C39). Sist hämtas uppgifterna som en
-fil och kontot tas bort i Catalog, Keycloak och ID (KONTO-31, CAT-193).
+fil och kontot tas bort i Catalog, Keycloak och ID (KONTO-31, CAT-193). Med --cad körs också CAD
+på den adressen med klienten cad: samma konto sparar en modul, som följer med i filen och är borta
+efteråt.
 
 Med --hub körs Hubben på den adressen med klienten hub (#78), och provet loggar in där som en
 webbläsare: genom ID med en kod till e-posten och tillbaka in i Hubben, som visar namnet men inte
@@ -896,7 +899,18 @@ def run_club_fleet(base: str, mails: Path, catalog: str, id_app: str) -> None:
     print("Klubbens vagnpark: medlemmen tittar: ok")
 
 
-def run_removal(base: str, mails: Path, catalog: str, id_app: str) -> None:
+MODULE = {
+    "name": "Provmodul",
+    "scale": "H0",
+    "shape": {"kind": "straight", "length": 900, "width": 500},
+    "gables": [
+        {"end": "A", "profile": None, "tracks": [250]},
+        {"end": "B", "profile": None, "tracks": [250]},
+    ],
+}
+
+
+def run_removal(base: str, mails: Path, catalog: str, id_app: str, cad: str | None = None) -> None:
     """KONTO-31, CAT-193, ID13: the file first, then the account goes in Catalog, Keycloak and
     ID, with the club the person was alone in. The same address later gets a new account."""
     address = f"prov-{secrets.token_hex(4)}@example.com"
@@ -913,6 +927,12 @@ def run_removal(base: str, mails: Path, catalog: str, id_app: str) -> None:
     check(isinstance(account, dict), "Inte inloggad i ID:s webbapp.")
     assert isinstance(account, dict)
     in_id.app.post("/api/id/1/clubs", json={"name": "Ensam klubb"})
+    in_cad = Browser(base, cad, "/api/cad/1/session") if cad else None
+    if in_cad:
+        in_cad.id.client.cookies = in_catalog.id.client.cookies
+        in_cad.open("/api/cad/1/id/login")
+        made = in_cad.app.post("/api/cad/1/modules", json=MODULE)
+        check(made.status_code == 201, f"Ingen modul i CAD: {made.status_code} {made.text[:200]}")
 
     file = in_id.app.get("/api/id/1/account/export")
     check(file.status_code == 200, f"Filen svarade {file.status_code}: {file.text[:200]}")
@@ -922,7 +942,10 @@ def run_removal(base: str, mails: Path, catalog: str, id_app: str) -> None:
         and [c["name"] for c in body["clubs"]] == ["Ensam klubb"],
         "Filen saknar Catalogs fordon eller klubben.",
     )
-    print("Ta bort kontot: filen med ID:s och Catalogs uppgifter: ok")
+    if in_cad:
+        names = [m["name"] for m in body["cad"]["modules"]]
+        check(names == [MODULE["name"]], f"Modulerna i filen: {names}")
+    print("Ta bort kontot: filen med ID:s, Catalogs och CAD:s uppgifter: ok")
 
     plan = in_id.app.get("/api/id/1/account/removal").json()
     check([c["name"] for c in plan["clubs_removed"]] == ["Ensam klubb"], f"Planen: {plan}")
@@ -935,12 +958,16 @@ def run_removal(base: str, mails: Path, catalog: str, id_app: str) -> None:
     new = again.session()["account"]
     check(isinstance(new, dict) and new.get("id") != account["id"], "Samma konto finns kvar.")
     check(again.app.get("/api/catalog/1/vehicles").json()["total"] == 0, "Fordonet finns kvar.")
+    if in_cad:
+        check(gone.json()["hub_removal_pending"] is False, "CAD har inte bekräftat.")
+        print("Ta bort kontot: CAD har bekräftat att modulerna är borta: ok")
     print("Ta bort kontot: borta i Catalog, Keycloak och ID, och adressen får ett nytt konto: ok")
 
 
 def main(argv: list[str]) -> int:
     through_catalog = "--catalog" in argv
     id_app = next((arg.split("=", 1)[1] for arg in argv if arg.startswith("--id-app=")), None)
+    cad = next((arg.split("=", 1)[1] for arg in argv if arg.startswith("--cad=")), None)
     hub = next((arg.split("=", 1)[1] for arg in argv if arg.startswith("--hub=")), None)
     tkl = next((arg.split("=", 1)[1] for arg in argv if arg.startswith("--tkl=")), None)
     moln = next((arg.split("=", 1)[1] for arg in argv if arg.startswith("--tkl-moln=")), None)
@@ -948,7 +975,7 @@ def main(argv: list[str]) -> int:
         arg
         for arg in argv
         if arg != "--catalog"
-        and not arg.startswith(("--id-app=", "--hub=", "--tkl=", "--tkl-moln="))
+        and not arg.startswith(("--id-app=", "--cad=", "--hub=", "--tkl=", "--tkl-moln="))
     ]
     if len(argv) != 5:
         print(__doc__)
@@ -963,7 +990,7 @@ def main(argv: list[str]) -> int:
         if id_app and through_catalog:
             run_sharing(argv[1], Path(argv[2]), argv[4], id_app)
             run_club_fleet(argv[1], Path(argv[2]), argv[4], id_app)
-            run_removal(argv[1], Path(argv[2]), argv[4], id_app)
+            run_removal(argv[1], Path(argv[2]), argv[4], id_app, cad)
         if hub:
             run_hub(argv[1], Path(argv[2]), hub)
         if hub and id_app:

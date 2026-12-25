@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import logging
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol
 from uuid import UUID
@@ -940,10 +941,15 @@ class Roles:
         return clubs, grants, sent, meets
 
     def remove_person(
-        self, person: UUID, email: str, clubs: list[UUID], targets: tuple[str, ...] = ()
+        self,
+        person: UUID,
+        email: str,
+        clubs: list[UUID],
+        targets: Sequence[tuple[UUID, str]] = (),
     ) -> None:
         """The person and what is theirs in ID, and the clubs that go with the account: their
-        meets and every role on them, their fleets' sharing and their invitations."""
+        meets and every role on them, their fleets' sharing and their invitations. targets:
+        who is to hear that which owner is gone, until they have acknowledged."""
         club_ids = [str(club) for club in clubs]
         with self.db.transaction() as conn:
             meets = [
@@ -970,11 +976,11 @@ class Roles:
                 (email, [*club_ids, *fleets, *meets]),
             )
             conn.execute("DELETE FROM club WHERE id::text = ANY(%s)", (club_ids,))
-            for target in targets:
+            for owner, target in targets:
                 conn.execute(
                     "INSERT INTO hub_removal (person, target) VALUES (%s, %s) "
                     "ON CONFLICT DO NOTHING",
-                    (person, target),
+                    (owner, target),
                 )
             conn.execute("DELETE FROM person WHERE id = %s", (person,))
 

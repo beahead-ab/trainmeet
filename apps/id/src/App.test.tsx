@@ -509,8 +509,12 @@ describe("removing the account (KONTO-31, ID7, ID13)", () => {
     const html = render({ route: { page: "remove" }, data: { removal: plan } });
     expect(html).toContain("Ta bort mitt konto");
     expect(html).toContain('href="/api/id/1/account/export" download=""');
-    expect(html).toContain("Klubbarna där du är ensam tas också bort, med sina träffar och sin vagnpark: Kims egen bana.");
-    expect(html).toContain("länkade förarprofiler med foton");
+    expect(html).toContain("Klubbarna där du är ensam tas också bort, med sina träffar, sin vagnpark och sina moduler: Kims egen bana.");
+    expect(html).toContain("dina uppgifter från TrainMeet ID, Catalog och CAD");
+    expect(html).toContain("dina stationer i TKL i molnet");
+    expect(html).toContain("Foton och ritningar på dina moduler hämtar du i CAD.");
+    expect(html).toContain("Dina moduler med foton och ritningar, och dina anläggningar.");
+    expect(html).toContain("Dina stationer i molnet, med alla versioner.");
     expect(html).toContain("Du loggas ut från anslutna Hubbar");
     expect(html).toContain("Trafikhändelser finns kvar i körloggen");
     expect(html).toContain("Skriv TA BORT för att bekräfta");

@@ -73,6 +73,7 @@ from uuid import UUID
 
 from pydantic import Field, StringConstraints, model_validator
 
+from contracts.cad import CadExport
 from contracts.catalog import CatalogExport
 from contracts.common import AppKey, Contract, Text
 from contracts.driver_card import DriverCard
@@ -193,7 +194,7 @@ class Session(Contract):
 
 
 class RemovedSession(Session):
-    """The account is gone. Any Hub still to acknowledge is retried by ID."""
+    """The account is gone. CAD and any Hub still to acknowledge are told again by ID."""
 
     hub_removal_pending: bool
 
@@ -593,14 +594,30 @@ class LinkedDriver(Contract):
     photo_base64: str | None = None
 
 
+class ExportedStation(Contract):
+    """A station the person has in the cloud (TKL18): its newest version, as TKL saved it."""
+
+    station_id: str
+    name: str
+    version: int = Field(ge=1, description="The newest version; the older ones are not here.")
+    saved_at: datetime
+    package: dict[str, object] = Field(
+        description="The station package (contracts/sync.py, StationPackage)."
+    )
+
+
 class HubExport(Contract):
     hub: str
     drivers: list[LinkedDriver]
+    stations: list[ExportedStation] = Field(
+        default_factory=list, description="Where the Hub keeps the stations of TKL in the cloud."
+    )
 
 
 class AccountExport(Contract):
     """Everything TrainMeet holds for the person, as one file before the account is removed
-    (KONTO-31, ID7): ID, Catalog and linked driver profiles on connected Hubs."""
+    (KONTO-31, ID7): ID, Catalog, CAD, and the stations and linked driver profiles on connected
+    Hubs."""
 
     made_at: datetime
     account: Account
@@ -612,6 +629,9 @@ class AccountExport(Contract):
     driver_profile: DriverCard | None = None
     catalog: CatalogExport | None = Field(
         default=None, description="Catalog's data, where Catalog runs beside ID."
+    )
+    cad: CadExport | None = Field(
+        default=None, description="The modules and assemblies, where CAD runs beside ID."
     )
     tokens: TokenBalance | None = Field(
         default=None, description="The person's own balance of TrainMeet tokens (#79)."
