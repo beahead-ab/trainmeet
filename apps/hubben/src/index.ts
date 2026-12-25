@@ -1,5 +1,5 @@
 export { call, runHeaders, cloudLoginAddress, connectPicture, idLoginAddress, DRIFT, hub, Problem, type AiService, type AiServiceChange, type Client, type CloudLink, type CloudLinkChange, type DriftEvent, type HubInfo, type Joining, type LetIn, type LoggedOut, type OneTimeCode, type MeetSummary, type Now, type StartMeet, type Version, type Weekday, type UpdateStatus, type MeetWifi, type MeetWifiChange, type ClockSource, type ClockSourceChange, type TellurianSettings, type TellurianChange, type TellurianLogEntry, type Participant, type WifiProfile, type WifiStatus } from "./api";
-export { DRIFT_TABS, LOGIN_FRAGMENT, planningTabs, Sidhuvud, type HeaderProps, type Menu } from "./Sidhuvud";
+export { DRIFT_TABS, LOGIN_FRAGMENT, LoadingMeets, planningTabs, Sidhuvud, type HeaderProps, type Menu } from "./Sidhuvud";
 export { askedChoice, clockNote, clockText, dayName, leaderSilent, meetChoices, meetTitle, PROVBANAN, runningChoice, waitingCount, waits, WEEKDAYS, type MeetChoice } from "./traff";
 export { instructionParts } from "./instruktioner";
 export { ClockLayers, handAngles, handRotation, type HandMotion } from "./ClockLayers";
@@ -8,7 +8,7 @@ export { useHub, type Hub } from "./useHub";
 export { callsOf, changeText, placeName, placesOf, sectionName, trainsOf, type DriftChange, type Package } from "./andringar";
 export { ShareCode } from "./ShareCode";
 export { Checkins, driverSummary, useDriverIcons, type DriverIcons } from "./DriverIcons";
-export { BanaSvep, DeladeSpar } from "./BanaSvep";
+export { BanaSvep, Bantecken, DeladeSpar } from "./BanaSvep";
 export { Banoversikt, lineStrip, type BanoversiktProps } from "./Banoversikt";
 export { between, drawing, gridOf, linksOf, minutesOf, plural, reminderMinutes, sectionLabel, summary, trafficOf, type Leg, type Link, type Traffic } from "./bana";
 export { callDays, clock, DAY, KIND, lines, lineSections, marksOf, minutes, onLine, runTimes, runs, runsBetween, times, trafficDays, WEEK, type Line, type Mark, type Point } from "./graf";

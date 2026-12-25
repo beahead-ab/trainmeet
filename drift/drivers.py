@@ -511,6 +511,26 @@ def _clearance(drift: Drift, call: Call) -> contract.RowClearance | None:
     )
 
 
+def _exit_signal(drift: Drift, call: Call) -> contract.RowExitSignal | None:
+    """Utfartssignalens besked for the departure from the call (LOK-08)."""
+    leg = drift.legs.get(call.id)
+    if leg is None or call.id in drift.arrived:
+        return None
+    chosen: events.ExitSignalSet | None = None
+    for (place, _exit_id), shown in drift.exit_signals.items():
+        if place != call.place or shown.section != leg.section.id:
+            continue
+        if shown.call is not None and shown.call != call.id:
+            continue
+        if shown.call == call.id:
+            chosen = shown
+            break
+        chosen = shown
+    if chosen is None:
+        return None
+    return contract.RowExitSignal(aspect=chosen.aspect, to_place=leg.arrival.place)
+
+
 def _reality(drift: Drift, call: Call, at: float, ahead: bool) -> contract.RowReality:
     """Drift's reality on a row (LOK-20): came, left, how late and late trains to meet."""
     coming = drift.by_arrival.get(call.id)
@@ -589,6 +609,7 @@ def korplan(drift: Drift, service: Service, now: datetime, revision: int) -> con
                     if settings.reality and call.id in drift.calls
                     else None,
                     clearance=_clearance(drift, call) if settings.clearances else None,
+                    exit_signal=_exit_signal(drift, call),
                 )
             )
     return contract.Korplan(
@@ -649,6 +670,7 @@ def _paper_korplan(
                 unreadable=row.unreadable,
                 real=_reality(drift, ours, at, True) if ours and settings.reality else None,
                 clearance=_clearance(drift, ours) if ours and settings.clearances else None,
+                exit_signal=_exit_signal(drift, ours) if ours else None,
             )
         )
     return contract.Korplan(

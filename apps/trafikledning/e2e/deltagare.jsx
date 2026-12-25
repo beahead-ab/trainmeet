@@ -7,7 +7,7 @@ import "@trainmeet/hubben/hubben.css";
 import "@trainmeet/hubben/bana.css";
 import "../src/trafikledning.css";
 import { DeltagarePage } from "../src/Deltagare";
-import { grimslov } from "../../skarmar/e2e/grimslov";
+import { grimslov, longLine } from "../../skarmar/e2e/grimslov";
 
 const root = createRoot(document.getElementById("root"));
 window.visa = (meet_id = "grimslov", access = true, language = "sv", version = 1, minute, run_key = "a", nowStatus = "ready", traffic_day = "sat") => {
@@ -32,11 +32,14 @@ window.visa = (meet_id = "grimslov", access = true, language = "sv", version = 1
 window.visa();
 
 // The same trains, time and input data as Översikt (images 11 and 12).
-window.bildprov = (participant, { language = "sv", nowStatus, run_key, version = 1, branch, double, missingSection, arrived, time } = {}) => {
+window.bildprov = (participant, { language = "sv", nowStatus, run_key, version = 1, branch, double, missingSection, arrived, time, stabling } = {}) => {
   const { now, pkg } = grimslov();
   Object.assign(now, { version, run_key });
   if (branch) Object.assign(now.legs.find(l => l.train_number === "5502"), { state: "on_the_way", departure: "14:29", arrival: "14:39" });
   if (double) Object.assign(now.legs.find(l => l.train_number === "177"), { state: "on_the_way", departure: "14:24", arrival: "14:34" });
+  if (stabling) now.legs.find(l => l.train_number === "6131").terminus = {
+    arrived_at: "14:30", stabling_at: stabling, set_aside: false,
+  };
   if (missingSection) now.legs.find(l => l.train_number === "177").section = "unknown";
   if (arrived) now.legs.find(l => l.train_number === "8042").state = "arrived";
   if (time) {
@@ -44,6 +47,15 @@ window.bildprov = (participant, { language = "sv", nowStatus, run_key, version =
     now.clock.seconds = Number(time.slice(0, 2)) * 3600 + Number(time.slice(3)) * 60;
   }
   root.render(<DeltagarePage now={now} nowStatus={nowStatus} elapsedMs={0} message="" language={language}
+    initial={{ participant, pkg }} accessKey={participant.full} onLogIn={() => {}} />);
+};
+
+window.longLine = (participant, language = "sv") => {
+  const { now, pkg } = longLine(true);
+  now.legs.push({ leg: "last", train: "last", train_number: "6131", section: "s14",
+    state: "arrived", from_place: "p12", to_place: "p15", track: "3", arrival: "14:30" });
+  now.legs.push({ ...now.legs.at(-1), leg: "shared", train: "shared", train_number: "6132" });
+  root.render(<DeltagarePage now={now} elapsedMs={0} message="" language={language}
     initial={{ participant, pkg }} accessKey={participant.full} onLogIn={() => {}} />);
 };
 

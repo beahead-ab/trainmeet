@@ -1,4 +1,4 @@
-"""Rimlighetskontrollen (PLAN-36): the whole timetable compared with itself.
+"""Rimlighetskontrollen (PLAN-36): the timetable compared with itself day by day.
 
 The plan has no distances, speeds or shortest running times. So each train is compared with
 the other trains between the same places and at the same place: if nearly all take 15 minutes
@@ -15,12 +15,12 @@ from __future__ import annotations
 import hashlib
 import json
 from collections import defaultdict
-from collections.abc import Callable
 from dataclasses import dataclass
 from itertools import pairwise
 from statistics import median
 from typing import Final, Literal
 
+from contracts.common import Weekday
 from contracts.meet import Call, MeetPackage, Train
 from contracts.planning import Deviation
 
@@ -56,7 +56,8 @@ TITLES: Final[dict[Kind, str]] = {
     "backwards_dwell": "Avgång före ankomst",
     "long_dwell": "Ovanligt långt uppehåll",
 }
-KINDS: Final = tuple(TITLES)
+DAY: Final = 1440
+WEEK: Final = tuple(Weekday)
 
 
 @dataclass(frozen=True)
@@ -76,16 +77,13 @@ class _Stop:
         return self.arrival if self.arrival is not None else self.departure
 
 
-@dataclass
+@dataclass(frozen=True)
 class _Found:
     kind: Kind
     stops: tuple[int, ...]
     minutes: int
     usual: float | None
     samples: int
-
-
-Typical = Callable[[str, tuple[str, ...]], tuple[float | None, int]]
 
 
 def duration(minutes: float) -> str:
@@ -110,15 +108,31 @@ def _clock(minutes: int) -> str:
     return f"{minute // 60:02d}:{minute % 60:02d}"
 
 
-def _wrap(minutes: int) -> int:
-    return minutes + 1440 if minutes < -MIDNIGHT_WRAP else minutes
-
-
 def _stops(train: Train) -> list[_Stop]:
-    return [
-        _Stop(i, c, _clock_minutes(c.arrival), _clock_minutes(c.departure))
-        for i, c in enumerate(train.calls)
-    ]
+    """Respect explicit day offsets. With older plans infer a midnight only
+    when the clock went back more than half a day. Smaller errors stay visible."""
+    result = []
+    previous = None
+    for i, call in enumerate(train.calls):
+        at = call.day_offset * DAY
+        arrival, departure = _clock_minutes(call.arrival), _clock_minutes(call.departure)
+        first = arrival if arrival is not None else departure
+        if first is not None:
+            while previous is not None and at + first < previous - MIDNIGHT_WRAP:
+                at += DAY
+            if arrival is not None:
+                arrival += at
+            if departure is not None:
+                departure += at
+                if arrival is not None and departure < arrival - MIDNIGHT_WRAP:
+                    departure += DAY
+            previous = departure if departure is not None else arrival
+        result.append(_Stop(i, call, arrival, departure))
+    return result
+
+
+def _day(day: Weekday, minute: int) -> Weekday:
+    return WEEK[(WEEK.index(day) + minute // DAY) % len(WEEK)]
 
 
 def _legs(stops: list[_Stop]) -> tuple[list[tuple[int, int]], set[int]]:
@@ -133,101 +147,118 @@ def _legs(stops: list[_Stop]) -> tuple[list[tuple[int, int]], set[int]]:
     return legs, {s.index for s in timed[1:-1]}
 
 
-def _leg_minutes(stops: list[_Stop], i: int, j: int) -> int:
-    end, start = stops[j].end, stops[i].start
-    assert end is not None and start is not None
-    return _wrap(end - start)
+@dataclass(frozen=True)
+class _Visit:
+    """A running time belongs to the day of departure, a stop to the day of arrival."""
+
+    stops: tuple[int, ...]
+    key: tuple[str, ...]
+    start: int
+    minutes: int
+    inner: bool = True
 
 
-def _pair(stops: list[_Stop], i: int, j: int) -> tuple[str, ...]:
-    return tuple(sorted((stops[i].call.place, stops[j].call.place)))
-
-
-def _dwell(stop: _Stop) -> int | None:
-    """The stop in minutes, or None for passages and calls without both times."""
-    if stop.arrival is None or stop.departure is None or not stop.call.stops:
-        return None
-    return _wrap(stop.departure - stop.arrival)
-
-
-def _samples(package: MeetPackage) -> dict[str, dict[tuple[str, ...], dict[str, list[int]]]]:
-    """Each train's running times per pair of places, and stops per place."""
-    tables: dict[str, dict[tuple[str, ...], dict[str, list[int]]]] = {
-        "leg": defaultdict(lambda: defaultdict(list)),
-        "dwell": defaultdict(lambda: defaultdict(list)),
-    }
-    for train in package.trains:
-        stops = _stops(train)
-        legs, inner = _legs(stops)
-        for i, j in legs:
-            minutes = _leg_minutes(stops, i, j)
-            if minutes >= 0:
-                tables["leg"][_pair(stops, i, j)][train.id].append(minutes)
-        for stop in stops:
-            dwell = _dwell(stop)
-            if dwell is not None and dwell >= 0 and stop.index in inner:
-                tables["dwell"][(stop.call.place,)][train.id].append(dwell)
-    return tables
-
-
-def _typical(tables: dict[str, dict[tuple[str, ...], dict[str, list[int]]]], train: str) -> Typical:
-    """The OTHER trains' median, one value per train: a train is never compared with itself.
-    The median is None with fewer than MIN_OTHER_TRAINS trains."""
-    cache: dict[tuple[str, tuple[str, ...]], tuple[float | None, int]] = {}
-
-    def typical(kind: str, key: tuple[str, ...]) -> tuple[float | None, int]:
-        if (kind, key) not in cache:
-            values = [median(v) for other, v in tables[kind].get(key, {}).items() if other != train]
-            usual = median(values) if len(values) >= MIN_OTHER_TRAINS else None
-            cache[(kind, key)] = (usual, len(values))
-        return cache[(kind, key)]
-
-    return typical
-
-
-def _check(stops: list[_Stop], typical: Typical) -> list[_Found]:
-    """One train's deviations, in the order it runs."""
+def _visits(stops: list[_Stop]) -> list[_Visit]:
     legs, inner = _legs(stops)
-    found: list[_Found] = []
+    out = []
     for i, j in legs:
-        minutes = _leg_minutes(stops, i, j)
-        usual, samples = typical("leg", _pair(stops, i, j))
-        kind: Kind
-        if minutes < 0:
-            kind = "backwards_leg"
-        elif (
-            usual is not None and minutes >= SLOW_FACTOR * usual and minutes - usual >= SLOW_MARGIN
-        ):
-            kind = "slow_leg"
-        elif (
-            usual is not None and minutes <= usual / FAST_DIVISOR and usual - minutes >= FAST_MARGIN
-        ):
-            kind = "fast_leg"
-        else:
-            continue
-        found.append(_Found(kind, (i, j), minutes, usual, samples))
+        start, end = stops[i].start, stops[j].end
+        assert start is not None and end is not None
+        pair = tuple(sorted((stops[i].call.place, stops[j].call.place)))
+        out.append(_Visit((i, j), pair, start, end - start))
     for stop in stops:
-        dwell = _dwell(stop)
-        if dwell is None:
+        if stop.arrival is None or stop.departure is None or not stop.call.stops:
             continue
-        usual, samples = typical("dwell", (stop.call.place,))
-        # Departure before arrival is wrong wherever it stands. A long stop only counts in the
-        # middle of the way: a train may stand for hours where it starts or ends.
-        if dwell < 0:
-            kind = "backwards_dwell"
-        elif stop.index not in inner:
-            continue
-        elif (
+        out.append(
+            _Visit(
+                (stop.index,),
+                (stop.call.place,),
+                stop.arrival,
+                stop.departure - stop.arrival,
+                stop.index in inner,
+            )
+        )
+    return sorted(out, key=lambda v: (v.stops[-1], len(v.stops) == 1))
+
+
+type _Key = tuple[Weekday, tuple[str, ...]]
+
+
+@dataclass(frozen=True)
+class _Samples:
+    """One median per train, even if it stops here more than once.
+    Sort once per place or pair and day, then omit the train being checked."""
+
+    times: list[float]
+    indices: dict[str, int]
+
+    def other_trains(self, train: str) -> tuple[float | None, int]:
+        skip = self.indices.get(train, len(self.times))
+        n = len(self.times) - int(skip < len(self.times))
+        if n < MIN_OTHER_TRAINS:
+            return None, n
+
+        def value(i: int) -> float:
+            return self.times[i + 1 if i >= skip else i]
+
+        return (value((n - 1) // 2) + value(n // 2)) / 2, n
+
+
+def _samples(package: MeetPackage, paths: dict[str, list[_Visit]]) -> dict[_Key, _Samples]:
+    tables: dict[_Key, dict[str, list[int]]] = defaultdict(lambda: defaultdict(list))
+    for train in package.trains:
+        for visit in paths[train.id]:
+            if visit.minutes < 0 or not visit.inner:
+                continue
+            for day in set(train.days):
+                tables[_day(day, visit.start), visit.key][train.id].append(visit.minutes)
+    samples = {}
+    for key, trains in tables.items():
+        values = sorted((median(times), train) for train, times in trains.items())
+        samples[key] = _Samples(
+            [value for value, _ in values],
+            {train: i for i, (_, train) in enumerate(values)},
+        )
+    return samples
+
+
+def _kind(visit: _Visit, usual: float | None) -> Kind | None:
+    minutes = visit.minutes
+    if len(visit.stops) == 2:
+        if minutes < 0:
+            return "backwards_leg"
+        if usual is not None:
+            if minutes >= SLOW_FACTOR * usual and minutes - usual >= SLOW_MARGIN:
+                return "slow_leg"
+            if minutes <= usual / FAST_DIVISOR and usual - minutes >= FAST_MARGIN:
+                return "fast_leg"
+    elif minutes < 0:
+        return "backwards_dwell"
+    elif visit.inner and (
+        (
             usual is not None
-            and dwell >= max(DWELL_FACTOR * usual, usual + DWELL_MARGIN)
-            and dwell >= DWELL_MINIMUM
-        ) or (usual is None and dwell >= DWELL_FALLBACK):
-            kind = "long_dwell"
-        else:
-            continue
-        found.append(_Found(kind, (stop.index,), dwell, usual, samples))
-    found.sort(key=lambda f: (f.stops[-1], len(f.stops) == 1, KINDS.index(f.kind)))
-    return found
+            and minutes >= max(DWELL_FACTOR * usual, usual + DWELL_MARGIN, DWELL_MINIMUM)
+        )
+        or (usual is None and minutes >= DWELL_FALLBACK)
+    ):
+        return "long_dwell"
+    return None
+
+
+def _check(
+    train: Train, visits: list[_Visit], tables: dict[_Key, _Samples]
+) -> dict[_Found, list[Weekday]]:
+    """Show identical advice once with the exact days for that comparison."""
+    groups: dict[_Found, list[Weekday]] = defaultdict(list)
+    for visit in visits:
+        for start in dict.fromkeys(train.days):
+            day = _day(start, visit.start)
+            pool = tables.get((day, visit.key))
+            usual, count = pool.other_trains(train.id) if pool else (None, 0)
+            kind = _kind(visit, usual)
+            if kind:
+                groups[_Found(kind, visit.stops, visit.minutes, usual, count)].append(day)
+    return groups
 
 
 def _text(train: Train, item: _Found, stops: list[_Stop], names: dict[str, str]) -> str:
@@ -273,6 +304,7 @@ def fingerprint(train: Train, calls: list[Call]) -> str:
     """What the deviation is about: a decision on it holds until these change."""
     rows = [
         [train.number, sorted(train.days), c.id, c.place, c.arrival, c.departure, c.stops]
+        + ([c.day_offset] if c.day_offset else [])
         for c in sorted(calls, key=lambda c: c.id)
     ]
     return hashlib.sha256(json.dumps(rows, ensure_ascii=False).encode()).hexdigest()
@@ -289,16 +321,21 @@ def deviations(package: MeetPackage, let_stand: dict[str, str] | None = None) ->
     long as the calls it is about are the same."""
     let_stand = let_stand or {}
     names = {p.id: p.name for p in package.places}
-    tables = _samples(package)
+    timelines = {train.id: _stops(train) for train in package.trains}
+    paths = {key: _visits(stops) for key, stops in timelines.items()}
+    tables = _samples(package, paths)
     out: list[Deviation] = []
     for train in package.trains:
-        stops = _stops(train)
+        stops = timelines[train.id]
         seen: dict[str, int] = defaultdict(int)
-        for item in _check(stops, _typical(tables, train.id)):
+        for item, days in _check(train, paths[train.id], tables).items():
             # The id says what and where, never when: a decision on it is not lost because a
             # time is corrected elsewhere in the train.
             where = ".".join(stops[i].call.place for i in item.stops)
-            identity = _id(f"{item.kind}:{train.id}:{where}")
+            # Older decisions still apply to an unchanged all-days result.
+            # Never transfer them to just one day of a split comparison.
+            suffix = "" if set(days) == set(train.days) else ":" + "-".join(sorted(days))
+            identity = _id(f"{item.kind}:{train.id}:{where}{suffix}")
             seen[identity] += 1
             if seen[identity] > 1:
                 identity = _id(f"{identity}-{seen[identity]}")
@@ -314,7 +351,7 @@ def deviations(package: MeetPackage, let_stand: dict[str, str] | None = None) ->
                     train=train.id,
                     train_number=train.number,
                     calls=[c.id for c in calls],
-                    days=train.days,
+                    days=days,
                     minutes=item.minutes,
                     usual=None if item.usual is None else _whole(item.usual),
                     samples=item.samples,

@@ -202,6 +202,29 @@ def test_only_the_owner_changes_a_persons_module_and_a_viewer_cannot(world: Worl
     )
 
 
+def test_the_role_viewer_from_id_sees_a_private_module_and_cannot_change_it(world: World) -> None:
+    """CAD-21: the role viewer sees a module whose visibility is jag, and may use it."""
+    made = make(world, straight())
+    world.as_(A.id).post(f"{API}/modules/{made['id']}/approve", json={"version": 1})
+    assert world.as_(B.id).get(f"{API}/modules/{made['id']}").status_code == 404
+    world.id.module_roles[(B.id, made["id"])] = ["viewer"]
+    page = world.as_(B.id).get(f"{API}/modules/{made['id']}").json()
+    assert page["may_edit"] is False
+    assert save(world, page, B, name="B tittar").status_code == 403
+    assembly = world.as_(B.id).post(f"{API}/assemblies", json={"name": "B:s", "scale": "H0"})
+    assert assembly.status_code == 201, assembly.text
+    used = world.as_(B.id).put(
+        f"{API}/assemblies/{assembly.json()['id']}",
+        json={
+            "base": assembly.json()["revision"],
+            "name": "B:s",
+            "modules": [{"module": made["id"]}],
+            "joints": [],
+        },
+    )
+    assert used.status_code == 200, used.text
+
+
 def test_the_role_redigera_from_id_changes_the_module(world: World) -> None:
     made = make(world, straight())
     assert world.as_(B.id).get(f"{API}/modules/{made['id']}").status_code == 404

@@ -42,30 +42,58 @@ const detail = (answer: unknown, otherwise: string) => {
   return typeof said === "string" ? said : otherwise;
 };
 
-export async function logIn(login: WebLogin): Promise<{ session: WebSession } | { problem: string; session?: undefined }> {
+export async function logIn(login: WebLogin, signal?: AbortSignal): Promise<
+  { session: WebSession } | { problem: string; session?: undefined; unconfirmed?: boolean }
+> {
+  const unconfirmed = { problem: "Anslutningen kunde inte bekräftas.", unconfirmed: true };
   try {
     const response = await fetch("/api/terminal/session", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(login),
+      signal,
     });
     const answer: unknown = await response.json().catch(() => null);
+    if (signal?.aborted || response.status >= 500 || response.status === 408) return unconfirmed;
     if (!response.ok) return { problem: detail(answer, "Kontrollera namnet och koden.") };
-    return { session: answer as WebSession };
+    const session = answer as WebSession | null;
+    if (!session || typeof session.client_id !== "string" || !session.client_id.trim() || typeof session.session_key !== "string" || !session.session_key.trim())
+      return unconfirmed;
+    return { session };
   } catch {
-    return { problem: "Hubben svarar inte. Försök igen." };
+    return unconfirmed;
   }
 }
 
-/** The picture now; "gone" when the box is no longer known. */
-export async function fetchFrame(session: BoxSession): Promise<Frame | "gone" | null> {
-  const response = await fetch("/api/terminal/frame", { headers: bearer(session), cache: "no-store" }).catch(() => null);
-  if (!response) return null;
-  if (response.status === 401) return "gone";
-  return response.ok ? ((await response.json()) as Frame) : null;
+/** Check the fields we draw or act on before replacing the last usable picture.
+ * An HTTP 200 alone does not mean a complete reply, or one for this box. */
+function pictureFor(session: BoxSession, data: unknown): data is Frame {
+  const frame = data as Frame | null;
+  const lines = (rows: unknown) => Array.isArray(rows) && rows.every(line => typeof line === "string");
+  return !!frame && frame.device_id === session.client_id &&
+    typeof frame.station === "string" && typeof frame.station_code === "string" &&
+    typeof frame.view_token === "string" && !!frame.view_token &&
+    Number.isSafeInteger(frame.revision) && frame.revision >= 0 &&
+    Number.isSafeInteger(frame.view_revision) && frame.view_revision >= 0 &&
+    lines(frame.lines) && [2, 4].includes(frame.lines.length) &&
+    typeof frame.entry?.context === "string" && !!frame.entry.context &&
+    (frame.entry.lines == null || lines(frame.entry.lines)) &&
+    Object.values(frame.entry.labels ?? {}).every(label => typeof label === "string") &&
+    !!frame.keys && typeof frame.keys === "object" && !Array.isArray(frame.keys) &&
+    Object.values(frame.keys).every(key => typeof key?.label === "string" && (key.acts === undefined || typeof key.acts === "boolean"));
 }
 
-export type Sent = { ack: Ack } | { problem: string } | "gone" | "offline";
+/** The picture now; "gone" when the box is no longer known. */
+export async function fetchFrame(session: BoxSession, signal?: AbortSignal): Promise<Frame | "gone" | null> {
+  const response = await fetch("/api/terminal/frame", { headers: bearer(session), cache: "no-store", signal }).catch(() => null);
+  if (!response) return null;
+  if (response.status === 401) return "gone";
+  if (!response.ok) return null;
+  const picture: unknown = await response.json().catch(() => null);
+  return pictureFor(session, picture) ? picture : null;
+}
+
+export type Sent = { ack: Ack } | { problem: string } | "gone" | "unconfirmed";
 
 export async function sendKeys(session: BoxSession, press: KeyPress): Promise<Sent> {
   try {
@@ -73,13 +101,20 @@ export async function sendKeys(session: BoxSession, press: KeyPress): Promise<Se
       method: "POST",
       headers: { ...bearer(session), "Content-Type": "application/json" },
       body: JSON.stringify(press),
+      signal: AbortSignal.timeout(30_000),
     });
     if (response.status === 401) return "gone";
     const answer: unknown = await response.json().catch(() => null);
-    if (!response.ok) return { problem: detail(answer, "Det gick inte.") };
-    return { ack: answer as Ack };
+    if (!response.ok) {
+      if (response.status >= 500 || response.status === 408) return "unconfirmed";
+      return { problem: detail(answer, "Det gick inte.") };
+    }
+    const ack = answer as Ack | null;
+    if (!ack || ack.command_id !== press.command_id || !["accepted", "rejected", "duplicate"].includes(ack.status)
+      || typeof ack.message !== "string" || !pictureFor(session, ack.frame)) return "unconfirmed";
+    return { ack };
   } catch {
-    return "offline";
+    return "unconfirmed";
   }
 }
 
@@ -115,7 +150,10 @@ export async function follow(session: BoxSession, signal: AbortSignal, onFrame: 
     const parsed = parseEvents(buffer + value);
     buffer = parsed.rest;
     for (const { event, data } of parsed.events) {
-      if (event === "frame" && data) onFrame(JSON.parse(data) as Frame);
+      if (event === "frame" && data) {
+        const picture: unknown = JSON.parse(data);
+        if (pictureFor(session, picture)) onFrame(picture);
+      }
       if (event === "gone") return "gone";
     }
   }

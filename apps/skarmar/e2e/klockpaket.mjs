@@ -25,6 +25,7 @@ try {
     }
     if (path === "/api/screen/clock") {
       if (mode === "broken") return route.fulfill({ contentType: "application/json", body: "{" });
+      if (mode === "invalid") return route.fulfill({ json: { style: 1 } });
       if (mode === "builtin") return route.fulfill({ json: { style: "analog" } });
       const motion = { minute: "jump", minute_bounce: true, second: "sweep", sweep_seconds: 58.5 };
       return route.fulfill({ json: { id: "mitt-ur", style: "custom:mitt-ur", sha256: mark, motion,
@@ -33,6 +34,7 @@ try {
     assert.ok(path.startsWith("/api/screen/clock/mitt-ur/"));
     const layer = path.split("/").at(-1);
     layers++;
+    if (layer === "minute" && mode === "stalled") { mode = "ok"; return; }
     if (layer === "minute" && mode === "missing") return route.fulfill({ status: 503 });
     if (layer === "hour" && mode === "corrupt") return route.fulfill({ contentType: "image/png", body: "broken" });
     const sha = mode === "changing" && layer === "dark-dial" ? "f".repeat(64) : mark;
@@ -78,6 +80,8 @@ try {
   await tick("ok", "dark-dial");
   assert.equal(await face.locator("image").count(), 4);
   await tick("broken");
+  await checkBuiltIn();
+  await tick("invalid");
   await checkBuiltIn();
   await tick("legacy", "dark-dial");
   assert.equal(await face.locator("image").count(), 4);
@@ -154,8 +158,28 @@ try {
   await page.locator("#clock-view.gar.egen").waitFor();
   await page.clock.runFor(150);
   assert.ok(await angle(3) > initial);
+  // A layer can stall before a response arrives. Until a whole new
+  // face has been read we must keep showing all three built-in hands.
+  mark = "c".repeat(64);
+  mode = "stalled";
+  const minute = "**/api/screen/clock/mitt-ur/minute";
+  const held = page.waitForRequest(minute);
+  await page.reload();
+  const request = await held;
+  const aborted = page.waitForEvent("requestfailed", r => r === request);
+  const retry = page.waitForResponse(minute);
+  for (let i = 0; i < 5; i++) {
+    const next = page.waitForResponse("**/api/screen/picture");
+    await page.clock.fastForward(2500);
+    await (await next).finished();
+    if (i < 3) await checkBuiltIn();
+  }
+  await aborted;
+  await (await retry).finished();
+  await face.waitFor();
+  assert.equal(await face.locator("image").count(), 4);
   assert.deepEqual(errors, []);
-  console.log("Clock packs, retry, themes, changes, fallback, sweep, bounce, stop and reduced motion OK");
+  console.log("Clock packs, stalled minute hand, retry, themes, changes, fallback, sweep, bounce, stop and reduced motion OK");
 } finally {
   await browser?.close();
   await server.close();

@@ -84,6 +84,8 @@ function useLog(place: string | null, train: string | null, observe: ResultsProp
   }, [history, observe]);
   useEffect(() => {
     if (given) return;
+    // A new expectedRun cancels downloads started before Nu replied.
+    setBusy(false);
     let active = true;
     function offline() { interrupt(); }
     window.addEventListener("offline", offline);
@@ -148,9 +150,20 @@ export function LoggPage(props: LoggProps) {
 }
 
 function CurrentLog(props: LoggProps) {
-  // Drop filters, pending exports and old rows as soon as Nu sees a restart.
-  // Older hubs still provide the meet id. An open archive has its own identity.
-  return <Logg key={props.now?.run_key ?? props.now?.meet_id ?? ""} {...props} />;
+  // The journal and Nu load independently. The first Nu reply confirms a
+  // search already in progress unless the journal identified another run.
+  const now = props.now?.run_key ?? props.now?.meet_id ?? "";
+  const [view, setView] = useState({ now, journal: "", key: 0 });
+  const onJournal = useCallback((journal: string) => {
+    setView(v => v.now || v.journal === journal ? v : { ...v, journal });
+  }, []);
+  if (view.now !== now) {
+    // A restart, loss of the current run or an unverified match drops rows,
+    // filters and pending exports together, before rendering the new run.
+    const same = !view.now && (!view.journal || view.journal === props.now?.run_key);
+    setView({ now, journal: "", key: same ? view.key : view.key + 1 });
+  }
+  return <Logg key={view.key} {...props} onJournal={onJournal} />;
 }
 
 const runDate = new Intl.DateTimeFormat("sv-SE", {dateStyle:"short", timeStyle:"medium"});
@@ -229,8 +242,8 @@ function RunPicker(props: LoggProps) {
   </>;
 }
 
-function Logg(props: LoggProps & {archive?: History}) {
-  const { now, tellurian, onDenied } = props;
+function Logg(props: LoggProps & {archive?: History; onJournal?: (run: string) => void}) {
+  const { now, tellurian, onDenied, onJournal } = props;
   const [place, setPlace] = useState("");
   const [number, setNumber] = useState("");
   const [history, setHistory] = useState(emptyOptions);
@@ -250,9 +263,10 @@ function Logg(props: LoggProps & {archive?: History}) {
       setGroup("all");
       setLimit(pageSize);
     }
+    if (data?.run) onJournal?.(data.run);
     run.current = data?.run;
     setHistory((prev) => data ? remember(prev, data, filtered) : emptyOptions);
-  }, [onDenied]);
+  }, [onDenied, onJournal]);
   return (
     <>
       <h1 className="log-title">Logg</h1>

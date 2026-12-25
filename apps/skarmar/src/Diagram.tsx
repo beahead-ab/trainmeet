@@ -3,7 +3,7 @@ import { useNarrow } from "./useNarrow";
 import { nameRows, PlaceName } from "./Platsnamn";
 import { DAY, lines, lineSections, runTimes, runsBetween, type Line, type Package as HubPackage } from "@trainmeet/hubben";
 import type { Package, ScreenPicture } from "./api";
-import { gameSeconds, type ClockReading } from "./Klocka";
+import { gameSeconds, WaitingForPackage, type ClockReading } from "./Klocka";
 
 // Skärm · Tågdiagram (SKARM-18): three hours of the main line (the plan's graph line with the
 // most traffic), from half an hour before now.
@@ -204,14 +204,15 @@ function useChartSize() {
   return { size, measure };
 }
 
-export function DiagramView({ picture, pkg, fetchedAt, now, notice }: ClockReading & { pkg: Package | null }) {
+export function DiagramView(props: ClockReading & { pkg: Package | null }) {
+  const { picture, pkg, fetchedAt, now, notice } = props;
   const narrow = useNarrow();
   const { size, measure } = useChartSize();
   const { width: W, height: H } = narrow ? fullSize : size;
   const seen = picture.now as Now | null | undefined;
   const hub = pkg as unknown as HubPackage | null;
   const line = useMemo(() => hub && mainLine(hub), [hub]);
-  if (!seen || !hub) return <p className="laddar" role="status">{notice ?? "Hämtar tidtabellen …"}</p>;
+  if (!seen || !hub) return <WaitingForPackage {...props}>Hämtar tidtabellen …</WaitingForPackage>;
   if (!line) return <p className="laddar">Träffen har ingen linje att rita.</p>;
   const clock = gameSeconds(picture, fetchedAt, now) / 60;
   const start = clock - BEFORE;

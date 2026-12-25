@@ -207,8 +207,6 @@ def router(
             if new.id_meet is None:
                 raise HTTPException(422, "Välj träffen i TrainMeet ID som träffen hör till.")
             may.require_planner(token, new.id_meet)
-            if any(s.meet.id_meet == new.id_meet for s in store.meets()):
-                raise HTTPException(409, "Den träffen i TrainMeet ID finns redan i hubben.")
         try:
             return store.create(new).model_dump(mode="json")
         except PlanningError as error:
@@ -1543,6 +1541,23 @@ def router(
             },
         )
 
+    @routes.post("/meets/{meet}/sections")
+    def add_sections(
+        meet: str,
+        given: planning.AddSections,
+        response: Response,
+        still_here: Callable[[], None] = home_check,
+        session: SessionCookie = None,
+        authorization: Authorization = None,
+    ) -> dict[str, Any]:
+        """Bana (H84): save every reviewed section with its parts in one draft revision."""
+        response.headers["Cache-Control"] = "no-store"
+        planner(meet, session, authorization)
+        try:
+            return store.add_sections(meet, given, guard=still_here).model_dump(mode="json")
+        except PlanningError as error:
+            _fail(error)
+
     @routes.post("/meets/{meet}/changes")
     def change(
         meet: str,
@@ -1628,7 +1643,7 @@ def router(
             return None
 
     @routes.get("/meets/{meet}/picture/photo")
-    def picture_photo(meet: str) -> Response:
+    def picture_photo(meet: str, source: str | None = None) -> Response:
         """The photographed track picture itself, the background in Bana (IMPORT-17)."""
         try:
             current = store.draft(meet)
@@ -1637,6 +1652,8 @@ def router(
         drawn = next(
             (s for s in current.sources if s.kind == planning.SourceKind.TRACK_PICTURE), None
         )
+        if source is not None and (not drawn or drawn.id != source):
+            raise HTTPException(412, "Banbilden har ändrats. Hämta det nya underlaget.")
         photo = _photo_of(meet, drawn) if drawn else None
         if photo is None:
             raise HTTPException(404, "Träffen har ingen fotograferad banbild.")

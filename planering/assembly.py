@@ -35,6 +35,7 @@ from contracts.planning import (
     AssemblyLayout,
     AssemblyLink,
     Certainty,
+    Draft,
     Fact,
     Origin,
     Question,
@@ -169,6 +170,63 @@ def _chain(section: Section) -> list[Id]:
     return [section.parts[0].from_place, *[part.to_place for part in section.parts]]
 
 
+def same_lengths(previous: Draft, layout: AssemblyLayout, laid: Laid) -> set[str]:
+    """Lengths a planner can still vouch for after a reimport or a new coupling.
+    The layout revision can change without affecting the selected tracks."""
+    before = previous.assembly
+    if (
+        previous.package is None
+        or before is None
+        or before.assembly != layout.assembly
+        or before.scale != layout.scale
+        or before.ratio != layout.ratio
+    ):
+        return set()
+    lengths = {item.section: item for item in previous.lengths}
+    routes = {section.id: _chain(section) for section in previous.package.sections}
+    return {
+        f"section:{item.section}.length"
+        for item in laid.lengths
+        if lengths.get(item.section) == item
+        and routes.get(item.section) == _chain(laid.sections[item.section])
+    }
+
+
+def lost_confirmations(before: Draft, after: Draft) -> list[str]:
+    """Tell the planner which measurements need review before applying an import."""
+    if before.package is None or not before.lengths:
+        return []
+
+    def confirmed(draft: Draft) -> set[str]:
+        return {fact.ref for fact in draft.facts if fact.certainty == Certainty.CONFIRMED}
+
+    lost = confirmed(before) - confirmed(after)
+    if not lost:
+        return []
+    places = {p.id: p.name[:95] for p in before.package.places}
+    sections = {s.id: s for s in before.package.sections}
+    new = {item.section: item for item in after.lengths}
+    notes = []
+    for length in before.lengths:
+        if f"section:{length.section}.length" not in lost:
+            continue
+        section = sections.get(length.section)
+        name = length.section
+        if section is not None:
+            a, b = section.place_a, section.place_b
+            name = f"{places.get(a, a)} – {places.get(b, b)}"
+        old = _fmt_mm(length.length)
+        now = new.get(length.section)
+        if now is None:
+            reason = "Den nya planen saknar längd för sträckan."
+        elif _fmt_mm(now.length) != old:
+            reason = f"Granska det nya måttet {_fmt_mm(now.length)} mm i Bana."
+        else:
+            reason = "Underlaget för längden har ändrats. Granska sträckan i Bana."
+        notes.append(f"Bekräftelsen av {old} mm för {name} utgår. {reason}")
+    return notes
+
+
 def lay(
     places: Mapping[Id, Place],
     sections: Mapping[Id, Section],
@@ -207,21 +265,22 @@ def lay(
         if link.b != link.a:
             by_place.setdefault(link.b, []).append(link)
 
-    def shortest(start: Id, goal: Id, passable: set[Id]) -> tuple[float, list[AssemblyLink]] | None:
-        """The shortest way along the assembly's tracks between two of its places, through
-        places that are passable, each taken from one link to another by its own tracks."""
+    def shortest(route: list[Id]) -> tuple[float, list[AssemblyLink]] | None:
+        """Visit the matched places of the parts in order. Keep the incoming link at each
+        stop: two tracks reaching the same place need not connect through it."""
         count = 0
-        queue: list[tuple[float, int, Id, str | None, list[AssemblyLink]]] = [
-            (0.0, count, start, None, [])
+        queue: list[tuple[float, int, Id, str | None, int, list[AssemblyLink]]] = [
+            (0.0, count, route[0], None, 1, [])
         ]
-        best: dict[tuple[Id, str | None], float] = {}
+        best: dict[tuple[Id, str | None, int], float] = {}
         while queue:
-            far, _, place, came, way = heapq.heappop(queue)
-            if place == goal and came is not None:
+            far, _, place, came, next_stop, way = heapq.heappop(queue)
+            if next_stop == len(route):
                 return far, way
-            if best.get((place, came), math.inf) <= far:
+            state = (place, came, next_stop)
+            if best.get(state, math.inf) <= far:
                 continue
-            best[(place, came)] = far
+            best[state] = far
             for link in by_place.get(place, []):
                 if link.id == came:
                     continue
@@ -232,11 +291,24 @@ def lay(
                         continue
                     step = found
                 onward = link.b if link.a == place else link.a
-                if onward != goal and onward not in passable:
+                if onward not in cad_places:
+                    continue
+                # Unmatched CAD places can lie between stops. Any place of the plan
+                # must be the next one on this section, never a shortcut or a detour.
+                visit = onward == route[next_stop]
+                if not visit and onward in to_plan:
                     continue
                 count += 1
                 heapq.heappush(
-                    queue, (far + step + link.length, count, onward, link.id, [*way, link])
+                    queue,
+                    (
+                        far + step + link.length,
+                        count,
+                        onward,
+                        link.id,
+                        next_stop + visit,
+                        [*way, link],
+                    ),
                 )
         return None
 
@@ -244,22 +316,26 @@ def lay(
         chain = _chain(section)
         if chain[0] not in of_plan or chain[-1] not in of_plan or chain[0] == chain[-1]:
             continue
-        # Through the places of the assembly that are no other driftplats of the plan.
-        elsewhere = {cad for plan, cad in of_plan.items() if plan not in chain}
-        passable = {p.id for p in layout.places} - elsewhere
-        found = shortest(of_plan[chain[0]], of_plan[chain[-1]], passable)
+        route = [of_plan[p] for p in chain if p in of_plan]
+        found = shortest(route)
         length, way = found if found is not None else (None, [])
         title = f"{name(section.place_a)} – {name(section.place_b)}"
         if length is not None and length <= 0:
             continue  # the places meet gable to gable: no line between them
         if length is None:
             question_id = _question_id("cad-stracka-", section.id)
+            via = " – ".join(name(to_plan[p]) for p in route)
+            if len(via) > 270:
+                via = via[:134] + " … " + via[-130:]
+            message = (
+                f"I {layout.name[:100]} saknas en sammanhängande väg längs spåren för {via}. "
+                "Kontrollera ordningen och spåren genom varje plats i CAD. Planen gäller."
+            )
             questions.append(
                 Question(
                     id=question_id,
                     cause=CAD_SECTION,
-                    message=f"Anläggningen {layout.name} har inga spår mellan {title}, men planen "
-                    "har sträckan. Planen gäller; rätta anläggningen i CAD om banan har spåren.",
+                    message=message,
                     refs=[f"section:{section.id}"],
                     alternatives=[Alternative(value=PLAN, label="Planen gäller")],
                     answer=answers.get(question_id) if answers.get(question_id) == PLAN else None,
@@ -324,9 +400,9 @@ def lay(
             Question(
                 id=question_id,
                 cause=CAD_SECTION,
-                message=f"Anläggningen {layout.name} har spår mellan {name(one)} och {name(two)}, "
-                "men planen har ingen sträcka där. Planen gäller; lägg till sträckan i planen om "
-                "tågen ska köra där.",
+                message=f"I {layout.name[:100]} finns spår direkt mellan {name(one)[:100]} och "
+                f"{name(two)[:100]}. Ingen sträcka i planen använder dem. Planen gäller. "
+                "Kontrollera i Bana om du behöver lägga till en sträcka.",
                 refs=[f"place:{one}", f"place:{two}"],
                 alternatives=[Alternative(value=PLAN, label="Planen gäller")],
                 answer=answers.get(question_id) if answers.get(question_id) == PLAN else None,

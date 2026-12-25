@@ -1098,6 +1098,7 @@ function makeBlocks(context: Context): AnyBlock[] {
 
 export type DataProps = {
   onPending?: (pending: boolean) => void;
+  onUnavailable?: () => void;
   admin: boolean;
   meet: string;
   draft: Draft | null;
@@ -1114,7 +1115,7 @@ export type DataProps = {
   onFail?: (error: unknown) => void;
 };
 
-export function DataPage({ admin, onPending, meet, draft, findings: result, lineVisits, versions, initialBlocks, initialSearch, initialFinding, onDraft, onTell, onFail }: DataProps) {
+export function DataPage({ admin, onPending, onUnavailable, meet, draft, findings: result, lineVisits, versions, initialBlocks, initialSearch, initialFinding, onDraft, onTell, onFail }: DataProps) {
   const [chosen, setChosen] = useState<Set<string>>(() => new Set(initialBlocks ?? ["places", "sections"]));
   const [filters, setFilters] = useState<Filters>({ ...NO_FILTERS, search: initialSearch ?? "", finding: initialFinding });
   const [opened, setOpened] = useState<Set<string>>(new Set());
@@ -1122,7 +1123,7 @@ export function DataPage({ admin, onPending, meet, draft, findings: result, line
   const [pending, setPending] = useState<Edit[]>([]);
   const [undone, setUndone] = useState<Edit[]>([]);
   const [drawer, setDrawer] = useState(false);
-  const [reviewRevision, setReviewRevision] = useState<number | null>(null);
+  const [reviewSource, setReviewSource] = useState<{ revision: number; pending?: Source } | null>(null);
   const [savedRevision, setSavedRevision] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -1183,12 +1184,13 @@ export function DataPage({ admin, onPending, meet, draft, findings: result, line
 
   // The refreshed draft can be rendered later than the failed request.
   // Wait for the notice to be in the actual page before returning focus.
-  const compareAgain = reviewRevision !== null && reviewRevision === draft?.revision && admin;
+  const compareAgain = reviewSource !== null && reviewSource.revision === draft?.revision && admin;
   useLayoutEffect(() => {
     if (!compareAgain) return;
-    document.querySelector<HTMLElement>("#add-source, #add-first")?.focus({ preventScroll: true });
+    const target = reviewSource.pending ? "#source-review" : "#add-source, #add-first";
+    document.querySelector<HTMLElement>(target)?.focus({ preventScroll: true });
     document.getElementById("source-review")?.scrollIntoView({ block: "center" });
-  }, [compareAgain, reviewRevision]);
+  }, [compareAgain, reviewSource]);
 
   // A change of home must not silently unmount an unsaved grid.
   const dirty = pending.length > 0;
@@ -1236,23 +1238,50 @@ export function DataPage({ admin, onPending, meet, draft, findings: result, line
     onTell?.("Underlaget är inlagt i utkastet.", true);
   };
   const showLatest = (fresh: Draft) => onDraft?.(fresh);
+  const showRows = (key: "calls" | "sources", source: string) => {
+    setChosen(new Set([key]));
+    setFilters({ ...NO_FILTERS, source });
+    setOpened(new Set());
+    setSelected(null);
+    requestAnimationFrame(() => {
+      const first = document.querySelector<HTMLElement>(`[aria-labelledby="block-${key}"] tbody tr[tabindex="0"]`);
+      first?.focus({ preventScroll: true });
+      first?.scrollIntoView({ block: "center" });
+    });
+  };
+  // A filename can be reused, and another planner may have inserted the
+  // same file. Identify its bytes without attributing the write to anyone.
+  const attempted = compareAgain && reviewSource.pending;
+  const present = attempted && attempted.sha256 && draft.sources?.find(
+    source => source.id === attempted.id && source.sha256 === attempted.sha256,
+  );
   const sourceNotice = compareAgain && (
-    <p id="source-review" className="att-kolla">
-      <b>Utkastet har ändrats.</b> Granska revision {draft.revision} här i Data.
-      Kontrollera vilka underlag som redan finns innan du väljer igen.
+    <p id="source-review" className="att-kolla" tabIndex={-1}>
+      <b>{attempted ? "Det gick inte att bekräfta sparningen." : "Utkastet har ändrats."}</b>{" "}
+      Granska revision {draft.revision} här i Data.{" "}
+      {present ? "Samma fil finns i utkastet." : "Kontrollera vilka underlag som redan finns innan du väljer igen."}
+      {attempted && draft.package && !!draft.sources?.length && (
+        <button type="button" className="lank" onClick={() => showRows("sources", present ? present.id : "")}>
+          {present ? "Visa filen i Data" : "Visa underlagen"}
+        </button>
+      )}
     </p>
   );
   const chooseSource = () => {
-    setReviewRevision(null);
+    setReviewSource(null);
     setDrawer(true);
   };
   const drawerNode = admin && drawer ? (
     <Underlag meet={meet} onClose={() => setDrawer(false)} onApplied={applied} onFail={onFail}
-      onReview={(fresh) => {
-        showLatest(fresh);
+      onReview={(fresh, pending) => {
         setDrawer(false);
         setSelected(null);
-        setReviewRevision(fresh.revision);
+        if (!fresh) {
+          onUnavailable?.();
+          return;
+        }
+        showLatest(fresh);
+        setReviewSource({ revision: fresh.revision ?? 0, pending });
       }} />
   ) : null;
 
@@ -1297,17 +1326,7 @@ export function DataPage({ admin, onPending, meet, draft, findings: result, line
     );
   }
 
-  const showVisits = (source: string) => {
-    setChosen(new Set(["calls"]));
-    setFilters({ ...NO_FILTERS, source });
-    setOpened(new Set());
-    setSelected(null);
-    requestAnimationFrame(() => {
-      const first = document.querySelector<HTMLElement>('[aria-labelledby="block-calls"] tbody tr[tabindex="0"]');
-      first?.focus({ preventScroll: true });
-      first?.scrollIntoView({ block: "center" });
-    });
-  };
+  const showVisits = (source: string) => showRows("calls", source);
   const blocks = makeBlocks({ facts, showVisits, draft, pkg, admin, meet, findings, pending, selectedRef: selection?.subKey === undefined ? selection?.ref ?? null : null, edit });
   // A save or refresh replaces the draft. Resolve the selection against the new rows.
   const selectedBlock = blocks.find((item) => item.key === selection?.block);

@@ -140,6 +140,16 @@ def cad() -> PretendCad:
     return PretendCad()
 
 
+def test_help_and_faults_are_offered_when_logged_in_with_id(
+    tmp_path: Path, cad: PretendCad
+) -> None:
+    """KONTO-06: Hjälp och fel in TKL when the person is logged in with TrainMeet ID."""
+    logged = studio(tmp_path / "hjalp", cad)
+    assert logged.get("/api/tkl/1/id").json()["help_url"] == "https://id.example.test/hjalp"
+    guest = studio(tmp_path / "gast", cad, login=False)
+    assert guest.get("/api/tkl/1/id").json()["help_url"] is None
+
+
 def test_the_way_in_is_grey_without_cad_or_a_login(tmp_path: Path, cad: PretendCad) -> None:
     client = studio(tmp_path / "a", cad, address=None)
     found = upload(client, client.get(U))

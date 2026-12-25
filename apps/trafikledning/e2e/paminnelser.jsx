@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import "@trainmeet/design/fonts.css";
 import "@trainmeet/hubben/bana.css";
 import { NuPage } from "../src/Nu";
+import { longLine } from "../../skarmar/e2e/grimslov";
 import { BanaView } from "../../skarmar/src/Bana";
 import plan from "../../../contracts/examples/provbanan.meet.json";
 
@@ -46,5 +47,11 @@ window.showMeeting = (answered, reminders = 1) => {
   const west = { ...east, train_number: "43", clearance_id: "case-2", from_place: east.to_place,
     to_place: east.from_place, reminders, requested_at: "14:20" };
   render(answered ? [west] : [east, west], true);
+};
+window.showLongLine = (following = false) => {
+  const { pkg, now } = longLine(true);
+  if (following) now.leader = { hub_name: "Pi i klubblokalen", silent: 1 };
+  now.clearances.push({ ...requests[0], from_place: "p11", to_place: "p12", section: "s11" });
+  root.render(<NuPage admin now={now} pkg={pkg} clients={[]} choices={[]} asked={null} automation={null} />);
 };
 window.showRequests(1);

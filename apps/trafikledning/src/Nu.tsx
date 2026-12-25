@@ -3,11 +3,12 @@ import type { Automation, ChangePlace, Client, ClockControl, Leg, NewDay, Now, P
 import { Klockkort } from "./Klockkort";
 import { PlaceActions } from "./PlaceActions";
 import { HelaBanan } from "./HelaBanan";
+import { useLineView } from "./useLineView";
 import { Strackor } from "./Strackor";
 import { Andringar } from "./Andringar";
 import { Följer, Rattelser, Spärrad, Tillbakadragen } from "./Versionsbyte";
 import type { DriftChange } from "./changes";
-import { BanaSvep, useDriverIcons, DeladeSpar, leaderSilent, numbers, reminderMinutes, sectionLabel, SWEDISH, trafficOf, type MeetChoice } from "@trainmeet/hubben";
+import { Bantecken, LoadingMeets, useDriverIcons, DeladeSpar, leaderSilent, numbers, reminderMinutes, sectionLabel, SWEDISH, trafficOf, type MeetChoice } from "@trainmeet/hubben";
 import { CASES, DISTURBANCES, DRIVER_MESSAGES, LOST, ORDINARY, STATES, WEEKDAYS, byStation, dayDue, dayName, dayNote, dayTitle, modeText, partText, placeCode, placeName, stationOf } from "./drift";
 import { alarmText } from "./Forare";
 import { Chip, Chips } from "./ui";
@@ -25,6 +26,7 @@ export type NuProps = {
   now: Now | null;
   clients: Client[];
   choices: MeetChoice[];
+  retryMeets?: (() => void) | undefined;
   asked: string | null;
   automation: Automation | null;
   openAutomation?: boolean;
@@ -32,6 +34,7 @@ export type NuProps = {
   onNewDay?: (request: NewDay) => void;
   /** The package Drift goes by, for Ny driftändring (TRAFIK-02). */
   pkg?: Package | null;
+  lineFailed?: boolean;
   onChange?: (change: DriftChange) => void;
   onDrop?: (id: string) => void;
   onForce?: (id: string) => void;
@@ -49,7 +52,8 @@ export function NuPage(props: NuProps) {
   // While another hub leads the meet this one only shows it (SYNK-14): no controls to refuse,
   // only Ta över when the leader has gone silent.
   return now ? <Meet key={JSON.stringify([now.meet_id, now.run_key, props.admin, !!now.leader])}
-    {...props} pkg={props.admin ? props.pkg : null} switching={props.admin ? props.switching : null}
+    {...props} pkg={props.admin ? props.pkg : null} lineFailed={props.admin && props.lineFailed}
+    switching={props.admin ? props.switching : null}
     admin={props.admin && !now.leader} leaderAdmin={props.owner ?? props.admin} now={now} /> : <NoMeet {...props} />;
 }
 
@@ -95,9 +99,9 @@ export function Forarna({ now }: { now: Now }) {
 /** An unanswered request is reminded of every third minute (H39, DRIFT-33). */
 export const reminded = (count: number | undefined) => (count ? ` · påmind ${count === 1 ? "en gång" : `${count} gånger`}` : "");
 
-function NoMeet({ admin, choices, asked, onStart }: NuProps) {
-  // Versions arrive after Provbanan. Follow the requested version until the
-  // dispatcher has chosen, and keep any manual day bound to that choice.
+function NoMeet({ admin, choices, retryMeets, asked, onStart }: NuProps) {
+  // Follow the requested version until the dispatcher has chosen,
+  // and keep any manual day bound to that choice.
   const [selection, select] = useState<{ value: string; day?: Weekday }>();
   const picked = choices.find(option => option.value === selection?.value)
     ?? choices.find(option => option.value === asked) ?? choices[0];
@@ -108,7 +112,7 @@ function NoMeet({ admin, choices, asked, onStart }: NuProps) {
       <p className="ingress">
         Hubben kör en träff åt gången: Provbanan, eller en version av en träff som publicerats i <a href="/planering">Planering</a>.
       </p>
-      {admin ? (
+      {admin && !choices.length ? <LoadingMeets retryMeets={retryMeets} /> : admin ? (
         <div className="rad">
           <label>
             Träff{" "}
@@ -273,19 +277,26 @@ export function FastClock({ now }: { now: Now }) {
 }
 
 /** SKARM-21: the same live track fields as Deltagarna and the room screens. */
-function Banan({ pkg, now, elapsedMs, stale }: { pkg: Package; now: Now; elapsedMs: number; stale: boolean }) {
+function Banan({ pkg, now, elapsedMs, stale, automation }: {
+  pkg: Package; now: Now; elapsedMs: number; stale: boolean; automation: Automation | null;
+}) {
+  const settings = automation?.settings;
+  const minutes = settings?.enabled && settings.stabling ? settings.stabling_minutes : null;
   const traffic = trafficOf(pkg, now);
   const drivers = useDriverIcons(stale ? null : now.switch_revision);
+  const { title, toggle, map } = useLineView({ drivers, sectionPrefix: "nu-section-", pkg, now, traffic });
   const summary = numbers(traffic, SWEDISH).map(([count, label]) => `${count} ${label}`).join(" · ");
   return (
     <section className="kort nu-bana" aria-labelledby="nu-bana-title">
-      <div className="banrubrik">
+      <div ref={title} className="banrubrik">
         <h2 id="nu-bana-title">Banan just nu</h2>
         <span className="liten">{summary}</span>
+        {toggle}
         <HelaBanan drivers={drivers} label="Öppna som skärm" now={now} pkg={pkg} traffic={traffic} elapsedMs={elapsedMs} stale={stale} />
       </div>
-      <BanaSvep drivers={drivers} sectionPrefix="nu-section-" pkg={pkg} now={now} traffic={traffic} />
+      {map}
       <DeladeSpar pkg={pkg} traffic={traffic} />
+      <Bantecken minutes={minutes} />
     </section>
   );
 }
@@ -379,7 +390,9 @@ function Meet(props: NuProps & { now: Now; leaderAdmin?: boolean }) {
         <button type="button" onClick={() => goToPanel("nu-trafik")}>Till trafiken</button>
         <button type="button" onClick={() => goToPanel("nu-sida")}>Version och drift</button>
       </div>}
-      {mapPackage && <Banan pkg={mapPackage} now={now} elapsedMs={props.elapsedMs ?? 0} stale={stale} />}
+      {props.lineFailed && !mapPackage && <p className="kort" role="status">Det gick inte att hämta banan. Sidan försöker igen.</p>}
+      {mapPackage && <Banan pkg={mapPackage} now={now} elapsedMs={props.elapsedMs ?? 0} stale={stale}
+        automation={admin && !stale ? props.automation : null} />}
       <div className="nu-spalter">
         <div id="nu-trafik" role="region" aria-label="Trafiken" tabIndex={-1}>
           {admin ? <Andringar key={JSON.stringify([now.version, now.locked])} now={now} pkg={pkg} filters={filters} showList={view === "changes"}

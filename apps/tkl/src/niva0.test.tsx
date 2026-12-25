@@ -5,7 +5,7 @@ import { FirstStart, shortId } from "./Forsta";
 import { happenings } from "./handelser";
 import { Molnet } from "./Installningar";
 import { Linjer } from "./Linjer";
-import { readSounds, saveSounds, soundKey } from "./ljud";
+import { play, readSounds, saveSounds, soundKey } from "./ljud";
 import { blocks, clockAt, driverSaid, revisionOf, trackChoices, trackLabel, trains } from "./niva0";
 import { StallverketSida } from "./Stallverk12";
 import { Klarering, Stallverket } from "./Stallverket";
@@ -328,6 +328,43 @@ describe("Händelser (KLAR-05) and the sounds (TKL33)", () => {
     expect(readSounds(soundKey("mellana", 1), storage)).toEqual(previous);
     expect(() => saveSounds(key, changed, { setItem: () => { throw new Error("quota"); } })).not.toThrow();
   });
+
+  it("plays only the sounds that are on for this screen (KLAR-07)", () => {
+    const started: number[] = [];
+    class FakeContext {
+      currentTime = 0;
+      createGain() {
+        return { gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} };
+      }
+      createOscillator() {
+        const tone = {
+          frequency: { value: 0 },
+          connect() {
+            return tone;
+          },
+          start() {
+            started.push(tone.frequency.value);
+          },
+          stop() {},
+        };
+        return tone;
+      }
+    }
+    const previous = globalThis.AudioContext;
+    globalThis.AudioContext = FakeContext as unknown as typeof AudioContext;
+    try {
+      play("coming", { request: true, coming: false, alarm: true });
+      expect(started).toEqual([]);
+      play("request", { request: true, coming: false, alarm: true });
+      expect(started).toEqual([660, 880]);
+      play("alarm", { request: false, coming: false, alarm: false });
+      expect(started).toEqual([660, 880]);
+      play("alarm", { request: true, coming: true, alarm: true });
+      expect(started).toEqual([660, 880, 540, 540, 540]);
+    } finally {
+      globalThis.AudioContext = previous;
+    }
+  });
 });
 
 describe("The clock and the revisions", () => {
@@ -461,16 +498,17 @@ describe("Studio with a station model (STD-08, TKL92)", () => {
 
 describe("TrainMeet ID och molnet (TKL18, SYNK-30, H71)", () => {
   it("offers the login with ID, and then Spara i molnet with what is where", () => {
-    const out = renderToStaticMarkup(<Molnet initial={{ available: true, person: null, cloud: "https://moln.example.test", saved: null, local: 2, revision: null, bound: false, changed: false }} />);
+    const out = renderToStaticMarkup(<Molnet initial={{ available: true, person: null, cloud: "https://moln.example.test", saved: null, local: 2, revision: null, bound: false, changed: false, help_url: null }} />);
     expect(out).toContain('id="id-login" class="knapp primar" href="/api/tkl/1/id/login">Logga in med TrainMeet ID<');
-    const inside = renderToStaticMarkup(<Molnet initial={{ available: true, person: "Tomas Ek", cloud: "https://moln.example.test", saved: 1, local: 2, revision: "val-1", bound: false, changed: false }} />);
+    const inside = renderToStaticMarkup(<Molnet initial={{ available: true, person: "Tomas Ek", cloud: "https://moln.example.test", saved: 1, local: 2, revision: "val-1", bound: false, changed: false, help_url: "https://id.example.test/hjalp" }} />);
+    expect(inside).toContain("Hjälp och fel");
     expect(inside).toContain("Inloggad som <b>Tomas Ek</b>.");
     expect(inside).toContain("Utsidan på datorn har version 2. Den här datorn sparade senast version 1 i molnet.");
     expect(inside).toContain('id="spara-i-molnet"');
   });
 
   it("says when this TKL has no login with ID", () => {
-    const html = renderToStaticMarkup(<Molnet initial={{ available: false, person: null, cloud: null, saved: null, local: null, revision: null, bound: false, changed: false }} />);
+    const html = renderToStaticMarkup(<Molnet initial={{ available: false, person: null, cloud: null, saved: null, local: null, revision: null, bound: false, changed: false, help_url: null }} />);
     expect(html).toContain("Den här TKL har ingen inloggning med TrainMeet ID.");
   });
 });

@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
+from threading import Barrier
 from typing import Any
 
 import httpx
@@ -24,6 +26,7 @@ from hub.app import create_app
 from hub.build_info import BuildInfo
 from hub.tests.test_id_login import INTERNAL, ISSUER, PIN, PUBLIC, SECRET, PretendId, back, to_id
 from hub.tests.test_planering import upload
+from planering.store import Planning
 
 API = "/api/planering/1"
 ID_API = "http://id-api:8080"
@@ -119,6 +122,41 @@ def make_meet(client: TestClient, id_meet: uuid.UUID | None = AUTUMN, name: str 
     return client.post(f"{API}/meets", json=body)
 
 
+def test_two_windows_make_one_plan_for_the_same_meet_in_id(
+    person: TestClient, pretend: PretendIdApi, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pretend.roles = {str(AUTUMN): ["organizer"]}
+    start = Barrier(2, timeout=10)
+    create = Planning.create
+
+    def together(store: Planning, new: planning.NewMeet) -> planning.Draft:
+        start.wait()
+        return create(store, new)
+
+    # Let both requests pass the role check before either writes its draft.
+    with monkeypatch.context() as patch, ThreadPoolExecutor(2) as pool:
+        patch.setattr(Planning, "create", together)
+        results = list(pool.map(make_meet, [person, person]))
+    assert sorted(r.status_code for r in results) == [201, 409]
+    saved = next(r for r in results if r.status_code == 201).json()["meet"]["id"]
+    assert [r["meet"]["id"] for r in person.get(f"{API}/meets").json()] == [saved]
+    assert person.get(f"{API}/id-meets").json()[0]["hub_meet"] == saved
+
+
+def test_creation_compares_the_meet_in_id_not_its_name(
+    person: TestClient, owner: TestClient, pretend: PretendIdApi
+) -> None:
+    pretend.roles = {str(AUTUMN): ["organizer"], str(OTHER): ["organizer"]}
+    first = make_meet(person)
+    assert first.status_code == 201
+    assert make_meet(person, AUTUMN, "Nytt namn").status_code == 409
+    assert make_meet(owner, AUTUMN, "Ännu ett namn").status_code == 409
+    assert make_meet(person, OTHER).status_code == 201
+    assert make_meet(owner, None).status_code == 201
+    assert make_meet(owner, None).status_code == 201
+    assert len(owner.get(f"{API}/meets").json()) == 4
+
+
 def test_the_organizer_makes_the_hubs_meet_from_the_meet_in_id_and_plans_it(
     owner: TestClient, person: TestClient, pretend: PretendIdApi
 ) -> None:
@@ -207,6 +245,39 @@ def test_a_reader_sees_the_plan_but_no_buttons(person: TestClient, pretend: Pret
             403,
             "Din roll på träffen i TrainMeet ID ger inte rätt att ändra planen.",
         )
+
+
+def test_losing_the_planner_role_stops_both_sections_and_publication(
+    person: TestClient, owner: TestClient, pretend: PretendIdApi
+) -> None:
+    """H84. The user still reads Värnamo with the same ID session."""
+    pretend.roles = {str(AUTUMN): ["organizer", "publisher"]}
+    meet = make_meet(person).json()["meet"]["id"]
+    path = f"{API}/meets/{meet}"
+    preview = upload(person, meet=meet).json()
+    source = preview["source"]["id"]
+    draft = person.post(f"{path}/sources/{source}/apply", json=preview["review"]).json()
+    before = owner.get(path).json()
+    given = {
+        "revision": draft["revision"],
+        "places": ["p1", "p5", "p8"],
+        "tracks": ["double", "single"],
+    }
+    pretend.roles = {str(AUTUMN): ["reader"]}
+    assert person.post(path + "/sections", json=given).status_code == 403
+    publish = {"revision": draft["revision"], "change_note": "Ny sträcka"}
+    assert person.post(path + "/versions", json=publish).status_code == 403
+    assert person.get(path).status_code == 200
+    assert owner.get(path).json() == before
+    assert owner.get(path + "/versions").json() == []
+    summary = planning.MeetSummary.model_validate(person.get(f"{API}/meets").json()[0])
+    assert not any((summary.may_plan, summary.may_publish, summary.may_withdraw))
+
+    # Same route, deliberately saved by another, authorized planner.
+    saved = owner.post(path + "/sections", json=given)
+    assert saved.status_code == 200
+    assert len(saved.json()["added_sections"]) == 2
+    assert saved.json()["revision"] == draft["revision"] + 1
 
 
 def test_an_organizer_who_loses_the_role_during_a_pdf_upload(

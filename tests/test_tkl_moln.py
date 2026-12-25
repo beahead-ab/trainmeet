@@ -1031,6 +1031,20 @@ def test_tkl_in_the_cloud_clears_through_the_relay_to_the_pi_that_leads(
         assert tried.status_code == 200, tried.text
         shown = TklConnection.model_validate(tried.json())
         assert (shown.relayed, shown.preview, shown.status) == (True, True, "waiting")
+        previewing = pi.get("/api/provbanan/clients").json()["clients"]
+        [waiting] = [c for c in previewing if c["kind"] == "tkl"]
+        approve = {"client_id": waiting["client_id"], "places": ["asn"]}
+        assert pi.post("/api/provbanan/clients/approve", json=approve).status_code == 200
+        approved = TklConnection.model_validate(tkl.get(TKL_API + "/connection").json())
+        assert (approved.relayed, approved.preview, approved.status, approved.places) == (
+            True,
+            True,
+            "approved",
+            ["asn"],
+        )
+        view = tkl.get(TKL_API + "/places/asn")
+        assert view.status_code == 200, view.text
+        assert view.json()["stale"] is False
 
 
 def test_a_meet_the_cloud_hub_runs_itself_is_joined_directly(

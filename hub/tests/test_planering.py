@@ -14,6 +14,7 @@ import zipfile
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -87,12 +88,16 @@ def save(hub: TestClient, *changes: dict[str, Any], at: int | None = None) -> An
 
 @pytest.fixture
 def planned(hub: TestClient) -> TestClient:
+    return plan_varnamo(hub, VARNAMO)
+
+
+def plan_varnamo(hub: TestClient, data: bytes) -> TestClient:
     created = hub.post(
         API + "/meets",
         json={"name": "Värnamo Moduldagar", "first_date": "2026-10-30", "last_date": "2026-11-01"},
     )
     assert created.status_code == 201, created.text
-    response = upload(hub)
+    response = upload(hub, data)
     assert response.status_code == 201, response.text
     source = response.json()["source"]["id"]
     applied = hub.post(f"{API}/meets/{MEET}/sources/{source}/apply", json=response.json()["review"])
@@ -548,6 +553,41 @@ def test_duty_vehicles_are_public_only_on_the_chosen_legs_and_version(planned: T
         assert legs[0] == ({**expected, "dcc_address": "0031"} if version == 1 else expected)
     first_version = public.get(f"{meet}/versions/1").json()
     assert sum("dcc_address" in leg for d in first_version["duties"] for leg in d["legs"]) == 1
+
+
+def test_add_sections_is_one_reviewed_planner_decision(planned: TestClient) -> None:
+    """H84: Värnamo. The second leg already exists from Lekby to Gårdsjö."""
+    url = f"{API}/meets/{MEET}"
+    endpoint = f"{url}/sections"
+    before = planned.get(url).json()
+    seen = before["revision"]
+    given: dict[str, Any] = {"places": ["p1", "p5", "p4"], "tracks": ["double", "single"]}
+    assert planned.post(endpoint, json=given).status_code == 422
+    given["revision"] = seen
+    denied = TestClient(planned.app).post(endpoint, json=given)
+    assert denied.status_code == 401
+    conflict = planned.post(endpoint, json=given)
+    assert conflict.status_code == 409
+    assert "Gårdsjö" in conflict.json()["detail"] and "Lekby" in conflict.json()["detail"]
+    assert planned.get(url).json() == before
+    given["places"] = ["p1", "p5", "p8"]
+    assert save(planned, {"place": "p2", "phone": "331"}).status_code == 200
+    late = planned.post(endpoint, json=given)
+    assert late.status_code == 412 and revision(planned) == seen + 1
+    given["revision"] = revision(planned)
+    answer = planned.post(endpoint, json=given)
+    assert answer.status_code == 200, answer.text[:200]
+    assert answer.headers["cache-control"] == "no-store"
+    draft = planning.Draft.model_validate(answer.json())
+    assert draft.package and draft.revision == seen + 2
+    assert len(draft.package.sections) == len(before["package"]["sections"]) + 2
+    assert [(s.place_a, s.place_b, s.tracks) for s in draft.added_sections] == [
+        ("p1", "p5", "double"),
+        ("p5", "p8", "single"),
+    ]
+    assert next(p.phone for p in draft.package.places if p.id == "p2") == "331"
+    assert planned.post(endpoint, json=given).status_code == 412
+    assert planned.get(url).json() == answer.json()
 
 
 def test_the_planner_saves_several_changes_at_once(planned: TestClient) -> None:
@@ -1134,7 +1174,10 @@ def test_a_photo_of_the_track_is_written_down_as_the_picture(hub: TestClient) ->
     picture = planning.TrackPicture.model_validate(hub.get(f"{API}/meets/{MEET}/picture").json())
     assert picture.photo == MapPoint(x=800.0, y=430.8), "260 × 140 pixels, 800 units wide"
     assert len(picture.points) == 31
-    shown = hub.get(f"{API}/meets/{MEET}/picture/photo")
+    url = f"{API}/meets/{MEET}/picture/photo"
+    assert hub.get(url, params={"source": "another"}).status_code == 412
+    assert hub.get(url, params={"source": picture.source}).content == photo
+    shown = hub.get(url)
     assert shown.status_code == 200 and shown.content == photo
     assert shown.headers["content-type"] == "image/png"
 
@@ -1282,6 +1325,83 @@ def run_varnamo(hub: TestClient) -> drift.Now:
     assert started.status_code == 201, started.text
     response = hub.get(DRIFT + "/now")
     return drift.Now.model_validate(response.json())
+
+
+@pytest.mark.parametrize(
+    ("number", "departure", "origin", "destination"),
+    [("3134", "07:05", "p5", "p12"), ("3133", "06:09", "p12", "p5")],
+)
+def test_a_passing_train_needs_a_second_clearance_at_tjarby(
+    hub: TestClient, number: str, departure: str, origin: str, destination: str
+) -> None:
+    """H84 and F1. Neither train stops at Tjärby, but both must clear there."""
+    plan = json.loads(gzip.decompress(VARNAMO))
+    sections = plan["Timetable"]["Layout"]["DispatchStretches"]
+    sections["$values"] = [s for s in sections["$values"] if s["Id"] not in (5, 9)]
+    plan_varnamo(hub, gzip.compress(json.dumps(plan).encode()))
+    response = hub.post(
+        f"{API}/meets/{MEET}/sections",
+        json={
+            "revision": revision(hub),
+            # Gårdsjö, Tjärby (remote), Hammarlind, Ryr timmer, Elisabeth.
+            "places": ["p5", "p6", "p10", "p11", "p12"],
+            "tracks": ["double", "single"],
+        },
+    )
+    assert response.status_code == 200, response.text[:200]
+    draft = planning.Draft.model_validate(response.json())
+    assert draft.package
+    train = next(t for t in draft.package.trains if t.number == number)
+    assert not next(c for c in train.calls if c.place == "p6").stops
+    first, second = draft.added_sections
+    assert [part.to_place for part in second.parts] == ["p10", "p11", "p12"]
+    if origin == "p12":
+        first, second = second, first
+    run_varnamo(hub)
+    clock = hub.post(DRIFT + "/clock", json={"action": "jump", "time": departure})
+    assert clock.status_code == 200, clock.text[:150]
+
+    def journey() -> list[drift.LegNow]:
+        legs = drift.Now.model_validate(hub.get(DRIFT + "/now").json()).legs
+        return [
+            leg for leg in legs if leg.train == train.id and leg.section in (first.id, second.id)
+        ]
+
+    assert [(leg.section, leg.from_place, leg.to_place) for leg in journey()] == [
+        (first.id, origin, "p6"),
+        (second.id, "p6", destination),
+    ]
+    code = drift.Joining.model_validate(hub.get(DRIFT + "/connect").json()).code
+    boxes = []
+    for place in (origin, "p6", destination):
+        box = Tab(hub, "Box " + place, code)
+        reply = hub.post(
+            DRIFT + "/clients/assign", json={"client_id": box.client_id, "places": [place]}
+        )
+        assert reply.status_code == 200, reply.text
+        boxes.append(box)
+    for index, (sender, receiver) in enumerate(pairwise(boxes)):
+        sender.number(number)
+        assert number in receiver.frame()["lines"][0]
+        case = journey()
+        assert case[index].state == "requested"
+        assert case[1 - index].state == ("planned" if index == 0 else "arrived")
+        receiver.press("#")
+        sender.press("#")
+        assert journey()[index].state == "on_the_way"
+        receiver.press("#")
+        assert journey()[index].state == "arrived"
+    events = [e for e in hub.get(DRIFT + "/log").json() if e["train"] == train.id]
+    assert [(e["kind"], e["place"]) for e in reversed(events)] == [
+        ("clearance.requested", origin),
+        ("clearance.answered", "p6"),
+        ("train.departed", origin),
+        ("train.arrived", "p6"),
+        ("clearance.requested", "p6"),
+        ("clearance.answered", destination),
+        ("train.departed", "p6"),
+        ("train.arrived", destination),
+    ]
 
 
 def test_drift_runs_the_published_version(planned: TestClient) -> None:

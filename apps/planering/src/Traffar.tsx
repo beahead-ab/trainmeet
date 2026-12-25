@@ -1,6 +1,6 @@
-import { memo, useState, type FormEvent } from "react";
-import { planningTabs, PROVBANAN, type Now } from "@trainmeet/hubben";
-import type { IdMeetChoice, MeetSummary, NewMeet } from "./api";
+import { memo, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { planningTabs, Problem, PROVBANAN, type Now } from "@trainmeet/hubben";
+import { planning, type IdMeetChoice, type MeetSummary, type NewMeet } from "./api";
 import { COUNTRIES, dates, levelText, number, when } from "./text";
 
 // Träffar (S6): the meets planned here and run in Drift, Provbanan last; and Ny träff for the
@@ -15,7 +15,9 @@ export type TraffarProps = {
   meets: MeetSummary[] | null;
   now?: Pick<Now, "meet_id" | "version" | "leader" | "withdrawn"> | null;
   navigate: (href: string) => void;
-  onCreate?: (fresh: NewMeet) => void;
+  failed?: boolean;
+  reload?: () => void;
+  onFail?: (error: unknown) => void;
 };
 
 // The list describes versions here. A current run is shown only when the
@@ -81,7 +83,21 @@ const MeetRow = memo(function MeetRow({ row, current }: { row: MeetSummary; curr
   );
 });
 
-export function TraffarPage({ admin, person = false, idMeets = null, meets, onCreate, now }: TraffarProps) {
+export function TraffarPage({ admin, person = false, idMeets = null, meets, failed = false, reload, onFail, navigate, now }: TraffarProps) {
+  const active = useRef(false);
+  const posting = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [review, setReview] = useState<{ name: string; uncertain: boolean } | null>(null);
+  const notice = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
+  useLayoutEffect(() => {
+    if (!review) return;
+    notice.current?.focus({ preventScroll: true });
+    notice.current?.scrollIntoView({ block: "center" });
+  }, [review, failed]);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const needle = fold(query.trim());
@@ -101,6 +117,35 @@ export function TraffarPage({ admin, person = false, idMeets = null, meets, onCr
     setFilter("all");
     document.getElementById("sok-traff")?.focus();
   };
+  const checking = !meets || (person && !admin && !idMeets);
+  const pending = failed ? "Träffarna kunde inte hämtas." : "Hämtar träffarna …";
+  const create = async (fresh: NewMeet) => {
+    if (posting.current || checking || (!admin && !person)) return;
+    posting.current = true;
+    setBusy(true);
+    setReview(null);
+    try {
+      const created = await planning.create(fresh);
+      if (active.current) navigate(`/planering/${encodeURIComponent(created.meet.id)}`);
+    } catch (error) {
+      if (!active.current) return;
+      const uncertain = error instanceof Problem && (error.status === 0 || error.status >= 500);
+      if (uncertain || (fresh.id_meet && error instanceof Problem && error.status === 409)) {
+        // A name is not an identity. Reveal the unfiltered list and let the
+        // planner choose. Only a full response above can open a new draft.
+        setFilter("all");
+        setQuery("");
+        setReview({ name: fresh.name, uncertain });
+        reload?.();
+        if (!uncertain) onFail?.(error);
+      } else {
+        onFail?.(error);
+      }
+    } finally {
+      posting.current = false;
+      setBusy(false);
+    }
+  };
   const showNew = () => {
     const target = document.getElementById(admin ? "new-name" : "ny-rubrik");
     target?.focus({ preventScroll: true });
@@ -117,6 +162,13 @@ export function TraffarPage({ admin, person = false, idMeets = null, meets, onCr
           </button>
         ) : null}
       </div>
+      {(review || failed) && (
+        <p id="create-review" ref={notice} tabIndex={-1} className="notis" role="status">
+          {review && <><b>{review.name}</b>{" · "}{review.uncertain ? "Det kunde inte bekräftas om träffen skapades." : "Träffen kunde inte skapas."}{" "}</>}
+          {failed ? <>En lista saknas. <button type="button" onClick={reload}>Hämta träffarna igen</button></>
+            : checking ? "Hämtar träffarna …" : "Granska träffarna nedan innan du försöker igen."}
+        </p>
+      )}
       <section className="kort traffkort" aria-label="Hitta en träff">
         <div className="traffilter" hidden={noPlan && !query && filter === "all"}>
           <input id="sok-traff" type="search" autoComplete="off" placeholder="Sök träff" aria-label="Sök träff"
@@ -129,7 +181,7 @@ export function TraffarPage({ admin, person = false, idMeets = null, meets, onCr
             ))}
           </div>
           {query || filter !== "all" ? <button type="button" onClick={reset}>Visa alla</button> : null}
-          <span className="traffantal" role="status">{meets ? `${count} av ${meets.length + 1} träffar` : "Hämtar träffarna …"}</span>
+          <span className="traffantal" role="status">{meets ? `${count} av ${meets.length + 1} träffar` : pending}</span>
         </div>
         <table className="tabell trafflista" aria-label="Träffar">
           <thead>
@@ -146,7 +198,7 @@ export function TraffarPage({ admin, person = false, idMeets = null, meets, onCr
           </thead>
           <tbody id="meets">
             {meets === null ? (
-              <tr><td colSpan={8} className="tom">Hämtar träffarna …</td></tr>
+              <tr><td colSpan={8} className="tom">{pending}</td></tr>
             ) : !count ? (
               <tr><td colSpan={8} className="tom">Ingen träff passar din sökning. Ändra sökningen eller välj Visa alla.</td></tr>
             ) : (
@@ -184,7 +236,7 @@ export function TraffarPage({ admin, person = false, idMeets = null, meets, onCr
           </section>
         )}
       </section>
-      {admin ? <NewMeetCard onCreate={onCreate} /> : person ? <FromIdCard choices={idMeets} onCreate={onCreate} /> : <p className="liten">Logga in för att skapa en träff.</p>}
+      {admin ? <NewMeetCard disabled={busy || checking} onCreate={create} /> : person ? <FromIdCard failed={failed} disabled={busy || checking} choices={idMeets} onCreate={create} /> : <p className="liten">Logga in för att skapa en träff.</p>}
     </div>
   );
 }
@@ -192,14 +244,14 @@ export function TraffarPage({ admin, person = false, idMeets = null, meets, onCr
 /** Ny träff for someone logged in with TrainMeet ID (ID10, PLAN-19): the hub's meet is made
  * from a meet in ID where they are the club's admin or the organizer, and linked to it. The roles
  * there decide who plans it and who runs it. */
-export function FromIdCard({ choices, onCreate }: { choices: IdMeetChoice[] | null; onCreate?: (fresh: NewMeet) => void }) {
+export function FromIdCard({ choices, onCreate, disabled, failed }: { failed: boolean; choices: IdMeetChoice[] | null; disabled: boolean; onCreate: (fresh: NewMeet) => void }) {
   return (
     <section className="kort" id="ny" aria-labelledby="ny-rubrik">
       <h2 id="ny-rubrik" tabIndex={-1}>Ny träff ur TrainMeet ID</h2>
       <p className="liten">Träffarna i TrainMeet ID där du är arrangör eller klubbens administratör. Rollerna där bestämmer vem som planerar träffen och vem som kör den.</p>
       <ul id="id-meets" className="lista">
         {choices === null ? (
-          <li className="tom">Hämtar träffarna i ID …</li>
+          <li className="tom">{failed ? "ID-listan saknas." : "Hämtar träffarna i ID …"}</li>
         ) : choices.length === 0 ? (
           <li className="tom">Du är inte arrangör för någon träff i TrainMeet ID. Arrangören eller klubbens administratör delar ut rollen där.</li>
         ) : (
@@ -213,7 +265,7 @@ export function FromIdCard({ choices, onCreate }: { choices: IdMeetChoice[] | nu
                 {choice.hub_meet ? (
                   <a href={`/planering/${encodeURIComponent(choice.hub_meet)}`}>Öppna</a>
                 ) : (
-                  <button type="button" className="primar" onClick={() => onCreate?.({ name: choice.name, country: "se", first_date: choice.starts_on, last_date: choice.ends_on, id_meet: choice.id })}>
+                  <button type="button" disabled={disabled} className="primar" onClick={() => onCreate({ name: choice.name, country: "se", first_date: choice.starts_on, last_date: choice.ends_on, id_meet: choice.id })}>
                     Skapa träffen i hubben
                   </button>
                 )}
@@ -226,32 +278,32 @@ export function FromIdCard({ choices, onCreate }: { choices: IdMeetChoice[] | nu
   );
 }
 
-function NewMeetCard({ onCreate }: { onCreate?: (fresh: NewMeet) => void }) {
+function NewMeetCard({ onCreate, disabled }: { disabled: boolean; onCreate: (fresh: NewMeet) => void }) {
   const [name, setName] = useState("");
   const [first, setFirst] = useState("");
   const [last, setLast] = useState("");
   const [country, setCountry] = useState<NewMeet["country"]>("se");
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    onCreate?.({ name, country, first_date: first || null, last_date: last || null, id_meet: null });
+    onCreate({ name, country, first_date: first || null, last_date: last || null, id_meet: null });
   };
   return (
     <section className="kort" id="ny" aria-labelledby="ny-rubrik">
       <h2 id="ny-rubrik">Ny träff</h2>
       <form id="new-meet" className="formular" onSubmit={submit}>
         <label>
-          Namn <input id="new-name" maxLength={120} required autoComplete="off" placeholder="Värnamo Moduldagar" value={name} onChange={(event) => setName(event.target.value)} />
+          Namn <input id="new-name" disabled={disabled} maxLength={120} required autoComplete="off" placeholder="Värnamo Moduldagar" value={name} onChange={(event) => setName(event.target.value)} />
         </label>
         <div className="rad">
           <label>
-            Första dagen <input id="new-first" type="date" value={first} onChange={(event) => setFirst(event.target.value)} />
+            Första dagen <input id="new-first" disabled={disabled} type="date" value={first} onChange={(event) => setFirst(event.target.value)} />
           </label>
           <label>
-            Sista dagen <input id="new-last" type="date" value={last} onChange={(event) => setLast(event.target.value)} />
+            Sista dagen <input id="new-last" disabled={disabled} type="date" value={last} onChange={(event) => setLast(event.target.value)} />
           </label>
           <label>
             Land{" "}
-            <select id="new-country" value={country} onChange={(event) => setCountry(event.target.value as NewMeet["country"])}>
+            <select id="new-country" disabled={disabled} value={country} onChange={(event) => setCountry(event.target.value as NewMeet["country"])}>
               {Object.entries(COUNTRIES).map(([key, label]) => (
                 <option key={key} value={key}>
                   {label}
@@ -260,7 +312,7 @@ function NewMeetCard({ onCreate }: { onCreate?: (fresh: NewMeet) => void }) {
             </select>
           </label>
         </div>
-        <button type="submit" className="primar">
+        <button type="submit" className="primar" disabled={disabled}>
           Skapa träffen
         </button>
       </form>

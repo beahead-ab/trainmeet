@@ -36,6 +36,19 @@ describe("Deltagarna: what everyone sees without logging in (DELT-01, S1)", () =
     expect(show(moving)).not.toContain('aria-controls="deltagare-inne"');
   });
 
+  it("uses names from the live traffic while the matching line is missing", () => {
+    const data: Now = { ...now, places: [
+      { place: "nby", name: "Norrby", code: "Nby", part_of: null },
+      { place: "asn", name: "Åsen", code: "Ås", part_of: null },
+    ] };
+    const draw = (language: "sv" | "en") => renderToStaticMarkup(
+      <DeltagarePage now={data} elapsedMs={0} message="" language={language} initial={{ participant: outside, pkg: null }} onLogIn={() => undefined} />
+    );
+    expect(draw("sv")).toContain("avgår Norrby mot Åsen");
+    expect(draw("en")).toContain("leaves Norrby for Åsen");
+    expect(draw("sv")).not.toContain("class=\"banoversikt\"");
+  });
+
   it("names the trains sharing a track without relying on hover, colour or a sign-in", () => {
     const shared = { ...now, legs: [
       { ...now.legs[0], leg: "t106-sjv", train: "t106", train_number: "106", from_place: "sjv", to_place: "mla", section: "s-mla-sjv", track: "2", state: "on_the_way" },

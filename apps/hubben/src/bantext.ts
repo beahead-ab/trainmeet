@@ -7,9 +7,20 @@ export function orderedTrack(entries: OnTrack[]) {
   return entries.length < 2 ? entries : [...entries].sort((a, b) => priority[a.state] - priority[b.state]);
 }
 
+// The destination field is a forecast. Only Drift knows whether a train at
+// its final station is due to be put away. Arrival + a default is not a time.
+export function trackTiming(entry: OnTrack, en: boolean): string | null {
+  if (entry.state === "coming") {
+    return (en ? "inbound" : "på väg hit") + (entry.at ? " · " + entry.at : "");
+  }
+  if (entry.state !== "ends") return null;
+  const label = en ? "terminates here" : "slutar här";
+  return entry.stabling ? label + (en ? " · stabling " : " · ställs undan ") + entry.stabling : label;
+}
+
 export function trackNote(entry: OnTrack, name: (id: string) => string, en: boolean) {
-  if (entry.state === "coming") return en ? "inbound" : "väntas in";
-  if (entry.state === "ends") return en ? "terminates here" : "slutar här";
+  if (entry.state === "coming") return (en ? "inbound" : "väntas in") + (entry.at ? " " + entry.at : "");
+  if (entry.state === "ends") return trackTiming(entry, en);
   const way = entry.toward ? (en ? "to " : "mot ") + name(entry.toward) : "";
   if (entry.state === "requested") return [way, en ? "awaiting reply" : "väntar på svar"].filter(Boolean).join(", ");
   if (entry.state === "cleared") return [way, en ? "clearance granted" : "klart"].filter(Boolean).join(", ");
@@ -76,8 +87,14 @@ export function describeLine(
   }
   const atStation = (entry: OnTrack) => {
     const number = train + " " + entry.number;
-    if (entry.state === "coming") return number + (en ? " is expected." : " väntas in.");
-    if (entry.state === "ends") return number + (en ? " has arrived." : " har kommit fram.");
+    if (entry.state === "coming") {
+      const expected = number + (en ? " is expected." : " väntas in.");
+      return entry.at ? expected + (en ? " Scheduled arrival " : " Planerad ankomst ") + entry.at + "." : expected;
+    }
+    if (entry.state === "ends") {
+      const arrived = number + (en ? " has arrived." : " har kommit fram.");
+      return entry.stabling ? arrived + (en ? " Stabling " : " Ställs undan ") + entry.stabling + "." : arrived;
+    }
     return number + (entry.toward ? direction(entry.toward) : "") + ".";
   };
   for (const { place, tracks } of drawn.boxes.values()) {
