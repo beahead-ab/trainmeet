@@ -527,6 +527,9 @@ export function KopplaPi({ admin, meet, initial, home, mayReclaim = false, onSyn
               <span className="pill sure">{t("Följer")}</span>
               <span>
                 {t("{hub_name} · Hubben {software} · hörd {v}", { hub_name: follower.hub_name, software: follower.software, v: follower.heard ? when(follower.heard) : t("aldrig") })}
+                {follower.same_build === false && (
+                  <span className="liten varning" data-olika-versioner> {t("Pi:n och molnet kör olika versioner av TrainMeet. De ska köra samma under en träff. Uppdatera innan träffen startar.")}</span>
+                )}
               </span>
               {admin && (
                 <button type="button" onClick={() => void revoke(follower)}>

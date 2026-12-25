@@ -108,6 +108,22 @@ class OneTimeCode(Contract):
     expires: datetime
 
 
+class GivenCode(Contract):
+    """En engångskod i historiken (KONTO-19): vem den var till, rollen, tiden och läget. Aldrig
+    koden eller dess kontrollvärde, så att ingen kan hämta den igen. Raderna finns så länge
+    träffen kör, högst sju dygn, som inloggningarna."""
+
+    name: Text | None = None
+    role: MeetRole
+    given: datetime
+    expires: datetime = Field(description="Koden gäller en gång, i 15 minuter.")
+    state: Literal["waiting", "used", "expired", "removed"] = Field(
+        description="Väntar, använd, utgången, eller använd och sedan borttagen av trafikledningen."
+    )
+    used: datetime | None = None
+    removed: datetime | None = None
+
+
 class LetIn(Contract):
     """Insläppt med engångskod: vem och tills när, aldrig koden eller nyckeln. Rollen gäller
     tills träffen slutar eller trafikledningen tar bort den (H56). Inloggningen har dessutom

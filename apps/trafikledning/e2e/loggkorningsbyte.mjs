@@ -178,7 +178,7 @@ try {
     await control.getByText("Visar 1 av 1").waitFor();
     const denied = control.locator("#log tr").filter({hasText:"Avvisat"});
     assert.match(await denied.innerText(), /Avgång: Tåget saknar beviljad klarering/);
-    assert.equal(await denied.locator("td").nth(3).innerText(), "–");
+    assert.equal(await denied.locator("td").nth(3).innerText(), "101");
   }
   await searchCommand.fill("");
   await control.getByText("CSV och JSON för hela träffen", {exact:true}).click();

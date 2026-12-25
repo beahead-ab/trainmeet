@@ -278,6 +278,7 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     "trainmeet.hub-1.logged-out": hub.LoggedOut,
     "trainmeet.hub-1.one-time-code-request": hub.OneTimeCodeRequest,
     "trainmeet.hub-1.one-time-code": hub.OneTimeCode,
+    "trainmeet.hub-1.given-code": hub.GivenCode,
     "trainmeet.hub-1.let-in": hub.LetIn,
     "trainmeet.planning-1.import": planning.ImportResult,
     "trainmeet.planning-1.draft": planning.Draft,
@@ -343,6 +344,8 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     "trainmeet.sync-1.pi-ticket": sync.PiTicket,
     "trainmeet.sync-1.pi-roles-ask": sync.PiRolesAsk,
     "trainmeet.sync-1.pi-roles": sync.PiRoles,
+    "trainmeet.sync-1.pi-people-ask": sync.PiPeopleAsk,
+    "trainmeet.sync-1.pi-people-gone": sync.PiPeopleGone,
     "trainmeet.catalog-1.version": catalog.CatalogVersion,
     "trainmeet.catalog-1.account": catalog.Account,
     "trainmeet.catalog-1.session": catalog.Session,
@@ -463,6 +466,8 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     "trainmeet.id-1.token-month": tokens.TokenMonth,
     "trainmeet.id-1.owner-page": tokens.OwnerPage,
     "trainmeet.id-1.access": id_api.Access,
+    "trainmeet.id-1.people-ask": id_api.PeopleAsk,
+    "trainmeet.id-1.people-gone": id_api.PeopleGone,
     "trainmeet.id-1.fleet-access": id_api.FleetAccess,
     "trainmeet.id-1.clubmate": id_api.Clubmate,
     "trainmeet.id-1.club-role-change": id_api.ClubRoleChange,
@@ -1174,6 +1179,7 @@ def openapi() -> str:
         h + "one-time-code-request",
         bearer=True,
     )
+    route("get", "/api/drift/1/codes", "givenCodes", h + "given-code", bearer=True, many=True)
     route("get", "/api/drift/1/let-in", "letIn", h + "let-in", bearer=True, many=True)
     route("post", "/api/drift/1/let-in/{person}/remove", "takeAwayLetIn", None, bearer=True)
     route("post", "/api/hub/name", "renameHub", h + "info", h + "rename", bearer=True)
@@ -2374,6 +2380,15 @@ def id_openapi() -> str:
         app=True,
     )
     route(
+        "post",
+        a + "/apps/gone",
+        "appPeopleGone",
+        "people-gone",
+        "people-ask",
+        problems=(401, 403, 422),
+        app=True,
+    )
+    route(
         "get",
         a + "/apps/switcher",
         "appSwitcher",
@@ -3113,6 +3128,8 @@ def tkl_openapi() -> str:
     route("put", d + "/{serial}", "tklDeckSettings", t + "deck-status", t + "deck-change")
     route("delete", d + "/{serial}", "tklDeckForget", None)
     route("post", d + "/{serial}/blinka", "tklDeckBlink", t + "deck-status")
+    # Ett deck i en Network Dock flyttas hit från en annan TKL (#359).
+    route("post", d + "/{serial}/ta-over", "tklDeckTake", t + "decks")
     sd = a + "/studio/stream-deck"
     studio_deck = t + "deck-studio"
     size_query: dict[str, JsonSchemaValue] = {

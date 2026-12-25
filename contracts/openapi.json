@@ -3289,6 +3289,29 @@
             "clientKey": []
           }
         ]
+      },
+      "get": {
+        "operationId": "givenCodes",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/trainmeet.hub-1.given-code"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "clientKey": []
+          }
+        ]
       }
     },
     "/api/drift/1/let-in": {
@@ -30015,6 +30038,21 @@
             "default": null,
             "title": "Place"
           },
+          "train_number": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Tåget kommandot gällde, med numret det hade då. Tomt när kommandot inte säkert pekar ut ett tåg, och i äldre loggar.",
+            "title": "Train Number"
+          },
           "what": {
             "description": "Åtgärden, eller knappen på en box.",
             "maxLength": 500,
@@ -32427,6 +32465,21 @@
             ],
             "default": null,
             "title": "Place"
+          },
+          "train_number": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Tåget kommandot gällde, med numret det hade då. Tomt när kommandot inte säkert pekar ut ett tåg, och i äldre loggar.",
+            "title": "Train Number"
           },
           "what": {
             "description": "Åtgärden, eller knappen på en box.",
@@ -47138,6 +47191,98 @@
         "title": "MeetRole",
         "type": "string"
       },
+      "trainmeet.hub-1.given-code": {
+        "additionalProperties": true,
+        "description": "En engångskod i historiken (KONTO-19): vem den var till, rollen, tiden och läget. Aldrig\nkoden eller dess kontrollvärde, så att ingen kan hämta den igen. Raderna finns så länge\nträffen kör, högst sju dygn, som inloggningarna.",
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Name"
+          },
+          "role": {
+            "$ref": "#/components/schemas/trainmeet.hub-1.given-code.MeetRole"
+          },
+          "given": {
+            "format": "date-time",
+            "title": "Given",
+            "type": "string"
+          },
+          "expires": {
+            "description": "Koden gäller en gång, i 15 minuter.",
+            "format": "date-time",
+            "title": "Expires",
+            "type": "string"
+          },
+          "state": {
+            "description": "Väntar, använd, utgången, eller använd och sedan borttagen av trafikledningen.",
+            "enum": [
+              "waiting",
+              "used",
+              "expired",
+              "removed"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "used": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Used"
+          },
+          "removed": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Removed"
+          }
+        },
+        "required": [
+          "role",
+          "given",
+          "expires",
+          "state"
+        ],
+        "title": "GivenCode",
+        "type": "object"
+      },
+      "trainmeet.hub-1.given-code.MeetRole": {
+        "description": "The roles per meet that ID hands out until the Hub logs in with ID (ID10, KONTO-28).",
+        "enum": [
+          "organizer",
+          "publisher",
+          "reader",
+          "dispatcher",
+          "loco_lead",
+          "remote_clearer"
+        ],
+        "title": "MeetRole",
+        "type": "string"
+      },
       "trainmeet.hub-1.let-in": {
         "additionalProperties": true,
         "description": "Insläppt med engångskod: vem och tills när, aldrig koden eller nyckeln. Rollen gäller\ntills träffen slutar eller trafikledningen tar bort den (H56). Inloggningen har dessutom\nen tidsgräns på sju dygn i nuvarande Hubb.",
@@ -58936,6 +59081,20 @@
             "minLength": 1,
             "title": "Software",
             "type": "string"
+          },
+          "build": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Ändringen hubben är byggd från.",
+            "title": "Build"
           }
         },
         "required": [
@@ -59027,6 +59186,20 @@
             "minLength": 1,
             "title": "Software",
             "type": "string"
+          },
+          "build": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Ändringen hubben är byggd från.",
+            "title": "Build"
           }
         },
         "required": [
@@ -59105,6 +59278,20 @@
             "minLength": 1,
             "title": "Software",
             "type": "string"
+          },
+          "build": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Ändringen hubben är byggd från.",
+            "title": "Build"
           }
         },
         "required": [
@@ -59162,6 +59349,20 @@
             ],
             "default": null,
             "description": "Träffens hem, som molnet ser det."
+          },
+          "build": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Ändringen molnet är byggt från nu.",
+            "title": "Build"
           }
         },
         "required": [
@@ -59383,6 +59584,19 @@
             "default": null,
             "description": "När Pi:n senast hördes av.",
             "title": "Heard"
+          },
+          "same_build": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Kör Pi:n och molnet samma version? Okänt om någon av dem inte säger det.",
+            "title": "Same Build"
           }
         },
         "required": [
@@ -59473,6 +59687,19 @@
             "description": "Flytten väntar på besked. Lämna tillbaka om home_here, annars Ta hem.",
             "title": "Home Pending",
             "type": "boolean"
+          },
+          "same_build": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Kör Pi:n och molnet samma version? Okänt om någon av dem inte säger det.",
+            "title": "Same Build"
           }
         },
         "required": [
@@ -59562,6 +59789,20 @@
             "minLength": 1,
             "title": "Software",
             "type": "string"
+          },
+          "build": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Ändringen hubben är byggd från.",
+            "title": "Build"
           }
         },
         "required": [
@@ -73329,12 +73570,68 @@
             },
             "title": "Roles",
             "type": "object"
+          },
+          "gone": {
+            "default": false,
+            "description": "Kontot är borttaget i TrainMeet ID (KONTO-31): personen loggas ut på Pi:n.",
+            "title": "Gone",
+            "type": "boolean"
           }
         },
         "required": [
           "roles"
         ],
         "title": "PiRoles",
+        "type": "object"
+      },
+      "trainmeet.sync-1.pi-people-ask": {
+        "additionalProperties": true,
+        "description": "Pi:n frågar molnhubben om någon den har uppgifter om har tagit bort sitt konto medan den\nvar utan internet (KONTO-31, #345). Bara Pi:n med sin nyckel frågar.",
+        "properties": {
+          "keys": {
+            "description": "Namnen på nycklarna (kid) som Pi:n har från det TrainMeet ID biljetterna kom ifrån. Molnhubben svarar bara för sitt eget ID.",
+            "items": {
+              "maxLength": 100,
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Keys",
+            "type": "array"
+          },
+          "people": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "title": "People",
+            "type": "array"
+          }
+        },
+        "required": [
+          "keys",
+          "people"
+        ],
+        "title": "PiPeopleAsk",
+        "type": "object"
+      },
+      "trainmeet.sync-1.pi-people-gone": {
+        "additionalProperties": true,
+        "description": "De av personerna som inte längre har något konto i TrainMeet ID.",
+        "properties": {
+          "gone": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Gone",
+            "type": "array"
+          }
+        },
+        "required": [
+          "gone"
+        ],
+        "title": "PiPeopleGone",
         "type": "object"
       }
     },

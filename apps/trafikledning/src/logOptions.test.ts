@@ -24,13 +24,17 @@ it("keeps historical numbers and both ends of a leg for one run only", () => {
 });
 
 it("offers removed places recorded only on an event or a refusal, without guessing names or trains", () => {
-  const refusal = { place: "hamn", client_id: "box", what: "Avgång", reason: null, message: "Klarering saknas.",
+  const refusal = { place: "hamn", train_number: null, client_id: "box", what: "Avgång", reason: null, message: "Klarering saknas.",
     wall_time: "2026-12-13T10:00:00Z", model_time: "14:32" };
   const journal: Journal = { run: "one", events: [{ ...old("a"), seq: 4, place: "depa", data: {} }],
     refusals: [refusal, { ...refusal, place: null }, { ...refusal, place: "b" }] };
   const choices = optionsFor(now, remember(emptyOptions, journal, false));
   expect([...choices.places]).toEqual([["b", "Mellby"], ["depa", "depa"], ["hamn", "hamn"]]);
   expect(choices.numbers).toEqual(["116"]);
+  // A train only a refused command has named can be chosen, also when it has left the plan (#372).
+  const named = { ...journal, refusals: [{ ...refusal, train_number: "41" }, refusal] };
+  expect(optionsFor(now, remember(emptyOptions, named, false)).numbers).toEqual(["41", "116"]);
+  expect(numbered(entries(named, now, [], null), "41").map(row => row.refusal)).toEqual([named.refusals[0]]);
 });
 
 it("keeps the newest recorded station name when a train filter only returns older rows", () => {

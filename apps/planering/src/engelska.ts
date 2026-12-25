@@ -865,6 +865,8 @@ export const en = {
   "Dra tillbaka version {number}": "Withdraw version {number}",
   "Kontrollera versionslistan.": "Check the list of versions.",
   "Ingen version är publicerad än.": "No version is published yet.",
+  "Pi:n och molnet kör olika versioner av TrainMeet. De ska köra samma under en träff. Uppdatera innan träffen startar.":
+    "The Pi and the cloud run different versions of TrainMeet. During a meet they should run the same one. Update before the meet starts.",
   "{hub_name} följer inte längre träffen.": "{hub_name} no longer follows the meet.",
   "Hämtar träffens uppgifter på nytt.": "Fetching the details of the meet again.",
   "Träffens hem är {hub_name}": "The home of the meet is {hub_name}",

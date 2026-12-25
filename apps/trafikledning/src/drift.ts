@@ -558,8 +558,8 @@ export function eventRows(events: DriftEvent[], now: Now | null, clients: Client
 
 export function refusalRows(refusals: Refusal[], now: Now | null): string[][] {
   return [
-    [t("Tid"), t("Vad"), t("Svar"), t("Driftplats"), t("Klient"), t("Klockslag")],
-    ...[...refusals].reverse().map((refusal) => [logTime(refusal), refusal.what, refusal.message, refusal.place ? placeName(now, refusal.place) : "", refusal.client_id, refusal.wall_time]),
+    [t("Tid"), t("Vad"), t("Svar"), t("Tåg"), t("Driftplats"), t("Klient"), t("Klockslag")],
+    ...[...refusals].reverse().map((refusal) => [logTime(refusal), refusal.what, refusal.message, refusal.train_number ?? "", refusal.place ? placeName(now, refusal.place) : "", refusal.client_id, refusal.wall_time]),
   ];
 }
 

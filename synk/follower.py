@@ -15,13 +15,14 @@ import hashlib
 import ipaddress
 import json
 import logging
+import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Mapping
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from threading import BoundedSemaphore, Event, Thread
+from threading import BoundedSemaphore, Event, Lock, Thread
 from typing import Final, Protocol
 from urllib.parse import quote, urlsplit
 
@@ -31,6 +32,7 @@ from contracts.drift import DriftEvent
 from contracts.meet import MeetPackage
 from contracts.planning import Version
 from contracts.sync import (
+    BUILD_HEADER,
     HEADER,
     PROTOCOL,
     Hello,
@@ -70,6 +72,7 @@ WAIT: Final = 25.0  # seconds the cloud holds a long-poll
 PUSH: Final = 1.0  # seconds between rounds of drift events up to the cloud
 BATCH: Final = 500  # drift events in one call
 RETRY: Final = (2.0, 5.0, 15.0, 30.0)  # seconds between tries when the cloud does not answer
+ACCOUNTS: Final = 300.0  # seconds between questions about removed accounts, in contact
 RELAYED: Final = 64  # relayed calls served at once: an event stream holds one (SYNK-11)
 LOGGER = logging.getLogger("synk.follower")
 
@@ -197,6 +200,36 @@ class Follower:
         self._marks: dict[str, str] = {}
         self._acks: dict[str, int] = {}
         self._pulled: dict[str, int] = {}
+        self.accounts: Callable[[Reach], bool] | None = None
+        """Asks the cloud whose account is gone in TrainMeet ID (#345); True when it answered.
+        The hub sets it on a meet's Pi."""
+        self.accounts_retry = 15.0
+        self._settled: dict[str, float] = {}
+        self._settling = Lock()
+
+    def _contact(self, reach: Reach) -> None:
+        """The cloud answered. An account removed while the Pi was away is shut out before
+        anything else, and before the Pi says that it has contact (SYNK-12, #345); then it is
+        asked for every five minutes. No answer from ID holds nothing else up."""
+        if self.accounts is None:
+            return
+        with self._settling:
+            if time.monotonic() < self._settled.get(reach.address, 0.0):
+                return
+            try:
+                answered = self.accounts(reach)
+            except Unreachable:
+                answered = False
+            except Exception:
+                LOGGER.exception("Frågan om borttagna konton gick inte")
+                answered = False
+            again = ACCOUNTS if answered else self.accounts_retry
+            self._settled[reach.address] = time.monotonic() + again
+
+    def _lost(self) -> None:
+        """A cloud does not answer: the accounts are asked for at the next contact."""
+        with self._settling:
+            self._settled.clear()
 
     def _headers(self, key: str | None = None) -> dict[str, str]:
         headers = {"Content-Type": "application/json", HEADER: PROTOCOL}
@@ -287,11 +320,17 @@ class Follower:
             f"{reach.address}/api/sync/1/meets/{meet}/versions"
             f"?known={quote(self._marks.get(reach.meet, ''), safe='')}&wait={wait:g}"
         )
-        status, answer = self.call("GET", url, self._headers(reach.key), None, wait + 15)
+        headers = self._headers(reach.key)
+        build = self.hello().build
+        if build is not None:
+            headers[BUILD_HEADER] = build
+        status, answer = self.call("GET", url, headers, None, wait + 15)
         if status in (401, 403, 404):
             raise SyncError("Molnhubben känner inte längre den här Pi:n. Koppla om med en ny kod.")
         if status == 426:
-            raise SyncError("Molnhubben talar en annan version av synken.")
+            raise SyncError(
+                "Molnhubben talar en annan version av synken. Uppdatera den som är äldst."
+            )
         if status != 200:
             raise SyncError(f"Molnhubben svarade med fel {status}.")
         try:
@@ -304,6 +343,7 @@ class Follower:
             or (listed.home and listed.home.meet != reach.meet)
         ):
             raise SyncError("Versionslistan hör till en annan träff.")
+        self.links.cloud_build(reach.meet, listed.build)
         return listed
 
     def _receive(self, reach: Reach, listed: VersionList, version: Version) -> bool:
@@ -356,11 +396,13 @@ class Follower:
         changed = False
         try:
             listed = self._listed(reach, wait)
+            self._contact(reach)
             if self._home_here(reach, listed):
                 return self._send_versions(reach, listed, now)
             for version in listed.versions:
                 changed |= self._receive(reach, listed, version)
         except Unreachable:
+            self._lost()
             self.links.heard(reach.meet, now, "Molnhubben svarar inte.")
             raise
         except SyncError as error:
@@ -576,6 +618,7 @@ class Follower:
                     led.meet, now, _detail(answer) or f"Molnhubben tog inte emot läget ({status})."
                 )
                 return ack
+            self._contact(reach)
             got = RunAck.model_validate_json(answer)
             self.links.keep_answers(led.meet, got.answers)
             self.links.heard(led.meet, now)
@@ -767,6 +810,7 @@ class Follower:
                 self.pull()
                 tries = 0
             except Unreachable:
+                self._lost()
                 tries += 1
             except Exception:
                 LOGGER.exception("Läget kunde inte skickas till molnet")
@@ -779,7 +823,9 @@ class Follower:
             if reach is None:
                 return  # Koppla bort
             try:
-                self.follow(reach, wait)
+                # After a break the first round does not wait: the Pi knows at once that it
+                # has contact again.
+                self.follow(reach, 0 if tries else wait)
                 tries = 0
             except Unreachable:
                 stop.wait(RETRY[min(tries, len(RETRY) - 1)])

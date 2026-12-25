@@ -10,7 +10,7 @@ TEXTS: dict[str, str] = {
     "Molnhubben kopplar inte med inloggning än. Koppla med en kod.": "The cloud hub does not link with a login yet. Link with a code.",
     "Molnhubben sa nej till kopplingen.": "The cloud hub refused the link.",
     "Molnhubben känner inte längre den här Pi:n. Koppla om med en ny kod.": "The cloud hub no longer knows this Pi. Link it again with a new code.",
-    "Molnhubben talar en annan version av synken.": "The cloud hub speaks another version of the sync.",
+    "Hubben talar {PROTOCOL}. Pi:n och molnet har för olika versioner. Uppdatera den som är äldst.": "The Hub speaks {PROTOCOL}. The versions on the Pi and in the cloud differ too much. Update the older one.",
     "Molnhubben svarade med fel {status}.": "The cloud hub answered with error {status}.",
     "Versionslistan gick inte att läsa.": "The list of versions could not be read.",
     "Versionslistan hör till en annan träff.": "The list of versions belongs to another meet.",

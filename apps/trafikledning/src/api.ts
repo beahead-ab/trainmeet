@@ -6,7 +6,7 @@ import type { components } from "../../../contracts/types";
 import { t } from "./i18n";
 
 type Schemas = components["schemas"];
-export { call, cloudLoginAddress, DRIFT, hub, idLoginAddress, Problem, type AiService, type AiServiceChange, type Client, type CloudLink, type DriftEvent, type HubInfo, type Joining, type LetIn, type OneTimeCode, type MeetSummary, type Now, type Version, type Weekday, type UpdateStatus, type MeetWifi, type ClockSource, type ClockSourceChange, type TellurianSettings, type TellurianLogEntry, type WifiProfile, type WifiStatus } from "@trainmeet/hubben";
+export { call, cloudLoginAddress, DRIFT, hub, idLoginAddress, Problem, type AiService, type AiServiceChange, type Client, type CloudLink, type DriftEvent, type GivenCode, type HubInfo, type Joining, type LetIn, type OneTimeCode, type MeetSummary, type Now, type Version, type Weekday, type UpdateStatus, type MeetWifi, type ClockSource, type ClockSourceChange, type TellurianSettings, type TellurianLogEntry, type WifiProfile, type WifiStatus } from "@trainmeet/hubben";
 export type Leg = Schemas["trainmeet.drift-1.now.LegNow"];
 export type Clearance = Schemas["trainmeet.drift-1.now.Clearance"];
 export type Actor = Schemas["trainmeet.drift-1.event.Actor"];

@@ -104,6 +104,31 @@ a {
   cursor: pointer;
 }
 
+/* The server has been updated since the page was opened: above the page, never over it. */
+.tm-nyversion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 16px;
+  padding: 8px 16px;
+  background: var(--tm-blue-soft);
+  color: var(--tm-text);
+  font-size: 15px;
+  line-height: 1.4;
+}
+.tm-nyversion button {
+  min-height: 36px;
+  padding: 4px 16px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--tm-blue);
+  color: var(--tm-on-blue);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 /* The header: always dark. */
 .tm-sidhuvud {
   position: sticky;

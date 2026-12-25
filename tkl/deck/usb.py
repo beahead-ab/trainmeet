@@ -81,6 +81,8 @@ RETRY: Final = 1.0
 SERIAL: Final = re.compile(r"[^A-Za-z0-9._-]")
 TOUCH_COLOUR: Final = (51, 65, 85)
 """Neo's touch points, lit dimly so that they can be found."""
+SAME_REPORT: Final = 0.02
+"""Keys that go down within this time, in seconds, came in the same report from the deck."""
 SWIPE: Final = 40
 """Pixels along the strip that make a swipe."""
 
@@ -224,7 +226,7 @@ def native(image: Image.Image, form: dict[str, Any]) -> bytes:
 # --- the driver ------------------------------------------------------------------------------
 
 
-Kind = Literal["down", "up", "turn", "push", "tap", "swipe"]
+Kind = Literal["down", "up", "turn", "push", "tap", "swipe", "stuck"]
 
 
 @dataclass(frozen=True)
@@ -277,7 +279,11 @@ class Plugged:
 
 class Driver:
     """Owns the decks on USB for as long as TKL runs (SD50). `step` does one round, so that a
-    test can drive it without a thread; `start` runs it in the background."""
+    test can drive it without a thread; `start` runs it in the background.
+
+    The same driver owns a deck found through a Network Dock (SD57): `said` is how the log
+    names the way in, and `unreachable` what Studio shows when the finder cannot look.
+    """
 
     def __init__(
         self,
@@ -285,10 +291,27 @@ class Driver:
         finder: Finder = find,
         *,
         clock: Callable[[], float] = time.monotonic,
+        said: str = "över USB",
+        unreachable: str = ("TKL når inte USB: libhidapi saknas eller kan inte läsas ({error})."),
+        closed_hint: str = "saknas rätten till USB?",
+        beside: bool = False,
+        may_open: Callable[[str], bool] = lambda path: True,
+        closed: Callable[[str], object] = lambda path: None,
     ) -> None:
+        """beside: look for decks in a thread of its own, for a finder that may wait for one
+        that does not answer. may_open: asked right before a deck is opened. closed: told when
+        the driver lets go of a deck, or could not open it."""
         self.desk = desk
         self.finder = finder
         self.clock = clock
+        self.said = said
+        self.unreachable = unreachable
+        self.closed_hint = closed_hint
+        self.beside = beside
+        self.may_open = may_open
+        self.closed = closed
+        self._look = threading.Event()
+        self._looker: threading.Thread | None = None
         self.decks: dict[str, Plugged] = {}
         self.problem: str | None = None
         self.scan_at = 0.0
@@ -304,15 +327,23 @@ class Driver:
         if self._thread is not None:
             return
         self._stop.clear()
+        if self.beside:
+            self._looker = threading.Thread(
+                target=self._look_on, name="tkl-stream-deck-look", daemon=True
+            )
+            self._looker.start()
         self._thread = threading.Thread(target=self._run, name="tkl-stream-deck", daemon=True)
         self._thread.start()
 
     def stop(self) -> None:
         """TKL stops: the decks get Elgato's own picture back and are let go."""
         self._stop.set()
-        if self._thread is not None:
-            self._thread.join(timeout=5)
-            self._thread = None
+        self._look.set()
+        for thread in (self._thread, self._looker):
+            if thread is not None:
+                thread.join(timeout=5)
+        self._thread = None
+        self._looker = None
         with self.lock:
             for plugged in list(self.decks.values()):
                 self._close(plugged, reset=True)
@@ -322,40 +353,62 @@ class Driver:
             try:
                 self.step()
             except Exception:  # never stop TKL, never stop the driver
-                LOGGER.exception("Stream Deck över USB: ett fel i drivrutinen")
+                LOGGER.exception("Stream Deck %s: ett fel i drivrutinen", self.said)
             self._stop.wait(TICK)
+
+    def _look_on(self) -> None:
+        while not self._stop.is_set():
+            self._look.clear()
+            self._scan()
+            self._look.wait(max(0.0, self.scan_at - self.clock()))
 
     def connected(self) -> list[tuple[str, DeckModelId]]:
         with self.lock:
             return [(p.serial, p.model) for p in self.decks.values()]
 
+    def look(self) -> None:
+        """Look for decks at the next round, without waiting for the next look."""
+        self._look.set()
+
+    def let_go(self, which: Callable[[str], bool]) -> None:
+        """Another TKL takes the deck over (#359): closed when this returns. A key that is down
+        does nothing any more, and what was pressed before is done or never will be."""
+        with self.lock:
+            for plugged in [p for p in self.decks.values() if which(p.path)]:
+                self._close(plugged)
+
     # --- one round -------------------------------------------------------------------------
 
     def step(self) -> None:
+        if self._looker is None and (self._look.is_set() or self.clock() >= self.scan_at):
+            self._look.clear()
+            self._scan()
         with self.lock:
             now = self.clock()
-            if now >= self.scan_at:
-                self._scan(now)
             for plugged in list(self.decks.values()):
                 try:
                     self._serve(plugged, now)
                 except Gone:
                     self._close(plugged)
 
-    def _scan(self, now: float) -> None:
+    def _scan(self) -> None:
         try:
             found = self.finder()
         except Exception as error:
-            self.problem = (
-                f"TKL når inte USB: libhidapi saknas eller kan inte läsas ({type(error).__name__})."
-            )
+            self.problem = self.unreachable.format(error=type(error).__name__)
             if self.problem not in self._said:
                 self._said.add(self.problem)
-                LOGGER.warning("Stream Deck över USB: %s", self.problem)
-            self.scan_at = now + RESCAN_WITHOUT_USB
+                LOGGER.warning("Stream Deck %s: %s", self.said, self.problem)
+            self.scan_at = self.clock() + RESCAN_WITHOUT_USB
             return
         self.problem = None
-        self.scan_at = now + RESCAN
+        self.scan_at = self.clock() + RESCAN
+        with self.lock:
+            if not self._stop.is_set():
+                self._changed(found, self.clock())
+
+    def _changed(self, found: list[Device], now: float) -> None:
+        """Lets go of the decks that are gone, and opens those that are new."""
         paths: dict[str, Device] = {}
         for device in found:
             try:
@@ -372,7 +425,7 @@ class Driver:
                 known = device.product_id() in PRODUCTS
             except Exception:
                 continue
-            if known:
+            if known and self.may_open(path):
                 self._open(path, device, now)
 
     def _open(self, path: str, device: Device, now: float) -> None:
@@ -389,10 +442,13 @@ class Driver:
                 # Said once per deck: on Linux most often the rule for Elgato (tkl/README.md).
                 self._failed.add(path)
                 LOGGER.warning(
-                    "Stream Deck över USB: %s gick inte att öppna; saknas rätten till USB?",
+                    "Stream Deck %s: %s gick inte att öppna; %s",
+                    self.said,
                     model_of(model).name,
+                    self.closed_hint,
                 )
             _quietly(device.close)
+            self.closed(path)
             return
         self._failed.discard(path)
         size = tuple(key_form["size"]) if key_form else None
@@ -410,9 +466,26 @@ class Driver:
             screen_form=screen_form,
         )
         inputs = plugged.inputs
+        # The deck tells only what changed. Several keys down in its first report were not all
+        # pressed now: one was held when the deck was opened, such as when another TKL had it
+        # or the connection broke (#359). None of them does anything until it is up again.
+        first: list[int] | None = []
+        since = 0.0
 
         def on_key(_: object, key: int, down: bool) -> None:
-            inputs.put(Input("down" if down else "up", int(key), at=self.clock()))
+            nonlocal first, since
+            at = self.clock()
+            if first is not None:
+                if not down or (first and at - since > SAME_REPORT):
+                    first = None
+                else:
+                    since = since if first else at
+                    first.append(int(key))
+            if first is not None and len(first) > 1:
+                for stuck in first if len(first) == 2 else first[-1:]:
+                    inputs.put(Input("stuck", stuck))
+                return
+            inputs.put(Input("down" if down else "up", int(key), at=at))
 
         def on_dial(_: object, dial: int, event: object, value: object) -> None:
             name = getattr(event, "name", str(event))
@@ -442,10 +515,11 @@ class Driver:
                 device.set_key_color(plugged.keys + touch, *TOUCH_COLOUR)
         except Exception:
             _quietly(device.close)
+            self.closed(path)
             return
         plugged.active_at = now
         self.decks[path] = plugged
-        LOGGER.info("Stream Deck över USB: %s inkopplat", model_of(model).name)
+        LOGGER.info("Stream Deck %s: %s inkopplat", self.said, model_of(model).name)
         self._read(plugged, now, first=True)
 
     def _close(self, plugged: Plugged, *, reset: bool = False) -> None:
@@ -461,7 +535,8 @@ class Driver:
             _quietly(device.reset)
         _quietly(device.close)
         _quietly(lambda: self.desk.gone(plugged.serial))
-        LOGGER.info("Stream Deck över USB: %s urkopplat", model_of(plugged.model).name)
+        _quietly(lambda: self.closed(plugged.path))
+        LOGGER.info("Stream Deck %s: %s urkopplat", self.said, model_of(plugged.model).name)
 
     # --- what the deck does and shows ------------------------------------------------------
 
@@ -520,6 +595,10 @@ class Driver:
             if done.kind == "down":
                 plugged.swallowed.add(done.index)
             return True
+        if done.kind == "stuck":
+            plugged.holds.released(done.index, now)
+            plugged.swallowed.add(done.index)
+            return False
         if done.kind == "up" and done.index in plugged.swallowed:
             plugged.swallowed.discard(done.index)
             return False
@@ -573,7 +652,9 @@ class Driver:
         except Exception:
             if first or plugged.contact:
                 LOGGER.info(
-                    "Stream Deck över USB: %s visar Ingen kontakt", model_of(plugged.model).name
+                    "Stream Deck %s: %s visar Ingen kontakt",
+                    self.said,
+                    model_of(plugged.model).name,
                 )
             self._lost(plugged, now)
             return
@@ -682,7 +763,7 @@ def _quietly(act: Callable[[], object]) -> None:
     try:
         act()
     except Exception:
-        LOGGER.debug("Stream Deck över USB: ett fel när decket släpptes", exc_info=True)
+        LOGGER.debug("Stream Deck: ett fel när decket släpptes", exc_info=True)
 
 
 __all__ = [

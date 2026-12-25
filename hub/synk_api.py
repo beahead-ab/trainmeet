@@ -40,6 +40,7 @@ from contracts.id import FleetAccessRole
 from contracts.meet import MeetPackage
 from contracts.reasons import Reason
 from contracts.sync import (
+    BUILD_HEADER,
     HEADER,
     PROTOCOL,
     CloudLinkChange,
@@ -79,7 +80,7 @@ from planering.store import Planning, PlanningError
 from synk import originals
 from synk.follower import Follower
 from synk.home import HomeError, Homes
-from synk.link import LinkError, Links
+from synk.link import OTHER_PROTOCOL, LinkError, Links
 from synk.relay import MapLink, Relay
 from synk.stations import Behind, NoOwners, Owners, StationError, Stations
 from synk.store import SyncError, Versions
@@ -88,6 +89,7 @@ MAX_WAIT = 25.0
 POLL = 0.5
 
 SyncHeader = Annotated[str | None, Header(alias=HEADER, max_length=60)]
+BuildHeader = Annotated[str | None, Header(alias=BUILD_HEADER, max_length=60)]
 
 
 def _fail(error: HomeError | LinkError | SyncError | PlanningError) -> NoReturn:
@@ -96,7 +98,7 @@ def _fail(error: HomeError | LinkError | SyncError | PlanningError) -> NoReturn:
 
 def _protocol(spoken: str | None) -> None:
     if spoken is not None and spoken != PROTOCOL:
-        raise HTTPException(426, f"Hubben talar {PROTOCOL}.")
+        raise HTTPException(426, OTHER_PROTOCOL)
 
 
 def _key(authorization: str | None) -> str:
@@ -233,7 +235,8 @@ def router(
     @routes.get("/api/sync/1/meets/{meet}/followers")
     def followers(meet: str, response: Response) -> list[dict[str, Any]]:
         response.headers["Cache-Control"] = "no-store"
-        return [f.model_dump(mode="json") for f in links.followers(meet)]
+        found = links.followers(meet, hello().build)
+        return [f.model_dump(mode="json") for f in found]
 
     @routes.post("/api/sync/1/meets/{meet}/followers/{hub_id}/revoke", status_code=204)
     def revoke(
@@ -249,7 +252,7 @@ def router(
         """A Pi gives its code and gets the meet and a key of its own."""
         response.headers["Cache-Control"] = "no-store"
         if PROTOCOL not in request.hello.protocols:
-            raise HTTPException(426, f"Hubben talar {PROTOCOL}.")
+            raise HTTPException(426, OTHER_PROTOCOL)
         try:
             meet, key = links.redeem(request.code, request.hello, datetime.now(UTC))
             name = plans.draft(meet).meet.name
@@ -265,11 +268,13 @@ def router(
         wait: Annotated[float, Query(ge=0, le=MAX_WAIT)] = 0,
         authorization: Authorization = None,
         spoken: SyncHeader = None,
+        built: BuildHeader = None,
     ) -> dict[str, Any]:
         """The meet's versions, as soon as they differ from what the Pi knows (long-poll)."""
         response.headers["Cache-Control"] = "no-store"
         _protocol(spoken)
         await run_in_threadpool(known, meet, _key(authorization))
+        await run_in_threadpool(links.pi_build, _key(authorization), built)
         until = time.monotonic() + wait
         while True:
             rows, publications = await run_in_threadpool(versions.history, meet)
@@ -296,6 +301,7 @@ def router(
                 },
                 "mark": now_mark,
                 "home": await run_in_threadpool(home, meet),
+                "build": (await run_in_threadpool(hello)).build,
             }
         ).model_dump(mode="json")
 
@@ -824,7 +830,7 @@ def router(
         counts = {meet: len(found) for meet, found in versions.meets().items()}
         me = hello()
         result = []
-        for cloud in links.clouds(counts):
+        for cloud in links.clouds(counts, me.build):
             here, pending = homes.status(cloud.meet, me.hub_id)
             link = cloud.model_copy(update={"home_here": here, "home_pending": pending})
             result.append(link.model_dump(mode="json"))

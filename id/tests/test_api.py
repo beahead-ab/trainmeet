@@ -729,6 +729,28 @@ def test_the_hub_gets_a_signed_ticket_the_pi_checks_without_internet(world: Worl
     assert client.post(f"{API}/apps/tickets", json=nobody, headers=hub).status_code == 404
 
 
+def test_the_hub_hears_whose_account_is_gone(world: World) -> None:
+    """KONTO-31, #345: a meet's Pi was without internet when the account was removed, and the
+    Hub asks for it afterwards. Nothing but the removal makes someone gone."""
+    kim = log_in(world, "Kim Ek", "kim@example.com")
+    sara = log_in(world, "Sara Holm", "sara@example.com")
+    for who in (kim, sara):
+        who.id = who.client.get(f"{API}/session").json()["account"]["id"]
+    client = world.browser()
+    hub = {"Authorization": f"Bearer {world.keycloak.app_token('hub')}"}
+    asked = {"people": [kim.id, sara.id, kim.id]}
+    answer = client.post(f"{API}/apps/gone", json=asked, headers=hub)
+    assert (answer.status_code, answer.json()) == (200, {"gone": []}), "no role is no reason"
+    removed = kim.client.post(f"{API}/account/remove", json={"confirm": True})
+    assert removed.status_code == 200, removed.text
+    assert client.post(f"{API}/apps/gone", json=asked, headers=hub).json() == {"gone": [kim.id]}
+    # Only the Hub asks, with its own token.
+    catalog = {"Authorization": f"Bearer {world.keycloak.app_token('catalog')}"}
+    assert client.post(f"{API}/apps/gone", json=asked, headers=catalog).status_code == 403
+    assert client.post(f"{API}/apps/gone", json=asked).status_code == 401
+    assert client.post(f"{API}/apps/gone", json={"people": ["x"]}, headers=hub).status_code == 422
+
+
 def test_help_and_faults_go_to_support_with_the_app_page_and_version(world: World) -> None:
     """KONTO-06, ID9, ID12: a mail to the support address, which the person can be answered at.
     The person's text never goes in a header, and a few an hour is the most."""

@@ -436,6 +436,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/id/1/apps/gone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["appPeopleGone"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/id/1/apps/switcher": {
         parameters: {
             query?: never;
@@ -3193,6 +3209,27 @@ export interface components {
          * @enum {string}
          */
         "trainmeet.id-1.access.Role": "admin" | "member" | "organizer" | "publisher" | "reader" | "dispatcher" | "loco_lead" | "remote_clearer" | "reviewer" | "viewer" | "editor";
+        /**
+         * PeopleAsk
+         * @description The people an app holds something about, to hear whose account is gone (KONTO-31). The
+         *     Hub asks for a meet's Pi, which was without internet when ID told the apps (#345).
+         */
+        "trainmeet.id-1.people-ask": {
+            /** People */
+            people: string[];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * PeopleGone
+         * @description Those of the asked who have no account in TrainMeet ID.
+         */
+        "trainmeet.id-1.people-gone": {
+            /** Gone */
+            gone: string[];
+        } & {
+            [key: string]: unknown;
+        };
         /**
          * FleetAccess
          * @description A fleet the person may work in besides their own: shared with them, or their club's
@@ -7277,6 +7314,57 @@ export interface operations {
             };
             /** @description ID säger nej */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.id-1.problem"];
+                };
+            };
+            /** @description ID säger nej */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.id-1.problem"];
+                };
+            };
+        };
+    };
+    appPeopleGone: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["trainmeet.id-1.people-ask"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.id-1.people-gone"];
+                };
+            };
+            /** @description ID säger nej */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trainmeet.id-1.problem"];
+                };
+            };
+            /** @description ID säger nej */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
