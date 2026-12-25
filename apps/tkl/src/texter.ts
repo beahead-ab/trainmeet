@@ -16,6 +16,7 @@ const T = {
   sectionFree: { sv: "Linjen fri", en: "Line free" },
   keyAndHelp: { sv: "Teckenförklaring och hjälp", en: "Legend and help" },
   level: { sv: "Nivå {n}", en: "Level {n}" },
+  fault: { sv: "Fel", en: "Fault" },
   occupancyUnknown: { sv: "Okänd beläggning", en: "Occupancy unknown" },
   withoutAddress: { sv: "Utan adress", en: "Without address" },
   withoutCount: { sv: "Utan adress · {n} objekt", en: "Without address · {n} objects" },

@@ -415,6 +415,7 @@ def forwarded(it: Interlocking) -> tuple[list[PartRequest], list[ReadyToSend], l
                         part_name=part.name,
                         said=asked.said,
                         text=f"{part.name} begär {asked.said}.",
+                        since=asked.asked,
                     ),
                 )
             )

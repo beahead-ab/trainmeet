@@ -469,6 +469,8 @@ def _key(face: TklDeckFace, w: int, h: int, found: Picture | None, phase: int) -
         face.type in ("place", "track") or (face.type == "goal" and bool(face.bar))
     )
     marked = face.small or face.dot or face.star
+    # The train key (SD7) has the train's type and time in a row of their own at the top.
+    corners = bool(face.top) and bool(face.kind or face.small)
     if text and place:
         ratio = 0.19 if marked else 0.24
         f, shown = fitted(text, True, 700, round(min(w, h) * ratio), w * 0.82, 8)
@@ -483,11 +485,15 @@ def _key(face: TklDeckFace, w: int, h: int, found: Picture | None, phase: int) -
         n = len(text)
         ratio = 0.2 if n > 6 else 0.25 if n > 4 else 0.3 if n > 2 else 0.38
         f, shown = fitted(text, True, 700, round(h * ratio), w * 0.9, 8)
-        y = h * 0.5 if face.top else (h * 0.42 if face.under or face.chip else h * 0.5)
+        y = (
+            h * (0.56 if corners else 0.5)
+            if face.top
+            else (h * 0.42 if face.under or face.chip else h * 0.5)
+        )
         text_at(draw, shown, f, w / 2, y, fg)
     if face.top:
         f, shown = fitted(face.top, False, 600, round(h * 0.14), w * 0.92, 7)
-        text_at(draw, shown, f, w / 2, h * 0.2, blend(fg, bg, 0.9))
+        text_at(draw, shown, f, w / 2, h * (0.31 if corners else 0.2), blend(fg, bg, 0.9))
     # The place's signal numbers, star and stop dot share the top row (SD69).
     star_r = 12 * unit * 0.45
     right = w * 0.94 - (2.4 * star_r if face.star else 0)
@@ -508,10 +514,17 @@ def _key(face: TklDeckFace, w: int, h: int, found: Picture | None, phase: int) -
         if place and not face.chip:
             y = 0.58 if marked else 0.51
         text_at(draw, shown, f, w / 2, h * y, blend(fg, bg, 0.85))
+    if face.kind:
+        # Tågslaget (SD7), where bild 01 has the train's mark; past Klart att skicka's.
+        left = w * (0.25 if face.ready else 0.1)
+        f, shown = fitted(face.kind, False, 700, round(8 * unit), w * 0.52 - left, 6)
+        text_at(draw, shown, f, left, h * 0.16, blend(fg, bg, 0.9), "l")
     if face.small:
-        room = right - w * (0.09 if place else 0.3)
-        f, shown = fitted(face.small, False, 600, round(7 * unit), room, 6)
-        y = h * 0.13 if place else h * 0.04 + f.size * 0.6
+        if corners:
+            right = w * (0.78 if face.dot else 0.9)
+        room = right - w * (0.54 if corners else 0.09 if place else 0.3)
+        f, shown = fitted(face.small, False, 600, round((8 if corners else 7) * unit), room, 6)
+        y = h * 0.16 if corners else h * 0.13 if place else h * 0.04 + f.size * 0.6
         text_at(draw, shown, f, right, y, blend(fg, bg, 0.8), "r")
     if face.star:
         draw.polygon(star(w * 0.94 - star_r, h * 0.03 + star_r, star_r), fill="#facc15")

@@ -205,6 +205,21 @@ describe("Givare på nivå 3 (STV-29)", () => {
   });
 });
 
+describe("Fel på växel eller signal på nivå 3 (SD15)", () => {
+  it("stands over the panel in the station's own words until it is right again", () => {
+    const text = "Signal In visar kör, men ska visa stopp.";
+    const state: Interlocking = { ...quiet, level: 3, field: {
+      mode: "loconet", since: "2026-12-17T10:00:00Z", sections: { "Vx1": false },
+      faults: [{ kind: "signal", name: "In", text, since: "2026-12-17T10:01:00Z" }],
+    } };
+    const render = (s: Interlocking) => renderToStaticMarkup(
+      <Stallverk12 {...page} plan={plan} panel={provby} state={s} initial={{plan, state:s, screen:screen("85")}} />
+    );
+    expect(render(state)).toContain(`<p class="stv-fel" role="alert"><strong>Fel</strong> ${text}</p>`);
+    expect(render({ ...state, field: { ...state.field!, faults: [] } })).not.toContain("stv-fel");
+  });
+});
+
 describe("Manöver: the owner's free panel (STV-46)", () => {
   it("draws with each of the three standard skins' symbols, their very entries", () => {
     for (const symbols of ["85", "95", "59"] as const) {

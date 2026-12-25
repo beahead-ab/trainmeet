@@ -240,6 +240,18 @@ describe("what a key shows", () => {
     expect(markup).toContain('aria-label="Spår 1b: ut" aria-description="tåg 54206 står här"');
   });
 
+  it("shows the train's type and time in a row over the way, and says them (SD7)", () => {
+    const train = face({ type: "train", text: "41", top: "O → 2", under: "lägg infart", kind: "Pt", small: "06:14", label: "Tåg 41, lägg infart" });
+    const markup = html(deckView("xl", n => [train, ...Array.from({ length: n - 1 }, () => face({}))]));
+    expect(markup).toContain('aria-label="Tåg 41, lägg infart" aria-description="Pt, 06:14"');
+    expect(markup).toContain('class="sd-kind">Pt<');
+    expect(markup).toContain('class="sd-small">06:14<');
+    expect(count(markup, "sd-horn")).toBe(1);
+    const long = html(deckView("xl", n => [{ ...train, under: "väntar · lägg infart" }, ...Array.from({ length: n - 1 }, () => face({}))]));
+    expect(long, "the next step is read in full, smaller, as on a real deck").toMatch(/sd-under med-top" style="font-size:[56](\.\d+)?px"/);
+    expect(html(deckView("xl", n => [{ ...train, kind: "", small: "" }, ...Array.from({ length: n - 1 }, () => face({}))]))).not.toContain("sd-horn");
+  });
+
   it("lights Platser's goals: Lägg hit with the dashed bar, the planned one with a star (SD20, SD67)", () => {
     const view = deckView("xl", (n) => {
       const keys = Array.from({ length: n }, () => face({}));

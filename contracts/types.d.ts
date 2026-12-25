@@ -5000,6 +5000,11 @@ export interface components {
              * @default null
              */
             note: string | null;
+            /**
+             * Since
+             * @description När delen begärde den, som för PartRing.
+             */
+            since?: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -5846,6 +5851,11 @@ export interface components {
              * @default null
              */
             note: string | null;
+            /**
+             * Since
+             * @description När delen begärde den, som för PartRing.
+             */
+            since?: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -7074,6 +7084,11 @@ export interface components {
              * @default null
              */
             note: string | null;
+            /**
+             * Since
+             * @description När delen begärde den, som för PartRing.
+             */
+            since?: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -8253,6 +8268,11 @@ export interface components {
              * @default null
              */
             note: string | null;
+            /**
+             * Since
+             * @description När delen begärde den, som för PartRing.
+             */
+            since?: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -12702,6 +12722,11 @@ export interface components {
              * @default null
              */
             note: string | null;
+            /**
+             * Since
+             * @description När delen begärde den, som för PartRing.
+             */
+            since?: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -34553,6 +34578,11 @@ export interface components {
              * @default null
              */
             note: string | null;
+            /**
+             * Since
+             * @description När delen begärde den, som för PartRing.
+             */
+            since?: string | null;
         } & {
             [key: string]: unknown;
         };
