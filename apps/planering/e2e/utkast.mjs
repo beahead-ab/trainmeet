@@ -71,6 +71,9 @@ try {
     await tab.locator("tbody tr").filter({ hasText: tab === a ? "Lekby" : question.message }).first().click();
     await choice(tab, "lok").waitFor();
   }
+  // The questions stand under their cause, and every answer says where it comes from (IMPORT-02).
+  assert.match(await b.locator("tr.grupp").first().innerText(), /Spår i stationen · 1 fråga/);
+  assert.match(await b.locator("#detail .att-kolla").innerText(), /lekby\.station\.json · Spår lok/);
   await send(a, "answers", 200, () => choice(a, "lok").click());
   await send(b, "answers", 412, () => choice(b, "2").click());
   await b.locator("#detail h2").filter({ hasText: "Besvarad" }).waitFor();

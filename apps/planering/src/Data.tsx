@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 import { callDays } from "@trainmeet/hubben";
 import { planning, reviewConflict, type Changes, type Check, type Draft, type Finding, type Version } from "./api";
 import {
@@ -37,6 +37,7 @@ import {
   type Turn,
 } from "./data";
 import { Fjarromraden } from "./Fjarromraden";
+import { byCause, causeText, FragaKort, questionFacts, questionPlaces, Varifran } from "./Fragor";
 import { Kolumnfilter, matchesColumns, type ColumnValues } from "./Kolumnfilter";
 import { describeWeek, Trafikvecka, weekFrom, weekText } from "./Trafikvecka";
 import { defaultsFrom, defaultsText, describeDefaults, StandardTracks, trainTypes } from "./StandardTracks";
@@ -124,6 +125,8 @@ type Block<Row> = {
   detail: (row: Row) => DetailRow[];
   /** Searchable facts in the detail panel that need no extra columns in the grid (S5, T7). */
   more?: (row: Row) => [string, string][];
+  /** Rows of one group stand together under a heading: the questions' cause (IMPORT-02). */
+  group?: (row: Row) => string | null;
 };
 
 type AnyBlock = Block<unknown>;
@@ -349,8 +352,9 @@ type Context = {
 function rowKey(event: React.KeyboardEvent<HTMLTableSectionElement>) {
   const row = event.target;
   if (!(row instanceof HTMLTableRowElement) || event.altKey || event.ctrlKey || event.metaKey) return;
-  const rows = event.currentTarget.rows;
-  let index = row.sectionRowIndex;
+  // The headings of the groups are read, not chosen.
+  const rows = Array.from(event.currentTarget.rows).filter((other) => !other.classList.contains("grupp"));
+  let index = rows.indexOf(row);
   switch (event.key) {
     case "ArrowUp": index--; break;
     case "ArrowDown": index++; break;
@@ -682,9 +686,9 @@ function makeBlocks(context: Context): AnyBlock[] {
     return day ? <span className="tid-dygn">{input} +{day}</span> : input;
   };
   // Keep the selected question visible when another planner's answer arrives (H81).
-  const questions = (draft.questions ?? []).filter(question =>
+  const questions = byCause((draft.questions ?? []).filter(question =>
     question.answer === null || selectedRef === `finding:${question.id}`
-  );
+  ));
   type CheckRow = { id: string; severity: string; message: string; refs: string[]; question?: Question };
   const SEVERITY: Record<string, string> = { conflict: "Konflikt", observation: "Iakttagelse", question: "Fråga", answered: "Besvarad" };
 
@@ -1079,10 +1083,11 @@ function makeBlocks(context: Context): AnyBlock[] {
       text: "trafikkontrollens fynd; de stoppar inte publiceringen",
       rows: [
         ...findings.map((finding) => ({ id: finding.id, severity: finding.severity, message: finding.message, refs: finding.refs ?? [] })),
-        ...questions.map((question) => ({ id: question.id, severity: question.answer === null ? "question" : "answered", message: question.message, refs: [], question })),
+        ...questions.map((question) => ({ id: question.id, severity: question.answer === null ? "question" : "answered", message: question.message, refs: questionPlaces(question, pkg), question })),
       ],
       ref: (row) => `finding:${row.id}`,
       places: (row) => row.refs,
+      group: (row) => (questions.length ? (row.question ? causeText(row.question.cause) : "Trafikkontrollen") : null),
       columns: [
         { name: "Fynd", text: (row) => SEVERITY[row.severity] ?? row.severity, cell: (row) => <span className={`pill ${row.severity}`}>{SEVERITY[row.severity]}</span> },
         { name: "", text: (row) => row.message },
@@ -1636,12 +1641,23 @@ export function DataPage({ admin, onPending, onUnavailable, meet, draft, finding
                       {rows.length ? (
                         rows.slice(0, limit).map((row, position) => {
                           const ref = item.ref(row);
+                          const group = item.group?.(row) ?? null;
+                          const first = group !== null && (position === 0 || item.group?.(rows[position - 1]) !== group);
+                          const inGroup = first ? rows.filter((other) => item.group?.(other) === group).length : 0;
                           const marked = findingsFor(ref).length > 0;
                           const sureness = facts.certainty(ref);
                           const current = selected?.block === item.key && selected.row === row;
+                          const key = `${ref}-${item.columns[0]?.text(row) ?? ""}-${item.columns[1]?.text(row) ?? ""}`;
                           return (
+                            <Fragment key={key}>
+                            {first && (
+                              <tr className="grupp">
+                                <th colSpan={item.columns.length + 2} scope="rowgroup">
+                                  {`${group} · ${group === "Trafikkontrollen" ? `${number(inGroup)} fynd` : plural(inGroup, "fråga", "frågor")}`}
+                                </th>
+                              </tr>
+                            )}
                             <tr
-                              key={`${ref}-${item.columns[0]?.text(row) ?? ""}-${item.columns[1]?.text(row) ?? ""}`}
                               className={[current ? "vald-rad" : "", marked ? "markerad" : ""].join(" ").trim() || undefined}
                               tabIndex={position === entry ? 0 : -1}
                               aria-current={current || undefined}
@@ -1659,6 +1675,7 @@ export function DataPage({ admin, onPending, onUnavailable, meet, draft, finding
                               </td>
                               <td>{sureness ? <span className={`pill ${sureness}`}>{CERTAINTY[sureness]}</span> : <span className="svag">–</span>}</td>
                             </tr>
+                            </Fragment>
                           );
                         })
                       ) : (
@@ -1693,6 +1710,7 @@ export function DataPage({ admin, onPending, onUnavailable, meet, draft, finding
                 setSelected(null);
                 document.querySelector<HTMLElement>("#tables tr.vald-rad")?.focus();
               }}
+              meet={meet}
               onAnswer={(question, value) => void answer(question, value)}
             />
           )}
@@ -1741,10 +1759,12 @@ function Detail({
   facts,
   draft,
   findings,
+  meet,
   onClose,
   onAnswer,
 }: {
   admin: boolean;
+  meet: string;
   saving: boolean;
   block: AnyBlock | undefined;
   selected: { ref: string; row: unknown };
@@ -1756,7 +1776,9 @@ function Detail({
 }) {
   if (!shown) return null;
   const fact = facts.byRef.get(selected.ref);
-  const from = facts.of(selected.ref);
+  // A question has no facts of its own: its sources are what it is about.
+  const itself = draft.questions?.find((question) => selected.ref === `finding:${question.id}`);
+  const from = itself ? questionFacts(itself, facts) : facts.of(selected.ref);
   // A station track question refers to the place's station field. It still belongs in the
   // place's detail after another planner has answered it and it has left Kontroll (H81).
   const refs = new Set([selected.ref]);
@@ -1789,46 +1811,9 @@ function Detail({
         </div>
       ))}
       {asked.map((question) => (
-        <div key={question.id} className="att-kolla">
-          <b>▲ Att kolla</b>
-          <p>{question.message}</p>
-          <div className="svar">
-            {(question.alternatives ?? []).map((alternative) =>
-              admin ? (
-                <button key={alternative.value} type="button" disabled={saving} aria-pressed={question.answer === alternative.value} onClick={() => onAnswer(question.id, alternative.value)}>
-                  {alternative.label}
-                </button>
-              ) : question.answer === alternative.value ? (
-                <b key={alternative.value}>{alternative.label}</b>
-              ) : null,
-            )}
-          </div>
-        </div>
+        <FragaKort key={question.id} question={question} admin={admin} saving={saving} meet={meet} sources={draft.sources} onAnswer={onAnswer} />
       ))}
-      {from.length > 0 && (
-        <div className="varifran">
-          <p className="overrubrik">Varifrån</p>
-          <ul>
-            {from.flatMap((item) =>
-              item.origins.map((origin, index) => {
-                const [label, kind] = sourceKind(origin, draft.sources);
-                const name = item.ref.slice(selected.ref.length + 1);
-                const field = !name ? "" : ` (${name === "default_tracks" ? "standardspår" : name})`;
-                return (
-                  <li key={`${item.ref}-${index}`}>
-                    <span className={`kalla ${kind}`.trim()}>{label}</span>
-                    <span>
-                      {origin.at + field}
-                      {item.note && <span className="liten block">{item.note}</span>}
-                    </span>
-                    <span className={`pill ${item.certainty}`}>{CERTAINTY[item.certainty]}</span>
-                  </li>
-                );
-              }),
-            )}
-          </ul>
-        </div>
-      )}
+      <Varifran items={from} base={selected.ref} admin={admin} meet={meet} sources={draft.sources} />
     </aside>
   );
 }

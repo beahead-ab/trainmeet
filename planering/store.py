@@ -2037,7 +2037,14 @@ def _replay(
         named = [t.name for t in place.tracks] or sorted(
             {c.track for t in trains.values() for c in t.calls if c.place == place_id and c.track}
         )
-        track_map, asked = _station_tracks(place, named, link.outside, answers)
+        described = pool.get(link.station_id)
+        track_map, asked = _station_tracks(
+            place,
+            named,
+            link.outside,
+            answers,
+            described.source if described is not None else None,
+        )
         questions += asked
         places[place_id] = place.model_copy(
             update={"station": link.model_copy(update={"track_map": track_map})}
@@ -2217,10 +2224,15 @@ def _question_id(prefix: str, name: str) -> str:
 
 
 def _station_tracks(
-    place: Place, named: list[str], outside: StationOutside, answers: Mapping[str, str]
+    place: Place,
+    named: list[str],
+    outside: StationOutside,
+    answers: Mapping[str, str],
+    source: str | None,
 ) -> tuple[dict[str, str], list[Question]]:
     """Planens spår mot stationens (IMPORT-18, H27): a name that is the station track's id or
-    label is taken as it is; one that differs becomes a question, and the answer is kept."""
+    label is taken as it is; one that differs becomes a question, and the answer is kept. Each
+    alternative says where it stands in the station's outside (IMPORT-02)."""
     ids = {t.id for t in outside.tracks}
     found: dict[str, str] = {}
     asked: list[Question] = []
@@ -2240,7 +2252,14 @@ def _station_tracks(
                 message=f"Vilket spår i stationen {outside.name} är planens spår {name} i "
                 f"{place.name}?",
                 refs=[f"place:{place.id}.station"],
-                alternatives=[Alternative(value=t.id, label=t.label) for t in outside.tracks],
+                alternatives=[
+                    Alternative(
+                        value=t.id,
+                        label=t.label,
+                        origins=[Origin(source=source, at=f"Spår {t.id}")] if source else [],
+                    )
+                    for t in outside.tracks
+                ],
                 answer=answer if answer in ids else None,
             )
         )
