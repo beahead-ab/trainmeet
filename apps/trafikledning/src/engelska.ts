@@ -1116,4 +1116,6 @@ export const en = {
   " · framme": " · arrived",
   "{n} personer": "{n} people",
   "TRAINMEET    /    DRIFT    /    LOGG": "TRAINMEET    /    OPERATIONS    /    LOG",
+  // What the server says, that the page looks for (tests/test_engelska_servern.py).
+  "Väntar på föregående ankomst": "Waiting for the previous arrival",
 } as const satisfies Record<string, string>;

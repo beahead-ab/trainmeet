@@ -1686,6 +1686,13 @@
         "ref": {
           "$ref": "#/$defs/DeckPageRef"
         },
+        "title": {
+          "description": "Sidans namn att visa. Sidan hittas med namnet i ref.",
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
         "faces": {
           "items": {
             "$ref": "#/$defs/TklDeckFace"
@@ -1702,6 +1709,7 @@
       },
       "required": [
         "ref",
+        "title",
         "faces"
       ],
       "title": "TklDeckStudioPage",

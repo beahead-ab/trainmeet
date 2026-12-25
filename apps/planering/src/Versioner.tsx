@@ -6,7 +6,7 @@ import { DAY_FULL, firstOccurrence, lines, marksOf, trafficDays } from "./graf";
 import { when } from "./text";
 import { Differences, useComparison } from "./Versionsjamforelse";
 import { usePublications, VersionDetails } from "./Versionshistorik";
-import { LOCALE, t } from "./i18n";
+import { languageHeaders, LOCALE, t } from "./i18n";
 
 // Versioner (S6): the traffic check, Publicera for the administrator, the proposals from Drift
 // with Ta med and Avslå (PLAN-03, 4.4), and the versions, which never change and are never
@@ -578,7 +578,7 @@ function Korpapper({ url }: { url: string }) {
     setBusy(true);
     setProblem("");
     try {
-      const response = await fetch(url, { signal: controller.signal, cache: "no-store" });
+      const response = await fetch(url, { headers: languageHeaders(), signal: controller.signal, cache: "no-store" });
       if (response.status === 409) {
         const error = await response.json();
         if (typeof error.detail === "string") {

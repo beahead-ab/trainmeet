@@ -32,7 +32,7 @@ export const ACTION_NAMES: Record<DeckAction, string> = {
   ingenting: t("Ingenting"),
   lamna: t("Lämna"),
   klart: t("Klart"),
-  ring: "Ring",
+  ring: t("Ring"),
   grindar: t("Grindar"),
   tuta: t("Tuta"),
   fika: t("Fika"),

@@ -683,6 +683,10 @@ def _tile(draw: ImageDraw.ImageDraw, tile: TklDeckTile, found: Picture, w: int, 
 # --- the touch strip and the info line (SD18, SD33, SD34, SD82, SD83) ------------------------
 
 
+def _no_contact(english: bool) -> str:
+    return "No contact" if english else "Ingen kontakt"
+
+
 def strip(
     parts: Sequence[TklDeckStrip],
     dials: int,
@@ -691,6 +695,7 @@ def strip(
     *,
     said: str = "",
     contact: bool = True,
+    english: bool = False,
 ) -> Image.Image:
     """The touch strip of + and + XL: a segment per dial with what it stands on (SD33, SD83);
     the interlocking's no across it for three seconds (SD18); Ingen kontakt without an answer
@@ -699,11 +704,12 @@ def strip(
         image = Image.new("RGB", (width, height), STRIP_BG)
         draw = ImageDraw.Draw(image)
         if not contact:
-            f, shown = fitted("Ingen kontakt", False, 600, round(height * 0.3), width * 0.9, 8)
+            f, shown = fitted(_no_contact(english), False, 600, round(height * 0.3), width * 0.9, 8)
             text_at(draw, shown, f, width / 2, height / 2, "#8b95a1")
             return image
         if said:
-            f, shown = fitted(f"Nej: {said}", False, 600, round(height * 0.3), width * 0.94, 8)
+            no = "No" if english else "Nej"
+            f, shown = fitted(f"{no}: {said}", False, 600, round(height * 0.3), width * 0.94, 8)
             text_at(draw, shown, f, width / 2, height / 2, NO_FG)
             return image
         count = max(1, dials)
@@ -726,13 +732,15 @@ def strip(
         return image
 
 
-def info(text: str, width: int, height: int, *, contact: bool = True) -> Image.Image:
+def info(
+    text: str, width: int, height: int, *, contact: bool = True, english: bool = False
+) -> Image.Image:
     """Neo's info line (SD34, SD82): the clock and the page, or the choice, and the latest no
     for three seconds in red (SD18)."""
     with _LOCK:
         image = Image.new("RGB", (width, height), STRIP_BG)
         draw = ImageDraw.Draw(image)
-        shown = text if contact else "Ingen kontakt"
+        shown = text if contact else _no_contact(english)
         colour = INFO_FG if contact else "#8b95a1"
         clock, _, rest = shown.partition("  ")
         pad = height * 0.18
@@ -740,7 +748,7 @@ def info(text: str, width: int, height: int, *, contact: bool = True) -> Image.I
             f = font(True, 700, round(height * 0.38))
             text_at(draw, clock, f, pad, height / 2, colour, "l")
             left = pad + width_of(clock, f) + height * 0.25
-            said = rest.startswith("Nej:")
+            said = rest.startswith(("Nej:", "No:"))
             g, cut = fitted(rest, False, 600, round(height * 0.34), width - left - pad, 8)
             text_at(draw, cut, g, left, height / 2, NO_FG if said else colour, "l")
         else:
