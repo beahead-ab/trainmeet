@@ -104,6 +104,7 @@ export type DrawnStation = {
   width: number;
   height: number;
   mode: PlaceMode;
+  gaps: NonNullable<OverviewPlace["route_state"]>["gaps"];
   nameColour: string;
   modeText: string;
   codes: DrawnCode[];
@@ -618,6 +619,8 @@ function station(block: Block, fjarr: Fjarr | null, choice: Choice | null): Draw
     width: block.columns,
     height: block.rows,
     mode,
+    // A disconnected station or an old server cannot tell us how a switch lies.
+    gaps: mode === "no_contact" || fjarr?.stale ? undefined : state?.gaps,
     nameColour: nameColour(mode),
     modeText: modeText(place, me),
     codes,

@@ -355,6 +355,11 @@ async function main() {
     const signals = await station(page).locator("[data-signal]").count();
     check(signals > 0 && (await station(page).locator('[data-arrow="remote"]').count()) === signals, "Pilarna vid huvudsignalerna är inte röda.");
     check((await station(page).locator(".fj-namn").getAttribute("data-colour")) === "#c4c8cc", "Namnet är inte grått.");
+    // A switch's position comes from the station even when no route is locked (FR48).
+    await waitFor(async () => await station(page).locator("line[data-piece][data-gap]").count() > 0,
+      "Fjärrbilden saknar stationens växellägen.", page);
+    check(await station(page).locator('line[data-state="train"]').count() === 0, "Ingen väg ska vara lagd än.");
+    await screenshot(page, "vaxellagen-utan-vag");
     // A3 from the fjärrbild (FR25): the code is switched on, and the station reports it.
     await page.locator(".fj-automater").getByRole("button", { name: `Koppla in A3 vid ${NAME}` }).click();
     await waitFor(async () => (await station(page).locator('[data-code="A3"]').getAttribute("data-on")) === "ja", "A3 blev inte inkopplad från fjärrbilden.", page);

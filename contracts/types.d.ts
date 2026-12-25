@@ -5093,6 +5093,13 @@ export interface components {
         "trainmeet.station-1.command.RouteState": {
             /** Locked */
             locked?: components["schemas"]["trainmeet.station-1.command.LockedRoute"][];
+            /**
+             * Gaps
+             * @description Glipa i en spårbit eller ett streck i utsidans översikt, till vänster, höger eller på båda sidor. Inga växelnummer eller adresser. Tomt utan kända lägen.
+             */
+            gaps?: {
+                [key: string]: "left" | "right" | "both";
+            };
             /** Automats */
             automats?: components["schemas"]["trainmeet.station-1.command.AutomatOn"][];
             /** Local Areas */
@@ -6163,6 +6170,13 @@ export interface components {
         "trainmeet.station-1.reply.RouteState": {
             /** Locked */
             locked?: components["schemas"]["trainmeet.station-1.reply.LockedRoute"][];
+            /**
+             * Gaps
+             * @description Glipa i en spårbit eller ett streck i utsidans översikt, till vänster, höger eller på båda sidor. Inga växelnummer eller adresser. Tomt utan kända lägen.
+             */
+            gaps?: {
+                [key: string]: "left" | "right" | "both";
+            };
             /** Automats */
             automats?: components["schemas"]["trainmeet.station-1.reply.AutomatOn"][];
             /** Local Areas */
@@ -7375,6 +7389,13 @@ export interface components {
         "trainmeet.station-1.snapshot.RouteState": {
             /** Locked */
             locked?: components["schemas"]["trainmeet.station-1.snapshot.LockedRoute"][];
+            /**
+             * Gaps
+             * @description Glipa i en spårbit eller ett streck i utsidans översikt, till vänster, höger eller på båda sidor. Inga växelnummer eller adresser. Tomt utan kända lägen.
+             */
+            gaps?: {
+                [key: string]: "left" | "right" | "both";
+            };
             /** Automats */
             automats?: components["schemas"]["trainmeet.station-1.snapshot.AutomatOn"][];
             /** Local Areas */
@@ -8495,6 +8516,13 @@ export interface components {
         "trainmeet.station-1.overview.RouteState": {
             /** Locked */
             locked?: components["schemas"]["trainmeet.station-1.overview.LockedRoute"][];
+            /**
+             * Gaps
+             * @description Glipa i en spårbit eller ett streck i utsidans översikt, till vänster, höger eller på båda sidor. Inga växelnummer eller adresser. Tomt utan kända lägen.
+             */
+            gaps?: {
+                [key: string]: "left" | "right" | "both";
+            };
             /** Automats */
             automats?: components["schemas"]["trainmeet.station-1.overview.AutomatOn"][];
             /** Local Areas */
@@ -12809,6 +12837,13 @@ export interface components {
         "trainmeet.drift-1.event.RouteState": {
             /** Locked */
             locked?: components["schemas"]["trainmeet.drift-1.event.LockedRoute"][];
+            /**
+             * Gaps
+             * @description Glipa i en spårbit eller ett streck i utsidans översikt, till vänster, höger eller på båda sidor. Inga växelnummer eller adresser. Tomt utan kända lägen.
+             */
+            gaps?: {
+                [key: string]: "left" | "right" | "both";
+            };
             /** Automats */
             automats?: components["schemas"]["trainmeet.drift-1.event.AutomatOn"][];
             /** Local Areas */
@@ -35075,6 +35110,13 @@ export interface components {
         "trainmeet.sync-1.relay-answer.RouteState": {
             /** Locked */
             locked?: components["schemas"]["trainmeet.sync-1.relay-answer.LockedRoute"][];
+            /**
+             * Gaps
+             * @description Glipa i en spårbit eller ett streck i utsidans översikt, till vänster, höger eller på båda sidor. Inga växelnummer eller adresser. Tomt utan kända lägen.
+             */
+            gaps?: {
+                [key: string]: "left" | "right" | "both";
+            };
             /** Automats */
             automats?: components["schemas"]["trainmeet.sync-1.relay-answer.AutomatOn"][];
             /** Local Areas */
