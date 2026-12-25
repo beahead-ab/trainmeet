@@ -179,8 +179,11 @@ export function UnknownView({
   }
   const newVehicle = `${PATHS.newVehicle}?tagg=${encodeURIComponent(uid)}`;
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-  const hits = (vehicles ?? []).filter((vehicle) => words.every((word) => `${title(t, vehicle)} ${vehicle.number ?? ""} ${vehicle.operator ?? ""}`.toLowerCase().includes(word)));
-  const picked = (vehicles ?? []).find((vehicle) => vehicle.id === chosen);
+  const hits = (vehicles ?? [])
+    .filter((vehicle) => words.every((word) => `${title(t, vehicle)} ${vehicle.number ?? ""} ${vehicle.operator ?? ""}`.toLowerCase().includes(word)))
+    .slice(0, SHOWN);
+  // Only a choice with a visible radio button can be offered for confirmation (CAT-83).
+  const picked = hits.find((vehicle) => vehicle.id === chosen);
   return (
     <div className="cat-smal">
       <span className="cat-taggikon" aria-hidden="true">
@@ -200,7 +203,7 @@ export function UnknownView({
       {vehicles && vehicles.length > 0 ? (
         <fieldset className="cat-valkort">
           <legend className="cat-dold">{t("chooseVehicle")}</legend>
-          {hits.slice(0, SHOWN).map((vehicle) => {
+          {hits.map((vehicle) => {
             const current = tagIn(vehicle, uid);
             const waits = vehicle.id === pending?.vehicle_id;
             return (
