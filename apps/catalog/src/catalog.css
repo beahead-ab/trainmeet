@@ -655,7 +655,7 @@
   .cat-vagnpark .cat-platscell .cat-pill + span { display: none; }
   .cat-vagnpark .cat-platscell { max-width: 30vw; text-align: right; }
   .cat-vagnpark .cat-hemmaord { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  /* The phone is for tapping and the trip (CAT-203): the kinds are filtered on the computer. */
+  /* On the phone, use Fler filter instead of the shortcut strip (CAT-203). */
   .cat-segment {
     display: none;
   }
@@ -2252,6 +2252,14 @@ fieldset.cat-val-lista {
   flex-wrap: wrap;
   gap: 10px;
   flex-basis: 100%;
+  min-width: 0;
+}
+.cat-filterrad .cat-filter, .cat-vagnpark .cat-fler {
+  max-width: 100%;
+}
+.cat-vagnpark .cat-fler {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .cat-hemma {
   color: var(--tm-mute);
@@ -2859,6 +2867,9 @@ fieldset.cat-val-lista {
   }
   .cat-vagnpark .cat-filterrad .cat-filter {
     flex: 1 1 40%;
+  }
+  .cat-vagnpark .cat-filterrad #filter-slag {
+    flex-basis: 100%;
   }
   .cat-attgranska {
     margin-left: 0;
