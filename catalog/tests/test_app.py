@@ -158,6 +158,43 @@ def test_answers_carry_the_security_headers(client: TestClient) -> None:
     assert api.headers["cache-control"] == "private, no-store"
 
 
+def test_no_page_and_no_answer_is_shown_inside_another_site(client: TestClient) -> None:
+    """Every answer says so itself: the login, an address of the API, a no and a missing file."""
+    for path in ("/logga-in", "/t/04a1b2c3d4e5f6", API + "/session", API + "/vehicles", "/x.js"):
+        answer = client.get(path)
+        assert answer.headers["x-frame-options"] == "DENY", path
+        assert "frame-ancestors 'none'" in answer.headers["content-security-policy"], path
+
+
+def test_another_site_cannot_write_in_a_logged_in_browser(client: TestClient) -> None:
+    """The session's cookie is not sent with a write from another site (SameSite=lax), and no
+    other site is given leave to send one or to read an answer: Catalog answers no CORS. A form,
+    the one thing a page may post anywhere without asking, is not taken for JSON."""
+    account = {"account": str(TRIAL_ACCOUNTS[0].id)}
+    login = client.post(API + "/trial/login", json=account)
+    assert "SameSite=lax" in login.headers["set-cookie"]
+    elsewhere = {"Origin": "https://nagon-annanstans.example"}
+    asked = client.options(
+        API + "/vehicles",
+        headers={
+            **elsewhere,
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type",
+        },
+    )
+    assert asked.status_code == 405
+    for answer in (asked, client.get(API + "/vehicles", headers=elsewhere)):
+        assert not [name for name in answer.headers if name.startswith("access-control-")]
+    for kind in ("application/x-www-form-urlencoded", "multipart/form-data; boundary=x"):
+        posted = client.post(
+            API + "/vehicles",
+            content='{"litt": "Hbis"}',
+            headers={**elsewhere, "Content-Type": kind},
+        )
+        assert posted.status_code == 422, kind
+    assert client.get(API + "/vehicles").json()["total"] == 0
+
+
 def test_a_missing_web_app_says_so(database_url: str, tmp_path: Path) -> None:
     with TestClient(create_app(settings_for(database_url, tmp_path / "saknas"))) as client:
         assert "Webbappen är inte byggd" in client.get("/fordon").text

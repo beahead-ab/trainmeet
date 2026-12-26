@@ -13559,6 +13559,13 @@ export interface components {
             };
             /** Found */
             found?: components["schemas"]["trainmeet.tkl-1.dela.TklDelaFound"][];
+            /**
+             * Releases
+             * @description Stationens lokala frigivningar, på samma slags område som delarna (TKL103).
+             */
+            releases?: components["schemas"]["trainmeet.tkl-1.dela.PanelFunction"][];
+            /** Releases Found */
+            releases_found?: components["schemas"]["trainmeet.tkl-1.dela.TklReleaseFound"][];
             /** Checks */
             checks?: components["schemas"]["trainmeet.tkl-1.dela.TklDelaCheck"][];
         } & {
@@ -13611,6 +13618,75 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /**
+         * PanelFunction
+         * @description A button on the panel, from the catalogue, with its parameters.
+         */
+        "trainmeet.tkl-1.dela.PanelFunction": {
+            type: components["schemas"]["trainmeet.tkl-1.dela.PanelFunctionType"];
+            /** Name */
+            name: string;
+            /**
+             * Track Circuits
+             * @description Området.
+             */
+            track_circuits?: string[];
+            /**
+             * Switches
+             * @description Lokala växlar, som läggs med knappar på modulerna.
+             */
+            switches?: string[];
+            /**
+             * Locked
+             * @description Skyddsväxlarnas spakar och läget de låses i.
+             */
+            locked?: {
+                [key: string]: components["schemas"]["trainmeet.tkl-1.dela.Position"];
+            };
+            /**
+             * Signals
+             * @description Signaler som visar växling.
+             */
+            signals?: string[];
+            /**
+             * Pieces
+             * @description Spåret funktionen gäller.
+             */
+            pieces?: string[];
+            /**
+             * At
+             * @description Platsen för knappen, till exempel en nod.
+             * @default null
+             */
+            at: string | null;
+            /**
+             * Modes
+             * @description Körströmmens lägen, 2R och 3R.
+             */
+            modes?: string[];
+            /**
+             * Codes
+             * @description Knappens kod per skal, till exempel L01 i 95.
+             */
+            codes?: {
+                [key: string]: string;
+            };
+            /**
+             * Note
+             * @default null
+             */
+            note: string | null;
+            /** @default null */
+            origin: components["schemas"]["trainmeet.tkl-1.dela.Origin"] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * PanelFunctionType
+         * @description The panel functions' catalogue. New functions are added here for all (STD-19).
+         * @enum {string}
+         */
+        "trainmeet.tkl-1.dela.PanelFunctionType": "signal_stop" | "local_release" | "traction_current" | "out_of_service" | "emergency_release" | "turntable" | "programming_track";
         /**
          * PartOwner
          * @description Who steers a border switch (TKL99).
@@ -13843,6 +13919,12 @@ export interface components {
              * @default null
              */
             part: string | null;
+            /**
+             * Release
+             * @description Den lokala frigivningen kontrollen gäller, vid namn.
+             * @default null
+             */
+            release: string | null;
             /** @default null */
             kind: components["schemas"]["trainmeet.tkl-1.dela.TklDelaRefKind"] | null;
             /**
@@ -13890,19 +13972,68 @@ export interface components {
          * @description What a check is about, so that a click on it shows it.
          * @enum {string}
          */
-        "trainmeet.tkl-1.dela.TklDelaRefKind": "part" | "piece" | "switch" | "signal" | "street" | "route_out";
+        "trainmeet.tkl-1.dela.TklDelaRefKind": "part" | "piece" | "switch" | "signal" | "street" | "route_out" | "release";
         /**
          * TklDelaState
          * @enum {string}
          */
         "trainmeet.tkl-1.dela.TklDelaState": "draft" | "in_use";
         /**
+         * TklReleaseFound
+         * @description What Studio works out for one local release from the station's track plan (TKL44, TKL103):
+         *     where its area meets the rest, and what the area suggests.
+         */
+        "trainmeet.tkl-1.dela.TklReleaseFound": {
+            /**
+             * Release
+             * @description Den lokala frigivningens namn.
+             */
+            release: string;
+            /**
+             * Edge
+             * @description Noderna där området möter resten av stationen.
+             */
+            edge?: string[];
+            /**
+             * Switches
+             * @description Växlarna som ligger helt i området och kan läggas med knapparna på modulerna.
+             */
+            switches?: string[];
+            /**
+             * Locked
+             * @description Skyddsväxlarnas spakar, i läget som leder bort från området.
+             */
+            locked?: {
+                [key: string]: components["schemas"]["trainmeet.tkl-1.dela.Position"];
+            };
+            /**
+             * Levers
+             * @description Växlarna på varje skyddsväxels spak, låst eller föreslagen, för panelen.
+             */
+            levers?: {
+                [key: string]: string[];
+            };
+            /**
+             * Signals
+             * @description Dvärgsignalerna i området, som kan visa växling.
+             */
+            signals?: string[];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * TklDelaEdit
-         * @description The parts as the owner has them now: saved as the draft.
+         * @description The parts and the local releases as the owner has them now: saved as the draft.
          */
         "trainmeet.tkl-1.dela-edit": {
             /** Parts */
             parts?: components["schemas"]["trainmeet.tkl-1.dela-edit.StationPart"][];
+            /**
+             * Releases
+             * @description De lokala frigivningarna. Utelämnade: stationsmodellens står kvar.
+             * @default null
+             */
+            releases: components["schemas"]["trainmeet.tkl-1.dela-edit.PanelFunction"][] | null;
         } & {
             [key: string]: unknown;
         };
@@ -13953,6 +14084,75 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /**
+         * PanelFunction
+         * @description A button on the panel, from the catalogue, with its parameters.
+         */
+        "trainmeet.tkl-1.dela-edit.PanelFunction": {
+            type: components["schemas"]["trainmeet.tkl-1.dela-edit.PanelFunctionType"];
+            /** Name */
+            name: string;
+            /**
+             * Track Circuits
+             * @description Området.
+             */
+            track_circuits?: string[];
+            /**
+             * Switches
+             * @description Lokala växlar, som läggs med knappar på modulerna.
+             */
+            switches?: string[];
+            /**
+             * Locked
+             * @description Skyddsväxlarnas spakar och läget de låses i.
+             */
+            locked?: {
+                [key: string]: components["schemas"]["trainmeet.tkl-1.dela-edit.Position"];
+            };
+            /**
+             * Signals
+             * @description Signaler som visar växling.
+             */
+            signals?: string[];
+            /**
+             * Pieces
+             * @description Spåret funktionen gäller.
+             */
+            pieces?: string[];
+            /**
+             * At
+             * @description Platsen för knappen, till exempel en nod.
+             * @default null
+             */
+            at: string | null;
+            /**
+             * Modes
+             * @description Körströmmens lägen, 2R och 3R.
+             */
+            modes?: string[];
+            /**
+             * Codes
+             * @description Knappens kod per skal, till exempel L01 i 95.
+             */
+            codes?: {
+                [key: string]: string;
+            };
+            /**
+             * Note
+             * @default null
+             */
+            note: string | null;
+            /** @default null */
+            origin: components["schemas"]["trainmeet.tkl-1.dela-edit.Origin"] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * PanelFunctionType
+         * @description The panel functions' catalogue. New functions are added here for all (STD-19).
+         * @enum {string}
+         */
+        "trainmeet.tkl-1.dela-edit.PanelFunctionType": "signal_stop" | "local_release" | "traction_current" | "out_of_service" | "emergency_release" | "turntable" | "programming_track";
         /**
          * PartOwner
          * @description Who steers a border switch (TKL99).

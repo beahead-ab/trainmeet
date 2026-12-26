@@ -149,4 +149,5 @@ TEXTS: dict[str, str] = {
     "Ange modellen eller rutnätet.": "Give the model or the grid.",
     "Märkningen är en littera och ett bolag, aldrig ett fordonsnummer.": "The marking is a class letter and a company, never a vehicle number.",
     "Ett fält frågas bara en gång.": "A field is asked for only once.",
+    "Bara lokal frigivning ställs in här.": "Only local release is set up here.",
 }

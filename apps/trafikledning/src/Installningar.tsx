@@ -195,6 +195,9 @@ export function SettingsPage(props: SettingsProps) {
 
 const when = (at: string | null | undefined) => (at ? new Date(at).toLocaleString(LOCALE, { dateStyle: "short", timeStyle: "medium" }) : t("aldrig"));
 
+/** A date without a time, as the meet has it: the same day wherever the page is read. */
+const dayOf = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString(LOCALE, { day: "numeric", month: "long", timeZone: "UTC" });
+
 const UPDATE_STATES: Record<string, string> = {
   get checking() { return t("Söker efter en nyare version"); },
   get downloading() { return t("Hämtar den nya versionen"); },
@@ -263,7 +266,8 @@ export function Uppdatering({ admin, initial }: { admin: boolean; initial?: Upda
           </dl>
           <div className="installningsfot">
             <span className="liten" role="status" id="uppdatering-said">
-              {said || (state.meet_running ? t("En träff pågår. Uppdatera när klockan står still och träffen är slut.") : t("Aldrig under en träff."))}
+              {said || (state.meet_until ? t("Träffen pågår till och med {day}. Uppdatera när den är slut.", { day: dayOf(state.meet_until) })
+                : state.meet_running ? t("En träff pågår. Uppdatera när klockan står still och träffen är slut.") : t("Aldrig under en träff."))}
             </span>
             <button id="update-start" type="button" className="primar" disabled={working || Boolean(state.meet_running)} onClick={() => void start()}>
               {working ? t("Uppdaterar …") : state.newer ? t("Uppdatera nu") : t("Sök och installera")}

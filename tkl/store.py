@@ -33,7 +33,9 @@ Studio's Dela stationen (#87 del b) keeps the parts as a draft too, until Använ
 model's (TKL97–TKL103): the stored model with the draft's parts, under the same rules as any
 model, never under set routes or train numbers. A drawing in Rita's draft gets the same parts, so
 that taking the drawing into use later keeps them. A new model, or none, leaves no draft of the
-parts behind.
+parts behind. The station's local releases are chosen on the same kind of area on the same page
+(TKL44, TKL103), so they are in the same draft; one that gets a new name keeps its automat in
+Fjärrstyrning and its keys on Stream Deck.
 
 Studio's Fjärrstyrning (#36 del b) keeps the owner's choice with the model, versioned with it
 like Manöver's settings: the remote catalogue, the station automats and who may receive the
@@ -89,18 +91,18 @@ import hmac
 import json
 import re
 import sqlite3
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import closing, contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from secrets import token_bytes, token_urlsafe
 from threading import Lock
-from typing import Final, TypeVar
+from typing import Any, Final, TypeVar
 
 from contracts import station
 from contracts.common import Side
-from contracts.station_model import StationModel, StationPart, dump, to_json
+from contracts.station_model import PanelFunction, StationModel, StationPart, dump, to_json
 from contracts.station_outside import Exit, StationOutside, StationTrack
 from contracts.sync import StationPackage
 from contracts.tkl import (
@@ -119,6 +121,7 @@ from contracts.tkl import (
 from tkl.stallverk import Interlocking, fingerprint, plant_of
 from tkl.standard import outside_of
 from tkl.studio.fjarr import remote_of
+from tkl.studio.frigivning import renamed, with_releases
 
 LOCAL: Final = "lokal"
 SESSION_LIFETIME: Final = timedelta(hours=12)
@@ -311,6 +314,20 @@ def now_utc() -> datetime:
     return datetime.now(UTC)
 
 
+def _renamed_functions(value: Any, names: Mapping[str, str]) -> Any:
+    """A saved setting where every "function" that has another name now has it."""
+    if isinstance(value, list):
+        return [_renamed_functions(v, names) for v in value]
+    if not isinstance(value, dict):
+        return value
+    return {
+        key: names.get(v, v)
+        if key == "function" and isinstance(v, str)
+        else _renamed_functions(v, names)
+        for key, v in value.items()
+    }
+
+
 def body_fingerprint(body: str) -> str:
     """The fingerprint of a model as it is kept: the same as tkl.stallverk.fingerprint."""
     return hashlib.sha256(body.encode("utf-8")).hexdigest()
@@ -459,14 +476,18 @@ class PartsSource:
     model: StationModel
     draft: list[StationPart] | None
     revision: str
+    releases: list[PanelFunction] | None = None
+    """The draft's local releases; None when the draft leaves the model's as they are."""
 
     @classmethod
-    def of(cls, slot: str, model: StationModel, draft: list[StationPart] | None) -> PartsSource:
+    def of(cls, slot: str, model: StationModel, draft: TklDelaEdit | None) -> PartsSource:
         # [] is a proposal to remove all parts. Keep the order of the switches
         # in a street, even when two position dictionaries compare equal.
-        body = TklDelaEdit(parts=draft).model_dump_json() if draft is not None else None
+        body = draft.model_dump_json() if draft is not None else None
         revision = body_fingerprint(json.dumps([slot, fingerprint(model), body]))
-        return cls(model, draft, revision)
+        if draft is None:
+            return cls(model, None, revision)
+        return cls(model, list(draft.parts), revision, draft.releases)
 
 
 @dataclass(frozen=True)
@@ -794,7 +815,7 @@ class TklStore:
             raise NotSetUp()
         body = self._model(db, slot)
         draft = self._draft(db, slot)
-        parts = self._parts_draft(db, slot)
+        parts = self._dela_draft(db, slot)
         active, pending = self._cad_links(db, slot)
         included = [
             slot,
@@ -804,7 +825,7 @@ class TklStore:
             self._streamdeck(db, slot),
             self._fjarr(db, slot),
             draft.model_dump_json() if draft else None,
-            TklDelaEdit(parts=parts).model_dump_json() if parts is not None else None,
+            parts.model_dump_json() if parts is not None else None,
             *(
                 link.model_dump_json(exclude={"registered"}) if link else None
                 for link in (active, pending)
@@ -868,7 +889,7 @@ class TklStore:
                 self._wiring_model(db, slot, fingerprint(wiring_from))
             elif expected_revision is not None:
                 source = self._current_drawing(db, slot, expected_revision)
-                if self._parts_draft(db, slot) is not None:
+                if self._dela_draft(db, slot) is not None:
                     raise PlanChanged(
                         "Det finns ett utkast i Dela stationen. Granska och använd eller släng "
                         "det där innan du använder ritningen."
@@ -1151,12 +1172,12 @@ class TklStore:
     # --- Dela stationen (#87 del b): the parts, kept as a draft until Använd ----------------
 
     @staticmethod
-    def _parts_draft(db: sqlite3.Connection, slot: str) -> list[StationPart] | None:
+    def _dela_draft(db: sqlite3.Connection, slot: str) -> TklDelaEdit | None:
         row = db.execute("SELECT body FROM dela WHERE slot=?", (slot,)).fetchone()
         if row is None:
             return None
         try:
-            return list(TklDelaEdit.model_validate_json(row[0]).parts)
+            return TklDelaEdit.model_validate_json(row[0])
         except ValueError:
             # Drop only the unreadable draft we just saw, under the same lock.
             db.execute("DELETE FROM dela WHERE slot=?", (slot,))
@@ -1164,7 +1185,8 @@ class TklStore:
 
     def parts_draft(self, slot: str) -> list[StationPart] | None:
         with self._transaction() as db:
-            return self._parts_draft(db, slot)
+            draft = self._dela_draft(db, slot)
+        return None if draft is None else list(draft.parts)
 
     def _current_parts(
         self, db: sqlite3.Connection, slot: str, expected: str | None
@@ -1175,7 +1197,7 @@ class TklStore:
                 raise PartsChanged()
             raise NoModel()
         model = StationModel.model_validate_json(body)
-        source = PartsSource.of(slot, model, self._parts_draft(db, slot))
+        source = PartsSource.of(slot, model, self._dela_draft(db, slot))
         if expected is not None and source.revision != expected:
             raise PartsChanged()
         return source
@@ -1185,22 +1207,29 @@ class TklStore:
             return self._current_parts(db, slot, expected)
 
     def save_parts_draft(
-        self, slot: str, parts: list[StationPart] | None, *, expected_revision: str | None = None
+        self,
+        slot: str,
+        parts: list[StationPart] | None,
+        *,
+        releases: list[PanelFunction] | None = None,
+        expected_revision: str | None = None,
     ) -> PartsSource:
         """Return the snapshot of this write, even if somebody else saves before the reply."""
         with self._transaction() as db:
             source = self._current_parts(db, slot, expected_revision)
-            if parts is None:
+            draft = None if parts is None else TklDelaEdit(parts=parts, releases=releases)
+            if draft is None:
                 db.execute("DELETE FROM dela WHERE slot=?", (slot,))
             else:
-                body = TklDelaEdit(parts=parts).model_dump_json()
+                body = draft.model_dump_json()
                 db.execute("INSERT OR REPLACE INTO dela VALUES (?, ?)", (slot, body))
-            return PartsSource.of(slot, source.model, parts)
+            return PartsSource.of(slot, source.model, draft)
 
     def save_parts(self, slot: str, *, expected_revision: str) -> PartsSource:
         """Använd: the parts become the model's, which gives the interlocking its model and the
-        outside its parts, never under set routes or train numbers (InterlockingBusy). Rita's
-        draft gets the same parts; the parts' draft is gone."""
+        outside its parts, never under set routes or train numbers (InterlockingBusy). So do the
+        local releases, when the draft has them. Rita's draft gets the same; the parts' draft is
+        gone."""
         with self._transaction() as db:
             source = self._current_parts(db, slot, expected_revision)
             parts = source.draft
@@ -1211,7 +1240,15 @@ class TklStore:
             ).fetchone()
             if row is None:
                 raise NotSetUp()
-            kept = source.model.model_copy(update={"parts": parts})
+            releases = source.releases
+
+            def with_draft(model: StationModel) -> StationModel:
+                made = model.model_copy(update={"parts": parts})
+                return made if releases is None else with_releases(made, releases)
+
+            kept = with_draft(source.model)
+            if releases is not None:
+                self._rename_functions(db, slot, renamed(source.model, releases))
             draft = self._outside(db, slot, kept, row[0], row[1])
             self._new_interlocking(db, slot, kept)
             db.execute("INSERT OR REPLACE INTO station_model VALUES (?, ?)", (slot, to_json(kept)))
@@ -1224,12 +1261,24 @@ class TklStore:
                 except ValueError:
                     drawing = None
                 if drawing is not None:
-                    model = drawing.model.model_copy(update={"parts": parts})
+                    model = with_draft(drawing.model)
                     db.execute(
                         "UPDATE rita SET body=? WHERE slot=?",
                         (drawing.model_copy(update={"model": model}).model_dump_json(), slot),
                     )
             return PartsSource.of(slot, kept, None)
+
+    @staticmethod
+    def _rename_functions(db: sqlite3.Connection, slot: str, names: Mapping[str, str]) -> None:
+        """Fjärrstyrning and Stream Deck point at a panel function by its name."""
+        if not names:
+            return
+        for table in ("fjarr", "streamdeck"):
+            row = db.execute(f"SELECT body FROM {table} WHERE slot=?", (slot,)).fetchone()
+            if row is None:
+                continue
+            body = json.dumps(_renamed_functions(json.loads(row[0]), names), ensure_ascii=False)
+            db.execute(f"UPDATE {table} SET body=? WHERE slot=?", (body, slot))
 
     def model_fingerprint(self, slot: str) -> str | None:
         """The fingerprint of the station's model as it is kept: what Prova's results belong to."""
