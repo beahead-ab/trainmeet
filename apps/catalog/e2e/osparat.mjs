@@ -65,6 +65,26 @@ export async function unsavedForm(browser, base, screenshot, photo) {
     assert.equal(new URL(page.url()).pathname, new URL(card).pathname + "/andra");
     assert.equal(await operator.inputValue(), "Green Cargo");
 
+    // Back right after Stanna kvar, before the browser has said that the question was closed: it
+    // asks again, and the late event does not take the new question away.
+    await page.evaluate(() => {
+      const late = (event) => {
+        window.removeEventListener("close", late, true);
+        event.stopImmediatePropagation();
+        setTimeout(() => event.target.dispatchEvent(new Event("close")), 300);
+      };
+      window.addEventListener("close", late, true);
+    });
+    await link("Träffar").click();
+    await question.getByRole("button", { name: "Stanna kvar", exact: true }).click();
+    await page.goBack();
+    await question.waitFor();
+    await page.waitForTimeout(600);
+    assert.equal(await question.isVisible(), true, "Frågan försvann när det sena beskedet kom.");
+    await page.keyboard.press("Escape");
+    await question.waitFor({ state: "hidden" });
+    assert.equal(new URL(page.url()).pathname, new URL(card).pathname + "/andra");
+
     // 4. Lämna goes where one was on the way, and nothing is saved.
     await link("Förebilder").click();
     await question.getByRole("button", { name: "Lämna", exact: true }).click();
