@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, ENGINES, KINDS, STATES, type Account, type BatchSummary, type Place, type Vehicle, type VehicleKind, type VehicleList, type VehicleState } from "./api";
 import { BatchesSection } from "./BatchPage";
 import { OffersPanel } from "./Transfer";
-import { Dialog, ErrorLine, fleetSummary, isOwner, kindText, mayEdit, Menu, oneMeet, problemText, StatePill, subtitle, title, type Ctx } from "./common";
+import { Dialog, ErrorLine, fleetSummary, isOwner, kindText, mayEdit, Menu, noInFleet, oneMeet, problemText, StatePill, subtitle, title, type Ctx } from "./common";
 import type { TextKey } from "./i18n";
 import { labelsPath, PATHS, vehiclePath } from "./routes";
 import { SCALES } from "./VehicleForm";
@@ -440,7 +440,11 @@ export function VehiclesPage({ ctx, account }: { ctx: Ctx; account: Account }) {
           // A filter hides vehicles, not where they are.
           if (found.vehicles.length === found.total) setMeet(oneMeet(found.vehicles));
         },
-        (failure) => current && setError(problemText(ctx.t, failure)),
+        (failure) => {
+          if (!current) return;
+          setError(problemText(ctx.t, failure));
+          noInFleet(ctx, failure);
+        },
       );
     }, 200);
     return () => {

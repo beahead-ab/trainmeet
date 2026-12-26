@@ -1,6 +1,6 @@
 // What the pages share: the texts for a vehicle, the dialog and the error line.
 import { linkClick, type Navigate } from "@trainmeet/design";
-import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useSyncExternalStore, type ReactNode, type SyntheticEvent } from "react";
 import { ApiError, type FleetChoice, type FleetRight, type Vehicle, type VehicleKind, type VehicleList, type VehicleState } from "./api";
 import type { Language, TextKey } from "./i18n";
 import { vehicleName } from "./names";
@@ -19,6 +19,10 @@ export type Ctx = {
   shareUrl?: string | null;
   /** Work in another fleet, on the same page: null for the person's own (CAT-50). */
   workIn?: (owner: string | null) => void;
+  /** Catalog said no in someone else's fleet: ask again which fleets are shared (CAT-48). */
+  askFleets?: () => void;
+  /** Something written on the page is not saved: ask before another page is opened. */
+  hold?: (unsaved: boolean) => void;
   /** The fleets the person can work in: their own first (CAT-50). */
   fleets?: FleetChoice[] | null;
   /** The tokens left on the person's own account (TOKEN-01), from the session. */
@@ -26,6 +30,40 @@ export type Ctx = {
   /** Tokens in TrainMeet ID, where one buys more (TOKEN-01), from the session. */
   tokensUrl?: string | null;
 };
+
+/** A no that comes when the sharing has ended or the right has changed while one works in the
+ * fleet. The app then asks again, and leaves a fleet that is no longer shared (CAT-48). */
+export function noInFleet(ctx: Ctx, failure: unknown): void {
+  if (failure instanceof ApiError && (failure.status === 404 || failure.status === 403)) ctx.askFleets?.();
+}
+
+/** While unsaved is true, the app asks before it leaves the page, and so does the browser. */
+export function useHold(ctx: Ctx, unsaved: boolean): void {
+  const { hold } = ctx;
+  useEffect(() => {
+    if (!unsaved) return;
+    const leaving = (event: BeforeUnloadEvent) => event.preventDefault();
+    hold?.(true);
+    window.addEventListener("beforeunload", leaving);
+    return () => {
+      hold?.(false);
+      window.removeEventListener("beforeunload", leaving);
+    };
+  }, [hold, unsaved]);
+}
+
+/** Avbryt is a yes to leave what is written: it goes back without a question. */
+export function cancelClick(ctx: Ctx, href: string) {
+  const { navigate } = ctx;
+  return linkClick(
+    navigate &&
+      ((to) => {
+        ctx.hold?.(false);
+        navigate(to);
+      }),
+    href,
+  );
+}
 
 /** The owner may do everything; someone the fleet is shared with less (CAT-46). */
 export const isOwner = (ctx: Ctx) => (ctx.right ?? "owner") === "owner";
@@ -166,14 +204,30 @@ export function Crumbs({ ctx, items }: { ctx: Ctx; items: { href?: string; label
 /** A modal dialog with the browser's own focus handling. Escape closes it. */
 export function Dialog({ open, title: heading, onClose, children }: { open: boolean; title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
+  // The browser says close a moment after the dialog has closed. A question asked again in between
+  // would be closed by it, so the page closes the dialog itself, also at Escape, and does not
+  // listen to its own close.
+  const closedByPage = useRef(0);
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
     if (open && !dialog.open) dialog.showModal();
-    if (!open && dialog.open) dialog.close();
+    if (!open && dialog.open) {
+      closedByPage.current += 1;
+      dialog.close();
+    }
   }, [open]);
+  const escaped = (event: SyntheticEvent) => {
+    if (event.target !== event.currentTarget) return; // A file input in the dialog says cancel too.
+    event.preventDefault();
+    onClose();
+  };
+  const closed = () => {
+    if (closedByPage.current > 0) closedByPage.current -= 1;
+    else onClose();
+  };
   return (
-    <dialog ref={ref} className="cat-dialog" aria-label={heading} onClose={onClose}>
+    <dialog ref={ref} className="cat-dialog" aria-label={heading} onCancel={escaped} onClose={closed}>
       <h2>{heading}</h2>
       {children}
     </dialog>

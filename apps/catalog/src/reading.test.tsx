@@ -4,6 +4,7 @@ import { ApiError, type Reading, type ReadingConsent, type Vehicle, type Vehicle
 import type { Ctx } from "./common";
 import { text } from "./i18n";
 import { ConsentView, PhotoFlowPage, PhotoStepView, QuestionView, ReviewView, Steps } from "./PhotoFlow";
+import { EMPTY } from "./VehicleForm";
 import {
   accept,
   addPhotos,
@@ -13,6 +14,7 @@ import {
   edit,
   keepsId,
   needsConsent,
+  begun,
   newFlow,
   openQuestion,
   readingTrouble,
@@ -418,6 +420,13 @@ describe("saving (CAT-134, CAT-143)", () => {
     expect(JSON.parse(String(asked[0]?.init.body))).toMatchObject({ status: "ready", kind: "freight_wagon", litt: "Sgns", number: "31 74 455 1 209-6", operator: "privat", place: null });
     // The reading's id goes with it, so a value kept as suggested gets the AI as its source (CAT-64).
     expect(JSON.parse(String(asked[0]?.init.body)).reading).toBe(ID);
+  });
+
+  it("has something to lose once a photo is chosen or a field is filled in, not for the owner's own scale", () => {
+    expect(begun(newFlow())).toBe(false);
+    expect(begun({ ...newFlow(), fields: { ...EMPTY, scale: "H0" } })).toBe(false);
+    expect(begun({ ...newFlow(), fields: { ...EMPTY, scale: "H0", litt: "Hbis" } })).toBe(true);
+    expect(begun({ ...newFlow(), photos: [new File(["x"], "vagn.jpg", { type: "image/jpeg" })] })).toBe(true);
   });
 
   it("shows the steps, with the ones behind done", () => {

@@ -94,7 +94,7 @@ from enum import StrEnum
 from typing import Annotated, Final, Literal
 from uuid import UUID
 
-from pydantic import BeforeValidator, Field, StringConstraints, model_validator
+from pydantic import BeforeValidator, Field, StringConstraints, field_validator, model_validator
 
 from contracts.cad import DrawingJob, StudioSource, StudioSourceKind
 from contracts.common import Contract, Id, Text, TimeOfDay
@@ -118,6 +118,7 @@ from contracts.station_model import (
     Name,
     NodeType,
     PanelBuilding,
+    PanelFunction,
     PanelFunctionType,
     PartRules,
     PartSide,
@@ -1927,6 +1928,7 @@ class TklDelaRefKind(StrEnum):
     SIGNAL = "signal"
     STREET = "street"
     ROUTE_OUT = "route_out"
+    RELEASE = "release"  # en lokal frigivning
 
 
 class TklDelaCheck(Contract):
@@ -1935,6 +1937,9 @@ class TklDelaCheck(Contract):
     text: Text
     problem: bool = True
     part: Id | None = Field(default=None, description="Delen kontrollen gäller.")
+    release: Text | None = Field(
+        default=None, description="Den lokala frigivningen kontrollen gäller, vid namn."
+    )
     kind: TklDelaRefKind | None = None
     id: Text | None = Field(default=None, description="Det kontrollen gäller, att klicka på.")
 
@@ -1963,6 +1968,31 @@ class TklDelaFound(Contract):
     )
 
 
+class TklReleaseFound(Contract):
+    """What Studio works out for one local release from the station's track plan (TKL44, TKL103):
+    where its area meets the rest, and what the area suggests."""
+
+    release: Text = Field(description="Den lokala frigivningens namn.")
+    edge: list[Name] = Field(
+        default_factory=list, description="Noderna där området möter resten av stationen."
+    )
+    switches: list[Name] = Field(
+        default_factory=list,
+        description="Växlarna som ligger helt i området och kan läggas med knapparna på modulerna.",
+    )
+    locked: dict[Name, Position] = Field(
+        default_factory=dict,
+        description="Skyddsväxlarnas spakar, i läget som leder bort från området.",
+    )
+    levers: dict[Name, list[Name]] = Field(
+        default_factory=dict,
+        description="Växlarna på varje skyddsväxels spak, låst eller föreslagen, för panelen.",
+    )
+    signals: list[Name] = Field(
+        default_factory=list, description="Dvärgsignalerna i området, som kan visa växling."
+    )
+
+
 class TklDela(Contract):
     """Studio, Dela stationen: the parts as a draft or as the model has them, the station's
     sections to click the area with, what Studio works out per part, and the checks."""
@@ -1981,13 +2011,30 @@ class TklDela(Contract):
         description="Stationens sektioner med sina spårbitar: området väljs sektion för sektion.",
     )
     found: list[TklDelaFound] = Field(default_factory=list)
+    releases: list[PanelFunction] = Field(
+        default_factory=list,
+        description="Stationens lokala frigivningar, på samma slags område som delarna (TKL103).",
+    )
+    releases_found: list[TklReleaseFound] = Field(default_factory=list)
     checks: list[TklDelaCheck] = Field(default_factory=list)
 
 
 class TklDelaEdit(Contract):
-    """The parts as the owner has them now: saved as the draft."""
+    """The parts and the local releases as the owner has them now: saved as the draft."""
 
     parts: list[StationPart] = Field(default_factory=list, max_length=20)
+    releases: list[PanelFunction] | None = Field(
+        default=None,
+        max_length=20,
+        description="De lokala frigivningarna. Utelämnade: stationsmodellens står kvar.",
+    )
+
+    @field_validator("releases")
+    @classmethod
+    def _only_releases(cls, value: list[PanelFunction] | None) -> list[PanelFunction] | None:
+        if any(f.type != PanelFunctionType.LOCAL_RELEASE for f in value or []):
+            raise ValueError("Bara lokal frigivning ställs in här.")
+        return value
 
 
 class TklPartPlace(Contract):
