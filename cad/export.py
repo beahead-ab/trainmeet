@@ -6,7 +6,7 @@
   UTF-8, decimal point, a gable's tracks joined with /, empty for nothing).
 - MMM: each gable's tracks from Kant 1, the distance to the track before, MMM's position for the
   track (140, + 57 for a double track, 140/197/283/340 for four tracks, CAD15) and the deviation,
-  as CSV. The MMM forms themselves are planned (Öppet in the CAD views).
+  as CSV. The MMM forms themselves are not made (ST29).
 - DXF: R12 in mm with the track centres as real LINE and ARC (cad/dxf.py); the rails and the
   landscape on their own layers if asked.
 - Utskrift: the module with its landscape, SVG, printed by the browser as the hub prints.
