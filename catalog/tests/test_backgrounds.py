@@ -36,7 +36,7 @@ from catalog.backgrounds import (
     subject_box,
 )
 from catalog.fleet import Refused
-from catalog.pictures import DiskStore, PictureLimits, Pictures, prepare
+from catalog.pictures import PER_VEHICLE, DiskStore, PictureLimits, Pictures, prepare
 from catalog.settings import DEFAULT_BACKGROUND_MODEL, from_env
 from catalog.tests.test_pictures import API, World, _in, added, fetched, problem, world_with
 from catalog.tests.test_sharing import A, B
@@ -254,6 +254,24 @@ def test_the_crop_centres_the_vehicle_and_fills_the_picture() -> None:
         assert {c for _, c in shown.getcolors(1 << 20) or []} == {FIELD, BLOCK}
     # Without a mask, the photo as it is.
     assert render(scene(), None, ORIGINAL).size == SIZE
+
+
+def test_the_vehicle_has_its_buffers_and_wheels_but_not_its_reflection() -> None:
+    """The thin parts belong to the vehicle: a buffer at each end and the wheels under it are
+    in the box. What the model sees apart from it, a reflection in the shelf below or a speck
+    beside it, is not."""
+    mask = mask_of()
+    left, top, right, bottom = LONG
+    draw = ImageDraw.Draw(mask)
+    draw.rectangle((left - 12, 185, left - 1, 193), fill=255)
+    draw.rectangle((right, 185, right + 11, 193), fill=255)
+    for wheel in (120, 150, 280, 310):
+        draw.ellipse((wheel, bottom - 6, wheel + 14, bottom + 8), fill=255)
+    whole = (left - 12, top, right + 12, bottom + 9)
+    assert subject_box(mask) == whole
+    draw.rectangle((left, 250, right - 1, 262), fill=255)
+    draw.rectangle((430, 40, 433, 43), fill=255)
+    assert subject_box(mask) == whole
 
 
 def test_the_vehicles_colours_come_only_from_the_photo() -> None:
@@ -533,6 +551,62 @@ def test_a_background_change_through_the_api(
     # Removed: the kept photo and the mask go with the rest.
     assert world.a.delete(f"{API}/vehicles/{car}/pictures/{first.id}").status_code == 200
     assert on_disk(world) == {} and trash(database_url) == 0
+
+
+def test_a_new_background_is_the_same_picture_in_the_same_place(world: World) -> None:
+    """The original stays, the picture keeps its place among the ten and its choice as the main
+    one, and every place the picture is shown shows the new background (CAT-17, CAT-125)."""
+    car = world.vehicle()
+    pictures = [added(send(world, car, png(scene()))) for _ in range(PER_VEHICLE)]
+    third = pictures[2]
+    assert world.a.post(f"{API}/vehicles/{car}/pictures/{third.id}/main").status_code == 200
+    white = Picture.model_validate(change(world, car, third.id, "white").json())
+    assert (white.id, white.position, white.main) == (third.id, third.position, True)
+    listed = [
+        Picture.model_validate(p) for p in world.a.get(f"{API}/vehicles/{car}/pictures").json()
+    ]
+    assert [p.id for p in listed] == [p.id for p in pictures]
+    assert [p.id for p in listed if p.main] == [third.id]
+    assert [p.background for p in listed].count(ORIGINAL) == PER_VEHICLE - 1
+    (row,) = world.a.get(f"{API}/vehicles").json()["vehicles"]
+    assert (row["picture"]["display_url"], row["picture"]["thumb_url"]) == (
+        white.display_url,
+        white.thumb_url,
+    )
+    assert close(fetched(world, white.thumb_url).getpixel((0, 0)), (255, 255, 255), 3)
+
+    # A background chosen for a picture that another tab has removed brings nothing back.
+    assert world.a.delete(f"{API}/vehicles/{car}/pictures/{third.id}").status_code == 200
+    before = on_disk(world)
+    assert problem(change(world, car, third.id, "grey")) == (404, "not_found")
+    chosen = world.a.post(f"{API}/vehicles/{car}/pictures/{third.id}/main")
+    assert problem(chosen) == (404, "not_found")
+    assert on_disk(world) == before
+
+
+def test_the_mini_card_shows_the_background_chosen(world: World) -> None:
+    """CAT-16, CAT-100: a stranger who taps the tag sees the thumbnail as the owner chose it,
+    transparent too, and not the background that was there before."""
+    car = world.vehicle()
+    picture = added(send(world, car, png(scene())))
+    uid = world.a.post(f"{API}/tags/simulated").json()["uid"]
+    linked = world.a.post(f"{API}/tags/{uid}/link", json={"vehicle": car, "confirm": True})
+    assert linked.status_code == 200, linked.text
+
+    def seen() -> tuple[str, Image.Image]:
+        answer = world.nobody.get(f"{API}/tags/{uid}/miniatyr")
+        assert answer.status_code == 200, answer.text
+        return answer.headers["content-type"], Image.open(io.BytesIO(answer.content))
+
+    kind, first = seen()
+    assert kind == "image/jpeg" and close(first.getpixel((0, 0)), FIELD)
+    assert change(world, car, picture.id, "transparent").status_code == 200
+    kind, second = seen()
+    assert (kind, second.mode) == ("image/webp", "RGBA")
+    assert second.getpixel((0, 0)) == (0, 0, 0, 0)
+    assert change(world, car, picture.id, "original").status_code == 200
+    kind, third = seen()
+    assert kind == "image/jpeg" and close(third.getpixel((0, 0)), FIELD)
 
 
 def test_a_change_needs_room_but_one_that_does_not_grow_is_always_possible(

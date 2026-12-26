@@ -4,7 +4,7 @@ import { api, EXPORT_HREF, idLoginHref, workIn, type Account, type AppKey, type 
 import { storeLanguage, text, type Language, type TextKey } from "./i18n";
 import { MeetsIcon, TapIcon, VehiclesIcon } from "./icons";
 import { BatchPage } from "./BatchPage";
-import { isOwner, type Ctx } from "./common";
+import { Dialog, isOwner, type Ctx } from "./common";
 import { ImportPage } from "./ImportPage";
 import { LabelsPage } from "./LabelsPage";
 import { LendPage } from "./LendPage";
@@ -109,6 +109,14 @@ export type ShellProps = {
   /** Work in another fleet, on the same page (a tag in it was tapped). */
   onWorkIn?: (owner: string | null) => void;
   onRetryFleets?: () => void;
+  /** Read the shared fleets again, with the ones known left until the answer has come. */
+  onAskFleets?: () => void;
+  onHold?: (unsaved: boolean) => void;
+  /** Asked to leave a page where something is not saved: waits for Lämna or Stanna kvar. */
+  leaving?: boolean;
+  onLeave?: (yes: boolean) => void;
+  /** The fleet one worked in until its sharing ended, for the line that says so. */
+  ended?: string | null;
   /** Choose a fleet in the picker: its list opens. */
   onChooseFleet?: (owner: string | null) => void;
 };
@@ -122,7 +130,8 @@ function otherFleet(props: ShellProps): FleetChoice | null {
 /** Everything on the screen, from the state. No fetching here, so it can be rendered in tests. */
 export function Shell(props: ShellProps) {
   const { page, language, host, session, version, offline, navigate } = props;
-  const t: T = (key, vars) => text(language, key, vars);
+  // The same function until the language changes: the pages read again when it does.
+  const t = useCallback<T>((key, vars) => text(language, key, vars), [language]);
   const account = session?.account ?? null;
   const tab = (target: keyof typeof PATHS, label: TextKey, icon?: ReactElement) => ({
     href: PATHS[target],
@@ -229,7 +238,23 @@ export function Shell(props: ShellProps) {
                 </button>
               </p>
             ) : null}
+            {props.ended && !otherFleet(props) ? (
+              <p className="tm-kort cat-annans" role="status">
+                <span>{t("fleetEnded", { title: props.ended })}</span>
+              </p>
+            ) : null}
             <PageContent {...props} t={t} account={account} />
+            <Dialog open={props.leaving === true} title={t("leaveTitle")} onClose={() => props.onLeave?.(false)}>
+              <p>{t("leaveText")}</p>
+              <div className="cat-dialogknappar">
+                <button type="button" className="tm-knapp" onClick={() => props.onLeave?.(true)}>
+                  {t("leaveYes")}
+                </button>
+                <button type="button" className="tm-knapp primar" onClick={() => props.onLeave?.(false)}>
+                  {t("leaveNo")}
+                </button>
+              </div>
+            </Dialog>
           </>
         )}
       </main>
@@ -306,6 +331,8 @@ function PageContent(props: ShellProps & { t: T; account: Account | null }) {
     fleetTitle: other?.title,
     shareUrl: props.working ? (other?.share_url ?? null) : (props.session?.share_url ?? null),
     workIn: props.onWorkIn,
+    hold: props.onHold,
+    askFleets: props.working ? props.onAskFleets : undefined,
     fleets: props.fleets,
     tokens: props.session?.tokens ?? null,
     tokensUrl: props.session?.tokens_url ?? null,
@@ -510,6 +537,7 @@ export function App({ initialLanguage }: { initialLanguage: Language }) {
   const [fleets, setFleets] = useState<FleetChoice[] | null>();
   const [fleetAttempt, setFleetAttempt] = useState(0);
   const [working, setWorking] = useState<string | null>(null);
+  const [ended, setEnded] = useState<string | null>(null);
   const [version, setVersion] = useState<CatalogVersion | null>(null);
   const [trialAccounts, setTrialAccounts] = useState<Account[] | null>(null);
   const [problem, setProblem] = useState<"connection" | "trial" | "id" | null>(null);
@@ -517,19 +545,45 @@ export function App({ initialLanguage }: { initialLanguage: Language }) {
   const [checking, setChecking] = useState(false);
   const moved = useRef(false);
 
+  // What is written on the page and not saved, and where one is on the way to meanwhile.
+  const unsaved = useRef(false);
+  const here = useRef(window.location.pathname + window.location.search);
+  const [leavingTo, setLeavingTo] = useState<string | null>(null);
+  const hold = useCallback((on: boolean) => {
+    unsaved.current = on;
+  }, []);
+
   const navigate = useCallback((href: string) => {
+    if (unsaved.current) {
+      setLeavingTo(href);
+      return;
+    }
+    here.current = href;
+    setEnded(null);
     window.history.pushState(null, "", href);
     moved.current = true;
     setRoute(routeFor(href));
   }, []);
 
   const replace = useCallback((href: string) => {
+    here.current = href;
     window.history.replaceState(null, "", href);
     setRoute(routeFor(href));
   }, []);
 
   useEffect(() => {
-    const onPop = () => setRoute(routeFor(window.location.pathname + window.location.search));
+    const onPop = () => {
+      const to = window.location.pathname + window.location.search;
+      if (unsaved.current && to !== here.current) {
+        // The browser's own Back has already changed the address: put it back, and ask.
+        window.history.pushState(null, "", here.current);
+        setLeavingTo(to);
+        return;
+      }
+      here.current = to;
+      setEnded(null);
+      setRoute(routeFor(to));
+    };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
@@ -573,6 +627,7 @@ export function App({ initialLanguage }: { initialLanguage: Language }) {
   }, [page, session, trialAccounts]);
 
   const workingNow = useRef<string | null>(null);
+  const known = useRef<FleetChoice[]>([]);
   const switchFleet = useCallback((owner: string | null) => {
     workIn(owner);
     workingNow.current = owner;
@@ -602,7 +657,12 @@ export function App({ initialLanguage }: { initialLanguage: Language }) {
       if (!active) return;
       setFleets(found);
       const now = workingNow.current;
-      if (now && !found?.some((f) => f.owner === now)) switchFleet(null);
+      if (now && !found?.some((f) => f.owner === now)) {
+        // Only an answer says that the sharing has ended: ID may just be out of reach.
+        if (found) setEnded(known.current.find((f) => f.owner === now)?.title ?? null);
+        switchFleet(null);
+      }
+      if (found) known.current = found;
     };
     api.fleets(request.signal).then(keep, () => keep(null));
     return () => {
@@ -649,6 +709,16 @@ export function App({ initialLanguage }: { initialLanguage: Language }) {
         setFleets(undefined);
         setFleetAttempt(n => n + 1);
       }}
+      onHold={hold}
+      leaving={leavingTo !== null}
+      onLeave={(yes) => {
+        setLeavingTo(null);
+        if (!yes || leavingTo === null) return;
+        unsaved.current = false;
+        navigate(leavingTo);
+      }}
+      onAskFleets={() => setFleetAttempt(n => n + 1)}
+      ended={ended}
       onChooseFleet={chooseFleet}
       onLanguage={() => {
         const next: Language = language === "sv" ? "en" : "sv";

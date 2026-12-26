@@ -324,7 +324,7 @@ from contracts.cad import (
 )
 from contracts.hub import Version
 from contracts.language import HEADER, EnglishAnswers
-from contracts.station_model import StationModel, StationPart
+from contracts.station_model import PanelFunction, StationModel, StationPart
 from contracts.station_outside import StationOutside
 from contracts.sync import RelayWay, StationPackage, StationVersionInfo
 from contracts.tkl import (
@@ -503,7 +503,7 @@ from tkl.store import (
     first_outside,
     token_hash,
 )
-from tkl.studio import dela, fran_cad, jmri, jmri_file, rita
+from tkl.studio import dela, fran_cad, frigivning, jmri, jmri_file, rita
 from tkl.studio import fjarr as remote_choice
 from tkl.studio import ritning as studio_ritning
 
@@ -1346,6 +1346,7 @@ def create_app(
         model, draft = source.model, source.draft
         state = TklDelaState.DRAFT if draft is not None else TklDelaState.IN_USE
         plant = plant_of(model)
+        releases = source.releases
         shown = dela.view(
             model,
             plant,
@@ -1354,13 +1355,21 @@ def create_app(
             dela_panel(model, plant.fingerprint),
             revision=source.revision,
         )
+        if releases is None:
+            releases = frigivning.releases_of(model)
+        shown = frigivning.with_view(shown, plant, releases)
         return shown.model_dump(mode="json")
 
     def keep_parts(
-        found: str, parts: list[StationPart] | None, source: PartsSource
+        found: str,
+        parts: list[StationPart] | None,
+        source: PartsSource,
+        releases: list[PanelFunction] | None = None,
     ) -> dict[str, Any]:
         try:
-            kept = store.save_parts_draft(found, parts, expected_revision=source.revision)
+            kept = store.save_parts_draft(
+                found, parts, releases=releases, expected_revision=source.revision
+            )
         except PartsChanged as error:
             raise HTTPException(412, changed_parts) from error
         return dela_view(kept)
@@ -1380,8 +1389,9 @@ def create_app(
         slot: SlotCookie = None,
         session: SessionCookie = None,
     ) -> dict[str, Any]:
-        """The parts as the owner has them, kept as a draft, checks and all. Parts that are the
-        model's as they are make no draft."""
+        """The parts and the local releases as the owner has them, kept as a draft, checks and
+        all. What is the model's as it is makes no draft. An older page sends only the parts:
+        then a draft's releases stay in it."""
         same_site(request)
         no_store(response)
         found = unlocked(slot, session)
@@ -1391,9 +1401,12 @@ def create_app(
         panel = dela_panel(model, plant.fingerprint)
         cells = {n.id: n.cell for n in panel.nodes} if panel is not None else {}
         parts = dela.ordered(plant, list(given.parts), cells)
-        if to_json_parts(parts) == to_json_parts(list(model.parts)):
+        releases = given.releases if given.releases is not None else source.releases
+        if releases == frigivning.releases_of(model):
+            releases = None
+        if releases is None and to_json_parts(parts) == to_json_parts(list(model.parts)):
             return keep_parts(found, None, source)
-        return keep_parts(found, parts, source)
+        return keep_parts(found, parts, source, releases)
 
     @routes.post("/studio/dela/use")
     def use_parts(
@@ -1412,7 +1425,12 @@ def create_app(
         draft = source.draft
         if draft is None:
             return dela_view(source)
-        wrong = [c.text for c in dela.checks(plant_of(source.model), draft) if c.problem]
+        plant = plant_of(source.model)
+        releases = source.releases
+        if releases is None:
+            releases = frigivning.releases_of(source.model)
+        remarks = [*dela.checks(plant, draft), *frigivning.checks(plant, releases, draft)]
+        wrong = [c.text for c in remarks if c.problem]
         if wrong:
             refuse_model("Delarna kan inte användas än. Rätta problemen först.", wrong)
         try:

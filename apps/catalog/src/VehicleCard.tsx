@@ -4,7 +4,7 @@
 import { linkClick } from "@trainmeet/design";
 import { useEffect, useState, type ReactNode } from "react";
 import { api, ApiError, qrAddress, tellurianHref, type PendingState, type Vehicle, type VehicleEvent, type VehicleTag } from "./api";
-import { Crumbs, dateText, Dialog, ErrorLine, isOwner, kindText, mayEdit, problemText, StatePill, subtitle, timeText, title, whenText, type Ctx, type T } from "./common";
+import { Crumbs, dateText, Dialog, ErrorLine, isOwner, kindText, mayEdit, noInFleet, problemText, StatePill, subtitle, timeText, title, whenText, type Ctx, type T } from "./common";
 import { vehicleName } from "./names";
 import { nfcSupported, writeAddress } from "./nfc";
 import { PicturesSection } from "./Pictures";
@@ -449,7 +449,10 @@ export function VehicleCardPage({ ctx, id }: { ctx: Ctx; id: string }) {
   const [written, setWritten] = useState<"ready" | "done" | "failed">("ready");
 
   const load = () => {
-    api.vehicle(id).then(setVehicle, (failure) => setError(problemText(t, failure)));
+    api.vehicle(id).then(setVehicle, (failure) => {
+      setError(problemText(t, failure));
+      noInFleet(ctx, failure);
+    });
     if (isOwner(ctx)) api.events(id).then(setEvents, () => setEvents([]));
     api.pending().then((state) => setPending(state.pending), () => setPending(null));
   };
@@ -463,6 +466,7 @@ export function VehicleCardPage({ ctx, id }: { ctx: Ctx; id: string }) {
       await work();
     } catch (failure) {
       setError(problemText(t, failure));
+      noInFleet(ctx, failure);
       if (failure instanceof ApiError && (failure.code === "changed" || failure.code === "tag_changed")) load();
       return;
     }

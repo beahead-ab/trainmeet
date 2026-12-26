@@ -20,15 +20,17 @@ import subprocess
 import time
 import urllib.request
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, tzinfo
 from pathlib import Path
 from threading import Lock
 from typing import Any, Final
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Header, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
 
 from contracts import hub
+from contracts.meet import Meet
 from drift.store import MissingRun
 from hub.build_info import BuildInfo
 from hub.hubben import Authorization, SessionCookie, require_admin
@@ -98,13 +100,34 @@ def start_service() -> None:
     )
 
 
-def meet_running(running: Running) -> bool:
-    """A meet is on while its clock runs: then nothing is updated."""
+def now_utc() -> datetime:
+    return datetime.now(UTC)
+
+
+def last_day_of_meet(meet: Meet, now: datetime) -> date | None:
+    """The meet's last day when now is one of its days, by its own time; else None."""
+    if meet.first_date is None:
+        return None
+    zone: tzinfo
+    try:
+        zone = ZoneInfo(meet.timezone)
+    except (OSError, ValueError, KeyError):
+        zone = UTC
+    last = meet.last_date or meet.first_date
+    return last if meet.first_date <= now.astimezone(zone).date() <= last else None
+
+
+def meet_running(running: Running) -> tuple[bool, date | None]:
+    """A meet is on while its clock runs, and from the start of its traffic to the end of its
+    last day also when the clock stands: at lunch, and in the night between two game days. Then
+    nothing is updated. The last day follows when the meet's dates say it."""
     store = running.store
     try:
-        return bool(store.state(store.current()).clock.running)
+        drift = store.state(store.current())
     except MissingRun:
-        return False
+        return False, None
+    until = last_day_of_meet(drift.package.meet, now_utc())
+    return bool(drift.clock.running) or until is not None, until
 
 
 def router(
@@ -130,13 +153,15 @@ def router(
             said = {}
         state = said.get("status") if said.get("status") in STATES else None
         change, checked = newest.get()
+        on, until = meet_running(running)
         return hub.UpdateStatus(
             available=True,
             build=build,
             state=state,
             message=str(said["message"])[:300] if said.get("message") else None,
             at=said.get("at") or None,
-            meet_running=meet_running(running),
+            meet_running=on,
+            meet_until=until,
             latest=change,
             newer=bool(change and build and change != build),
             checked=checked,
@@ -165,9 +190,13 @@ def router(
             raise HTTPException(403, "Uppdatera från hubbens egen sida.")
         if status_file() is None:
             raise HTTPException(409, NOT_HERE)
-        if await run_in_threadpool(meet_running, running):
+        on, until = await run_in_threadpool(meet_running, running)
+        if on:
             raise HTTPException(
-                409, "En träff pågår. Uppdatera när klockan står still och träffen är slut."
+                409,
+                f"Träffen pågår till och med {until}. Uppdatera när den är slut."
+                if until
+                else "En träff pågår. Uppdatera när klockan står still och träffen är slut.",
             )
         try:
             await run_in_threadpool(start or start_service)

@@ -9,7 +9,9 @@ migreras när den startar, och den byggda webbappen, som Catalogs bild serverar 
 Inloggningen är provinloggningen med de fasta provkontona (CAT-214).
 
 TrainMeet ID är låtsat, inne i processen, som i catalog/tests (httpx.MockTransport): Catalogs token,
-inga delade vagnparker, och saldot, reservationerna och mätaren med hold (contracts/tokens.py).
+de delade vagnparkerna, och saldot, reservationerna och mätaren med hold (contracts/tokens.py).
+Från början är inget delat. Webbläsarprovet delar, ändrar rätten och slutar dela med POST
+/prov/delning, som bara finns i det här programmet: det är vad ägaren annars gör i TrainMeet ID.
 Mätarens AI är låtsad: den svarar med ett färdigt förslag per foto, valt efter fotots färg, så att
 webbläsarprovet vet vad varje foto ska bli. Inget anropar en AI-leverantör på riktigt (CAT-154).
 Provkonto A har --tokens tokens, 36 från början: tre foton, så att tokens tar slut på det fjärde i
@@ -55,8 +57,12 @@ from uuid import UUID
 import httpx
 import psycopg
 import uvicorn
+from fastapi import FastAPI
 from PIL import Image
 from psycopg import conninfo
+from starlette.requests import Request
+from starlette.responses import Response
+from starlette.routing import Route
 
 from catalog.app import create_app
 from catalog.login import TRIAL_ACCOUNTS
@@ -77,6 +83,7 @@ from contracts.tokens import (
 LOGGER = logging.getLogger("catalog.prov")
 
 PERSON_A, PERSON_B, PERSON_C = (account.id for account in TRIAL_ACCOUNTS[:3])
+TITLES = {account.id: account.name for account in TRIAL_ACCOUNTS}
 MODEL = "låtsad AI för webbläsarprovet"
 """The model the pretend meter says it is: never a real provider's."""
 
@@ -196,8 +203,8 @@ def answer_for(image: bytes) -> str:
 
 @dataclass
 class PretendId:
-    """TrainMeet ID's API as Catalog uses it, for the trial accounts: the token, the roles (none
-    shared), the app switcher, the balances, the reservations and the meter with hold."""
+    """TrainMeet ID's API as Catalog uses it, for the trial accounts: the token, the shared
+    fleets, the app switcher, the balances, the reservations and the meter with hold."""
 
     balances: dict[UUID, int] = field(default_factory=dict)
     reservations: dict[str, dict[str, Any]] = field(default_factory=dict)
@@ -208,6 +215,8 @@ class PretendId:
     """Who reviews the prototypes, as ID's role reviewer on catalog:prototypes (CAT-165)."""
     search_connected: bool = True
     """False as when the meter has no key for the web search (CAT-219)."""
+    shared: dict[tuple[UUID, UUID], str] = field(default_factory=dict)
+    """The role a person has on an owner's fleet, by person and owner. None from the start."""
     lock: threading.Lock = field(default_factory=threading.Lock)
 
     def handle(self, request: httpx.Request) -> httpx.Response:
@@ -222,14 +231,24 @@ class PretendId:
             return httpx.Response(401, json={"code": "login", "message": "Ingen token."})
         params = request.url.params
         if path.endswith("/apps/access"):
-            reviews = params.get("resource") == "catalog:prototypes" and params.get("person") in {
-                str(person) for person in self.reviewers
-            }
-            return httpx.Response(200, json={"roles": ["reviewer"] if reviews else []})
+            return httpx.Response(
+                200, json={"roles": self._roles(params.get("person", ""), params["resource"])}
+            )
         if path.endswith("/apps/switcher"):
             return httpx.Response(200, json={"apps": ["catalog", "id"]})
         if path.endswith("/apps/fleets"):
-            return httpx.Response(200, json=[])
+            person = params.get("person", "")
+            fleets = [
+                {
+                    "owner": {"kind": "fleet", "id": str(owner)},
+                    "title": f"Vagnparken · {TITLES[owner]}",
+                    "role": role,
+                    "club": False,
+                }
+                for (who, owner), role in self.shared.items()
+                if str(who) == person
+            ]
+            return httpx.Response(200, json=fleets)
         if path.endswith("/apps/tokens"):
             return self._balance(params.get("person", ""), params.get("owner", ""))
         body = json.loads(request.content) if request.content else {}
@@ -253,6 +272,23 @@ class PretendId:
             if path.endswith("/refund"):
                 return self._refund(found)
         return httpx.Response(404, json={"code": "not_found", "message": "Finns inte."})
+
+    def _roles(self, person: str, resource: str) -> list[str]:
+        if resource == "catalog:prototypes":
+            return ["reviewer"] if person in {str(each) for each in self.reviewers} else []
+        return [
+            role
+            for (who, owner), role in self.shared.items()
+            if (str(who), f"fleet:{owner}") == (person, resource)
+        ]
+
+    def share(self, person: UUID, owner: UUID, role: str | None) -> None:
+        """What the owner does in TrainMeet ID: share the fleet, change the right, or stop."""
+        with self.lock:
+            if role is None:
+                self.shared.pop((person, owner), None)
+            else:
+                self.shared[(person, owner)] = role
 
     def _owner(self, owner: str) -> UUID | None:
         kind, _, ident = owner.partition(":")
@@ -446,6 +482,19 @@ def settings_for(database_url: str, port: int, web: Path, pictures: Path) -> Set
     )
 
 
+def let_sharing_change(app: FastAPI, pretend: PretendId) -> None:
+    """POST /prov/delning, in this program only: {"till": "Provkonto D", "fran": "Provkonto A",
+    "roll": "viewer", "editor" or null}. Before the web app's own addresses, which take the rest."""
+    accounts = {account.name: account.id for account in TRIAL_ACCOUNTS}
+
+    async def share(request: Request) -> Response:
+        asked = await request.json()
+        pretend.share(accounts[asked["till"]], accounts[asked["fran"]], asked["roll"])
+        return Response(status_code=204)
+
+    app.router.routes.insert(0, Route("/prov/delning", share, methods=["POST"]))
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0] if __doc__ else None)
     parser.add_argument("--databas", required=True, help="PostgreSQL, t.ex. postgresql://...")
@@ -477,6 +526,7 @@ def main(argv: list[str] | None = None) -> None:
                 settings_for(url, args.port, args.webb, pictures),
                 id_http=httpx.Client(transport=httpx.MockTransport(pretend.handle)),
             )
+            let_sharing_change(app, pretend)
             LOGGER.info("Catalog med låtsad ID och AI på http://127.0.0.1:%d", args.port)
             try:
                 uvicorn.run(
