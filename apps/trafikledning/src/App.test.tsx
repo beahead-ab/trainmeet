@@ -309,6 +309,11 @@ describe("Uppdatering under the gear (SYNK-19, SYNK-23)", () => {
     expect(during).toContain("En träff pågår");
     expect(during).toContain('disabled=""');
   });
+  it("says until when the meet goes on, while the clock stands", () => {
+    const night = renderToStaticMarkup(<Uppdatering admin initial={{ available: true, build: "abc123def456", state: null, meet_running: true, meet_until: "2026-11-15" } as never} />);
+    expect(night).toContain("Träffen pågår till och med 15 november. Uppdatera när den är slut.");
+    expect(night).toContain('disabled=""');
+  });
   it("shows Ny version finns when pi-senaste holds another change", () => {
     const base = { available: true, build: "abc123def456", state: null, meet_running: false };
     const newer = renderToStaticMarkup(<Uppdatering admin initial={{ ...base, latest: "fedcba987654", newer: true, checked: "2026-11-17T06:00:00Z" } as never} />);

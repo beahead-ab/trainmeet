@@ -7,7 +7,7 @@ Drift API.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from enum import StrEnum
 from typing import Annotated, Literal
 
@@ -318,6 +318,9 @@ class UpdateStatus(Contract):
     message: Text | None = None
     at: datetime | None = None
     meet_running: bool = Field(default=False, description="En träff pågår: då uppdateras inget.")
+    meet_until: date | None = Field(
+        default=None, description="Träffens sista dag, när den pågår enligt sina datum."
+    )
     latest: Text | None = Field(
         default=None, description="Ändringen i det senaste Pi-paketet, när Pi:n kunde se den."
     )

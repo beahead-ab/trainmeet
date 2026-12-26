@@ -54,6 +54,11 @@ export const newFlow = (): Flow => ({
   agreed: false,
 });
 
+/** Is there something to lose: photos chosen, or a field filled in? The scale is the owner's own
+ * from the start. */
+export const begun = (flow: Flow): boolean =>
+  flow.photos.length > 0 || (Object.keys(EMPTY) as (keyof VehicleFields)[]).some((key) => key !== "scale" && flow.fields[key] !== EMPTY[key]);
+
 const valueOf = (fields: VehicleFields, field: SuggestedField) => String(fields[field] ?? "");
 
 /** Photos chosen: what Catalog would refuse is left out, and never more than four in all. */

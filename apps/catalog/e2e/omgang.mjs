@@ -32,6 +32,11 @@
 // ändras först, skickas till granskning, och Provkonto C, som är granskare, ser värdet, källan,
 // utgivaren och utdraget per fält, och att belägget inte längre stämmer med det ändrade värdet
 // (CAT-170). C godkänner, och B ser sökningens 24 tokens komma tillbaka (CAT-172).
+//
+// Och en delad vagnpark med två personer (delad.mjs): Provkonto D har ingen egen vagn, får titta
+// och sedan redigera i Provkonto A:s vagnpark, och står i sin egen igen när delningen tar slut
+// (CAT-44–CAT-50). Sist det osparade (osparat.mjs): det som skrivs i formulären står kvar när sidan
+// ritas om, och ingen flik och inget Bakåt tar bort det utan en fråga.
 import { chromium } from "playwright-core";
 import { testConnection } from "./kontakt.mjs";
 import { visibleTagChoices } from "./taggval.mjs";
@@ -41,6 +46,8 @@ import { homeScreen } from "./hemskarm.mjs";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 import { mobileForms } from "./mobilfalt.mjs";
+import { sharedFleet } from "./delad.mjs";
+import { unsavedForm } from "./osparat.mjs";
 
 const BASE = (process.env.PROV_ADRESS ?? "http://127.0.0.1:8090").replace(/\/+$/, "");
 const SHOTS = process.env.PROV_BILDER ?? "";
@@ -901,6 +908,8 @@ async function main() {
     await visibleTagChoices(page, BASE, screenshot);
     await interruptedTag(page, BASE, screenshot);
     await mobileForms(page, BASE, screenshot);
+    await sharedFleet(browser, BASE, screenshot);
+    await unsavedForm(browser, BASE, screenshot, file("osparat.png", [40, 150, 60]));
     check(problems.length === 0, problems.join("\n"));
     console.log("Webbläsarprovet gick igenom.");
   } catch (error) {

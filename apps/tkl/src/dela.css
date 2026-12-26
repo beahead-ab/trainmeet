@@ -37,11 +37,13 @@
   color: var(--tm-blue-text);
 }
 .dela-val {
-  padding: 18px 4px 16px 16px;
+  padding: 18px 4px 10px 16px;
   display: flex;
   flex-direction: column;
 }
 .dela-val h2 { font-size: 17px; margin: 0 0 8px; }
+.dela-val h2:not(:first-child) { margin-top: 10px; }
+.dela .dela-lokala:last-child { margin-bottom: 0; }
 .dela-station {
   position: relative;
   margin: 0 0 10px;
@@ -70,6 +72,7 @@
 .dela-del label:first-child { margin-top: 0; padding-left: 17px; }
 .dela-del label:first-child::before { background: #d69913; }
 .dela-del input { min-width: 0; font-size: 14px; }
+.dela-del textarea { width: 100%; min-width: 0; font: inherit; font-size: 14px; }
 .dela-del .liten, .dela-storlek { margin: 8px 0; }
 .dela-storlek, .dela-del button { font-size: 14px; }
 .dela-listor {

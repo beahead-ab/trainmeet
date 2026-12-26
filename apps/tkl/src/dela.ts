@@ -185,15 +185,15 @@ export async function readParts(plan: () => Promise<TrackPlan | null>, parts: ()
 
 /** Debounce local edits and send one at a time. Answer order in the browser
  * alone does not stop a late PUT overwriting the newer draft on the station. */
-export class DraftSaver {
+export class DraftSaver<Edit = StationPart[]> {
   private timer: ReturnType<typeof setTimeout> | null = null;
-  private pending: StationPart[] | null = null;
+  private pending: Edit | null = null;
   private writing: Promise<boolean> | null = null;
   private revision: Dela["revision"] = null;
   private blocked = false;
 
   constructor(
-    private readonly send: (parts: StationPart[], revision: Dela["revision"]) => Promise<Dela>,
+    private readonly send: (edit: Edit, revision: Dela["revision"]) => Promise<Dela>,
     private readonly shown: (view: Dela) => void,
     private readonly failed: (message: string | null) => void,
     private readonly saving: (on: boolean) => void,
@@ -207,9 +207,9 @@ export class DraftSaver {
     this.blocked = false;
   }
 
-  later(parts: StationPart[]): void {
+  later(edit: Edit): void {
     if (this.blocked) return;
-    this.pending = parts;
+    this.pending = edit;
     if (this.writing) return;
     this.failed(null);
     this.saving(true);
@@ -237,10 +237,10 @@ export class DraftSaver {
 
   private async saveLatest(): Promise<boolean> {
     while (this.pending) {
-      const parts = this.pending;
+      const edit = this.pending;
       this.pending = null;
       try {
-        const answer = await this.send(parts, this.revision);
+        const answer = await this.send(edit, this.revision);
         this.revision = answer.revision;
         if (!this.pending) this.shown(answer);
       } catch (error) {
@@ -251,7 +251,7 @@ export class DraftSaver {
           return false;
         }
         if (this.pending) continue;
-        this.pending = parts;
+        this.pending = edit;
         this.failed(error instanceof Error ? error.message : t("TKL svarar inte."));
         return false;
       }

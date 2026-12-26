@@ -166,3 +166,24 @@ def test_the_pretend_search_gives_sources_that_catalogs_own_rules_sift(
     assert off.status_code == 503 and pretend.balances[PERSON_B] == 30 and pretend.searches == 1
     fleet = {"person": str(PERSON_C), "resource": f"fleet:{PERSON_A}"}
     assert client.get(f"{api}/access", params=fleet, headers=headers).json()["roles"] == []
+
+
+def test_a_fleet_is_shared_changed_and_no_longer_shared_as_in_id() -> None:
+    pretend = PretendId()
+    client = httpx.Client(transport=httpx.MockTransport(pretend.handle), base_url="http://id")
+    client.headers["Authorization"] = "Bearer prov"
+
+    def seen() -> tuple[list[str], list[tuple[str, str]]]:
+        asked = {"person": str(PERSON_B), "resource": f"fleet:{PERSON_A}"}
+        roles = client.get("/apps/access", params=asked).json()["roles"]
+        fleets = client.get("/apps/fleets", params={"person": str(PERSON_B)}).json()
+        return roles, [(each["title"], each["role"]) for each in fleets]
+
+    assert seen() == ([], [])
+    for role in ("viewer", "editor"):
+        pretend.share(PERSON_B, PERSON_A, role)
+        assert seen() == ([role], [("Vagnparken · Provkonto A", role)])
+    others = client.get("/apps/fleets", params={"person": str(PERSON_A)}).json()
+    assert others == []
+    pretend.share(PERSON_B, PERSON_A, None)
+    assert seen() == ([], [])

@@ -6,12 +6,14 @@ from __future__ import annotations
 import json
 import subprocess
 import threading
+from datetime import UTC, date, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
+from contracts.meet import Meet
 from hub import update_api
 from hub.app import create_app
 from hub.build_info import BuildInfo
@@ -101,6 +103,59 @@ def test_never_during_a_meet(
     # The clock stands: now it may.
     assert hub.post("/api/drift/1/clock", json={"action": "stop"}).status_code == 200
     assert hub.post("/api/hub/update", headers=MARK).status_code == 200
+
+
+def test_never_on_the_days_of_the_meet_even_when_the_clock_stands(
+    hub: TestClient, started: list[bool], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The clock stands at lunch and in the night between two game days, and the meet still goes
+    on: from the start of its traffic to the end of its last day nothing is updated."""
+    monkeypatch.setenv("TRAINMEET_UPDATE_STATUS", str(tmp_path / "update.json"))
+    now = [datetime(2026, 11, 14, 12, 0, tzinfo=UTC)]
+    monkeypatch.setattr(update_api, "now_utc", lambda: now[0])
+    store = hub.app.state.running.store  # type: ignore[attr-defined]
+    meet = store.package.meet.model_copy(
+        update={"first_date": date(2026, 11, 14), "last_date": date(2026, 11, 15)}
+    )
+    store.package = store.package.model_copy(update={"meet": meet})
+
+    # The first morning, before the traffic is started: it may still be updated.
+    shown = hub.get("/api/hub/update").json()
+    assert (shown["meet_running"], shown["meet_until"]) == (False, None)
+    assert hub.post("/api/drift/1/start", json={"version": 1}).status_code == 201
+
+    for later in (
+        datetime(2026, 11, 14, 12, 0, tzinfo=UTC),
+        datetime(2026, 11, 15, 2, 0, tzinfo=UTC),
+        datetime(2026, 11, 15, 22, 59, tzinfo=UTC),  # one minute to midnight at the meet
+    ):
+        now[0] = later
+        shown = hub.get("/api/hub/update").json()
+        assert (shown["meet_running"], shown["meet_until"]) == (True, "2026-11-15"), later
+        refused = hub.post("/api/hub/update", headers=MARK)
+        assert refused.status_code == 409
+        assert "pågår till och med 2026-11-15" in refused.json()["detail"]
+    assert started == []
+
+    # The day after, by the meet's own time: now it may, also when nobody ended anything.
+    now[0] = datetime(2026, 11, 15, 23, 1, tzinfo=UTC)
+    assert not hub.get("/api/hub/update").json()["meet_running"]
+    assert hub.post("/api/hub/update", headers=MARK).status_code == 200
+    # But a clock that runs is a meet that goes on, whatever the calendar says.
+    assert hub.post("/api/drift/1/clock", json={"action": "start"}).status_code == 200
+    assert hub.post("/api/hub/update", headers=MARK).status_code == 409
+
+
+def test_the_days_of_a_meet() -> None:
+    noon = datetime(2026, 11, 14, 12, 0, tzinfo=UTC)
+    one, two = date(2026, 11, 14), date(2026, 11, 15)
+    until = update_api.last_day_of_meet
+    assert until(Meet(id="m", name="M"), noon) is None
+    assert until(Meet(id="m", name="M", first_date=one), noon) == one
+    assert until(Meet(id="m", name="M", last_date=two), noon) is None
+    assert until(Meet(id="m", name="M", first_date=two, last_date=two), noon) is None
+    # A time zone nobody knows is no reason to stop working.
+    assert until(Meet(id="m", name="M", timezone="Ingenstans", first_date=one), noon) == one
 
 
 def test_the_hub_shows_ny_version_finns(
