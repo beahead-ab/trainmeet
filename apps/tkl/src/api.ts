@@ -66,6 +66,10 @@ export type Dela = Schemas["trainmeet.tkl-1.dela"];
 export type DelaState = Schemas["trainmeet.tkl-1.dela.TklDelaState"];
 export type DelaCheck = Schemas["trainmeet.tkl-1.dela.TklDelaCheck"];
 export type DelaFound = Schemas["trainmeet.tkl-1.dela.TklDelaFound"];
+export type DelaRelease = Schemas["trainmeet.tkl-1.dela.PanelFunction"];
+export type DelaReleaseFound = Schemas["trainmeet.tkl-1.dela.TklReleaseFound"];
+/** What Dela stationen saves: the parts, and the local releases on the same kind of area. */
+export type DelaEdit = { parts: StationPart[]; releases: DelaRelease[] };
 export type DelaRefKind = Schemas["trainmeet.tkl-1.dela.TklDelaRefKind"];
 export type StationPart = Schemas["trainmeet.tkl-1.dela.StationPart"];
 export type BorderSwitch = Schemas["trainmeet.tkl-1.dela.BorderSwitch"];
@@ -279,10 +283,10 @@ function changeDrawing<T>(path: string, method: string, revision: Rita["revision
   return call<T>(path, method, body, undefined, undefined, headers);
 }
 
-function changeParts(method: "PUT" | "POST" | "DELETE", revision: Dela["revision"], parts?: StationPart[]) {
+function changeParts(method: "PUT" | "POST" | "DELETE", revision: Dela["revision"], edit?: DelaEdit) {
   const headers = revision ? { "X-TrainMeet-Parts": revision } : undefined;
   const path = `${TKL}/studio/dela${method === "POST" ? "/use" : ""}`;
-  return call<Dela>(path, method, parts ? { parts } : undefined, undefined, undefined, headers);
+  return call<Dela>(path, method, edit, undefined, undefined, headers);
 }
 
 export const api = {
@@ -371,7 +375,7 @@ export const api = {
   chooseImageUnder: (on: boolean) => call<ImageUnder>(`${TKL}/matbilden`, "PUT", { on }),
   // Dela stationen (#87 del b): the parts are saved as a draft, checks and all, until Använd.
   dela: () => call<Dela>(`${TKL}/studio/dela`),
-  saveParts: (parts: StationPart[], revision: Dela["revision"]) => changeParts("PUT", revision, parts),
+  saveParts: (edit: DelaEdit, revision: Dela["revision"]) => changeParts("PUT", revision, edit),
   useParts: (revision: Dela["revision"]) => changeParts("POST", revision),
   forgetParts: (revision: Dela["revision"]) => changeParts("DELETE", revision),
   fjarr: () => call<FjarrStudio>(`${TKL}/studio/fjarrstyrning`),

@@ -46391,6 +46391,20 @@
             "title": "Meet Running",
             "type": "boolean"
           },
+          "meet_until": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Träffens sista dag, när den pågår enligt sina datum.",
+            "title": "Meet Until"
+          },
           "latest": {
             "anyOf": [
               {

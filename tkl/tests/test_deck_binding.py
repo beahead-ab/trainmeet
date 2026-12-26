@@ -508,8 +508,11 @@ def test_the_tkls_find_each_other_on_the_network() -> None:
     try:
         first.start("a" * 32, 40001)
         second.start("b" * 32, 40002)
+        # Each other, not just anyone: another TKL may run on the same network.
         end = time.monotonic() + 10
-        while time.monotonic() < end and not (first.others() and second.others()):
+        while time.monotonic() < end and not (
+            "b" * 32 in first.others() and "a" * 32 in second.others()
+        ):
             time.sleep(0.1)
         assert [port for _, port in first.others()["b" * 32]][:1] == [40002]
         assert [port for _, port in second.others()["a" * 32]][:1] == [40001]

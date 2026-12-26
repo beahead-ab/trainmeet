@@ -28,8 +28,8 @@ model, and Studio works out what follows from the track plan:
   area, known switches and signals, and no piece in two parts.
 
 Lokal frigivning and a part rest on the same kind of area (TKL103): track circuits or pieces,
-switches and signals. The area picker in the web app works on that kind of area, so that local
-release can use it later; Studio has no area editor for local release yet.
+switches and signals. The owner chooses both with the same area picker, on the same page, and
+they share the draft; what Studio works out for a release is in tkl.studio.frigivning.
 
 Pure Python without I/O, using only the contracts and the engine. No code here names a station
 (RS13).
@@ -45,6 +45,7 @@ from typing import Final
 from contracts.station_model import (
     BorderSwitch,
     NodeType,
+    PanelFunction,
     PartSide,
     Position,
     RouteOut,
@@ -100,8 +101,9 @@ class _End:
 # --- the area ---------------------------------------------------------------------------------
 
 
-def area_of(plant: Plant, spec: StationPart) -> set[str]:
-    """The part's area as pieces: its own pieces and those of its track circuits."""
+def area_of(plant: Plant, spec: StationPart | PanelFunction) -> set[str]:
+    """The area as pieces, a part's or a panel function's (TKL103): its own pieces and those of
+    its track circuits."""
     found = {p for p in spec.pieces if p in plant.graph.pieces}
     for circuit in spec.track_circuits:
         section = plant.sections.get(circuit)
@@ -143,7 +145,7 @@ def components(plant: Plant, area: set[str]) -> list[list[str]]:
     return sorted(groups, key=len, reverse=True)
 
 
-def _switch_pieces(plant: Plant, number: str) -> list[str]:
+def switch_pieces(plant: Plant, number: str) -> list[str]:
     switch = plant.graph.switch_of_part.get(number) or plant.switch_by_number.get(number)
     if switch is None:
         return []
@@ -405,7 +407,7 @@ def routes_out(
     starts = [
         s
         for s in dict.fromkeys([*part.spec.signals, *part.spec.border_signals])
-        if s in plant.signals and _signal_inside(plant, s, area)
+        if s in plant.signals and signal_inside(plant, s, area)
     ]
     middle = _middle(plant, area, cells)
     found: dict[tuple[str, str], RouteOut] = {}
@@ -449,7 +451,7 @@ def _leaves(
     )
 
 
-def _signal_inside(plant: Plant, name: str, area: set[str]) -> bool:
+def signal_inside(plant: Plant, name: str, area: set[str]) -> bool:
     signal = plant.signals.get(name)
     return signal is not None and bool(set(plant.graph.touching.get(signal.node, [])) & area)
 
@@ -568,7 +570,7 @@ def _part_checks(plant: Plant, spec: StationPart, part: Part) -> list[TklDelaChe
     for number in spec.switches:
         if not parts_of(plant, number):
             found.append(_check(f"{name}: växel {number} finns inte.", spec, Ref.SWITCH, number))
-        elif not set(_switch_pieces(plant, number)) & area:
+        elif not set(switch_pieces(plant, number)) & area:
             found.append(
                 _check(f"{name}: växel {number} står utanför området.", spec, Ref.SWITCH, number)
             )
@@ -584,7 +586,7 @@ def _part_checks(plant: Plant, spec: StationPart, part: Part) -> list[TklDelaChe
                 )
             )
             continue
-        if not set(_switch_pieces(plant, border.switch)) & area:
+        if not set(switch_pieces(plant, border.switch)) & area:
             found.append(
                 _check(
                     f"{name}: gränsväxeln {border.switch} står inte vid området.",
@@ -625,7 +627,7 @@ def _part_checks(plant: Plant, spec: StationPart, part: Part) -> list[TklDelaChe
     for signal in spec.signals:
         if signal not in plant.signals:
             found.append(_check(f"{name}: signal {signal} finns inte.", spec, Ref.SIGNAL, signal))
-        elif not _signal_inside(plant, signal, area):
+        elif not signal_inside(plant, signal, area):
             found.append(
                 _check(f"{name}: signal {signal} står utanför området.", spec, Ref.SIGNAL, signal)
             )
@@ -672,7 +674,7 @@ def _leg(plant: Plant, number: str, position: Position) -> str | None:
 
 def route_out_problems(plant: Plant, part: Part, area: set[str], out: RouteOut) -> list[str]:
     """Why a route out cannot be the part's: it must start inside the area and leave it."""
-    if out.start not in plant.signals or not _signal_inside(plant, out.start, area):
+    if out.start not in plant.signals or not signal_inside(plant, out.start, area):
         return [f"Vägen ut {out.name} börjar vid {out.start}, utanför området."]
     chains = plant.candidates(RouteKind.SHUNTING, out.start, out.end)
     if not chains:
@@ -774,7 +776,9 @@ __all__ = [
     "ordered",
     "route_out_problems",
     "routes_out",
+    "signal_inside",
     "street_problems",
     "streets",
+    "switch_pieces",
     "view",
 ]

@@ -7,9 +7,10 @@
 // its routes out from the station's routes that leave the area. Studio's checks are listed and
 // each shows what it is about. Everything is saved as a draft on the computer, as Rita's
 // drawing, until Använd makes it the station model's; that waits while routes are set (409).
-// The area is picked with omrade.ts, which local release can use as well (TKL103).
+// The local releases are on the same page and in the same draft: the same area picker
+// (omrade.ts, TKL103), with their own lists in LokalFrigivning.tsx.
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { api, Problem, type Dela, type DelaCheck, type DelaFound, type Panel, type PartSide, type RouteOut, type StationPart, type SwitchStreet, type TrackPlan } from "./api";
+import { api, Problem, type Dela, type DelaCheck, type DelaEdit, type DelaFound, type Panel, type PartSide, type RouteOut, type StationPart, type SwitchStreet, type TrackPlan } from "./api";
 import {
   addStreet,
   changePart,
@@ -36,7 +37,9 @@ import {
   type Marked,
   type Tool,
 } from "./dela";
-import { inArea } from "./omrade";
+import { asArea, clickReleaseSignal, clickReleaseSwitch, newRelease, RELEASE_TOOLS, type Release } from "./frigivning";
+import { FrigivningForm, FrigivningListor } from "./LokalFrigivning";
+import { inArea, toggleSection } from "./omrade";
 import { arrangeNames, type PanelName } from "./delaNamn";
 import { hitRadius, panelSignals, panelUnit } from "./signalLayout";
 import { points, round, viewBox } from "./sparplan";
@@ -54,7 +57,9 @@ export function DelaStationen({ onChanged }: { onChanged?: () => void }) {
   const [plan, setPlan] = useState<TrackPlan | null | undefined>(undefined);
   const [view, setView] = useState<Dela | null>(null);
   const [parts, setParts] = useState<StationPart[]>([]);
+  const [releases, setReleases] = useState<Release[]>([]);
   const [chosen, setChosen] = useState<string | null>(null);
+  const [chosenRelease, setChosenRelease] = useState<number | null>(null);
   const [tool, setTool] = useState<Tool>("area");
   const [detail, setDetail] = useState(false);
   const [side, setSide] = useState<PartSide>("left");
@@ -66,7 +71,7 @@ export function DelaStationen({ onChanged }: { onChanged?: () => void }) {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const saver = useRef<DraftSaver | null>(null);
+  const saver = useRef<DraftSaver<DelaEdit> | null>(null);
   const reading = useRef(0);
   const [retryRead, setRetryRead] = useState<{ review: boolean; used?: Dela } | null>(null);
   const notice = useRef<HTMLDivElement>(null);
@@ -76,6 +81,10 @@ export function DelaStationen({ onChanged }: { onChanged?: () => void }) {
     setView(found);
     setMarked(null);
     setParts(found.parts ?? []);
+    const local = found.releases ?? [];
+    setReleases(local);
+    // A station with only local releases opens on the first one.
+    setChosenRelease((before) => (before !== null && before < local.length ? before : local.length && !(found.parts ?? []).length ? 0 : null));
     setChosen((before) => (found.parts ?? []).find((p) => p.id === before)?.id ?? found.parts?.[0]?.id ?? null);
   }, []);
 
@@ -92,7 +101,7 @@ export function DelaStationen({ onChanged }: { onChanged?: () => void }) {
       load(current.view);
       setRetryRead(null);
       if (review) setMessage(null);
-      else if (used) setMessage(used.revision === current.view.revision ? inUseMessage() :
+      else if (used) setMessage(used.revision === current.view.revision ? inUseMessage(used) :
         t("Delarna togs i bruk. Stationen ändrades sedan igen. Granska det nya underlaget."));
     } catch (error) {
       if (token !== reading.current) return;
@@ -130,9 +139,10 @@ export function DelaStationen({ onChanged }: { onChanged?: () => void }) {
     }
   }, [detail, marked]);
 
-  const change = (next: StationPart[]) => {
+  const change = (next: DelaEdit) => {
     if (busy) return;
-    setParts(next);
+    setParts(next.parts);
+    setReleases(next.releases);
     setMessage("");
     saver.current?.later(next);
   };
@@ -185,7 +195,9 @@ export function DelaStationen({ onChanged }: { onChanged?: () => void }) {
       plan={plan}
       view={view}
       parts={parts}
+      releases={releases}
       chosen={chosen}
+      chosenRelease={chosenRelease}
       tool={tool}
       side={side}
       marked={marked}
@@ -198,24 +210,32 @@ export function DelaStationen({ onChanged }: { onChanged?: () => void }) {
       message={message}
       notice={notice}
       problems={problems}
-      onChoose={(id) => { setChosen(id); setMarked(null); }}
+      onChoose={(id) => { setChosen(id); setChosenRelease(null); setMarked(null); }}
+      onChooseRelease={(index) => { setChosenRelease(index); setMarked(null); }}
       onTool={setTool}
       onSide={setSide}
       onMark={setMarked}
-      onChange={change}
+      onChange={(next) => change({ parts: next, releases })}
+      onReleases={(next) => change({ parts, releases: next })}
       onUse={() => void act(true)}
       onForget={() => void act(false)}
     />
   );
 }
 
-export const inUseMessage = () => t("Delarna är stationsmodellens. Ställverket kör dem, och utsidan listar delarna som är egna driftplatser.");
+export const inUseMessage = (used?: Dela) => [
+  (used?.parts ?? []).length || !(used?.releases ?? []).length ? t("Delarna är stationsmodellens. Ställverket kör dem, och utsidan listar delarna som är egna driftplatser.") : "",
+  (used?.releases ?? []).length ? t("Lokal frigivning slås på med sin knapp under Panelens knappar i Ställverket.") : "",
+].filter(Boolean).join(" ");
 
 type VyProps = {
   plan: TrackPlan;
   view: Dela;
   parts: StationPart[];
+  releases?: Release[];
   chosen: string | null;
+  /** The local release that is open instead of a part, by its place in the list. */
+  chosenRelease?: number | null;
   tool: Tool;
   side: PartSide;
   marked: Marked;
@@ -233,15 +253,23 @@ type VyProps = {
   onSide: (side: PartSide) => void;
   onMark: (marked: Marked) => void;
   onChange: (parts: StationPart[]) => void;
+  onChooseRelease?: (index: number | null) => void;
+  onReleases?: (releases: Release[]) => void;
   onUse: () => void;
   onForget: () => void;
 };
 
 /** The page with its state from DelaStationen: the parts, the panel, the lists and the checks. */
-export function DelaVy({ plan, view, parts, chosen, tool, side, marked, detail = false, onDetail, saving, saveError, onRetry, busy, message, notice, problems, onChoose, onTool, onSide, onMark, onChange, onUse, onForget }: VyProps) {
+export function DelaVy({ plan, view, parts, releases = [], chosen, chosenRelease = null, tool: picked, side, marked, detail = false, onDetail, saving, saveError, onRetry, busy, message, notice, problems, onChoose, onTool, onSide, onMark, onChange, onChooseRelease, onReleases, onUse, onForget }: VyProps) {
   const panel = plan.panel as Panel;
   const sections = view.sections ?? {};
-  const part = parts.find((p) => p.id === chosen) ?? null;
+  const local = chosenRelease === null ? null : (releases[chosenRelease] ?? null);
+  const localFound = local ? foundFor(view, releases, local) : null;
+  const part = local ? null : (parts.find((p) => p.id === chosen) ?? null);
+  const area = local ? asArea(local, localFound, "frigivning") : part;
+  // A release has no border signals: its routes stay outside while it is on.
+  const tool = local && picked === "border_signals" ? "area" : picked;
+  const tools = local ? RELEASE_TOOLS : TOOLS;
   const found = (view.found ?? []).find((f) => f.part === chosen) ?? null;
   const { list, problems: blocking } = checkList(view.checks);
   const draft = view.state === "draft";
@@ -254,26 +282,46 @@ export function DelaVy({ plan, view, parts, chosen, tool, side, marked, detail =
     onChoose(made.id);
     onTool("area");
   };
+  const editLocal = (change: (r: Release) => Release) => {
+    if (local) onReleases?.(releases.map((r, i) => (i === chosenRelease ? change(r) : r)));
+  };
+  const addLocal = () => {
+    onReleases?.([...releases, newRelease(releases)]);
+    onChooseRelease?.(releases.length);
+    onTool("area");
+  };
   const show = (check: DelaCheck) => {
     if (check.part) onChoose(check.part);
+    const at = releases.findIndex((r) => r.name === check.release);
+    if (at >= 0) onChooseRelease?.(at);
     onMark(markOf(check));
   };
-  const hint = TOOLS.find((t) => t.tool === tool)?.hint ?? "";
+  const hint = tools.find((t) => t.tool === tool)?.hint ?? "";
   const choosePart = (
     <nav className="spar-val dela-delar" aria-label={t("Delar")}>
       {parts.map((p) => (
-        <button key={p.id} type="button" aria-pressed={p.id === chosen} onClick={() => onChoose(p.id)}>
+        <button key={p.id} type="button" aria-pressed={p.id === part?.id} onClick={() => onChoose(p.id)}>
           {p.name || p.id}
         </button>
       ))}
       <button type="button" onClick={add}>{t("+ Ny del")}</button>
     </nav>
   );
+  const chooseLocal = (
+    <nav className="spar-val dela-delar dela-lokala" aria-label={t("Lokal frigivning")}>
+      {releases.map((r, i) => (
+        <button key={i} type="button" aria-pressed={i === chosenRelease} onClick={() => onChooseRelease?.(i)}>
+          {r.name}
+        </button>
+      ))}
+      <button type="button" onClick={addLocal}>{t("+ Ny lokal frigivning")}</button>
+    </nav>
+  );
   return (
     <div className="dela">
       <div className="sidrubrik">
         <h1>{t("Dela stationen")}</h1>
-        <p className="liten">{t("Rita varje dels område och välj vem som styr gränsväxlarna. Delarna använder samma ställverk.")}</p>
+        <p className="liten">{t("Rita varje dels område och välj vem som styr gränsväxlarna. Delarna använder samma ställverk.")} {t("En lokal frigivning är ett område som tågklareraren släpper för växling en stund.")}</p>
       </div>
       <div className="rad dela-status">
         <span role="status" className={`chip ${draft || saving || saveError !== null ? "" : "gron"}`}>
@@ -310,12 +358,12 @@ export function DelaVy({ plan, view, parts, chosen, tool, side, marked, detail =
           ) : null}
         </div>
       ) : null}
-      {part ? (
+      {area ? (
         <>
           <div className="dela-yta">
             <section className="ruta dela-panel-ruta" aria-label={t("Panelen")}>
               <nav className="spar-val" aria-label={t("Verktyg")}>
-                {TOOLS.map((t) => (
+                {tools.map((t) => (
                   <button key={t.tool} type="button" aria-pressed={tool === t.tool} onClick={() => onTool(t.tool)}>
                     {t.label}
                   </button>
@@ -327,23 +375,25 @@ export function DelaVy({ plan, view, parts, chosen, tool, side, marked, detail =
               }}>{t("Hoppa till vald del")}</button>
               <DelaPanel
                 panel={panel}
-                part={part}
-                parts={parts}
-                found={found}
+                part={area}
+                parts={local ? [...parts, ...releases.filter((r) => r !== local).map((r, i) => asArea(r, null, `frigivning ${i}`))] : parts}
+                edge={(local ? localFound : found)?.edge ?? []}
+                words={local ? localWords(local) : undefined}
                 sections={sections}
                 tool={tool}
                 marked={marked}
                 detail={detail}
-                onPiece={(piece) => edit((p) => clickPiece(p, piece, sections))}
-                onSwitch={(number) => edit((p) => clickSwitch(p, number, tool, found))}
-                onSignal={(name) => edit((p) => clickSignal(p, name, tool))}
+                onPiece={(piece) => (local ? editLocal((r) => toggleSection(r, piece, sections)) : edit((p) => clickPiece(p, piece, sections)))}
+                onSwitch={(number) => (local ? editLocal((r) => clickReleaseSwitch(r, number, tool, localFound)) : edit((p) => clickSwitch(p, number, tool, found)))}
+                onSignal={(name) => (local ? editLocal((r) => clickReleaseSignal(r, name)) : edit((p) => clickSignal(p, name, tool)))}
               />
               <div className="rad dela-skala">
                 <div className="liten forklaring">
-                  <span><i className="dela-omrade" />{part.name || part.id}</span>
-                  <span><i className="dela-ring" />{t("Gränsväxel")}</span>
-                  <span><i className="dela-egen" />{t("Egen växel")}</span>
-                  {parts.length > 1 ? <span><i className="dela-annan" />{t("Annan del")}</span> : null}
+                  <span><i className="dela-omrade" />{area.name || area.id}</span>
+                  <span><i className="dela-ring" />{local ? t("Skyddsväxel") : t("Gränsväxel")}</span>
+                  <span><i className="dela-egen" />{local ? t("Lokal växel") : t("Egen växel")}</span>
+                  {local ? (parts.length + releases.length > 1 ? <span><i className="dela-annan" />{t("Annat område")}</span> : null)
+                    : parts.length > 1 ? <span><i className="dela-annan" />{t("Annan del")}</span> : null}
                 </div>
                 <div className="spar-val" role="group" aria-label={t("Förstoring")}>
                   <button type="button" aria-pressed={!detail} onClick={() => onDetail(false)}>{t("Översikt")}</button>
@@ -353,28 +403,48 @@ export function DelaVy({ plan, view, parts, chosen, tool, side, marked, detail =
             </section>
             <div className="dela-val">
               <h2>{t("Delar")}</h2>
-              <p className="dela-station"><strong>{t("Stationen")}</strong> <span className="liten">{t("Tågklareraren styr det som ligger utanför delarna.")}</span></p>
+              <p className="dela-station"><strong>{t("Stationen")}</strong> <span className="liten">{t("Tågklareraren styr resten.")}</span></p>
               {choosePart}
-              <DelForm
-                part={part}
-                parts={parts}
-                area={inArea(part, sections).pieces.size}
-                onPart={(next) => {
-                  onChange(changePart(parts, part.id, () => next));
-                  if (next.id !== part.id) onChoose(next.id);
-                }}
-                onRemove={() => {
-                  onChange(parts.filter((p) => p.id !== part.id));
-                  onChoose(parts.find((p) => p.id !== part.id)?.id ?? null);
-                }}
-              />
+              {part ? (
+                <DelForm
+                  part={part}
+                  parts={parts}
+                  area={inArea(part, sections).pieces.size}
+                  onPart={(next) => {
+                    onChange(changePart(parts, part.id, () => next));
+                    if (next.id !== part.id) onChoose(next.id);
+                  }}
+                  onRemove={() => {
+                    onChange(parts.filter((p) => p.id !== part.id));
+                    onChoose(parts.find((p) => p.id !== part.id)?.id ?? null);
+                  }}
+                />
+              ) : null}
+              <h2>{t("Lokal frigivning")}</h2>
+              {chooseLocal}
+              {local ? (
+                <FrigivningForm
+                  release={local}
+                  area={inArea(area, sections).pieces.size}
+                  onRelease={(next) => editLocal(() => next)}
+                  onRemove={() => {
+                    onReleases?.(releases.filter((r) => r !== local));
+                    onChooseRelease?.(releases.length > 1 ? 0 : null);
+                  }}
+                />
+              ) : null}
             </div>
             <div className="dela-listor dela-gransregler">
-              <Gransvaxlar part={part} found={found} marked={marked} onMark={onMark} onEdit={edit} />
-              <Regler part={part} onEdit={edit} />
+              {local ? <FrigivningListor release={local} found={localFound} marked={marked} onMark={onMark} onEdit={editLocal} /> : null}
+              {part ? (
+                <>
+                  <Gransvaxlar part={part} found={found} marked={marked} onMark={onMark} onEdit={edit} />
+                  <Regler part={part} onEdit={edit} />
+                </>
+              ) : null}
             </div>
           </div>
-          <div className="dela-listor dela-vagar">
+          {part ? <div className="dela-listor dela-vagar">
             <div className="spar-val dela-ande" role="group" aria-label={t("Ände")}>
               {sideLabels().map(([id, name]) => (
                 <button key={id} type="button" aria-pressed={side === id} onClick={() => onSide(id)}>
@@ -384,12 +454,13 @@ export function DelaVy({ plan, view, parts, chosen, tool, side, marked, detail =
             </div>
             <Gator part={part} found={found} side={side} marked={marked} onEdit={edit} />
             <VagarUt part={part} found={found} side={side} marked={marked} onEdit={edit} />
-          </div>
+          </div> : null}
         </>
       ) : (
         <>
           {choosePart}
-          <p className="tom">{t("Stationen har inga delar. Tryck Ny del för att dela den.")}</p>
+          {chooseLocal}
+          <p className="tom">{t("Stationen har inga delar. Tryck Ny del för att dela den.")} {t("Tryck Ny lokal frigivning för ett område som tågklareraren kan släppa för växling.")}</p>
         </>
       )}
       {saving || saveError !== null ? (
@@ -402,6 +473,19 @@ export function DelaVy({ plan, view, parts, chosen, tool, side, marked, detail =
   );
 }
 
+/** What TKL worked out for a release: by its name, or by its place while a new name is saved. */
+function foundFor(view: Dela, releases: Release[], release: Release) {
+  const found = view.releases_found ?? [];
+  return found.find((f) => f.release === release.name) ?? (found.length === releases.length ? found[releases.indexOf(release)] : undefined) ?? null;
+}
+
+type AreaWords = { area: string; own: string; locked: (position: string) => string };
+const localWords = (release: Release): AreaWords => ({
+  area: t("Området för {name} på panelen", { name: release.name }),
+  own: t("läggs med knappen på modulen"),
+  locked: (position) => t("låst i {position}", { position: position === "-" ? "−" : position }),
+});
+
 const press = (work: () => void) => (event: KeyboardEvent) => {
   if (event.key === "Enter" || event.key === " ") {
     event.preventDefault();
@@ -413,7 +497,10 @@ type PanelProps = {
   panel: Panel;
   part: StationPart;
   parts: StationPart[];
-  found: DelaFound | null;
+  /** The nodes where the area meets the rest of the station. */
+  edge: string[];
+  /** What the area and its switches are called when it is not a part's. */
+  words?: AreaWords;
   sections: Record<string, string[]>;
   tool: Tool;
   marked: Marked;
@@ -426,7 +513,7 @@ type PanelProps = {
 /** The station's panel with the part's area tinted, the other parts' fainter, the border where
  * the area meets the rest, and the part's switches and signals. What the tool clicks is a
  * button. */
-export function DelaPanel({ panel, part, parts, found, sections, tool, marked, detail = false, onPiece, onSwitch, onSignal }: PanelProps) {
+export function DelaPanel({ panel, part, parts, edge, words, sections, tool, marked, detail = false, onPiece, onSwitch, onSignal }: PanelProps) {
   const [dx, row] = panel.cell;
   const original = viewBox(panel, "schematic", null);
   // Give the tracks and their numbers more vertical room in a wide yard.
@@ -485,7 +572,7 @@ export function DelaPanel({ panel, part, parts, found, sections, tool, marked, d
     <div className="panel-ram" tabIndex={detail ? 0 : undefined} aria-label={detail ? t("Rulla i närbilden") : undefined}>
       <svg className="panel schematisk dela-svg" data-detail={detail ? "ja" : "nej"} data-tool={tool}
         style={detail ? { minWidth: Math.ceil(40 * box.width / u) } : undefined}
-        viewBox={`${round(box.x)} ${round(box.y)} ${round(box.width)} ${round(box.height)}`} role="group" aria-label={t("{name}s område på panelen", { name: part.name })} preserveAspectRatio="xMidYMid meet">
+        viewBox={`${round(box.x)} ${round(box.y)} ${round(box.width)} ${round(box.height)}`} role="group" aria-label={words?.area ?? t("{name}s område på panelen", { name: part.name })} preserveAspectRatio="xMidYMid meet">
         <rect x={box.x} y={box.y} width={box.width} height={box.height} className="botten" />
         {/* Tint only the actual pieces. A bounding polygon would include
             neighbouring tracks and hide gaps when an area has several arms. */}
@@ -510,7 +597,7 @@ export function DelaPanel({ panel, part, parts, found, sections, tool, marked, d
           })}
         </g>
         <g className="dela-kanter">
-          {(found?.edge ?? []).map((node) => {
+          {edge.map((node) => {
             const at = nodes.get(node);
             return at ? <circle key={node} data-edge={node} cx={round(at[0] * dx)} cy={round(at[1] * dy)} r={round(0.3 * u)} /> : null;
           })}
@@ -520,7 +607,8 @@ export function DelaPanel({ panel, part, parts, found, sections, tool, marked, d
             const own = mine.switch(s.number);
             const at = border.get(s.number);
             const click = () => onSwitch(s.number);
-            const said = at ? t("gränsväxel, {v}, mot delen {towards_part}", { v: at.owner === "part" ? t("delens") : t("stationens"), towards_part: at.towards_part }) : own ? t("delens egen") : "";
+            const said = words ? (at ? words.locked(at.towards_part) : own ? words.own : "")
+              : at ? t("gränsväxel, {v}, mot delen {towards_part}", { v: at.owner === "part" ? t("delens") : t("stationens"), towards_part: at.towards_part }) : own ? t("delens egen") : "";
             return (
               <g
                 key={s.node}
@@ -783,7 +871,7 @@ function Kontroller({ list, parts, onShow }: { list: DelaCheck[]; parts: Station
             <li key={`${c.text}${i}`}>
               <button type="button" className={`dela-kontroll ${c.problem ?? true ? "problem" : "not"}`} data-check={c.kind ? `${c.kind}:${c.id ?? ""}` : undefined} onClick={() => onShow(c)}>
                 {c.problem ?? true ? t("Problem") : t("Att veta")}
-                {c.part ? ` · ${name(c.part)}` : ""}: {c.text}
+                {c.part ? ` · ${name(c.part)}` : c.release ? ` · ${t("Lokal frigivning")}` : ""}: {c.text}
               </button>
             </li>
           ))}

@@ -266,4 +266,5 @@ TEXTS: dict[str, str] = {
     "Utan namn": "Without a name",
     "Ingen träff körs än.": "No meet is running yet.",
     "En träff pågår. Uppdatera när klockan står still och träffen är slut.": "A meet is running. Update when the clock is stopped and the meet is over.",
+    "Träffen pågår till och med {until}. Uppdatera när den är slut.": "The meet goes on until {until}. Update when it is over.",
 }

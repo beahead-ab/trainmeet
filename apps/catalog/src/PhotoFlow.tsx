@@ -6,7 +6,7 @@
 import { linkClick, ownAiUrl } from "@trainmeet/design";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { api, PICTURE_KINDS, READING_PICTURES, type Place, type ReadingConsent, type SuggestedField, type Vehicle } from "./api";
-import { Crumbs, Dialog, ErrorLine, isOwner, problemText, title, type Ctx, type T } from "./common";
+import { Crumbs, Dialog, ErrorLine, isOwner, problemText, title, useHold, type Ctx, type T } from "./common";
 import type { TextKey } from "./i18n";
 import { pictureProblem } from "./Pictures";
 import { SuggestedPrototype } from "./PrototypeBlock";
@@ -16,6 +16,7 @@ import {
   answer,
   applyReading,
   attemptReading,
+  begun,
   edit,
   needsConsent,
   newFlow,
@@ -561,6 +562,8 @@ function PhotoFlow({ ctx }: { ctx: Ctx }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const previews = usePreviews(flow.photos);
+  // Photos chosen, a reading that is paid for, or fields filled in, until the vehicle is saved.
+  useHold(ctx, saved === null && begun(flow));
 
   useEffect(() => {
     api.readingConsent().then(setConsent, () => setConsent(null));

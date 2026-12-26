@@ -363,6 +363,38 @@ def test_a_change_is_a_new_revision_built_on_the_reviewed_one(cat: Catalog) -> N
     assert reviewed(cat, two, "reject", "Bygg på revision 3.").status == "rejected"
 
 
+def test_a_rejected_proposal_is_corrected_and_sent_again(cat: Catalog) -> None:
+    """A rejection is an answer to that proposal, not to the type: the proposer corrects it and
+    sends it again, and the rejected one stays with them with its comment (CAT-163, CAT-164)."""
+    first = proposed(cat.a, fields={"litt": "Hbis", "max_speed": "10"})
+    reviewed(cat, first, "reject", "Största hastigheten är 100 km/h.")
+    again = proposed(cat.a)
+    assert (again.number, again.status) == (1, "proposed")
+    assert again.prototype != first.prototype  # nothing builds on what was never reviewed
+    on_rejected = cat.a.post(
+        f"{API}/prototypes/proposals", json=proposal(prototype=str(first.prototype), base=1)
+    )
+    assert on_rejected.status_code == 404
+    reviewed(cat, again)
+    assert [(p.name, p.revision) for p in listed(cat.b).prototypes] == [("Hbis", 1)]
+    mine = revisions_of(cat.a.get(f"{API}/prototypes/proposals/mine"))
+    assert {(r.id, r.status) for r in mine} == {(first.id, "rejected"), (again.id, "reviewed")}
+
+    # A change of a reviewed one: the corrected change builds on the same revision, with a number
+    # of its own, and the rejected one is never seen by anyone else.
+    change = {**TYPE, "weight": "125"}
+    wrong = proposed(cat.b, prototype=str(again.prototype), base=1, fields=change)
+    reviewed(cat, wrong, "reject", "Vikten är 12,5 ton.")
+    right = proposed(
+        cat.b, prototype=str(again.prototype), base=1, fields={**change, "weight": "12,5"}
+    )
+    assert (wrong.number, right.number, right.base) == (2, 3, 1)
+    reviewed(cat, right)
+    page = Prototype.model_validate(cat.a.get(f"{API}/prototypes/{again.prototype}").json())
+    assert (page.revision, page.fields["weight"]) == (3, "12.5")
+    assert [r.number for r in page.revisions] == [3, 1]
+
+
 # --- The vehicle (CAT-160, CAT-161, CAT-162) -----------------------------------------------------
 
 
@@ -407,6 +439,56 @@ def test_a_linked_vehicle_keeps_its_snapshot_and_sees_that_a_newer_one_exists(
     assert gone.prototype is None
     assert (gone.litt, gone.number, gone.operator) == (car.litt, car.number, car.operator)
     assert listed(cat.b).prototypes[0].vehicles == 0
+
+
+def test_a_link_to_what_is_not_reviewed_or_not_ones_own_changes_nothing(cat: Catalog) -> None:
+    first = reviewed(cat, proposed(cat.a))
+    car = new_vehicle(cat.a)
+    waiting = proposed(cat.b, prototype=str(first.prototype), base=1, fields={"litt": "Hbis-x"})
+    rejected = reviewed(cat, proposed(cat.b, name="Zans"), "reject", "Källan räcker inte.")
+    path = f"{API}/vehicles/{car.id}/prototype"
+    for revision in (waiting, rejected):
+        assert link(cat.a, car, revision).status_code == 404
+    for unknown in (
+        {"version": 1, "prototype": str(first.prototype), "revision": 9},
+        {"version": 1, "prototype": str(uuid.uuid4()), "revision": 1},
+    ):
+        assert cat.a.post(path, json=unknown).status_code == 404
+    for wrong in (
+        {"version": 1, "prototype": "Hbis", "revision": 1},
+        {"version": 1, "prototype": str(first.prototype), "revision": 0},
+        {"prototype": str(first.prototype), "revision": 1},
+    ):
+        assert cat.a.post(path, json=wrong).status_code == 422
+    # Someone else's vehicle is not there, whatever is asked of it (CAT-49).
+    assert link(cat.b, car, first).status_code == 404
+    assert own_values(cat.b, car, {"max_speed": "90"}).status_code == 404
+    assert cat.b.delete(f"{path}?version=1").status_code == 404
+    now = vehicle_of(cat.a.get(f"{API}/vehicles/{car.id}"))
+    assert (now.version, now.prototype) == (car.version, None)
+
+
+def test_type_data_changed_from_an_old_page_overwrite_nothing(cat: Catalog) -> None:
+    """CAT-63: the type data follow the vehicle's version, as the core fields do."""
+    first = reviewed(cat, proposed(cat.a))
+    linked = vehicle_of(link(cat.a, new_vehicle(cat.a), first))
+    assert linked.prototype is not None
+    slow = {**linked.prototype.fields, "max_speed": "90"}
+    now = vehicle_of(own_values(cat.a, linked, slow))
+    path = f"{API}/vehicles/{linked.id}/prototype?version="
+    for stale in (
+        own_values(cat.a, linked, {**slow, "max_speed": "80"}),
+        link(cat.a, linked, first),
+        cat.a.delete(f"{path}{linked.version}"),
+    ):
+        assert (stale.status_code, stale.json()["code"]) == (409, "changed")
+    kept = vehicle_of(cat.a.get(f"{API}/vehicles/{linked.id}"))
+    assert kept == now
+    # Own values sent after the prototype was unlinked in another tab have nothing to stand on.
+    gone = vehicle_of(cat.a.delete(f"{path}{now.version}"))
+    late = own_values(cat.a, gone, slow)
+    assert (late.status_code, late.json()["code"]) == (409, "changed")
+    assert vehicle_of(cat.a.get(f"{API}/vehicles/{linked.id}")).prototype is None
 
 
 def test_the_owners_own_values_are_kept_and_an_equal_value_inherits(cat: Catalog) -> None:

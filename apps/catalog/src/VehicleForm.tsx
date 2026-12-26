@@ -1,9 +1,8 @@
 // Lägg till fordon för hand, and Ändra: the core fields (CAT-53, CAT-62, CAT-66, CAT-134). Lägg
 // till med foto reviews the AI's suggestions in the same form (PhotoFlow.tsx, CAT-136).
-import { linkClick } from "@trainmeet/design";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { api, ApiError, ENGINES, fieldsOf, KINDS, statusFor, type OwnerSettings, type Place, type SuggestedField, type Suggestion, type Vehicle, type VehicleFields } from "./api";
-import { Crumbs, Dialog, ErrorLine, isOwner, kindText, problemText, title, type Ctx } from "./common";
+import { cancelClick, Crumbs, Dialog, ErrorLine, isOwner, kindText, problemText, title, useHold, type Ctx } from "./common";
 import { PATHS, vehiclePath } from "./routes";
 import { afterLinking } from "./TagPage";
 
@@ -99,7 +98,7 @@ export type FormViewProps = {
 
 export function FormView(props: FormViewProps) {
   const { ctx, fields, places, busy } = props;
-  const { t, navigate } = ctx;
+  const { t } = ctx;
   const markId = useId();
   const set = (change: Partial<VehicleFields>) => props.onChange?.({ ...fields, ...change });
   const engine = fields.kind ? ENGINES.includes(fields.kind) : false;
@@ -316,7 +315,7 @@ export function FormView(props: FormViewProps) {
                     event.preventDefault();
                     props.onCancel?.();
                   }
-                : linkClick(navigate, props.backHref)
+                : cancelClick(ctx, props.backHref)
             }
           >
             {t("cancel")}
@@ -344,6 +343,7 @@ export function outgoing(fields: VehicleFields): VehicleFields {
 export function VehicleFormPage({ ctx, id }: { ctx: Ctx; id?: string }) {
   const { t } = ctx;
   const [fields, setFields] = useState<VehicleFields>(EMPTY);
+  const [written, setWritten] = useState(false);
   const [vehicle, setVehicle] = useState<Vehicle | null>(null);
   const [places, setPlaces] = useState<Place[]>([]);
   const [busy, setBusy] = useState(false);
@@ -354,9 +354,15 @@ export function VehicleFormPage({ ctx, id }: { ctx: Ctx; id?: string }) {
   const [offer, setOffer] = useState<Vehicle | null>(null);
   const [own, setOwn] = useState(false);
 
+  useHold(ctx, written);
+  const owner = isOwner(ctx);
   useEffect(() => {
-    if (isOwner(ctx)) api.places().then(setPlaces, () => setPlaces([]));
-    // Only into an untouched form: what the person has begun to write stays.
+    if (owner) api.places().then(setPlaces, () => setPlaces([]));
+  }, [owner]);
+
+  useEffect(() => {
+    // Read once for each vehicle. The page is drawn again when the fleets have come or the
+    // language changes, and what the person has begun to write stays.
     if (!id) api.settings().then((settings) => setFields((now) => (now === EMPTY ? startFields(settings) : now)), () => undefined);
     if (id) {
       api.vehicle(id).then(
@@ -367,7 +373,11 @@ export function VehicleFormPage({ ctx, id }: { ctx: Ctx; id?: string }) {
         (failure) => setError(problemText(t, failure)),
       );
     }
-  }, [id, t, ctx]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- t only words a failure
+  }, [id]);
+
+  // Nothing can be written before the card is here: it would be replaced when the card comes.
+  if (id && !vehicle) return error ? <ErrorLine text={error} /> : <p className="cat-laddar">{t("loading")}</p>;
 
   const name = vehicle ? title(t, vehicle) : t("newTitle");
   const addTo =
@@ -395,16 +405,21 @@ export function VehicleFormPage({ ctx, id }: { ctx: Ctx; id?: string }) {
       addTo={addTo}
       heading={id ? t("editTitle", { name }) : t("newTitle")}
       crumb={id ? name : t("newTitle")}
-      busy={busy || (id !== undefined && vehicle === null)}
+      busy={busy}
       error={error}
       backHref={id ? vehiclePath(id) : PATHS.vehicles}
       changedHref={changed && id ? vehiclePath(id) : null}
-      onChange={setFields}
+      onChange={(next) => {
+        setFields(next);
+        setWritten(true);
+      }}
       onSave={async () => {
         setBusy(true);
         setError(null);
         try {
           const saved = id && vehicle ? await api.changeVehicle(id, { ...outgoing(fields), version: vehicle.version }) : await api.addVehicle(outgoing(fields), own);
+          setWritten(false);
+          ctx.hold?.(false);
           if (tag && saved.status === "ready") setOffer(saved);
           else done(saved);
         } catch (failure) {
