@@ -166,7 +166,7 @@ export function ExportView({ found, rails, landscape, navigate, onRails, onLands
         </article>
         <article className="cad-kort">
           <h2>MMM</h2>
-          <p className="cad-dampad">{t("Gavelmåtten och spåravstånden som MMM anger dem, mot MMM:s lägen där gaveln följer MMM. MMM:s blanketter kommer senare.")}</p>
+          <p className="cad-dampad">{t("Gavelmåtten och spåravstånden som MMM anger dem, mot MMM:s lägen där gaveln följer MMM.")}</p>
           {found.mmm.map((g) => (
             <MmmTable key={g.end} gable={g} />
           ))}

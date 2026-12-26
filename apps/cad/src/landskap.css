@@ -113,10 +113,6 @@
   margin: 10px 0 0;
   color: var(--cad-orange);
 }
-.cad-modellnot {
-  margin: 6px 0 0;
-  font-size: 14px;
-}
 .cad-ytlista ul {
   display: grid;
   gap: 8px;

@@ -1,6 +1,6 @@
 // Landskapet (#89 del d1, CAD-04, CAD-33): the module's surfaces from the measuring image, with
 // Måla, Sudda and Fyll, as the view Landskap. CAD makes the surfaces on its own server (colour
-// clustering until TrainMeet's own model is trained, CAD8) and keeps them with the module version;
+// clustering, CAD8 and ST29) and keeps them with the module version;
 // the painting is a change set CAD replays and draws, as in Ritningen. Everything the photo gave is
 // a proposal (orange) until it is approved (CAD-17). The tracks and the ballast under them are
 // drawn from the track plan, never from the photo.
@@ -432,11 +432,6 @@ export function LandskapView(props: ViewProps) {
         {proposed ? (
           <p className="cad-forslag-text">
             {t("Ytorna med orange kant är ett förslag ur fotot tills du godkänner landskapet. Måla och sudda där det blev fel, till exempel skuggor.")}
-          </p>
-        ) : null}
-        {landscape.method === "colour" ? (
-          <p className="cad-dampad cad-modellnot">
-            {t("Färgklustringen gör ytorna tills TrainMeets egen modell för landskapet är tränad, på godkända moduler vars ägare sagt ja.")}
           </p>
         ) : null}
       </div>

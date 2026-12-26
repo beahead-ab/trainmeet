@@ -21,7 +21,8 @@ describe("Landskapet", () => {
     expect(html).toContain('class="cad-yta" data-yta="water"');
     expect(html).toContain("Ytorna med orange kant är ett förslag ur fotot tills du godkänner landskapet.");
     expect(html).toContain(">✓ Godkänn landskapet</button>");
-    expect(html).toContain("tills TrainMeets egen modell för landskapet är tränad");
+    // No model of TrainMeet's own is coming (ST29), so nothing promises one.
+    expect(html).not.toContain("egen modell");
   });
 
   it("calls a landscape painted by hand an Utkast, not a proposal, until approved", () => {
