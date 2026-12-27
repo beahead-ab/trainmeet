@@ -13,13 +13,12 @@ Making it (bildkedjan step 14, lärdomarna "Förenklat landskap"):
 2. The track bed, BALLAST_HALF_WIDTH on each side of every track centre in the track plan, is
    ballast from the geometry: it never comes from the colours, and the tracks are always drawn
    from the geometry (step 14, Polygoner).
-3. A surface model gives every other cell on the board its surface. TrainMeet's own model on
-   CAD's server goes first when there is one (CAD8); none is trained yet, since its training
-   data is approved modules whose owners said yes (CAD7). Until then ColourClustering does it:
-   k-means of the cells' colour and texture into CLUSTERS groups, each group named by the
-   nearest of the classes' colours (PROTOTYPES), or Okänd yta when none lies within
-   UNKNOWN_DISTANCE. The position filter then keeps ballast to near the tracks: a grey surface
-   farther than NEAR_TRACK_MM from every track is a platform when light and ground when dark.
+3. A surface model gives every other cell on the board its surface. ColourClustering is the only
+   one: TrainMeet trains no model of its own for the landscape (CAD8, ST29). It is k-means of
+   the cells' colour and texture into CLUSTERS groups, each group named by the nearest of the
+   classes' colours (PROTOTYPES), or Okänd yta when none lies within UNKNOWN_DISTANCE. The
+   position filter then keeps ballast to near the tracks: a grey surface farther than
+   NEAR_TRACK_MM from every track is a platform when light and ground when dark.
 4. Cleaned: a majority filter over MAJORITY_MM, and every patch smaller than MIN_AREA_MM2 given
    to the surfaces around it; so are the cells the photo does not cover and the track bed's own
    cells, so that the board has a surface under the track if the track plan moves.
@@ -320,10 +319,9 @@ def sample(
 
 
 class SurfaceModel(Protocol):
-    """A way to find the surfaces in a measuring image (CAD8). TrainMeet's own model goes first in
-    MODELS when one is trained: a segmentation model on CAD's own server, as Catalog runs its
-    background removal (an ONNX model on the CPU), given Sample.bgr. Nothing is sent elsewhere,
-    and it costs nothing. ColourClustering answers when no model does."""
+    """A way to find the surfaces in a measuring image (CAD8). ColourClustering is the only one in
+    MODELS; no model of TrainMeet's own is planned (ST29). It runs on CAD's own server: nothing is
+    sent elsewhere, and it costs nothing. The first in MODELS that can answer does."""
 
     method: LandscapeMethod
     name: str
@@ -406,7 +404,7 @@ def name_of(lab: Sequence[float], texture: float) -> Surface:
 
 
 class ColourClustering:
-    """Färgklustring (CAD-24): the fallback, and for now the only one."""
+    """Färgklustring (CAD-24, CAD-33): the surfaces come from the colours in the photo."""
 
     method = LandscapeMethod.COLOUR
     name = COLOUR_VERSION
