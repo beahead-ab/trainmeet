@@ -11,8 +11,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from contracts.common import checksum
+from contracts.drift import Assign
 from contracts.meet import DriverLevel, MeetPackage
 from contracts.reasons import Reason
+from contracts.terminal import DisplaySize
 from drift import store
 from drift.engine import Refused, now_utc
 from drift.store import MissingRun, PreviewStore, UnknownDriver
@@ -111,6 +113,40 @@ def test_upgrade_keeps_both_phones_and_boxes_until_an_explicit_restart(
     assert restarted.get(ARCHIVES + "/" + saved["key"]).json()["events"]
 
 
+def test_known_devices_keep_their_ids_places_and_displays(tmp_path: Path) -> None:
+    """The device path used by MQTT, including a reconnect in the opposite order."""
+    path = tmp_path / "devices.sqlite3"
+    old = json.loads(original())
+    first = PreviewStore(
+        path, MeetPackage.model_validate(old), package_key=checksum(old), preview=True
+    )
+    run = first.start()
+    devices = {
+        "tmbox-norrby": ("nby", "Norrby", DisplaySize()),
+        "tmbox-asen": ("asn", "Åsen", DisplaySize(cols=20, rows=4)),
+    }
+    for device, (_, _, size) in devices.items():
+        assert first.device_hello(run, device, device, size)["waiting"]
+    ids = {c["name"]: c["client_id"] for c in first.clients(run)}
+    for device, (place, _, _) in devices.items():
+        first.assign(run, Assign(client_id=ids[device], places=[place]))
+
+    upgraded = PreviewStore(
+        path, provbanan.package(), package_key=provbanan.package_key(), preview=True
+    )
+    assert upgraded.current() == run
+    frames = upgraded.device_frames(run, devices)
+    for device in reversed(devices):
+        _, name, size = devices[device]
+        assert frames[device]["station"] == name
+        frame = upgraded.device_hello(run, device, device, size)
+        assert (frame["station"], frame["cols"], frame["rows"]) == (name, size.cols, size.rows)
+    clients = upgraded.clients(run)
+    assert len(clients) == len(devices)
+    assert {c["name"]: c["client_id"] for c in clients} == ids
+    assert all(c["kind"] == "tmbox" and c["status"] == "approved" for c in clients)
+
+
 def test_private_runs_coexist_and_expire_at_the_original_time(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -175,12 +211,18 @@ def test_model_keys_survive_reopening_in_both_directions(tmp_path: Path) -> None
 def test_unrelated_package_cannot_adopt_or_erase_the_run(tmp_path: Path) -> None:
     path = tmp_path / "other.sqlite3"
     old = json.loads(original())
-    first = PreviewStore(path, MeetPackage.model_validate(old), package_key=checksum(old))
+    first = PreviewStore(
+        path, MeetPackage.model_validate(old), package_key=checksum(old), preview=True
+    )
     run = first.start()
     person, key = first.join_driver(run, "Prov A", DriverLevel.EASY)
     package, compact = provbanan.package(), provbanan.package_key()
     changed = package.model_copy(update={"meet": package.meet.model_copy(update={"name": "B"})})
+    edited = PreviewStore(path, package, package_key=compact, preview=True)
+    assert edited.current() == run
+    edited.package = changed
     for other in (
+        edited,
         PreviewStore(path, package, package_key=compact),  # A published version.
         PreviewStore(path, changed, package_key=compact, preview=True),
         PreviewStore(path, package, package_key="f" * 64, preview=True),

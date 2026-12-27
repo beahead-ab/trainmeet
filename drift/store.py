@@ -455,7 +455,6 @@ class PreviewStore:
         self.path = path
         self.preview = preview
         self.on_proposal = on_proposal
-        self.package = package
         self.version = version
         # The meet's other versions, for a version switch in the run (DRIFT-29).
         self.packages = packages
@@ -494,6 +493,23 @@ class PreviewStore:
         prepare(path, _SCHEMA)
         add_columns(path, "drift_refusal", [("model_second", "INTEGER"), ("train_number", "TEXT")])
         add_columns(path, "driver", [("show_on_map", "INTEGER NOT NULL DEFAULT 0")])
+
+    @property
+    def package(self) -> MeetPackage:
+        """Starting and replaying the current plan must use the same meet and dates."""
+        return self._run_packages.by_key[self.package_key]
+
+    @package.setter
+    def package(self, package: MeetPackage) -> None:
+        # Keep the published key, but never reuse a previous diagram or a cached
+        # replay after the current plan has been replaced.
+        with self._writer:
+            self._run_packages = RunPackages(
+                package, self.package_key, preview=self.preview, version=self.version
+            )
+            self._last_picture = None
+            self._last_clock = None
+            self._last_clients = None
 
     @contextmanager
     def _transaction(
