@@ -14,7 +14,7 @@ from contracts.common import checksum
 from contracts.meet import DriverLevel, MeetPackage
 from contracts.reasons import Reason
 from drift import store
-from drift.engine import Refused
+from drift.engine import Refused, now_utc
 from drift.store import MissingRun, PreviewStore, UnknownDriver
 from hub import provbanan
 from hub.tests.test_box_restart import app, assigned, send
@@ -23,6 +23,7 @@ from hub.tests.test_driver_api import API as DRIVERS
 from hub.tests.test_driver_api import CLOUD, D1, phone
 from hub.tests.test_provbanan import API as PRIVATE
 from hub.tests.test_provbanan import start
+from hub.tests.test_remote_control import STATION, Remote, approve
 from hub.tests.test_single_start import ARCHIVES, START, current, signed_in
 from hub.tests.test_tmbox_web import Tab, assign
 
@@ -78,6 +79,10 @@ def test_upgrade_keeps_both_phones_and_boxes_until_an_explicit_restart(
     assert returning[1].post(DRIVERS + "/claim", json=D1).status_code == 409
     places = upgraded.get(API + "/package").json()["places"]
     assert places[1]["station"]["outside"]["overview"]["columns"] == 43
+    remote = Remote(upgraded, code, ["mla"])
+    approve(upgraded, remote, ["mla"])
+    seen = upgraded.get(STATION + "/overview", params={"places": "asn"}, headers=remote.headers)
+    assert seen.raise_for_status().json()["places"][0]["outside"]["overview"]["columns"] == 43
 
     # Reopening with only the old package must still find the very same credentials.
     with monkeypatch.context() as rollback:
@@ -110,7 +115,7 @@ def test_private_runs_coexist_and_expire_at_the_original_time(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     old = original()
-    at = store.now_utc()
+    at = now_utc()
     monkeypatch.setattr(store, "now_utc", lambda: at)
     monkeypatch.setattr(provbanan, "now_utc", lambda: at)
     with monkeypatch.context() as before:

@@ -44,3 +44,7 @@ class RunPackages:
         old = _ORIGINAL if package_key is not None else checksum(original.model_dump(mode="json"))
         self.by_key[old] = original
         self.read_keys = (self.key, old)
+
+    def station_package(self, active: MeetPackage) -> MeetPackage:
+        """Use the run's drawing in Provbanan. Leave published station bindings pinned."""
+        return active if len(self.by_key) > 1 else self.by_key[self.key]

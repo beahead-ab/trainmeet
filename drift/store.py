@@ -1617,10 +1617,12 @@ class PreviewStore:
                 taken.add(place)
         return home, parts
 
-    def _outside(self, request: station.ConnectRequest, place: str | None) -> StationOutside | None:
+    def _outside(
+        self, request: station.ConnectRequest, place: str | None, package: MeetPackage | None = None
+    ) -> StationOutside | None:
         """The station's outside at the place: pinned in the version when the planner coupled
         it in advance, else the one the TKL brought when it connected (KLAR-12)."""
-        found = next((p for p in self.package.places if p.id == place), None)
+        found = next((p for p in (package or self.package).places if p.id == place), None)
         if found is not None and found.station is not None:
             wanted = request.outside.station_id if request.outside else request.station_id
             if wanted in (None, found.station.station_id):
@@ -1983,9 +1985,10 @@ class PreviewStore:
         """The outside the meet runs with at the place: pinned in the version, else the one the
         station's own TKL brought (KLAR-12)."""
         own = self._station_of(clients, drift, place)
+        package = self._run_packages.station_package(drift.package)
         if own is not None:
-            return self._outside(own.request, place)
-        found = next((p for p in self.package.places if p.id == place), None)
+            return self._outside(own.request, place, package)
+        found = next((p for p in package.places if p.id == place), None)
         return found.station.outside if found is not None and found.station else None
 
     def _controllable(self, clients: dict[str, StationClient], drift: Drift, place: str) -> bool:
