@@ -2161,13 +2161,13 @@ class DrawingReadAsk(Contract):
 #                                                             moduldatabas.csv, mmm.csv
 #
 # Landskapet (CAD-04): the module's surfaces from the measuring image, in surface classes
-# (bildkedjan step 14). TrainMeet's own model on CAD's server makes them when there is one;
-# until then, and whenever it cannot, colour clustering of the measuring image (CAD8, CAD-24,
-# CAD-33). It is free (CAD-18). The owner paints and erases (Måla, Sudda, Fyll). The ballast under
-# the tracks comes from the track plan, never from the colours, and the tracks are always drawn
-# from the geometry. The landscape belongs to the module version (CAD-08): every save is a new
-# version, and a later version keeps the landscape until a new one is saved. It is a proposal
-# (orange) until the version is approved (CAD-17): Godkänn landskapet, or the module's Godkänn.
+# (bildkedjan step 14). Colour clustering of the measuring image makes them on CAD's server
+# (CAD8, CAD-24, CAD-33); no model of TrainMeet's own is planned (ST29). It is free (CAD-18).
+# The owner paints and erases (Måla, Sudda, Fyll). The ballast under the tracks comes from the
+# track plan, never from the colours, and the tracks are always drawn from the geometry. The
+# landscape belongs to the module version (CAD-08): every save is a new version, and a later
+# version keeps the landscape until a new one is saved. It is a proposal (orange) until the
+# version is approved (CAD-17): Godkänn landskapet, or the module's Godkänn.
 #
 # Exportera (CAD-07): whoever sees the module exports it, free. A module with an approved version
 # exports that one; a draft exports with Utkast on every file.
@@ -2222,9 +2222,9 @@ class LandscapeMethod(StrEnum):
     """How the landscape was made (CAD8)."""
 
     MODEL = "model"
-    """TrainMeet's own model for the surfaces, on CAD's server. None is trained yet."""
+    """A model of TrainMeet's own for the surfaces. There is none, and none is planned (ST29)."""
     COLOUR = "colour"
-    """Färgklustring of the measuring image: the fallback (CAD-24)."""
+    """Färgklustring of the measuring image (CAD-24)."""
     HAND = "hand"
     """No photo: an empty landscape, painted by hand."""
 
