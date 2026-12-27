@@ -41,6 +41,7 @@ from drift.engine import (
 from drift.exits import ExitMemory
 from drift.notices import notices
 from drift.now import now as traffic_now
+from drift.run_packages import RunPackages
 from drift.snapshot import (
     automats_asked,
     local_requests,
@@ -470,7 +471,8 @@ class PreviewStore:
         self.track_memory = track_memory
         # Which package a run belongs to. A published version brings the checksum it was
         # published with, so a run keeps its package when the contracts gain a field.
-        self.package_key = package_key or checksum(package.model_dump(mode="json"))
+        self._run_packages = RunPackages(package, package_key, preview=preview, version=version)
+        self.package_key = self._run_packages.key
         # Provbanan's runs per browser have no one ticking the automation, so it starts off.
         self.automation_on = automation
         self.boot = token_hex(16)
@@ -567,19 +569,19 @@ class PreviewStore:
                 return allowed
         return pending.enter_context(self.switch_target(number))
 
-    def _boot(self, db: sqlite3.Connection, run_id: str, now: datetime) -> str:
+    def _boot(self, db: sqlite3.Connection, run_id: str, now: datetime) -> tuple[str, MeetPackage]:
         row = db.execute(
-            "SELECT boot FROM preview_run WHERE id=? AND expires>? AND package=?",
-            (run_id, now.timestamp(), self.package_key),
+            "SELECT boot, package FROM preview_run WHERE id=? AND expires>?",
+            (run_id, now.timestamp()),
         ).fetchone()
-        if row is None:
+        if row is None or row[1] not in self._run_packages.by_key:
             raise MissingRun()
-        return str(row[0])
+        return str(row[0]), self._run_packages.by_key[row[1]]
 
-    def _replay(self, rows: Iterable[tuple[str]], now: datetime) -> Drift:
+    def _replay(self, rows: Iterable[tuple[str]], now: datetime, package: MeetPackage) -> Drift:
         history = [events.DriftEvent.model_validate_json(body) for (body,) in rows]
         return Drift(
-            self.package,
+            package,
             history,
             now=now,
             version=self.version,
@@ -590,9 +592,9 @@ class PreviewStore:
     def _load(
         self, db: sqlite3.Connection, run_id: str, now: datetime, *, restart: bool = True
     ) -> Drift:
-        boot = self._boot(db, run_id, now)
+        boot, package = self._boot(db, run_id, now)
         rows = db.execute("SELECT body FROM preview_event WHERE run_id=? ORDER BY seq", (run_id,))
-        drift = self._replay(rows, now)
+        drift = self._replay(rows, now, package)
         if restart and boot != self.boot and not _mirrored(db, run_id):
             size = len(drift.history)
             drift.pause_after_restart(now)
@@ -625,7 +627,7 @@ class PreviewStore:
     def _waiting_box(
         self, db: sqlite3.Connection, run_id: str, box: Box, now: datetime
     ) -> dict[str, Any]:
-        self._boot(db, run_id, now)
+        _, package = self._boot(db, run_id, now)
         stamp = self._log_stamp(db)
         # A different poll may replace the tuple. Only use the immutable clock
         # belonging to our transaction's snapshot.
@@ -634,7 +636,7 @@ class PreviewStore:
             clock, count = previous[2:]
         else:
             history, size = self._picture_events(db, run_id)
-            state = self._replay(history, now)
+            state = self._replay(history, now, package)
             clock, count = state.clock, len(state.history)
             self._last_clock = (
                 (run_id, stamp, clock, count) if stamp is not None and size == count else None
@@ -649,7 +651,8 @@ class PreviewStore:
         and the picture itself on every call. Do not return the borrowed engine.
         """
         previous, self._last_picture = self._last_picture, None
-        if self._boot(db, run_id, now) != self.boot:
+        boot, package = self._boot(db, run_id, now)
+        if boot != self.boot:
             # A restart must still pause the clock and write the pause to the log.
             yield self._load(db, run_id, now)
             return
@@ -659,7 +662,7 @@ class PreviewStore:
             size: int | None = len(state.history)
         else:
             history, size = self._picture_events(db, run_id)
-            state = self._replay(history, now)
+            state = self._replay(history, now, package)
         yield state
         # Contact, a command or a timer can add events. Never retain a changed
         # or failed operation, even if the transaction is later rolled back.
@@ -676,13 +679,14 @@ class PreviewStore:
         boxes and clients are let go and must join the new meet with its code (B14)."""
         now = now_utc()
         with self._transaction() as db:
-            db.execute(
-                "DELETE FROM preview_run WHERE expires<=? OR package!=?",
-                (
-                    now.timestamp(),
-                    self.package_key,
-                ),
-            )
+            db.execute("DELETE FROM preview_run WHERE expires<=?", (now.timestamp(),))
+            # Never mistake an unrecognised package for an empty file. Even a start
+            # with replace=True must not cascade through its events, boxes and drivers.
+            if db.execute(
+                "SELECT 1 FROM preview_run WHERE package NOT IN (?, ?) LIMIT 1",
+                self._run_packages.read_keys,
+            ).fetchone():
+                raise Refused(Reason.STALE_MEET_CONTEXT)
             count = db.execute("SELECT count(*) FROM preview_run").fetchone()[0]
             if count >= self.max_runs:
                 raise RunLimit()
@@ -953,8 +957,8 @@ class PreviewStore:
         with self._transaction() as db:
             row = db.execute(
                 "SELECT j.run_id FROM preview_join j JOIN preview_run r ON r.id=j.run_id "
-                "WHERE j.code=? AND r.expires>? AND r.package=?",
-                (code, now.timestamp(), self.package_key),
+                "WHERE j.code=? AND r.expires>? AND r.package IN (?, ?)",
+                (code, now.timestamp(), *self._run_packages.read_keys),
             ).fetchone()
             if row is None:
                 raise MissingRun()
@@ -1287,8 +1291,8 @@ class PreviewStore:
     def _run_by_code(self, db: sqlite3.Connection, code: str) -> str:
         row = db.execute(
             "SELECT j.run_id FROM preview_join j JOIN preview_run r ON r.id=j.run_id "
-            "WHERE j.code=? AND r.expires>? AND r.package=?",
-            (code, now_utc().timestamp(), self.package_key),
+            "WHERE j.code=? AND r.expires>? AND r.package IN (?, ?)",
+            (code, now_utc().timestamp(), *self._run_packages.read_keys),
         ).fetchone()
         if row is None:
             raise MissingRun()
@@ -2513,10 +2517,10 @@ class PreviewStore:
         # Insertion order decides, including after boot before the Pi's clock has settled.
         # Expiration alone could select yesterday's run after starting a new one (H82).
         row = db.execute(
-            "SELECT id FROM preview_run WHERE expires>? AND package=? ORDER BY rowid DESC LIMIT 1",
-            (now, self.package_key),
+            "SELECT id, package FROM preview_run WHERE expires>? ORDER BY rowid DESC LIMIT 1",
+            (now,),
         ).fetchone()
-        if row is None:
+        if row is None or row[1] not in self._run_packages.by_key:
             raise MissingRun()
         return str(row[0])
 
@@ -2644,8 +2648,8 @@ class PreviewStore:
         often even for a big meet."""
         with self._reading() as db:
             row = db.execute(
-                "SELECT 1 FROM preview_run WHERE id=? AND expires>? AND package=?",
-                (run_id, now_utc().timestamp(), self.package_key),
+                "SELECT 1 FROM preview_run WHERE id=? AND expires>? AND package IN (?, ?)",
+                (run_id, now_utc().timestamp(), *self._run_packages.read_keys),
             ).fetchone()
             if row is None:
                 raise MissingRun()
@@ -2687,8 +2691,8 @@ class PreviewStore:
         with self._reading() as db:
             now = now_utc()
             if not db.execute(
-                "SELECT 1 FROM preview_run WHERE id=? AND expires>? AND package=?",
-                (run_id, now.timestamp(), self.package_key),
+                "SELECT 1 FROM preview_run WHERE id=? AND expires>? AND package IN (?, ?)",
+                (run_id, now.timestamp(), *self._run_packages.read_keys),
             ).fetchone():
                 raise MissingRun()
             # Giving way may replace earlier events even if the last one happens to
@@ -2893,8 +2897,8 @@ class PreviewStore:
         with self._reading() as db:
             row = db.execute(
                 "SELECT j.run_id FROM driver_join j JOIN preview_run r ON r.id=j.run_id "
-                "WHERE j.code=? AND r.expires>? AND r.package=?",
-                (code, now_utc().timestamp(), self.package_key),
+                "WHERE j.code=? AND r.expires>? AND r.package IN (?, ?)",
+                (code, now_utc().timestamp(), *self._run_packages.read_keys),
             ).fetchone()
         if row is None:
             raise MissingRun()
@@ -2972,8 +2976,8 @@ class PreviewStore:
             row = db.execute(
                 f"SELECT {', '.join('d.' + c.strip() for c in self._DRIVER_COLUMNS.split(','))} "
                 "FROM driver d JOIN preview_run r ON r.id=d.run_id "
-                "WHERE d.key_hash=? AND r.expires>? AND r.package=?",
-                (_key_hash(key), now_utc().timestamp(), self.package_key),
+                "WHERE d.key_hash=? AND r.expires>? AND r.package IN (?, ?)",
+                (_key_hash(key), now_utc().timestamp(), *self._run_packages.read_keys),
             ).fetchone()
         if row is None:
             raise UnknownDriver()
