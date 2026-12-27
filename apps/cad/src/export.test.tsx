@@ -16,7 +16,7 @@ describe("Exportera", () => {
     expect(html).toContain("trainmeet.cad.moduldatabas/1");
     expect(html).toContain(">JSON</a>");
     expect(html).toContain(">CSV</a>");
-    expect(html).toContain("MMM:s blanketter kommer senare.");
+    expect(html).not.toContain("blanketter");
     expect(html).toContain("DXF R12 i mm: spårmitt som riktiga LINE och ARC");
     expect(html).toContain("Exporten är gratis.");
     expect(html).toContain(">Ladda ner TrainMeet-modul</a>");
