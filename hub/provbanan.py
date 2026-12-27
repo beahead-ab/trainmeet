@@ -110,7 +110,7 @@ def router(store: PreviewStore) -> APIRouter:
             raise HTTPException(422, "Provbanan kör version 1, speldag 1 och måndag.")
         try:
             run = store.start()
-        except RunLimit as error:
+        except (RunLimit, Refused) as error:
             _error(error)
         response.set_cookie(
             COOKIE,
