@@ -17,12 +17,13 @@ from contracts.common import Id, Text
 from contracts.meet import MeetPackage
 from drift.engine import Drift, now_utc
 from drift.now import now
+from drift.run_packages import RunPackages
 from drift.store import PreviewStore
 from hub.hubben import Authorization, SessionCookie, session_of
 from hub.id_roles import PLANS
 from hub.local import ADMIN, PERSON
 from hub.rights import NOT_LOGGED_IN, Rights
-from hub.running import NeedsNewerHub, Running, UnknownMeet
+from hub.running import PROVBANAN, NeedsNewerHub, Running, UnknownMeet
 
 
 @dataclass(frozen=True)
@@ -61,14 +62,18 @@ def _saved(running: Running, may: Rights, token: str | None, key: str | None = N
                 checked[linked] = may.may_plan(token, linked)
             if key is None and grants is None and not checked[linked]:
                 continue
+            packages = RunPackages(package, checksum, preview=meet == PROVBANAN, version=version)
             with closing(_open(path)) as db:
                 rows = db.execute(
-                    "SELECT id FROM preview_run WHERE expires>? AND package=? ORDER BY rowid DESC",
-                    (now_utc().timestamp(), checksum),
+                    "SELECT id, package FROM preview_run WHERE expires>? ORDER BY rowid DESC",
+                    (now_utc().timestamp(),),
                 ).fetchall()
                 if running.selected_version() == (meet, version):
                     rows = rows[1:]  # The latest one in the selected file is live.
-                for (run,) in rows:
+                for run, stored_key in rows:
+                    if stored_key not in packages.by_key:
+                        continue
+                    original = packages.by_key[stored_key]
                     identifier = hashlib.sha256(f"{meet}/{version}/{run}".encode()).hexdigest()
                     if key is not None and key != identifier:
                         continue
@@ -90,7 +95,7 @@ def _saved(running: Running, may: Rights, token: str | None, key: str | None = N
                     final = last.version
                     if last.kind == drift.EventKind.VERSION_SWITCHED:
                         final = drift.VersionSwitch.model_validate(last.data).version
-                    current = package
+                    current = original
                     if final != version:
                         current, _ = running._package(meet, final)
                     if current.meet.id_meet != linked:
@@ -102,7 +107,7 @@ def _saved(running: Running, may: Rights, token: str | None, key: str | None = N
                         version=final,
                         started=first.wall_time,
                     )
-                    found.append(Saved(item, path, run, package, checksum, version))
+                    found.append(Saved(item, path, run, original, stored_key, version))
                     if key is not None:
                         return found
         except (sqlite3.Error, UnknownMeet, NeedsNewerHub, ValueError):
