@@ -347,8 +347,9 @@ def test_the_east_end_past_3_13_and_4_13(reference: Plant) -> None:
     made = Interlocking(reference)
     assert not made.part_lever(part.id, "175").accepted, "it has no decoder"
     assert not made.part_route(part.id, "3/13", "4/15").accepted, "out is a request (RANG-12)"
+    assert made.part_street(part.id, "Lokstall").accepted or made.view().parts[0].streets[-1].laid
     request = made.part_request(part.id, "3dH")
-    assert request.accepted, request.message
+    assert request.message == f"{part.name} begär 3d ut höger (3/13 → 4/15).", "not from Lokstall"
     assert made.part_reply(asked(made, part.id), True).accepted
     assert [(r.start, r.end) for r in routes(made)] == [("3/13", "4/15")]
     assert (made.positions["172"], made.positions["173"]) == (MINUS, PLUS)
