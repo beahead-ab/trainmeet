@@ -8,7 +8,7 @@ stays in Swedish.
 from __future__ import annotations
 
 from contracts.language import english, phrases, translated
-from contracts.tkl import TklDeckFace, TklDeckView
+from contracts.tkl import TklDeckFace, TklDeckStrip, TklDeckView
 
 NO = "  Nej: "
 """Between the clock and the latest no on Neo's info line (SD82)."""
@@ -21,21 +21,33 @@ def face(shown: TklDeckFace) -> TklDeckFace:
     return shown.model_copy(update=translated(shown.model_dump(include=texts), phrases()))
 
 
-def view(shown: TklDeckView) -> TklDeckView:
-    """The whole deck. The latest no is cut in the view, so it is made from the whole message."""
-    no = english(shown.message) if shown.message else ""
+def _refusal(shown: TklDeckView) -> str:
+    """Translate the whole message before cutting it to the width of the display."""
+    return english(shown.message) if shown.message else ""
+
+
+def info(shown: TklDeckView) -> str:
     clock, refused, _ = shown.info.partition(NO)
-    strip = translated({"strip": [part.model_dump() for part in shown.strip]}, phrases())["strip"]
+    return f"{clock}  No: {_refusal(shown)}"[:HOLDS] if refused else english(shown.info)
+
+
+def strip(shown: TklDeckView) -> tuple[list[TklDeckStrip], str]:
+    words = translated({"strip": [part.model_dump() for part in shown.strip]}, phrases())["strip"]
+    parts = [part.model_copy(update=w) for part, w in zip(shown.strip, words, strict=True)]
+    return parts, _refusal(shown)[:HOLDS] if shown.said else ""
+
+
+def view(shown: TklDeckView) -> TklDeckView:
+    """The whole deck uses the same texts as its individual pictures."""
+    parts, said = strip(shown)
     return shown.model_copy(
         update={
             "keys": [face(key) for key in shown.keys],
-            "strip": [
-                part.model_copy(update=said) for part, said in zip(shown.strip, strip, strict=True)
-            ],
-            "info": f"{clock}  No: {no}"[:HOLDS] if refused else english(shown.info),
-            "said": no[:HOLDS] if shown.said else "",
+            "strip": parts,
+            "info": info(shown),
+            "said": said,
         }
     )
 
 
-__all__ = ["face", "view"]
+__all__ = ["face", "info", "strip", "view"]

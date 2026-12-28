@@ -348,6 +348,7 @@ from contracts.tkl import (
     TklDeckDeviations,
     TklDeckDialAsk,
     TklDeckEdit,
+    TklDeckFace,
     TklDeckOpen,
     TklDeckPin,
     TklDeckPress,
@@ -4234,6 +4235,24 @@ def create_app(
             return Response(status_code=304, headers=headers)
         return Response(draw(), media_type="image/png", headers=headers)
 
+    def key_picture(
+        request: Request,
+        face: TklDeckFace,
+        width: int,
+        height: int,
+        picture: deck_render.Picture | None = None,
+        phase: int = 0,
+    ) -> Response:
+        """WebHID requests one picture per key. Translate only that key, before its ETag."""
+        if in_english(request):
+            face = deck_english.face(face)
+        tag = deck_render.key_etag(face, width, height, phase)
+
+        def draw() -> bytes:
+            return deck_render.png(deck_render.key(face, width, height, picture, phase))
+
+        return picture_answer(request, tag, draw)
+
     @routes.get("/deck/models")
     def deck_models(response: Response) -> Any:
         """Elgato's models and their grids (SD52), each tried with a real deck or not (SD58)."""
@@ -4268,14 +4287,7 @@ def create_app(
     ) -> Response:
         """Ingen kontakt as a key (SD21): fetched once by a deck in the browser, which shows it
         on every key when TKL does not answer, never an old state."""
-        face = deck_look.no_contact()
-        if in_english(request):
-            face = deck_english.face(face)
-        tall = height or size
-        tag = deck_render.key_etag(face, size, tall, 0)
-        return picture_answer(
-            request, tag, lambda: deck_render.png(deck_render.key(face, size, tall))
-        )
+        return key_picture(request, deck_look.no_contact(), size, height or size)
 
     def deck_status(found: str, settings: TklDeckSettings) -> TklDeckStatus:
         known = DECK_BY_ID.get(settings.model) if settings.model is not None else None
@@ -4404,15 +4416,9 @@ def create_app(
         WebHID as over USB. `phase` 1 is a blinking key's other colour."""
         found, locked = deck_found(slot, session)
         shown = deck_shown(found, serial, locked)
-        faces = deck_words(request, shown.view).keys
+        faces = shown.view.keys
         face = faces[index] if index < len(faces) else deck_look.EMPTY
-        tall = height or size
-        tag = deck_render.key_etag(face, size, tall, phase)
-
-        def draw() -> bytes:
-            return deck_render.png(deck_render.key(face, size, tall, shown.picture, phase))
-
-        return picture_answer(request, tag, draw)
+        return key_picture(request, face, size, height or size, shown.picture, phase)
 
     @routes.get("/deck/{serial}/strip.png")
     def deck_strip_picture(
@@ -4425,18 +4431,19 @@ def create_app(
     ) -> Response:
         """The touch strip of + and + XL (SD33, SD83): a segment per dial."""
         found, locked = deck_found(slot, session)
-        view = deck_words(request, deck_shown(found, serial, locked).view)
+        view = deck_shown(found, serial, locked).view
+        english = in_english(request)
         dials = view.settings.grid.dials
-        parts = view.strip
+        parts, said = deck_english.strip(view) if english else (view.strip, view.said)
         tag = deck_render.etag(
             "strip",
             [p.model_dump() for p in parts],
-            view.said,
+            said,
             view.contact,
             dials,
             width,
             height,
-            in_english(request),
+            english,
         )
 
         def draw() -> bytes:
@@ -4445,9 +4452,9 @@ def create_app(
                 dials,
                 width,
                 height,
-                said=view.said,
+                said=said,
                 contact=view.contact,
-                english=in_english(request),
+                english=english,
             )
             return deck_render.png(image)
 
@@ -4464,14 +4471,14 @@ def create_app(
     ) -> Response:
         """Neo's info line (SD34, SD82): the clock and the page, and the latest no."""
         found, locked = deck_found(slot, session)
-        view = deck_words(request, deck_shown(found, serial, locked).view)
-        tag = deck_render.etag("info", view.info, view.contact, width, height, in_english(request))
+        view = deck_shown(found, serial, locked).view
+        english = in_english(request)
+        info = deck_english.info(view) if english else view.info
+        tag = deck_render.etag("info", info, view.contact, width, height, english)
 
         def draw() -> bytes:
             return deck_render.png(
-                deck_render.info(
-                    view.info, width, height, contact=view.contact, english=in_english(request)
-                )
+                deck_render.info(info, width, height, contact=view.contact, english=english)
             )
 
         return picture_answer(request, tag, draw)

@@ -385,9 +385,15 @@ def test_the_pictures_in_english_for_an_english_page(client: TestClient) -> None
     assert (shown.keys[place].text, shown.keys[place].label) == ("O", "Place O")
     for i in (release, place):
         address = f"{D}/W1/key/{i}.png?size=96"
-        one, other = client.get(address), client.get(address, headers=in_english)
+        one = client.get(address)
+        with patch.object(english, "face", wraps=english.face) as translated:
+            other = client.get(address, headers=in_english)
+            assert translated.call_count <= 1, "one picture must not translate all 32 keys"
         assert HEADER in one.headers["vary"] and HEADER in other.headers["vary"]
         assert one.headers["etag"] != other.headers["etag"]
+        assert other.headers["etag"] == render.key_etag(shown.keys[i], 96, 96, 0)
+        again = client.get(address, headers={**in_english, "If-None-Match": other.headers["etag"]})
+        assert again.status_code == 304 and not again.content
     lost, gone = (
         client.get(f"{D}/ingen-kontakt.png?size=96", headers=headers).content
         for headers in ({}, in_english)
@@ -424,6 +430,10 @@ def test_the_strip_and_the_info_line_as_pictures(client: TestClient) -> None:
     client.post(D + "/N1", json={"model": "neo"})
     info = client.get(D + "/N1/info.png", params={"width": 248, "height": 58})
     assert Image.open(io.BytesIO(info.content)).size == (248, 58)
+    with patch.object(english, "face", wraps=english.face) as translated:
+        for path in ("/P1/strip.png", "/N1/info.png"):
+            assert client.get(D + path, headers={HEADER: "en"}).status_code == 200
+        translated.assert_not_called()
 
 
 def test_the_locked_tkl_draws_only_the_clock(client: TestClient) -> None:
