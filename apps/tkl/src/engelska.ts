@@ -1604,7 +1604,6 @@ export const en = {
   " · en väg i magasinet": " · one route in store",
   " · den som fjärrstyr kopplar in och ur": " · the one who controls remotely switches it on and off",
   Stationsraden: "The station row",
-  "G för genomgångstrafik kommer senare": "G for through traffic comes later",
   "{code} begärd: väntar på svar": "{code} requested: waiting for an answer",
   "Begär det lokala området {code} av den som fjärrstyr": "Request the local area {code} from the one who controls remotely",
   begärd: "requested",
