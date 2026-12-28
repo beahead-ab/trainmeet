@@ -886,7 +886,8 @@ def _yard_row(b: Builder, y: _Yard, fixed: dict[int, TklDeckKey]) -> None:
 
 def _yard_drawn(b: Builder, y: _Yard, fixed: dict[int, TklDeckKey]) -> None:
     """XL and + XL (SD87): the yard drawn. The routes out in two columns, the left end's far
-    left and the right end's far right; next to them each track's switch street from that end,
+    left and the right end's far right, and one that belongs to no end in the middle when the
+    columns are full; next to them each track's switch street from that end,
     a track per row; the load tracks and the depot under them or towards the middle; and in the
     middle the train key, Lämna, Grindar, Tuta, Fika and Kör (RANG-04)."""
     f = b.frame
@@ -907,8 +908,10 @@ def _yard_drawn(b: Builder, y: _Yard, fixed: dict[int, TklDeckKey]) -> None:
     for t in paired:
         left_keys.append(_request(t, PartSide.LEFT))
         right_keys.append(_request(t, PartSide.RIGHT))
+    loose: list[TklDeckKey] = []
     for t in both:
-        (left_keys if len(left_keys) <= len(right_keys) else right_keys).append(_request(t))
+        shorter = left_keys if len(left_keys) <= len(right_keys) else right_keys
+        (shorter if len(shorter) < height else loose).append(_request(t))
     _fill(column(0), keys, left_keys)
     _fill(column(width - 1), keys, right_keys)
     left_streets: list[TklDeckKey] = []
@@ -929,11 +932,13 @@ def _yard_drawn(b: Builder, y: _Yard, fixed: dict[int, TklDeckKey]) -> None:
     inside = [rows[r][c] for r in range(height) for c in middle]
     tools = [_role_key(r) for r in y.tools]
     extras = [_role_key(r) for r in y.extras]
-    for listed in (tools, extras):
+    for listed in (loose, tools, extras):
         _fill(inside, keys, listed)
         _fill(f.area, keys, listed)
     _yard_page(b, PAGE_ONE, keys, fixed)
-    _overflow(b, left_keys + right_keys + left_streets + right_streets + left_stubs + tools, fixed)
+    _overflow(
+        b, left_keys + right_keys + loose + left_streets + right_streets + left_stubs + tools, fixed
+    )
 
 
 def _yard_small(b: Builder, y: _Yard, fixed: dict[int, TklDeckKey], with_end: bool) -> None:
