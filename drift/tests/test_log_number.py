@@ -1,18 +1,16 @@
 """Station and train filters for an older plan with reused ids (#524)."""
 
 from datetime import UTC, datetime
-from importlib.resources import files
 
 from contracts import drift as events
-from contracts.meet import MeetPackage
 from drift.engine import Drift
 from drift.store import PreviewStore
+from drift.tests.provbanan import provbanan
 
 
 def test_recorded_leg_takes_precedence_over_current_call_and_train() -> None:
     now = datetime(2026, 12, 13, tzinfo=UTC)
-    raw = files("contracts").joinpath("examples/provbanan.meet.json").read_bytes()
-    drift = Drift(MeetPackage.model_validate_json(raw), [], now=now)
+    drift = Drift(provbanan(), [], now=now)
     drift.start(now)
     leg = events.LogLeg(
         from_place="old",
@@ -54,8 +52,7 @@ def test_recorded_leg_takes_precedence_over_current_call_and_train() -> None:
 
 def test_a_recorded_change_still_has_its_number_after_the_plan_changes() -> None:
     now = datetime(2026, 12, 14, tzinfo=UTC)
-    raw = files("contracts").joinpath("examples/provbanan.meet.json").read_bytes()
-    drift = Drift(MeetPackage.model_validate_json(raw), [], now=now)
+    drift = Drift(provbanan(), [], now=now)
     drift.start(now)
     row = events.DriftEvent(
         seq=4,

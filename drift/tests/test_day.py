@@ -11,9 +11,6 @@ the first train leaves Norrby 06:00, so the day changes at 05:00.
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
-from importlib.resources import files
-from typing import Any
-from uuid import uuid4
 
 import pytest
 
@@ -26,6 +23,7 @@ from core.changes import apply
 from drift.automatik import Automatik
 from drift.engine import Drift, Refused, model_time, next_weekday, parse_time
 from drift.now import now as nu
+from drift.tests.provbanan import provbanan, send
 
 START = datetime(2026, 11, 16, 9, 0, tzinfo=UTC)
 Action = station.Action
@@ -43,8 +41,7 @@ def at(seconds: float) -> datetime:
 
 def package(daily: set[str] | None = None) -> MeetPackage:
     """Provbanan with the trains running every day: all of them, or those named."""
-    raw = files("contracts").joinpath("examples/provbanan.meet.json").read_bytes()
-    plain = MeetPackage.model_validate_json(raw)
+    plain = provbanan()
     trains = [
         train.model_copy(update={"days": list(Weekday)})
         if daily is None or train.id in daily
@@ -64,20 +61,6 @@ def started(pkg: MeetPackage | None = None) -> Drift:
 def real(model: float) -> float:
     """Real seconds from the start until the 4× clock shows the model seconds (06:00 + …)."""
     return (model - parse_time("06:00")) / 4
-
-
-def send(drift: Drift, place: str, action: station.Action, when: datetime, **payload: Any) -> None:
-    drift.command(
-        station.Command(
-            message_id=uuid4().hex,
-            client_id=f"tkl-{place}",
-            place=place,
-            context=drift.context,
-            action=action,
-            payload=payload,
-        ),
-        when,
-    )
 
 
 def run_101(drift: Drift, when: datetime) -> None:

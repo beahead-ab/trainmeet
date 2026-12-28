@@ -5,24 +5,22 @@ from __future__ import annotations
 
 import json
 import logging
-from importlib.resources import files
 from pathlib import Path
 
 import pytest
 
 from contracts import drift as events
 from contracts import station
-from contracts.meet import MeetPackage
 from drift.copy import FOLDER, EventCopy
 from drift.engine import Refused
 from drift.store import PreviewStore, epoch_of
+from drift.tests.provbanan import provbanan
 
 
 def store_with(tmp_path: Path, usb: Path) -> PreviewStore:
-    raw = files("contracts").joinpath("examples/provbanan.meet.json").read_bytes()
     return PreviewStore(
         tmp_path / "run.sqlite3",
-        MeetPackage.model_validate_json(raw),
+        provbanan(),
         automation=False,
         copy=EventCopy(usb, "provbanan-v1"),
     )

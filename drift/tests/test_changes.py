@@ -5,7 +5,6 @@ is in, unless Trafikledningen forces it through. Släpp takes it away again."""
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
-from importlib.resources import files
 from typing import Any
 from uuid import uuid4
 
@@ -13,10 +12,11 @@ import pytest
 
 from contracts import drift as events
 from contracts import station
-from contracts.meet import ClearanceMode, MeetPackage
+from contracts.meet import ClearanceMode
 from contracts.reasons import Reason
 from drift.engine import Drift, Refused
 from drift.now import now as nu
+from drift.tests.provbanan import provbanan, send
 
 START = datetime(2026, 11, 16, 9, 0, tzinfo=UTC)
 Action = station.Action
@@ -29,8 +29,7 @@ def at(seconds: float) -> datetime:
 
 @pytest.fixture
 def drift() -> Drift:
-    raw = files("contracts").joinpath("examples/provbanan.meet.json").read_bytes()
-    engine = Drift(MeetPackage.model_validate_json(raw), [], now=START)
+    engine = Drift(provbanan(), [], now=START)
     engine.start(START)
     return engine
 
@@ -39,20 +38,6 @@ def change(drift: Drift, made: Any, when: datetime, *, force: bool = False, name
     change_id = name or f"c{uuid4().hex[:6]}"
     drift.make_change(events.MakeChange(change=made, force=force), when, change_id)
     return change_id
-
-
-def send(drift: Drift, place: str, action: station.Action, when: datetime, **payload: Any) -> None:
-    drift.command(
-        station.Command(
-            message_id=uuid4().hex,
-            client_id=f"tkl-{place}",
-            place=place,
-            context=drift.context,
-            action=action,
-            payload=payload,
-        ),
-        when,
-    )
 
 
 def request_101(drift: Drift, when: datetime) -> None:

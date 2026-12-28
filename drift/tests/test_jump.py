@@ -12,9 +12,7 @@ Provbanan: 101 Norrby 06:00 → Åsen 06:08/06:10 → Mellanå 06:19/06:21 → S
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
-from importlib.resources import files
 from typing import Any
-from uuid import uuid4
 
 import pytest
 
@@ -26,6 +24,7 @@ from drift.automatik import Automatik
 from drift.engine import Drift, Refused, model_time
 from drift.now import now as nu
 from drift.snapshot import snapshot
+from drift.tests.provbanan import provbanan, send
 
 START = datetime(2026, 11, 16, 9, 0, tzinfo=UTC)
 Action = station.Action
@@ -42,8 +41,7 @@ def at(seconds: float) -> datetime:
 
 
 def package(**changes: Any) -> MeetPackage:
-    raw = files("contracts").joinpath("examples/provbanan.meet.json").read_bytes()
-    return MeetPackage.model_validate_json(raw).model_copy(update=changes)
+    return provbanan().model_copy(update=changes)
 
 
 @pytest.fixture
@@ -59,20 +57,6 @@ def jump(drift: Drift, time: str, when: datetime, **more: Any) -> None:
 
 def undo(drift: Drift, when: datetime, seq: int | None = None) -> None:
     drift.control_clock(events.ClockControl(action=Clock.UNDO_JUMP, jump=seq), when)
-
-
-def send(drift: Drift, place: str, action: station.Action, when: datetime, **payload: Any) -> None:
-    drift.command(
-        station.Command(
-            message_id=uuid4().hex,
-            client_id=f"tkl-{place}",
-            place=place,
-            context=drift.context,
-            action=action,
-            payload=payload,
-        ),
-        when,
-    )
 
 
 def run_101(drift: Drift, when: datetime) -> str:

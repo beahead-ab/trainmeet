@@ -12,7 +12,8 @@ from core.changes import apply
 from drift import drivers
 from drift.automatik import Automatik
 from drift.engine import Drift, Refused
-from drift.tests.test_day import Action, at, package, run_101, send, started
+from drift.tests.provbanan import send
+from drift.tests.test_day import Action, at, package, run_101, started
 
 
 def refused(drift: Drift) -> None:

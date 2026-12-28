@@ -5,16 +5,15 @@ phone list. It is a setting of the meet, so a time jump or Ångra leaves it as i
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
-from importlib.resources import files
 
 import pytest
 
 from contracts import drift as events
-from contracts.meet import MeetPackage
 from contracts.reasons import Reason
 from drift.engine import Drift, Refused
 from drift.now import now as nu
 from drift.snapshot import snapshot
+from drift.tests.provbanan import provbanan
 
 START = datetime(2026, 11, 16, 9, 0, tzinfo=UTC)
 
@@ -25,8 +24,7 @@ def at(seconds: float) -> datetime:
 
 @pytest.fixture
 def drift() -> Drift:
-    raw = files("contracts").joinpath("examples/provbanan.meet.json").read_bytes()
-    engine = Drift(MeetPackage.model_validate_json(raw), [], now=START)
+    engine = Drift(provbanan(), [], now=START)
     engine.start(START)
     return engine
 

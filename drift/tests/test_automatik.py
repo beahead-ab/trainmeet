@@ -10,7 +10,6 @@ seconds. Real time is a fake monotonic clock and a wall clock that move together
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
-from importlib.resources import files
 from typing import Any
 from uuid import uuid4
 
@@ -24,14 +23,10 @@ from drift.automatik import Automatik, plan
 from drift.engine import AUTOMATION, Drift, Refused, model_time, parse_time
 from drift.now import now
 from drift.snapshot import snapshot
+from drift.tests.provbanan import provbanan
 
 START = datetime(2026, 11, 6, 12, 0, tzinfo=UTC)
 Action = station.Action
-
-
-def provbanan() -> MeetPackage:
-    raw = files("contracts").joinpath("examples/provbanan.meet.json").read_bytes()
-    return MeetPackage.model_validate_json(raw)
 
 
 class World:

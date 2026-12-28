@@ -3,23 +3,20 @@
 import json
 import sqlite3
 from datetime import UTC, datetime, timedelta
-from importlib.resources import files
 from pathlib import Path
 
 import pytest
 
 from contracts import drift, station
-from contracts.meet import MeetPackage
 from drift.store import PreviewStore
+from drift.tests.provbanan import provbanan
 
 
 @pytest.mark.parametrize("speed", [1, 4])
 def test_old_and_new_log_entries_survive_a_restart(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, speed: int
 ) -> None:
-    package = MeetPackage.model_validate_json(
-        files("contracts").joinpath("examples/provbanan.meet.json").read_bytes()
-    )
+    package = provbanan()
     clock = datetime(2026, 12, 13, tzinfo=UTC)
     monkeypatch.setattr("drift.store.now_utc", lambda: clock)
     path = tmp_path / "run.db"

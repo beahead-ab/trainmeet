@@ -14,7 +14,6 @@ import hashlib
 import sqlite3
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
-from importlib.resources import files
 from pathlib import Path
 from uuid import uuid4
 
@@ -29,6 +28,7 @@ from drift import drivers
 from drift.engine import Caller, Drift, Refused
 from drift.now import now as nu
 from drift.store import PreviewStore, UnknownDriver
+from drift.tests.provbanan import provbanan, send
 
 START = datetime(2026, 11, 18, 9, 0, tzinfo=UTC)
 D1 = events.ServiceRef(kind=events.ServiceKind.DUTY, id="d1")
@@ -41,11 +41,6 @@ def at(seconds: float) -> datetime:
     return START + timedelta(seconds=seconds)
 
 
-def provbanan() -> MeetPackage:
-    raw = files("contracts").joinpath("examples/provbanan.meet.json").read_bytes()
-    return MeetPackage.model_validate_json(raw)
-
-
 def started(package: MeetPackage | None = None) -> Drift:
     engine = Drift(package or provbanan(), [], now=START)
     engine.start(START)
@@ -55,22 +50,6 @@ def started(package: MeetPackage | None = None) -> Drift:
 @pytest.fixture
 def drift() -> Drift:
     return started()
-
-
-def send(
-    drift: Drift, place: str, action: station.Action, now: datetime, **payload: object
-) -> None:
-    drift.command(
-        station.Command(
-            message_id=uuid4().hex,
-            client_id=f"tkl-{place}",
-            place=place,
-            context=drift.context,
-            action=action,
-            payload=payload,
-        ),
-        now,
-    )
 
 
 def out_on_the_line(drift: Drift, now: datetime, train: str = "t101") -> None:

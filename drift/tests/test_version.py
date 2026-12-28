@@ -9,9 +9,7 @@ Version 2 of Provbanan here: 103 runs ten minutes later, 101 has a note, and the
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
-from importlib.resources import files
 from typing import Any
-from uuid import uuid4
 
 import pytest
 
@@ -22,6 +20,8 @@ from contracts.reasons import Reason
 from core.changes import apply
 from drift.engine import Drift, Refused
 from drift.now import now as nu
+from drift.tests.provbanan import provbanan as first
+from drift.tests.provbanan import send
 from drift.tests.test_day import last
 
 START = datetime(2026, 11, 16, 9, 0, tzinfo=UTC)
@@ -32,11 +32,6 @@ EXTRA = events.ExtraTrain(number="9101", copy_of="t101", departure="10:00")
 
 def at(seconds: float) -> datetime:
     return START + timedelta(seconds=seconds)
-
-
-def first() -> MeetPackage:
-    raw = files("contracts").joinpath("examples/provbanan.meet.json").read_bytes()
-    return MeetPackage.model_validate_json(raw)
 
 
 def corrected() -> MeetPackage:
@@ -59,20 +54,6 @@ def drift() -> Drift:
     engine = Drift(VERSIONS[1], [], now=START, packages=VERSIONS.__getitem__)
     engine.start(START)
     return engine
-
-
-def send(drift: Drift, place: str, action: station.Action, when: datetime, **payload: Any) -> None:
-    drift.command(
-        station.Command(
-            message_id=uuid4().hex,
-            client_id=f"tkl-{place}",
-            place=place,
-            context=drift.context,
-            action=action,
-            payload=payload,
-        ),
-        when,
-    )
 
 
 def request(drift: Drift, train: str, place: str, section: str, when: datetime) -> str:

@@ -5,7 +5,6 @@ runs (DRIFT-44). The old Server had no reminder; the decision is the spec."""
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
-from importlib.resources import files
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -14,11 +13,11 @@ import pytest
 
 from contracts import drift as events
 from contracts import station
-from contracts.meet import MeetPackage
 from drift.engine import Drift
 from drift.notices import notices
 from drift.now import now as nu
 from drift.snapshot import snapshot
+from drift.tests.provbanan import provbanan
 
 START = datetime(2026, 11, 16, 9, 0, tzinfo=UTC)
 Action = station.Action
@@ -30,8 +29,7 @@ def at(seconds: float) -> datetime:
 
 @pytest.fixture
 def drift() -> Drift:
-    raw = files("contracts").joinpath("examples/provbanan.meet.json").read_bytes()
-    engine = Drift(MeetPackage.model_validate_json(raw), [], now=START)
+    engine = Drift(provbanan(), [], now=START)
     engine.start(START)
     engine.control_clock(events.ClockControl(action=events.ClockAction.START), START)
     return engine
@@ -259,10 +257,7 @@ def test_the_hubs_tick_reminds_also_with_the_automation_off(
     """The store's round every second sends the reminders, whether the automation is on or not."""
     from drift import store as stores
 
-    raw = files("contracts").joinpath("examples/provbanan.meet.json").read_bytes()
-    store = stores.PreviewStore(
-        tmp_path / "run.sqlite3", MeetPackage.model_validate_json(raw), automation=False
-    )
+    store = stores.PreviewStore(tmp_path / "run.sqlite3", provbanan(), automation=False)
     clock = {"now": START}
     monkeypatch.setattr(stores, "now_utc", lambda: clock["now"])
     run = store.start()

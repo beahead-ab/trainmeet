@@ -12,7 +12,6 @@ Provbanan: Norrby – Åsen single track, Åsen – Mellanå double track, Mella
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from importlib.resources import files
 from typing import Any
 from uuid import uuid4
 
@@ -20,12 +19,12 @@ import pytest
 
 from contracts import drift as events
 from contracts import station
-from contracts.meet import MeetPackage
 from contracts.reasons import Reason
 from drift.automatik import OCCUPIED
 from drift.engine import Drift, Outcome, Refused
 from drift.now import now
 from drift.snapshot import snapshot
+from drift.tests.provbanan import provbanan
 from drift.tests.test_automatik import World
 
 NOW = datetime(2026, 11, 6, 12, 0, tzinfo=UTC)
@@ -36,8 +35,7 @@ SINGLE = "s-nby-asn"
 
 @pytest.fixture
 def drift() -> Drift:
-    raw = files("contracts").joinpath("examples/provbanan.meet.json").read_bytes()
-    engine = Drift(MeetPackage.model_validate_json(raw), [], now=NOW)
+    engine = Drift(provbanan(), [], now=NOW)
     engine.start(NOW)
     return engine
 

@@ -1,25 +1,22 @@
 """Incremental log reads (#526) must not hold the writer or depend on wall time."""
 
 from datetime import datetime, timedelta
-from importlib.resources import files
 from pathlib import Path
 
 import pytest
 
 from contracts import drift as events
 from contracts import station
-from contracts.meet import MeetPackage
 from drift.engine import Drift
 from drift.store import PreviewStore
+from drift.tests.provbanan import provbanan
 from drift.tests.test_reminders import request
 from drift.tests.test_tracks import send
 
 
 @pytest.fixture
 def store(tmp_path: Path) -> PreviewStore:
-    pkg = MeetPackage.model_validate_json(
-        files("contracts").joinpath("examples/provbanan.meet.json").read_bytes()
-    )
+    pkg = provbanan()
     return PreviewStore(tmp_path / "run.db", pkg)
 
 

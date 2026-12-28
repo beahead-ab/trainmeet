@@ -2,24 +2,18 @@
 
 import sqlite3
 from datetime import UTC, datetime
-from importlib.resources import files
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from contracts import drift, station
-from contracts.meet import MeetPackage
 from contracts.station import Action
 from drift.engine import Drift
 from drift.store import PreviewStore
+from drift.tests.provbanan import provbanan as package
 
 NOW = datetime(2026, 12, 25, tzinfo=UTC)
-
-
-def package() -> MeetPackage:
-    raw = files("contracts").joinpath("examples/provbanan.meet.json").read_bytes()
-    return MeetPackage.model_validate_json(raw)
 
 
 def command(

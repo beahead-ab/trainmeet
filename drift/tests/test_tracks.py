@@ -8,24 +8,22 @@ straight to Drift with station commands, the way any client sends them.
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from importlib.resources import files
 from uuid import uuid4
 
 import pytest
 
 from contracts import station
-from contracts.meet import MeetPackage
 from contracts.reasons import Reason
 from drift.engine import Drift, Refused
 from drift.store import PreviewStore
+from drift.tests.provbanan import provbanan
 
 NOW = datetime(2026, 11, 6, 12, 0, tzinfo=UTC)
 
 
 @pytest.fixture
 def drift() -> Drift:
-    raw = files("contracts").joinpath("examples/provbanan.meet.json").read_bytes()
-    engine = Drift(MeetPackage.model_validate_json(raw), [], now=NOW)
+    engine = Drift(provbanan(), [], now=NOW)
     engine.start(NOW)
     return engine
 

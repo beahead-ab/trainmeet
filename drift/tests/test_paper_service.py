@@ -11,9 +11,7 @@ The clock goes 4× from 06:00; real time and model time are 1:4 once it runs.
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
-from importlib.resources import files
 from pathlib import Path
-from uuid import uuid4
 
 import pytest
 
@@ -29,6 +27,7 @@ from drift.engine import Drift, Refused
 from drift.now import now as nu
 from drift.snapshot import snapshot
 from drift.store import PreviewStore
+from drift.tests.provbanan import provbanan, send
 
 START = datetime(2026, 11, 18, 9, 0, tzinfo=UTC)
 D3 = events.ServiceRef(kind=events.ServiceKind.DUTY, id="d3")
@@ -39,11 +38,6 @@ Row = events.PaperRow
 
 def at(seconds: float) -> datetime:
     return START + timedelta(seconds=seconds)
-
-
-def provbanan() -> MeetPackage:
-    raw = files("contracts").joinpath("examples/provbanan.meet.json").read_bytes()
-    return MeetPackage.model_validate_json(raw)
 
 
 def started(package: MeetPackage | None = None) -> Drift:
@@ -124,22 +118,6 @@ def read(
 
 def everywhere(drift: Drift, now: datetime) -> list[station.Snapshot]:
     return [snapshot(drift, place, now) for place in ("nby", "asn", "mla", "sjv")]
-
-
-def send(
-    drift: Drift, place: str, action: station.Action, now: datetime, **payload: object
-) -> None:
-    drift.command(
-        station.Command(
-            message_id=uuid4().hex,
-            client_id=f"tkl-{place}",
-            place=place,
-            context=drift.context,
-            action=action,
-            payload=payload,
-        ),
-        now,
-    )
 
 
 # --- The driver runs after the paper (LOK-29) ------------------------------------------------
