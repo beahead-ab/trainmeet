@@ -38,11 +38,11 @@ from typing import Any, Final, Literal, Protocol
 
 from PIL import Image
 
-from contracts.tkl import DeckModelId, TklDeckFace
+from contracts.tkl import DeckModelId, TklDeckDialAsk, TklDeckFace, TklDeckPress, TklDeckTouch
 from tkl.deck import look, render
 from tkl.deck.logic import Holds
 from tkl.deck.models import model_of
-from tkl.deck.service import Shown
+from tkl.deck.service import DeckInput, Shown
 
 LOGGER = logging.getLogger("tkl.deck.usb")
 M = DeckModelId
@@ -126,10 +126,7 @@ class Desk(Protocol):
     opening, logic and view as the API's (tkl/app.py)."""
 
     def open(self, serial: str, model: DeckModelId) -> Shown: ...
-    def view(self, serial: str) -> Shown: ...
-    def press(self, serial: str, key: int, hold: bool) -> Shown: ...
-    def dial(self, serial: str, dial: int, turn: int, press: bool) -> Shown: ...
-    def touch(self, serial: str, point: Literal[-1, 1]) -> Shown: ...
+    def view(self, serial: str, ask: DeckInput | None = None) -> Shown: ...
     def revision(self, serial: str) -> int: ...
     def gone(self, serial: str) -> None: ...
 
@@ -474,6 +471,9 @@ class Driver:
 
         def on_key(_: object, key: int, down: bool) -> None:
             nonlocal first, since
+            # Only the deck's own keys and touch points may act or wake it.
+            if not 0 <= key < plugged.keys + plugged.touch_keys:
+                return
             at = self.clock()
             if first is not None:
                 if not down or (first and at - since > SAME_REPORT):
@@ -488,6 +488,8 @@ class Driver:
             inputs.put(Input("down" if down else "up", int(key), at=at))
 
         def on_dial(_: object, dial: int, event: object, value: object) -> None:
+            if not 0 <= dial < plugged.dials:
+                return
             name = getattr(event, "name", str(event))
             if name == "TURN":
                 inputs.put(Input("turn", int(dial), int(value)))  # type: ignore[call-overload]
@@ -565,7 +567,7 @@ class Driver:
 
     def _held(self, plugged: Plugged, key: int) -> bool:
         """A key held for the hold time, while it is still down: a hold (SD29)."""
-        return self._act(plugged, lambda: self.desk.press(plugged.serial, key, True))
+        return self._act(plugged, TklDeckPress(key=key, hold=True))
 
     def _sleep(self, plugged: Plugged, now: float) -> None:
         """Släckning (SD46): dark after the owner's minutes without a press."""
@@ -587,7 +589,6 @@ class Driver:
         plugged.brightness = percent
 
     def _input(self, plugged: Plugged, done: Input, now: float) -> bool:
-        serial = plugged.serial
         plugged.active_at = now
         if plugged.asleep:
             # The first press only wakes the deck: nothing is done in the dark.
@@ -606,7 +607,7 @@ class Driver:
             # Neo's touch points come after the keys: the pages back and forth (SD82).
             if done.kind == "down":
                 side: Literal[-1, 1] = -1 if done.index == plugged.keys else 1
-                return self._act(plugged, lambda: self.desk.touch(serial, side))
+                return self._act(plugged, TklDeckTouch(point=side))
             return False
         if done.kind == "down":
             plugged.holds.pressed(done.index, done.at or now)
@@ -615,29 +616,29 @@ class Driver:
             what = plugged.holds.released(done.index, done.at or now)
             if what is None:
                 return False
-            return self._act(plugged, lambda: self.desk.press(serial, done.index, what == "hold"))
+            return self._act(plugged, TklDeckPress(key=done.index, hold=what == "hold"))
         if done.kind == "turn":
             turn = max(-20, min(20, done.value))
-            return self._act(plugged, lambda: self.desk.dial(serial, done.index, turn, False))
+            return self._act(plugged, TklDeckDialAsk(dial=done.index, turn=turn))
         if done.kind == "push":
-            return self._act(plugged, lambda: self.desk.dial(serial, done.index, 0, True))
+            return self._act(plugged, TklDeckDialAsk(dial=done.index, press=True))
         if done.kind == "tap" and plugged.strip_form is not None and plugged.dials:
             width = int(plugged.strip_form["size"][0]) or 1
             dial = max(0, min(plugged.dials - 1, done.index * plugged.dials // width))
-            return self._act(plugged, lambda: self.desk.dial(serial, dial, 0, True))
+            return self._act(plugged, TklDeckDialAsk(dial=dial, press=True))
         if done.kind == "swipe":
             way: Literal[-1, 1] = 1 if done.value > 0 else -1
-            return self._act(plugged, lambda: self.desk.touch(serial, way))
+            return self._act(plugged, TklDeckTouch(point=way))
         return False
 
-    def _act(self, plugged: Plugged, act: Callable[[], Shown]) -> bool:
+    def _act(self, plugged: Plugged, ask: DeckInput) -> bool:
         """Something done on the deck, through the deck service; its answer is shown."""
         if not plugged.opened:
             self._read(plugged, self.clock())
             if not plugged.opened:
                 return True
         try:
-            self._shown(plugged, act(), self.clock())
+            self._shown(plugged, self.desk.view(plugged.serial, ask), self.clock())
         except Exception:
             self._lost(plugged, self.clock())
         return True

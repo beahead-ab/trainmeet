@@ -42,7 +42,7 @@ from tkl.stallverk import plant_of
 from tkl.standard import outside_of
 from tkl.studio import fjarr
 from tkl.tests.test_app import API, set_up, tkl
-from tkl.tests.test_app_fjarr import NAMES, NEXT
+from tkl.tests.test_app_fjarr import FAR, NAMES, NEXT
 from tkl.tests.test_app_fjarr import PretendHub as RemoteHub
 from tkl.tests.test_app_fjarr import remote as remote_tkl
 from tkl.tests.test_app_stallverk import with_model
@@ -305,6 +305,20 @@ def test_the_role_is_chosen_in_studio_deck(client: TestClient) -> None:
     on_screen = client.post(API + "/deck/fjarr-1", json={"model": "xl", "role": DECK_REMOTE_ROLE})
     assert on_screen.status_code == 200, on_screen.text
     assert TklDeckView.model_validate(on_screen.json()).mode == DeckMode.REMOTE
+
+
+def test_a_remote_dial_and_touch_turn_pages_without_sending_commands(
+    remote_tkl: tuple[TestClient, RemoteHub],
+) -> None:
+    client, hub = remote_tkl
+    hub.controls = [NEXT, FAR]
+    url = API + "/deck/fjarr-1"
+    first = TklDeckView.model_validate(client.post(url, json={"model": "plus"}).json())
+    turned = client.post(url + "/dial", json={"dial": 0, "turn": 1})
+    assert TklDeckView.model_validate(turned.json()).page != first.page
+    back = client.post(url + "/touch", json={"point": -1})
+    assert TklDeckView.model_validate(back.json()).page == first.page
+    assert not hub.commands
 
 
 def test_the_remote_interlockings_deck_on_the_screen(

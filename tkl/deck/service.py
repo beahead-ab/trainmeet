@@ -32,11 +32,14 @@ from contracts.tkl import (
     Panel,
     RouteKind,
     TklDeckCount,
+    TklDeckDialAsk,
     TklDeckFavourites,
     TklDeckOpen,
+    TklDeckPress,
     TklDeckProfile,
     TklDeckRoute,
     TklDeckSettings,
+    TklDeckTouch,
     TklDeckView,
 )
 from tkl.deck import logic
@@ -47,6 +50,9 @@ from tkl.deck.trains import Daily, daily
 from tkl.stallverk import Plant
 from tkl.standard import RouteKind as EngineKind
 from tkl.store import TklStore
+
+DeckInput = TklDeckPress | TklDeckDialAsk | TklDeckTouch
+"""One action on a deck, whether TKL or the browser is driving it."""
 
 COUNTS: Final = "counts"
 PINNED: Final = "pinned"

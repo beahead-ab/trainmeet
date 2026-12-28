@@ -517,6 +517,23 @@ def test_dials_strip_and_touch_points(rig: Rig) -> None:
     assert rig.view("NEO001").revision > before, "the touch point reached the deck (SD82)"
 
 
+def test_an_unknown_input_does_not_turn_the_page_or_break_contact(rig: Rig) -> None:
+    deck = plus()
+    rig.plugged.append(deck)
+    rig.step()
+    before = rig.view(deck.serial)
+    rig.press(deck, deck.keys)  # Only Neo has touch points after its keys.
+    rig.press(deck, -1)
+    deck.turn(8, 1)
+    rig.step()
+    assert rig.driver.decks[deck.id()].contact
+    after = rig.view(deck.serial)
+    assert (after.page, after.revision) == (before.page, before.revision)
+    deck.turn(0, 1)
+    rig.step()
+    assert rig.view(deck.serial).strip[0] != before.strip[0]
+
+
 def test_a_deck_unplugged_and_plugged_in_again(rig: Rig) -> None:
     """Unplugged, the deck is closed cleanly and the API no longer says it is on USB; plugged
     in again it is opened and drawn afresh. A deck that stops answering is let go too."""

@@ -300,7 +300,7 @@ from contextlib import asynccontextmanager, nullcontext
 from datetime import UTC, datetime
 from pathlib import Path
 from secrets import token_urlsafe
-from typing import Annotated, Any, Literal, NoReturn
+from typing import Annotated, Any, NoReturn
 from urllib.parse import urlsplit
 from uuid import UUID
 
@@ -462,7 +462,7 @@ from tkl.deck.models import MODELS as DECK_MODELS
 from tkl.deck.models import name_of as deck_name
 from tkl.deck.profile import build as deck_profile
 from tkl.deck.profile import geography_of
-from tkl.deck.service import Shown
+from tkl.deck.service import DeckInput, Shown
 from tkl.hub_client import TIMEOUT, HubClient, HubError, Unreachable, browse, find_hubs
 from tkl.id_login import TklIdLogin, TklIdSettings
 from tkl.loconet import service as loconet
@@ -3853,8 +3853,6 @@ def create_app(
         }
         return deck_render.picture(panel, state, busy)
 
-    Act = Callable[[deck_logic.Deck, deck_logic.Selection, deck_logic.World], None]
-
     def part_given(found: str, part: str) -> str:
         """A deck's role must be a part of the station's model (#87 del d)."""
         model = store.station_model(found)
@@ -3866,7 +3864,6 @@ def create_app(
 
     # --- Fjärr (#36 del d, SD37): the fjärrtågklarerare's deck, from the remote catalogues ----
 
-    RemoteAct = Callable[[deck_logic.Deck, deck_remote.RemoteWorld], None]
     remote_pictures: dict[str, tuple[float, TklFjarr | None]] = {}
     remote_shown: dict[str, str] = {}
     """What the fjärrtågklarerare's deck shows of the picture, in short, for its revision."""
@@ -3947,7 +3944,7 @@ def create_app(
             return remote_send(self.found, place, action, payload)
 
     def remote_deck_view(
-        found: str, serial: str, locked: bool, settings: TklDeckSettings, act: RemoteAct | None
+        found: str, serial: str, locked: bool, settings: TklDeckSettings, ask: DeckInput | None
     ) -> Shown:
         """The fjärrtågklarerare's deck now: its profile from the stations TKL controls."""
         here = store.station_of(found)
@@ -3974,8 +3971,13 @@ def create_app(
             deck = room.deck(found, settings, profile_of(world), None, deck_remote.open_deck)
             if kept is not None and kept is not deck:
                 deck_remote.carry(kept, deck)
-            if act is not None and not locked:
-                act(deck, world)
+            if ask is not None and not locked:
+                if isinstance(ask, TklDeckPress):
+                    deck_remote.press(deck, world, RemoteDeckHands(found), ask.key, ask.hold)
+                elif isinstance(ask, TklDeckDialAsk):
+                    deck_remote.dial(deck, world, ask.turn)
+                else:
+                    deck_remote.touch(deck, world, ask.point)
                 seen = deck_signature(found, serial, deck.settings)
                 world = world_now(locked or store.station_locked(found))
                 # A station taken or given back changes the pages: the deck follows at once.
@@ -3988,13 +3990,7 @@ def create_app(
             room.keep(found, serial, shown)
             return shown
 
-    def deck_view(
-        found: str,
-        serial: str,
-        locked: bool,
-        act: Act | None = None,
-        remote_act: RemoteAct | None = None,
-    ) -> Shown:
+    def deck_view(found: str, serial: str, locked: bool, ask: DeckInput | None = None) -> Shown:
         settings = store.deck(found, serial)
         if settings is None:
             raise HTTPException(
@@ -4003,7 +3999,7 @@ def create_app(
         room.heard(found, serial)
         role = settings.role
         if remote_role(found, role):
-            return remote_deck_view(found, serial, locked, settings, remote_act)
+            return remote_deck_view(found, serial, locked, settings, ask)
         seen = deck_signature(found, serial, settings)
         world, panel = deck_world(found, locked, role)
         # The owner's profile of the deck's size (SD40), the default when the owner changed none;
@@ -4018,8 +4014,15 @@ def create_app(
         with room.lock:
             deck = room.deck(found, settings, profile, world)
             selection = room.selection(found, deck.settings.workplace)
-            if act is not None and not locked:
-                act(deck, selection, world)
+            if ask is not None and not locked:
+                if isinstance(ask, TklDeckPress):
+                    deck_logic.press(deck, selection, world, DeckHands(found), ask.key, ask.hold)
+                elif isinstance(ask, TklDeckDialAsk):
+                    deck_logic.dial(
+                        deck, selection, world, DeckHands(found), ask.dial, ask.turn, ask.press
+                    )
+                else:
+                    deck_logic.touch(deck, world, ask.point)
                 if deck.settings != settings:
                     store.save_deck(found, deck.settings)
                 seen = deck_signature(found, serial, deck.settings)
@@ -4066,43 +4069,6 @@ def create_app(
             return kept
         return deck_view(found, serial, locked)
 
-    def deck_press(found: str, serial: str, locked: bool, key: int, hold: bool) -> Shown:
-        hands = DeckHands(found)
-
-        def act(
-            deck: deck_logic.Deck, chosen: deck_logic.Selection, world: deck_logic.World
-        ) -> None:
-            deck_logic.press(deck, chosen, world, hands, key, hold)
-
-        def remote_act(deck: deck_logic.Deck, world: deck_remote.RemoteWorld) -> None:
-            deck_remote.press(deck, world, RemoteDeckHands(found), key, hold)
-
-        return deck_view(found, serial, locked, act, remote_act)
-
-    def deck_turn(found: str, serial: str, locked: bool, ask: TklDeckDialAsk) -> Shown:
-        hands = DeckHands(found)
-
-        def act(
-            deck: deck_logic.Deck, chosen: deck_logic.Selection, world: deck_logic.World
-        ) -> None:
-            deck_logic.dial(deck, chosen, world, hands, ask.dial, ask.turn, ask.press)
-
-        def remote_act(deck: deck_logic.Deck, world: deck_remote.RemoteWorld) -> None:
-            deck_remote.dial(deck, world, ask.turn)
-
-        return deck_view(found, serial, locked, act, remote_act)
-
-    def deck_touched(found: str, serial: str, locked: bool, point: Literal[-1, 1]) -> Shown:
-        def act(
-            deck: deck_logic.Deck, chosen: deck_logic.Selection, world: deck_logic.World
-        ) -> None:
-            deck_logic.touch(deck, world, point)
-
-        def remote_act(deck: deck_logic.Deck, world: deck_remote.RemoteWorld) -> None:
-            deck_remote.touch(deck, world, point)
-
-        return deck_view(found, serial, locked, act, remote_act)
-
     class UsbDesk:
         """The decks a local TKL owns, over USB (SD50) or through a Network Dock (SD57): the
         same deck service as the API's, for the station on this computer, without an HTTP
@@ -4121,22 +4087,9 @@ def create_app(
             found, _ = self.found()
             return deck_opened(found, serial, TklDeckOpen(model=model, connection=self.connection))
 
-        def view(self, serial: str) -> Shown:
+        def view(self, serial: str, ask: DeckInput | None = None) -> Shown:
             found, locked = self.found()
-            return deck_view(found, serial, locked)
-
-        def press(self, serial: str, key: int, hold: bool) -> Shown:
-            found, locked = self.found()
-            return deck_press(found, serial, locked, key, hold)
-
-        def dial(self, serial: str, dial: int, turn: int, press: bool) -> Shown:
-            found, locked = self.found()
-            ask = TklDeckDialAsk(dial=dial, turn=turn, press=press)
-            return deck_turn(found, serial, locked, ask)
-
-        def touch(self, serial: str, point: Literal[-1, 1]) -> Shown:
-            found, locked = self.found()
-            return deck_touched(found, serial, locked, point)
+            return deck_view(found, serial, locked, ask)
 
         def revision(self, serial: str) -> int:
             found, _ = self.found()
@@ -4476,6 +4429,21 @@ def create_app(
 
         return picture_answer(request, tag, draw)
 
+    def deck_action(
+        serial: str,
+        ask: DeckInput,
+        request: Request,
+        response: Response,
+        slot: SlotCookie,
+        session: SessionCookie,
+    ) -> Any:
+        same_site(request)
+        no_store(response)
+        found, locked = deck_found(slot, session)
+        return deck_words(request, deck_view(found, serial, locked, ask).view).model_dump(
+            mode="json"
+        )
+
     @routes.post("/deck/{serial}/press")
     def deck_press_route(
         serial: str,
@@ -4486,12 +4454,7 @@ def create_app(
         session: SessionCookie = None,
     ) -> Any:
         """A press or a hold (SD29)."""
-        same_site(request)
-        no_store(response)
-        found, locked = deck_found(slot, session)
-        return deck_words(
-            request, deck_press(found, serial, locked, ask.key, ask.hold).view
-        ).model_dump(mode="json")
+        return deck_action(serial, ask, request, response, slot, session)
 
     @routes.post("/deck/{serial}/dial")
     def deck_dial(
@@ -4503,12 +4466,7 @@ def create_app(
         session: SessionCookie = None,
     ) -> Any:
         """A dial turned or pressed (SD83)."""
-        same_site(request)
-        no_store(response)
-        found, locked = deck_found(slot, session)
-        return deck_words(request, deck_turn(found, serial, locked, ask).view).model_dump(
-            mode="json"
-        )
+        return deck_action(serial, ask, request, response, slot, session)
 
     @routes.post("/deck/{serial}/touch")
     def deck_touch(
@@ -4520,12 +4478,7 @@ def create_app(
         session: SessionCookie = None,
     ) -> Any:
         """Neo's touch points (SD82)."""
-        same_site(request)
-        no_store(response)
-        found, locked = deck_found(slot, session)
-        return deck_words(request, deck_touched(found, serial, locked, ask.point).view).model_dump(
-            mode="json"
-        )
+        return deck_action(serial, ask, request, response, slot, session)
 
     @routes.get("/deck/{serial}/wait")
     async def deck_wait(

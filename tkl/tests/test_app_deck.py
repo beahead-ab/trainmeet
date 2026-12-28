@@ -114,8 +114,18 @@ def test_the_locked_tkl_shows_only_the_clock(client: TestClient) -> None:
     client.post(API + "/lock")
     locked = view(client.get(D + "/skarm-1"))
     assert locked.locked and [f.text for f in locked.keys if f.text] == [locked.keys[12].text]
-    pressed = view(client.post(D + "/skarm-1/press", json={"key": 5}))
-    assert pressed.locked
+    for action, ask in (
+        ("press", {"key": 5}),
+        ("press", {"key": 5, "hold": True}),
+        ("dial", {"dial": 0, "turn": 1}),
+        ("touch", {"point": 1}),
+    ):
+        url = f"{D}/skarm-1/{action}"
+        refused = client.post(url, json=ask, headers={"Origin": "https://other.invalid"})
+        assert refused.status_code == 403
+        reply = client.post(url, json=ask)
+        assert reply.headers["cache-control"] == "no-store"
+        assert view(reply).locked
     assert client.post(D + "/skarm-1", json={"model": "xl"}).status_code == 401
     client.post(API + "/unlock", json={"pin": PIN})
     assert client.get(API + "/stallverk").json()["routes"] == []
