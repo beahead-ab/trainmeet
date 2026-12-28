@@ -220,10 +220,15 @@ def test_preview_shows_problems_instead_of_a_stale_panel(client: TestClient) -> 
     assert rita(client.get(R)).state == TklDrawingState.IN_USE
 
 
-def test_preview_has_the_same_drawing_and_origin_checks_as_save(client: TestClient) -> None:
+def test_preview_has_the_same_drawing_and_origin_checks_as_save(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
     url = R + "/panel"
-    assert client.post(url, content="{}").status_code == 422
-    assert client.post(url, content=b" " * (8 * 1024 * 1024 + 1)).status_code == 413
+    headers = {"Content-Length": str(8 * 1024 * 1024 + 1)}
+    assert client.post(url, content="{}", headers=headers).status_code == 413
+    monkeypatch.setattr("tkl.app.MODEL_LIMIT", 2)
+    assert client.post(url, content=iter([b"{", b"}"])).status_code == 422
+    assert client.post(url, content=iter([b"{}", b" "])).status_code == 413
     refused = client.post(
         url, content=drawing().model_dump_json(), headers={"Origin": "https://other.invalid"}
     )
