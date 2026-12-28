@@ -154,7 +154,7 @@ describe("the station row and the arrows", () => {
     const manned = renderToStaticMarkup(<>{StationsradView({ name: "Exempelby", signature: "EXB", specs: SPECS, state: fjarrState(), functions: [LOCAL], snapshot: snapshot(), working: false, onAutomat: vi.fn(), onLocal: vi.fn(), onAsk: vi.fn(), allDay: false, onAllDay: vi.fn() })}</>);
     expect(manned).toContain(`data-remote="nej" style="color:${ROW_COLOURS.manned}"`);
     expect(manned).toContain("EXB</b> EXEMPELBY");
-    expect(manned).toContain(">G<");
+    expect(manned).not.toContain(">G<"); // no letter that does nothing (FR43)
     const remote = renderToStaticMarkup(<>{StationsradView({ name: "Exempelby", signature: "EXB", specs: SPECS, state: fjarrState({ controller: "Fjärr Västra" }), functions: [LOCAL], snapshot: null, working: false, onAutomat: vi.fn(), onLocal: vi.fn(), onAsk: vi.fn(), allDay: false, onAllDay: vi.fn() })}</>);
     expect(remote).toContain(`data-remote="ja" style="color:${ROW_COLOURS.remote}"`);
   });
