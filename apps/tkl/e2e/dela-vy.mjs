@@ -26,7 +26,7 @@ export async function borderView(page, tkl, screenshot) {
   assert.ok(map.right <= part.left && part.right <= table.left && table.bottom <= rules.top);
   await screenshot(page, "gransvaxlar");
 
-  for (const [tool, count] of [["Gränsväxlar", 61], ["Gränssignaler", 66]]) {
+  for (const [tool, count] of [["Gränsväxlar", 61], ["Gränssignaler", 68]]) {
     await button(tool).press("Enter");
     // Också när två signaler finns vid samma punkt ska båda gå att välja.
     const hits = await panel.evaluate(svg => [...svg.querySelectorAll('g[role="button"]')].map(g => {
@@ -106,5 +106,5 @@ export async function borderView(page, tkl, screenshot) {
   await page.getByText("Används i Ställverket", { exact: true }).waitFor();
   assert.equal(await owner.inputValue(), "station");
   assert.deepEqual((await read()).parts, before.parts);
-  console.log("Dela stationen nådde 61 växlar och 66 signaler. Ägaren följde utkastet. Närbilden följde 103 och 164 vid 320 pixlar.");
+  console.log("Dela stationen nådde 61 växlar och 68 signaler. Ägaren följde utkastet. Närbilden följde 103 och 164 vid 320 pixlar.");
 }

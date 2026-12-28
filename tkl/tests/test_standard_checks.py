@@ -21,9 +21,9 @@ from contracts.station_model import (
 )
 from contracts.tkl import ObjectKind
 from tkl.loconet.objects import changed as wired
-from tkl.standard import checks, notes, problems
+from tkl.standard import RouteKind, checks, derive, notes, problems
 from tkl.tests.niva3 import level_3 as addressed
-from tkl.tests.provstation import MINUS, PLUS, provby, switch
+from tkl.tests.provstation import MINUS, PLUS, provby, signal, switch
 
 
 def changed(model: StationModel, field: str, index: int, **update: Any) -> StationModel:
@@ -70,6 +70,31 @@ def test_every_train_route_ends_at_a_signal_or_a_buffer_stop() -> None:
         "Tågvägen från 11 slutar inte vid en signal eller en stoppbock: den når linjeutfarten V.",
         "Tågvägen från 21 slutar inte vid en signal eller en stoppbock: den når linjeutfarten V.",
     ]
+
+
+def test_an_exit_past_a_dwarf_signal_is_for_shunting_and_a_note() -> None:
+    """An exit without signals of its own, where the last signal facing the train is a dwarf
+    signal: no train route is derived there and shunting routes end at the dwarf signal. The
+    panel may run, and the note says why no train can be sent out that way."""
+    model = provby()
+    shunting = [s for s in model.signals if s.name not in ("In", "Ut")]
+    shunting.append(signal("V1", SignalType.DVSI, "W", "b"))
+    exits = [e.model_copy(update={"signals": []}) for e in model.line_exits[:1]]
+    west = model.model_copy(
+        update={"signals": shunting, "line_exits": [*exits, *model.line_exits[1:]]}
+    )
+    assert checks(west) == (
+        [],
+        ["Linjeutfarten V nås bara med växling: sista signalen dit är dvärgsignalen V1."],
+    )
+    assert not [r for r in derive(west) if r.kind == RouteKind.TRAIN and r.end.name == "V1"]
+    forgotten = west.model_copy(update={"signals": [s for s in shunting if s.name != "V1"]})
+    assert problems(forgotten) == [
+        "Tågvägen från 11 slutar inte vid en signal eller en stoppbock: den når linjeutfarten V.",
+        "Tågvägen från 21 slutar inte vid en signal eller en stoppbock: den når linjeutfarten V.",
+    ], "without the dwarf signal the exit signal is forgotten"
+    line = west.model_copy(update={"line_exits": model.line_exits})
+    assert len(problems(line)) == 2, "an exit with signals of its own is the line's"
 
 
 def test_an_exit_signal_leads_onto_the_line() -> None:

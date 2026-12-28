@@ -6,7 +6,7 @@
  "origin": {
   "source": "anyrail"
  },
- "basis": ["AnyRail-ritningen: moduler, spår och växlar. Ritningen är från före ombyggnaden av modul 9; östra änden följer svaret från stationen 12 november (TKL82).", "JMRI-filen: växlarnas nummer, signalerna och vägarna (9 november)."],
+ "basis": ["AnyRail-ritningen: moduler, spår och växlar. Ritningen är från före ombyggnaden av modul 9; östra änden följer svaret från stationen 12 november (TKL82).", "JMRI-filen: växlarnas nummer, signalerna och vägarna (9 november).", "Svaret från stationen 28 december: 173 läggs av TKL, dvärgsignalerna 4/13 och 4/15 och växlingsvägarna till 4/15."],
  "nodes": [
   {
    "id": "162",
@@ -418,6 +418,14 @@
   },
   {
    "id": "p79.1|p79.2",
+   "type": "signal_point"
+  },
+  {
+   "id": "p21.0|p21.1",
+   "type": "signal_point"
+  },
+  {
+   "id": "pL5.0|pL5.1",
    "type": "signal_point"
   },
   {
@@ -1596,9 +1604,9 @@
    ]
   },
   {
-   "id": "p21",
+   "id": "p21.0",
    "start": "173",
-   "end": "175",
+   "end": "p21.0|p21.1",
    "geometry": [
     [16960.5, 626.2],
     [16949.9, 621.8],
@@ -1634,6 +1642,14 @@
     [16679.2, 536.7],
     [16667.4, 534.5],
     [16655.6, 532.5],
+    [16643.7, 530.5]
+   ]
+  },
+  {
+   "id": "p21.1",
+   "start": "p21.0|p21.1",
+   "end": "175",
+   "geometry": [
     [16643.7, 530.5],
     [16631.9, 528.7],
     [16620.0, 527.1],
@@ -6202,8 +6218,17 @@
    ]
   },
   {
-   "id": "pL5",
+   "id": "pL5.0",
    "start": "173",
+   "end": "pL5.0|pL5.1",
+   "geometry": [
+    [16916.2, 608.2],
+    [16916.2, 608.2]
+   ]
+  },
+  {
+   "id": "pL5.1",
+   "start": "pL5.0|pL5.1",
    "end": "174"
   }
  ],
@@ -6875,6 +6900,8 @@
    "trunk": "p90",
    "straight": "p89",
    "diverging": "p85.1",
+   "control": "manual",
+   "note": "Läggs för hand och har ingen adress.",
    "design": "höger, radie 1880 mm",
    "origin": {
     "source": "anyrail",
@@ -6930,6 +6957,8 @@
    "trunk": "p95",
    "straight": "p113",
    "diverging": "p89",
+   "control": "manual",
+   "note": "Läggs för hand och har ingen adress.",
    "design": "vänster, radie 1880 mm",
    "origin": {
     "source": "anyrail",
@@ -6943,6 +6972,8 @@
    "trunk": "p97.0",
    "straight": "p95",
    "diverging": "p96",
+   "control": "manual",
+   "note": "Läggs för hand och har ingen adress.",
    "origin": {
     "source": "assumed"
    }
@@ -6951,7 +6982,7 @@
    "number": "175",
    "type": "ordinary",
    "node": "175",
-   "trunk": "p21",
+   "trunk": "p21.1",
    "straight": "p90",
    "diverging": "p94",
    "control": "not_laid",
@@ -6965,7 +6996,7 @@
    "number": "174",
    "type": "ordinary",
    "node": "174",
-   "trunk": "pL5",
+   "trunk": "pL5.1",
    "straight": "p23",
    "diverging": "p81",
    "origin": {
@@ -6977,11 +7008,9 @@
    "number": "173",
    "type": "ordinary",
    "node": "173",
-   "trunk": "pL5",
+   "trunk": "pL5.0",
    "straight": "pL1",
-   "diverging": "p21",
-   "control": "not_laid",
-   "note": "Har ingen funktion.",
+   "diverging": "p21.0",
    "origin": {
     "source": "assumed",
     "ref": "Vx173"
@@ -7796,6 +7825,26 @@
    "origin": {
     "source": "jmri"
    }
+  },
+  {
+   "name": "4/13",
+   "type": "dvsi",
+   "node": "p21.0|p21.1",
+   "approach": "p21.1",
+   "origin": {
+    "source": "jmri",
+    "note": "Svaret från stationen 28 december."
+   }
+  },
+  {
+   "name": "4/15",
+   "type": "dvsi",
+   "node": "pL5.0|pL5.1",
+   "approach": "pL5.0",
+   "origin": {
+    "source": "jmri",
+    "note": "Svaret från stationen 28 december."
+   }
   }
  ],
  "station_tracks": [
@@ -8024,9 +8073,9 @@
   {
    "id": "rangerbangarden",
    "name": "Rangerbangården",
-   "pieces": ["p6.0", "p6.1", "p11", "p13", "p15.0", "p15.1", "p16.0", "p16.1", "p16.2", "p25", "p26", "p43", "p44.0", "p44.1", "p44.2", "p45.0", "p45.1", "p46", "p60", "p61", "p62", "p65.1", "p67.1", "p74.1", "p80.1", "p80.2", "p84", "p85.0", "p85.1", "p86.0", "p86.1", "p87", "p89", "p90", "p91", "p92u", "p92v", "p93", "p94", "p95", "p96", "p97.0", "p97.1", "p103", "p104", "p105", "p106", "p107", "p108", "p109", "p110", "p111u", "p111v", "p112", "p113", "p114", "p48a.0", "p48a.1", "p48b.0", "p48b.1", "p47a.0", "p47a.1", "p47b.0", "p47b.1", "p27a.0", "p27a.1", "p27b.0", "p27b.1", "p59a.0", "p59a.1", "p59b.0", "p59b.1"],
-   "switches": ["111", "114", "115", "118", "119", "127", "128", "130", "133", "150", "155", "42", "43", "51"],
-   "signals": ["3/1", "IIIev", "3/3", "8/10", "8/5", "7/10", "7/5", "6/10", "6/5", "9/5", "6/8", "6/6", "6/9", "6/11", "3/2", "6/7", "9/10", "3/13"],
+   "pieces": ["p6.0", "p6.1", "p11", "p13", "p15.0", "p15.1", "p16.0", "p16.1", "p16.2", "p25", "p26", "p43", "p44.0", "p44.1", "p44.2", "p45.0", "p45.1", "p46", "p60", "p61", "p62", "p65.1", "p67.1", "p21.1", "p74.1", "p80.1", "p80.2", "p84", "p85.0", "p85.1", "p86.0", "p86.1", "p87", "p89", "p90", "p91", "p92u", "p92v", "p93", "p94", "p95", "p96", "p97.0", "p97.1", "p103", "p104", "p105", "p106", "p107", "p108", "p109", "p110", "p111u", "p111v", "p112", "p113", "p114", "p48a.0", "p48a.1", "p48b.0", "p48b.1", "p47a.0", "p47a.1", "p47b.0", "p47b.1", "p27a.0", "p27a.1", "p27b.0", "p27b.1", "p59a.0", "p59a.1", "p59b.0", "p59b.1"],
+   "switches": ["111", "114", "115", "118", "119", "127", "128", "130", "133", "150", "155", "42", "43", "51", "175"],
+   "signals": ["3/1", "IIIev", "3/3", "8/10", "8/5", "7/10", "7/5", "6/10", "6/5", "9/5", "6/8", "6/6", "6/9", "6/11", "3/2", "6/7", "9/10", "3/13", "4/13"],
    "border": [
     {
      "switch": "103",
@@ -8045,7 +8094,7 @@
      "towards_part": "+"
     }
    ],
-   "border_signals": ["3/3", "6/8", "6/9", "3/13"],
+   "border_signals": ["3/3", "6/8", "6/9", "3/13", "4/13"],
    "own_place": true,
    "streets": [
     {
@@ -8248,12 +8297,21 @@
     {
      "id": "3d",
      "name": "3d ut",
+     "side": "left",
      "track": "3d ut",
      "start": "3/2",
      "end": "3/6"
+    },
+    {
+     "id": "3dH",
+     "name": "3d ut höger",
+     "side": "right",
+     "track": "3d ut",
+     "start": "3/13",
+     "end": "4/15"
     }
    ],
-   "note": "Rangerbangården är ett delställverk med rangeraren som operatör och en egen driftplats (TKL52, TKL97, TKL101). Området är spår 3e, godsbangården med 51–54 och lastspår 1–2, spår 6 och lastspår 3, lokstallsområdet och 3d fram till 3/13 (RANG-08). Grindväxlarna 103, 132, 144 och 164 styrs av TKL; 170, 172 och 173 är TKL:s (RANG-11–RANG-13, RANG-19). Gatorna och vägarna ut är bilagans tabeller. Vändskivan, 174, 4/13 och 3d förbi 3/13 är öppna."
+   "note": "Rangerbangården är ett delställverk med rangeraren som operatör och en egen driftplats (TKL52, TKL97, TKL101). Området är spår 3e, godsbangården, spår 6, lastspåren, lokstallsområdet fram till 4/13 och 3d fram till 3/13 (RANG-08). 103, 132, 144 och 164 är grindväxlar, och 170, 172 och 173 är TKL:s (RANG-11–RANG-13, RANG-19). Vägen från 4/13 lägger TKL: 175 har ingen dekoder, så ingen väg leder dit. 42, 43 och 51 läggs för hand, så ingen väg går mellan Lokstall och vändskivan."
   }
  ],
  "panel": {
@@ -8578,9 +8636,13 @@
     "end": "175",
     "pieces": [
      {
-      "id": "p21"
+      "id": "p21.0"
+     },
+     {
+      "id": "p21.1"
      }
-    ]
+    ],
+    "joints": [0.5]
    },
    {
     "start": "B4",
@@ -9696,9 +9758,13 @@
     "end": "174",
     "pieces": [
      {
-      "id": "pL5"
+      "id": "pL5.0"
+     },
+     {
+      "id": "pL5.1"
      }
     ],
+    "joints": [0.5],
     "link": true
    },
    {
@@ -10173,6 +10239,15 @@
     "piece": "p80.0",
     "at": 1.0,
     "reversed": true
+   },
+   "4/13": {
+    "piece": "p21.0",
+    "at": 1.0,
+    "reversed": true
+   },
+   "4/15": {
+    "piece": "pL5.0",
+    "at": 1.0
    }
   },
   "track_names": [
@@ -10274,14 +10349,14 @@
    "Lastspår 3": "under"
   },
   "deviation": {
-   "reason": "Östra änden följer bilderna 12 november (TKL82). Ritningen är från före ombyggnaden av modul 9: där går spåret från 175 över korsningen k5 till växel 57, och växlarna 58 och 59 ligger före utfarten B4. I verkligheten går spåret från 175 in i växel 173, mellan 172 och 174, och 174 har två utfarter. Ritningens växel 173 heter alltså 174 (svaret från stationen 12 november).",
+   "reason": "Östra änden följer bilderna 12 november (TKL82). Ritningen är från före ombyggnaden av modul 9. I verkligheten går spåret från 175 in i växel 173, mellan 172 och 174, och 174 har två utfarter; ritningens växel 173 heter 174. 4/13 står mellan 175 och 173 och 4/15 mellan 173 och 174, och 173 läggs från ställverket (svaret från stationen 28 december). Var de två signalerna står på banan är inte uppmätt.",
    "not_shown": {
     "pieces": ["p20", "p22", "p24", "pL2", "p115"],
     "switches": ["57", "58", "59"],
     "crossings": ["k5"]
    },
-   "rewired": ["p21", "p23", "p81", "p82"],
-   "new_pieces": ["pL5"],
+   "rewired": ["p21.0", "p21.1", "p23", "p81", "p82"],
+   "new_pieces": ["pL5.0", "pL5.1"],
    "switches": {
     "174": {
      "drawing_number": "173"

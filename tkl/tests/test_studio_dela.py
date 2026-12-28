@@ -263,17 +263,19 @@ def test_the_reference_part_passes_studios_checks(reference: Plant) -> None:
 def test_the_reference_streets_come_out_of_the_track_graph_where_the_end_says_it(
     reference: Plant,
 ) -> None:
-    """From the end and the track, Studio computes seven of the part's thirteen streets as they
-    are written: the goods tracks from the left and the right. The others were written from a
-    start of their own in old TKL (a loading track's or the depot's), or with a flank switch,
-    and stay as written; the checks say they lead to their tracks."""
+    """From the end and the track, Studio computes nine of the part's thirteen streets as they
+    are written: the goods tracks from the left and the right, and the depot's two, since the
+    switches by the turntable are laid by hand and the way past 4/13 is no street. The others
+    were written from a start of their own in old TKL (a loading track's), or with a flank
+    switch, and stay as written; the checks say they lead to their tracks."""
     [part] = reference.model.parts
     found = dela.view(
         reference.model, reference, [part], TklDelaState.IN_USE, panel_of(reference.model)
     )
     computed = {(s.side, s.track): dict(s.positions) for s in found.found[0].streets}
     same = [s.id for s in part.streets if computed.get((s.side, s.track)) == dict(s.positions)]
-    assert len(same) == 7, same
+    assert len(same) == 9, same
+    assert {"Kolgard", "Lokstall"} <= set(same)
     outs = {(r.start, r.end) for r in found.found[0].routes_out}
     assert {(r.start, r.end) for r in part.routes_out} <= outs
 
