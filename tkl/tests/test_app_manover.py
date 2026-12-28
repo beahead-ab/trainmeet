@@ -15,18 +15,11 @@ from fastapi.testclient import TestClient
 
 from contracts.tkl import TklManover, TklStudio, TklTrackPlan
 from tkl import track_plan
-from tkl.tests.test_app import API, set_up, tkl
+from tkl.tests.test_app import API
 
 MODELS = Path(__file__).resolve().parents[2] / "tkl" / "referens"
 STATIONS = sorted(p.name.removesuffix(".tkl.json") for p in MODELS.glob("*.tkl.json"))
 SETTINGS = API + "/studio/manover"
-
-
-@pytest.fixture
-def client(tmp_path: Path) -> TestClient:
-    made = tkl(tmp_path)
-    assert set_up(made).status_code == 201
-    return made
 
 
 def used(client: TestClient, station: str) -> TklTrackPlan:

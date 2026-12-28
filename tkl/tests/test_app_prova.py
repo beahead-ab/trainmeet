@@ -60,13 +60,6 @@ def tried(client: TestClient) -> bool:
     return bool(client.get(API + "/state").json()["station"]["tried"])
 
 
-@pytest.fixture
-def client(tmp_path: Path) -> TestClient:
-    made = tkl(tmp_path)
-    assert set_up(made).status_code == 201
-    return made
-
-
 def test_prova_needs_a_model(client: TestClient) -> None:
     found = shown(client.get(P))
     assert found.level == 0 and found.simulator is None and found.message

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -12,7 +11,7 @@ from httpx import Response
 from contracts.tkl import TklDrawing, TklStationPlan
 from tkl.store import LOCAL
 from tkl.tests.provstation import bangard
-from tkl.tests.test_app import API, set_up, tkl
+from tkl.tests.test_app import API
 from tkl.tests.test_app_dela import D, edit
 from tkl.tests.test_app_model import STATIONS, file_of
 from tkl.tests.test_app_stallverk import with_model
@@ -22,13 +21,6 @@ PLAN = API + "/studio/sparplan"
 MODEL = API + "/studio/model"
 REFERENCE = API + f"/referens/{STATIONS[0]}/use"
 RITA = API + "/studio/rita"
-
-
-@pytest.fixture
-def client(tmp_path: Path) -> TestClient:
-    made = tkl(tmp_path)
-    assert set_up(made).status_code == 201
-    return made
 
 
 def read(client: TestClient) -> TklStationPlan:

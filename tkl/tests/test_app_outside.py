@@ -16,7 +16,7 @@ from contracts.station_outside import StationOutside
 from contracts.tkl import TklStudio
 from tkl.standard import outside_of
 from tkl.standard.outside import outside_id
-from tkl.tests.test_app import API, set_up, tkl
+from tkl.tests.test_app import API
 from tkl.tests.test_app_model import STATIONS, file_of, model_of
 
 EXPECTED = Path(__file__).resolve().parent / "utsidor"
@@ -24,13 +24,6 @@ HAS_MODEL = (
     "Utsidan räknas fram ur stationens spårplan. Ta bort stationsmodellen i Spårplan för att "
     "skriva listan själv."
 )
-
-
-@pytest.fixture
-def client(tmp_path: Path) -> TestClient:
-    made = tkl(tmp_path)
-    assert set_up(made).status_code == 201
-    return made
 
 
 def studio(client: TestClient) -> TklStudio:

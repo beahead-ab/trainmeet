@@ -26,7 +26,7 @@ from tkl.standard import RouteKind, outside_of
 from tkl.standard.outside import Remote
 from tkl.station_remote import known_positions
 from tkl.studio import fjarr
-from tkl.tests.test_app import API, set_up, tkl
+from tkl.tests.test_app import API
 from tkl.tests.test_app_stallverk import model as made_up
 
 MODELS = Path(__file__).resolve().parents[2] / "tkl" / "referens"
@@ -255,13 +255,6 @@ def test_the_suggestion_has_a3_as_the_default_and_the_local_release_codes() -> N
 
 
 # --- Studio's API and the store ------------------------------------------------------------------
-
-
-@pytest.fixture
-def client(tmp_path: Path) -> TestClient:
-    made = tkl(tmp_path)
-    assert set_up(made).status_code == 201
-    return made
 
 
 def page(client: TestClient) -> TklFjarrStudio:

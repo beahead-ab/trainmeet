@@ -2,27 +2,18 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 from fastapi.testclient import TestClient
 
 from contracts.tkl import TklDrawing, TklJmri
 from tkl.store import LOCAL, TklStore
 from tkl.studio import jmri, jmri_file
-from tkl.tests.test_app import API, set_up, tkl
+from tkl.tests.test_app import API
 from tkl.tests.test_app_rita import R, level, neighbours, put, rita, version
 from tkl.tests.test_studio_fran_cad import confirmed
 from tkl.tests.test_studio_jmri import XML, archive
 
 J = R + "/jmri"
-
-
-@pytest.fixture
-def client(tmp_path: Path) -> TestClient:
-    made = tkl(tmp_path)
-    assert set_up(made).status_code == 201
-    return made
 
 
 def proposal(client: TestClient, file: bytes = XML) -> str:

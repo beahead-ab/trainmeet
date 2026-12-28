@@ -29,13 +29,6 @@ from tkl.tests.test_studio_rita import STATIONS, broken_plan, reference
 R = API + "/studio/rita"
 
 
-@pytest.fixture
-def client(tmp_path: Path) -> TestClient:
-    made = tkl(tmp_path)
-    assert set_up(made).status_code == 201
-    return made
-
-
 def rita(answer: Any) -> TklRita:
     assert answer.status_code == 200, answer.text
     return TklRita.model_validate(answer.json())

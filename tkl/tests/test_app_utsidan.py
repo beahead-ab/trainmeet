@@ -2,25 +2,15 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
-import pytest
 from fastapi.testclient import TestClient
 
 from contracts.tkl import TklStudio
-from tkl.tests.test_app import API, set_up, tkl
+from tkl.tests.test_app import API
 from tkl.tests.test_app_manover import SETTINGS, owners, used, with_everything
 
 LIST = API + "/studio"
 VERSION = LIST + "/version"
 HEADER = "X-TrainMeet-Outside"
-
-
-@pytest.fixture
-def client(tmp_path: Path) -> TestClient:
-    made = tkl(tmp_path)
-    assert set_up(made).status_code == 201
-    return made
 
 
 def read(client: TestClient) -> TklStudio:

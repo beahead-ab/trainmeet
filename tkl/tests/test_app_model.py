@@ -8,7 +8,6 @@ import json
 from pathlib import Path
 from typing import Any
 
-import pytest
 from fastapi.testclient import TestClient
 
 from contracts.station_model import StationModel, dump
@@ -25,13 +24,6 @@ def file_of(station: str) -> str:
 
 def model_of(station: str) -> StationModel:
     return StationModel.model_validate_json(file_of(station))
-
-
-@pytest.fixture
-def client(tmp_path: Path) -> TestClient:
-    made = tkl(tmp_path)
-    assert set_up(made).status_code == 201
-    return made
 
 
 def level(client: TestClient) -> int:
