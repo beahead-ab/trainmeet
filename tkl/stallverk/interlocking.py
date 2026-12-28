@@ -1849,11 +1849,21 @@ class Interlocking:
             return self._part_no(part, f"Går inte att begära {out.name}: {why}")
         said = out.name
         if out.side is not None:
+            # The cut comes from the street only when the way out starts where the street ends:
+            # they share a switch. 3d ut starts beyond the streets on its side.
+            passed = {
+                switch
+                for chain in self.plant.candidates(RouteKind.SHUNTING, out.start, out.end)
+                for way in chain
+                for switch in way.route.positions
+            }
             coming = next(
                 (
                     s.track
                     for s in part.streets.values()
-                    if s.side == out.side and self._street_laid(s.positions)
+                    if s.side == out.side
+                    and passed & s.positions.keys()
+                    and self._street_laid(s.positions)
                 ),
                 None,
             )

@@ -22,7 +22,8 @@
 Some findings are notes, not problems: they are shown, but the model may still run. A track
 without a sensor at level 3 is one. A line exit without a neighbouring station is another, since
 an exit is tied to a section per meet (H26, Utfart in ORDLISTA), so the neighbour is not known in
-the station file. So are the fields the engine proposes, and a panel too high for the screen.
+the station file. So are the fields the engine proposes, a panel too high for the screen, and a
+line exit that only shunting reaches, past a dwarf signal.
 
 The model itself may be saved with problems, so that Studio can keep a station that is not
 finished; it just may not run.
@@ -40,6 +41,7 @@ from contracts.station_model import (
     LinePlaceKind,
     NodeType,
     Position,
+    SignalType,
     StationModel,
     Switch,
     SwitchControl,
@@ -75,6 +77,7 @@ def notes(model: StationModel) -> list[str]:
 
 def checks(model: StationModel) -> tuple[list[str], list[str]]:
     """The problems, which stop the model from running, and the notes, which do not."""
+    trains, shunted = _train_routes(model)
     found = [
         *_twice(model),
         *_graph(model),
@@ -83,12 +86,12 @@ def checks(model: StationModel) -> tuple[list[str], list[str]]:
         *_track_circuits(model),
         *_levers(model),
         *_line_places(model),
-        *_train_routes(model),
+        *trains,
         *_line_exits(model),
         *(_level_3(model) if model.level == 3 else []),
         *outside.problems(model),
     ]
-    remarks = _neighbours(model)
+    remarks = _neighbours(model) + shunted
     if not found:
         if model.level == 3:
             remarks += _unseen_arrivals(model)
@@ -350,16 +353,21 @@ def _levers(model: StationModel) -> list[str]:
     return found
 
 
-def _train_routes(model: StationModel) -> list[str]:
+def _train_routes(model: StationModel) -> tuple[list[str], list[str]]:
     """Every way forward from a main signal must end at a signal in its direction, a buffer
     stop, or a junction's leg or a halt (TKL78). An exit signal at a line exit leads onto the
-    line, which is the line's, not a route."""
+    line, which is the line's, not a route.
+
+    An exit without signals of its own, past a dwarf signal, is for shunting: the shunting
+    route ends at the dwarf signal and there is no train route. That is a note, given second,
+    not a problem."""
     if model.level == 1:
-        return []
+        return [], []
     graph = Graph(model)
     exits = {e.node: e for e in model.line_exits}
     stops = place_stops(model)
     found: list[str] = []
+    shunted: dict[str, set[str]] = {}
     for signal in model.signals:
         if signal.type not in TRAIN_STARTS or signal.planned:
             continue
@@ -367,35 +375,50 @@ def _train_routes(model: StationModel) -> list[str]:
             continue
         reached: set[str] = set()
         start = graph.arriving(signal.approach, signal.node)
-        stack: list[tuple[Step, frozenset[str], dict[str, Position]]] = [(start, frozenset(), {})]
+        stack: list[tuple[Step, frozenset[str], dict[str, Position], str | None]] = [
+            (start, frozenset(), {}, None)
+        ]
         while stack:
-            step, seen, carried = stack.pop()
+            step, seen, carried, dwarf = stack.pop()
             for move in graph.moves(step):
                 if not graph.laid_by_tkl(move.switch) or move.step.piece in seen:
                     continue
                 node = graph.end_node(move.step)
                 positions = {**carried, **dict(move.positions)}
-                ahead = [
-                    s
-                    for s in graph.signals_at.get(node, [])
-                    if s.approach == move.step.piece and s.type in TRAIN_ENDS
+                facing = [
+                    s for s in graph.signals_at.get(node, []) if s.approach == move.step.piece
                 ]
+                ahead = [s for s in facing if s.type in TRAIN_ENDS]
+                last = next(
+                    (s.name for s in facing if s.type == SignalType.DVSI and not s.planned), dwarf
+                )
                 if ahead or graph.node_type.get(node) in (NodeType.BUFFER_STOP,):
                     continue
                 if stop_name(stops, node, move.step.piece, positions) is not None:
                     continue
                 if graph.node_type.get(node) == NodeType.LINE_EXIT:
                     line = exits.get(node)
-                    if line is None or signal.name not in line.signals:
+                    if line is not None and not line.signals and last is not None:
+                        shunted.setdefault(line.id, set()).add(last)
+                    elif line is None or signal.name not in line.signals:
                         reached.add(line.id if line else node)
                     continue
-                stack.append((move.step, seen | {move.step.piece}, positions))
+                stack.append((move.step, seen | {move.step.piece}, positions, last))
         for exit_id in sorted(reached):
             found.append(
                 f"Tågvägen från {signal.name} slutar inte vid en signal eller en stoppbock: "
                 f"den når linjeutfarten {exit_id}."
             )
-    return found
+    remarks = []
+    for exit_id, dwarfs in sorted(shunted.items()):
+        names = sorted(dwarfs)
+        last_signals = (
+            f"sista signalen dit är dvärgsignalen {names[0]}"
+            if len(names) == 1
+            else f"de sista signalerna dit är dvärgsignalerna {_and(names)}"
+        )
+        remarks.append(f"Linjeutfarten {exit_id} nås bara med växling: {last_signals}.")
+    return found, remarks
 
 
 def _line_places(model: StationModel) -> list[str]:

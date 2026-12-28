@@ -108,10 +108,11 @@ def test_the_turntables_routes_have_a_page_of_their_own_to_it_then_from_it_then_
 
 @pytest.mark.parametrize("model_id", [m.id for m in MODELS if m.id != DeckModelId.PEDAL])
 def test_every_route_to_and_from_a_big_turntable_is_on_a_page(model_id: DeckModelId) -> None:
-    """Fourteen stalls and the way out: to the turntable on pages of their own, and from it."""
+    """Fourteen stalls: to the turntable on pages of their own, and from it. The way out has no
+    route, since its switches are laid by hand; the small turntable above has one."""
     found = pages(made(BIG, model_id))
     every = [r for _, routes in found for r in routes]
-    assert len(every) == len(set(every)) == 30
+    assert len(every) == len(set(every)) == 28
     for name, routes in found:
         assert routes, name
         if name.startswith("Till skivan"):
@@ -121,7 +122,7 @@ def test_every_route_to_and_from_a_big_turntable_is_on_a_page(model_id: DeckMode
         else:
             assert name == "Skivan"
     stalls = [r.split(ARROW)[0] for r in every if r.endswith("Vändskivan")]
-    assert stalls[1:4] == ["Stall 1", "Stall 2", "Stall 3"], "in the numbers' order"
+    assert stalls[:3] == ["Stall 1", "Stall 2", "Stall 3"], "in the numbers' order"
 
 
 def test_a_station_without_a_turntable_has_no_such_page() -> None:

@@ -1,8 +1,8 @@
 // Fjärrstyrning in the station's own Ställverket (#36 del b): the operating form in a small bar
 // (FR5, FR36), Lämna till … with the offer and its time left (FR8), Ta tillbaka after a question
-// (FR7), and the station row over the panel (FR43): the station automats A3, A2 and A1, G for
-// genomgångstrafik (which comes later), the signature and the name, grey when remote-controlled
-// and blue when manned (FR32), and under the name the local release automat, L1 or L01 (FR39).
+// (FR7), and the station row over the panel (FR43): the station automats A3, A2 and A1, the
+// signature and the name, grey when remote-controlled and blue when manned (FR32), and under
+// the name the local release automat, L1 or L01 (FR39).
 // A switched-on automat is yellow (FR34). On the spot the codes switch the automats and the local
 // area; while the station is remote-controlled the one who controls it switches them, and the
 // people on site ask for the local area, for a while or all day, and give it back (FR20, FR44).
@@ -149,9 +149,6 @@ export function StationsradView({ name, signature, specs, state, functions, snap
             {c.code}
           </button>
         ))}
-        <span className="kod" title={t("G för genomgångstrafik kommer senare")} style={{ color: ROW_COLOURS.off, opacity: 0.6 }}>
-          G
-        </span>
       </span>
       <span className="stationsrad-namn" data-remote={remote ? "ja" : "nej"} style={{ color: remote ? ROW_COLOURS.remote : ROW_COLOURS.manned }}>
         <b className="tm-mono">{signature}</b> {name.toUpperCase()}
