@@ -54,6 +54,7 @@ from contracts.station_model import (
     PanelTrack,
     PanelTrackName,
     PanelTurntable,
+    SignalType,
     Source,
     StationModel,
     SwitchType,
@@ -396,38 +397,42 @@ def _exits(model: StationModel, graph: Graph) -> list[LineExit]:
 
 def _leading_out(model: StationModel, graph: Graph) -> dict[str, list[str]]:
     """The main signals whose way forward reaches a line exit before a signal in their
-    direction or a buffer stop, by exit: what the check for train routes asks for (§6)."""
+    direction or a buffer stop, by exit: what the check for train routes asks for (§6). An
+    exit without signals of its own, past a dwarf signal, is for shunting: no main signal
+    leads there."""
     if model.level == 1:
         return {}
-    exits = {e.node: e.id for e in model.line_exits}
+    exits = {e.node: e for e in model.line_exits}
     found: dict[str, list[str]] = defaultdict(list)
     for signal in model.signals:
         if signal.type not in TRAIN_STARTS or signal.planned:
             continue
         if signal.node not in graph.touching or signal.approach not in graph.pieces:
             continue
-        stack: list[tuple[Step, frozenset[str]]] = [
-            (graph.arriving(signal.approach, signal.node), frozenset())
+        stack: list[tuple[Step, frozenset[str], bool]] = [
+            (graph.arriving(signal.approach, signal.node), frozenset(), False)
         ]
         while stack:
-            step, seen = stack.pop()
+            step, seen, shunting = stack.pop()
             for move in graph.moves(step):
                 if not graph.laid_by_tkl(move.switch) or move.step.piece in seen:
                     continue
                 node = graph.end_node(move.step)
-                ahead = [
-                    s
-                    for s in graph.signals_at.get(node, [])
-                    if s.approach == move.step.piece and s.type in TRAIN_ENDS
+                facing = [
+                    s for s in graph.signals_at.get(node, []) if s.approach == move.step.piece
                 ]
+                ahead = [s for s in facing if s.type in TRAIN_ENDS]
+                past = shunting or any(s.type == SignalType.DVSI and not s.planned for s in facing)
                 if ahead or graph.node_type.get(node) == NodeType.BUFFER_STOP:
                     continue
                 if graph.node_type.get(node) == NodeType.LINE_EXIT:
-                    exit_id = exits.get(node)
-                    if exit_id is not None and signal.name not in found[exit_id]:
-                        found[exit_id].append(signal.name)
+                    line = exits.get(node)
+                    if line is None or (past and not line.signals):
+                        continue
+                    if signal.name not in found[line.id]:
+                        found[line.id].append(signal.name)
                     continue
-                stack.append((move.step, seen | {move.step.piece}))
+                stack.append((move.step, seen | {move.step.piece}, past))
     return found
 
 

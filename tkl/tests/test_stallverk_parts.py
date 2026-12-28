@@ -18,6 +18,7 @@ from contracts import station
 from contracts.station_model import (
     PartOwner,
     PartRules,
+    PartSide,
     Position,
     StationModel,
     SwitchStreet,
@@ -79,8 +80,8 @@ def test_one_reference_station_has_a_part_with_its_area_and_border(reference: Pl
     assert spec.own_place, "the yard is its own driftplats (TKL52, TKL101)"
     assert set(spec.switches) == {
         *["111", "114", "115", "118", "119", "127", "128", "130", "133", "150", "155"],
-        *["42", "43", "51"],
-    }, "the own switches of the document, and the depot's in the drawing"
+        *["42", "43", "51", "175"],
+    }, "the own switches of the document, and the depot's in the drawing up to 4/13"
     assert {b.switch: b.towards_part for b in spec.border} == {
         "103": MINUS,
         "132": PLUS,
@@ -88,8 +89,8 @@ def test_one_reference_station_has_a_part_with_its_area_and_border(reference: Pl
         "164": PLUS,
     }, "grindväxlarna and their position towards the yard (TKL55, TKL56)"
     assert all(b.owner == PartOwner.STATION for b in spec.border), "TKL steers them (RANG-12)"
-    assert spec.border_signals == ["3/3", "6/8", "6/9", "3/13"], "RANG-11"
-    for number in ("170", "172", "173", "175", "112", "131", "154", "153", "161"):
+    assert spec.border_signals == ["3/3", "6/8", "6/9", "3/13", "4/13"], "RANG-11"
+    for number in ("170", "172", "173", "112", "131", "154", "153", "161"):
         assert number not in part.own and number not in part.border, f"{number} is TKL's"
     nodes = {p.start for name in part.sections for p in _pieces(reference, name)}
     nodes |= {p.end for name in part.sections for p in _pieces(reference, name)}
@@ -119,11 +120,12 @@ def test_one_reference_station_has_a_part_with_its_area_and_border(reference: Pl
         assert hit <= pieces, f"{node} is the yard's (RANG-08)"
     lamp = next(s for s in reference.model.signals if s.name == "IIIev")
     assert touching(lamp.node) <= pieces, "3e up to IIIev is the yard's (RANG-08)"
-    border = next(s for s in reference.model.signals if s.name == "3/13")
-    yard_side = {border.approach}
-    station_side = touching(border.node) - yard_side
-    assert yard_side <= pieces, "3d up to 3/13 is the yard's (RANG-08)"
-    assert station_side and not (station_side & pieces), "beyond 3/13 is TKL's (RANG-08, RANG-13)"
+    for name in ("3/13", "4/13"):
+        border = next(s for s in reference.model.signals if s.name == name)
+        yard_side = {border.approach}
+        station_side = touching(border.node) - yard_side
+        assert yard_side <= pieces, f"up to {name} is the yard's (RANG-08, RANG-13)"
+        assert station_side and not (station_side & pieces), f"beyond {name} is TKL's (RANG-13)"
     assert reference.model.turntables, "the turntable is the yard's (RANG-08)"
     assert all(touching(t.node) <= pieces for t in reference.model.turntables)
     assert not any(f.type.value == "local_release" for f in reference.model.functions), (
@@ -173,7 +175,12 @@ def test_every_route_out_crosses_the_border_and_the_yard_cannot_set_it(reference
         "H5": ("6/6", "5/10"),
         "Spar6": ("6/7", "6/9"),
         "3d": ("3/2", "3/6"),
-    }, "the document's table of requests (RANG-03); 3d to the right is missing, as in old TKL"
+        "3dH": ("3/13", "4/15"),
+    }, "the document's table of requests (RANG-03), with 3d out to the right since 28 December"
+    assert {(r.track, r.side) for r in part.routes_out.values() if r.track == "3d ut"} == {
+        ("3d ut", PartSide.LEFT),
+        ("3d ut", PartSide.RIGHT),
+    }, "one key on the deck, and Ände chooses which way"
     made = Interlocking(reference)
     for out in part.routes_out.values():
         [chain] = reference.candidates(RouteKind.SHUNTING, out.start, out.end)[:1]
@@ -181,7 +188,8 @@ def test_every_route_out_crosses_the_border_and_the_yard_cannot_set_it(reference
         out_over = [
             n for n in part.border if positions.get(n) not in (None, part.border[n].towards_part)
         ]
-        assert out_over, f"{out.id} goes out over a border switch"
+        at_border = chain[0].start in part.spec.border_signals
+        assert out_over or at_border, f"{out.id} goes out over a border switch or past its signal"
         assert chain[0].start in part.signals
         said = made.part_route(part.id, out.start, out.end)
         assert not said.accepted, out.id
@@ -195,8 +203,8 @@ def test_every_route_out_crosses_the_border_and_the_yard_cannot_set_it(reference
 def test_the_yards_fast_shunting_routes_stay_inside_and_the_part_sets_them(
     reference: Plant,
 ) -> None:
-    """RANG-01: in and out of 51–54, the loading tracks and Lokstall → the turntable, as
-    shunting routes the part sets itself. Each route is laid on a clean interlocking."""
+    """RANG-01: in and out of 51–54 and the loading tracks, as shunting routes the part sets
+    itself. Each route is laid on a clean interlocking."""
     [part] = reference.parts.values()
     wanted = [
         ("3/1", "6/5"),
@@ -217,7 +225,6 @@ def test_the_yards_fast_shunting_routes_stay_inside_and_the_part_sets_them(
         ("7/5", "6/7"),
         ("8/5", "6/7"),
         ("9/5", "6/7"),
-        ("Lokstall", "Vändskivan"),
     ]
     for start, end in wanted:
         made = Interlocking(reference)
@@ -250,8 +257,6 @@ def test_the_part_shows_its_shunting_routes_for_one_press_each(reference: Plant)
         ("6/6", "7/10", "6", "52"),
         ("8/5", "6/7", "53", "6"),
         ("9/10", "Lastspår 1", "54", "Lastspår 1"),
-        ("Lokstall", "Vändskivan", "Lokstall", "Vändskivan"),
-        ("Vändskivan", "Lokstall", "Vändskivan", "Lokstall"),
     ):
         way = ways[(start, end)]
         assert (way.from_track, way.to_track) == (before, after), (start, end)
@@ -294,8 +299,8 @@ def test_the_yard_requests_52_to_3_and_the_station_approves(reference: Plant) ->
 
 
 def test_switches_170_and_172_are_coupled_and_the_part_cannot_lay_them(reference: Plant) -> None:
-    """RANG-19, RANG-13: 170 and 172 share a lever and are the station's; 173 is the station's
-    and is not laid from the interlocking."""
+    """RANG-19, RANG-13: 170 and 172 share a lever and are the station's, and so is 173, which
+    the station lays from the interlocking (the station's answer 28 December)."""
     [part] = reference.parts.values()
     made = Interlocking(reference)
     assert reference.lever_of("170")[0] == reference.lever_of("172")[0] == "170/172"
@@ -309,8 +314,66 @@ def test_switches_170_and_172_are_coupled_and_the_part_cannot_lay_them(reference
         assert not refused.accepted and "tillhör stationen" in refused.message
         assert (made.positions["170"], made.positions["172"]) == after
     refused = made.part_lever(part.id, "173")
-    assert not refused.accepted
+    assert not refused.accepted and "tillhör stationen" in refused.message
     assert "173" not in part.own and "173" not in part.border
+    lying = made.positions["173"]
+    laid = made.lay_lever("173")
+    assert laid.accepted, laid.message
+    assert made.positions["173"] != lying
+
+
+def test_the_east_end_past_3_13_and_4_13(reference: Plant) -> None:
+    """RANG-13, the station's answer 28 December: shunting routes go from 3/13 and from 4/13 to
+    4/15, and from 6/11 past 3/13. None leads to 4/13, since 175 has no decoder and is laid by
+    hand, so the yard cannot reach 4/15 from the depot. The yard asks for the way out."""
+    [part] = reference.parts.values()
+
+    def ways(start: str, end: str) -> list[list[str]]:
+        return [
+            [w.route.end.name for w in chain]
+            for chain in reference.candidates(RouteKind.SHUNTING, start, end)
+        ]
+
+    assert ways("3/13", "4/15") == [["4/15"]]
+    assert ways("4/13", "4/15") == [["4/15"]]
+    assert ways("6/11", "4/15") == [["3/13", "4/15"]]
+    assert ways("3/11", "4/15") == [["4/15"]], "over 161 and 170, past no signal"
+    for start in ("Kolgård", "Lokstall", "Vändskivan", "6/7"):
+        assert ways(start, "4/13") == [], start
+    assert "175" in part.own
+    made = Interlocking(reference)
+    assert not made.part_lever(part.id, "175").accepted, "it has no decoder"
+    assert not made.part_route(part.id, "3/13", "4/15").accepted, "out is a request (RANG-12)"
+    assert made.part_street(part.id, "Lokstall").accepted or made.view().parts[0].streets[-1].laid
+    request = made.part_request(part.id, "3dH")
+    assert request.message == f"{part.name} begär 3d ut höger (3/13 → 4/15).", "not from Lokstall"
+    assert made.part_reply(asked(made, part.id), True).accepted
+    assert [(r.start, r.end) for r in routes(made)] == [("3/13", "4/15")]
+    assert (made.positions["172"], made.positions["173"]) == (MINUS, PLUS)
+    assert not made.set_route("4/13", "4/15").accepted, "both need 173"
+    assert made.set_route("3/11", "3/13").accepted, "and the station lays on from 3/11 past 3/13"
+
+
+def test_the_switches_by_the_turntable_are_laid_by_hand(reference: Plant) -> None:
+    """The three switches between Lokstall and the turntable are manual and have no address (the
+    station's answer 15 November in #36), so no route goes over them, as none goes over 175.
+    The turntable's own routes to and from the stalls are there as before."""
+    [part] = reference.parts.values()
+    made = Interlocking(reference)
+    by_hand = ("42", "43", "51")
+    for number in by_hand:
+        assert number in part.own
+        refused = made.part_lever(part.id, number)
+        assert not refused.accepted and "läggs för hand" in refused.message, number
+    for route in reference.all_paths:
+        assert not set(route.positions) & set(by_hand), f"{route.start.name} → {route.end.name}"
+    [table] = [t.id for t in reference.model.turntables]
+    for start, end in (("Lokstall", table), (table, "Lokstall")):
+        assert reference.candidates(RouteKind.SHUNTING, start, end) == []
+        assert not made.part_route(part.id, start, end).accepted
+    assert not any(table in (w.start, w.end) for w in made.view().parts[0].ways)
+    stall = next(r for r in reference.all_paths if r.start.name == table)
+    assert made.set_route(table, stall.end.name).accepted
 
 
 # --- the rules at the border (TKL99, RANG-12) ---------------------------------------------------
