@@ -21,11 +21,26 @@ try {
     }));
     await page.route("**/fixture/**", (r) => r.request().url().endsWith("/Mia/4") ? r.fulfill({ status: 404 }) : r.fulfill(svg(r.request().url().slice(-1))));
     await page.goto(server.resolvedUrls.local[0] + "apps/trafikledning/e2e/forare.html?sidhuvud");
-    async function read(...args) {
+    async function pending() {
       if (!(await page.evaluate(() => window.pendingReads()))) await page.clock.fastForward(3100);
       await page.waitForFunction(() => window.pendingReads() === 1);
+    }
+    const painted = () => page.evaluate(() => new Promise((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))));
+    async function read(...args) {
+      await pending();
       await page.evaluate((params) => window.board(...params), args);
-      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))));
+      await painted();
+    }
+    async function changeMeet(id, language) {
+      // The old poll can already be in flight on a slower screen. Exercise both answers every time.
+      await pending();
+      await page.evaluate(([key, lang]) => window.meet(key, true, lang, "02:52"), [id, language]);
+      await page.waitForFunction(() => window.pendingReads() === 2);
+      await page.waitForFunction(() => !document.getElementById("forare"));
+      await page.evaluate(() => window.answer("Tidigare"));
+      await painted();
+      assert.equal(await page.locator("#forare").count(), 0, "Föregående träffs förare får inte visas");
     }
     const screenshot = async (label) => {
       await page.evaluate(async () => { await document.fonts.ready; await Promise.all([...document.images].map((i) => i.decode().catch(() => {}))); });
@@ -56,8 +71,7 @@ try {
     await list.nth(2).locator(".dela summary").click();
     await list.nth(2).getByRole("button", { name: "Dela ut · Sara · 24" }).click();
     assert.deepEqual(await page.evaluate(() => window.commands.pop()), ["handOut", "free", { kind: "duty", id: "24" }, null]);
-    await page.evaluate(() => window.meet("papper", true, "sv", "02:52"));
-    await page.waitForFunction(() => !document.getElementById("forare"));
+    await changeMeet("papper", "sv");
     await read("paper");
     await page.evaluate(() => window.scrollTo(0, 0));
     const panel = page.locator("#efter-pappret");
@@ -135,7 +149,7 @@ try {
     if (width === 320 || width === 390) {
       // Tab through the decision with the Hub's sticky header and bottom navigation.
       if (width === 320) await page.setViewportSize({ width, height: 640 });
-      await page.evaluate(() => window.meet("english", true, "en", "02:52"));
+      await changeMeet("english", "en");
       await panel.waitFor({ state: "detached" });
       await read("two");
       const confirm = panel.getByRole("button", { name: "Approve the service" });
