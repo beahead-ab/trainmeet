@@ -6900,6 +6900,8 @@
    "trunk": "p90",
    "straight": "p89",
    "diverging": "p85.1",
+   "control": "manual",
+   "note": "Läggs för hand och har ingen adress.",
    "design": "höger, radie 1880 mm",
    "origin": {
     "source": "anyrail",
@@ -6955,6 +6957,8 @@
    "trunk": "p95",
    "straight": "p113",
    "diverging": "p89",
+   "control": "manual",
+   "note": "Läggs för hand och har ingen adress.",
    "design": "vänster, radie 1880 mm",
    "origin": {
     "source": "anyrail",
@@ -6968,6 +6972,8 @@
    "trunk": "p97.0",
    "straight": "p95",
    "diverging": "p96",
+   "control": "manual",
+   "note": "Läggs för hand och har ingen adress.",
    "origin": {
     "source": "assumed"
    }
@@ -8305,7 +8311,7 @@
      "end": "4/15"
     }
    ],
-   "note": "Rangerbangården är ett delställverk med rangeraren som operatör och en egen driftplats (TKL52, TKL97, TKL101). Området är spår 3e, godsbangården, spår 6, lastspåren, lokstallsområdet fram till 4/13 och 3d fram till 3/13 (RANG-08). 103, 132, 144 och 164 är grindväxlar, och 170, 172 och 173 är TKL:s (RANG-11–RANG-13, RANG-19). Vägen från 4/13 lägger TKL: 175 har ingen dekoder, så ingen väg leder dit. Vändskivan är öppen."
+   "note": "Rangerbangården är ett delställverk med rangeraren som operatör och en egen driftplats (TKL52, TKL97, TKL101). Området är spår 3e, godsbangården, spår 6, lastspåren, lokstallsområdet fram till 4/13 och 3d fram till 3/13 (RANG-08). 103, 132, 144 och 164 är grindväxlar, och 170, 172 och 173 är TKL:s (RANG-11–RANG-13, RANG-19). Vägen från 4/13 lägger TKL: 175 har ingen dekoder, så ingen väg leder dit. 42, 43 och 51 läggs för hand, så ingen väg går mellan Lokstall och vändskivan."
   }
  ],
  "panel": {

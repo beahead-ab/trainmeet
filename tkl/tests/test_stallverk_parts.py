@@ -203,8 +203,8 @@ def test_every_route_out_crosses_the_border_and_the_yard_cannot_set_it(reference
 def test_the_yards_fast_shunting_routes_stay_inside_and_the_part_sets_them(
     reference: Plant,
 ) -> None:
-    """RANG-01: in and out of 51–54, the loading tracks and Lokstall → the turntable, as
-    shunting routes the part sets itself. Each route is laid on a clean interlocking."""
+    """RANG-01: in and out of 51–54 and the loading tracks, as shunting routes the part sets
+    itself. Each route is laid on a clean interlocking."""
     [part] = reference.parts.values()
     wanted = [
         ("3/1", "6/5"),
@@ -225,7 +225,6 @@ def test_the_yards_fast_shunting_routes_stay_inside_and_the_part_sets_them(
         ("7/5", "6/7"),
         ("8/5", "6/7"),
         ("9/5", "6/7"),
-        ("Lokstall", "Vändskivan"),
     ]
     for start, end in wanted:
         made = Interlocking(reference)
@@ -258,8 +257,6 @@ def test_the_part_shows_its_shunting_routes_for_one_press_each(reference: Plant)
         ("6/6", "7/10", "6", "52"),
         ("8/5", "6/7", "53", "6"),
         ("9/10", "Lastspår 1", "54", "Lastspår 1"),
-        ("Lokstall", "Vändskivan", "Lokstall", "Vändskivan"),
-        ("Vändskivan", "Lokstall", "Vändskivan", "Lokstall"),
     ):
         way = ways[(start, end)]
         assert (way.from_track, way.to_track) == (before, after), (start, end)
@@ -355,6 +352,28 @@ def test_the_east_end_past_3_13_and_4_13(reference: Plant) -> None:
     assert (made.positions["172"], made.positions["173"]) == (MINUS, PLUS)
     assert not made.set_route("4/13", "4/15").accepted, "both need 173"
     assert made.set_route("3/11", "3/13").accepted, "and the station lays on from 3/11 past 3/13"
+
+
+def test_the_switches_by_the_turntable_are_laid_by_hand(reference: Plant) -> None:
+    """The three switches between Lokstall and the turntable are manual and have no address (the
+    station's answer 15 November in #36), so no route goes over them, as none goes over 175.
+    The turntable's own routes to and from the stalls are there as before."""
+    [part] = reference.parts.values()
+    made = Interlocking(reference)
+    by_hand = ("42", "43", "51")
+    for number in by_hand:
+        assert number in part.own
+        refused = made.part_lever(part.id, number)
+        assert not refused.accepted and "läggs för hand" in refused.message, number
+    for route in reference.all_paths:
+        assert not set(route.positions) & set(by_hand), f"{route.start.name} → {route.end.name}"
+    [table] = [t.id for t in reference.model.turntables]
+    for start, end in (("Lokstall", table), (table, "Lokstall")):
+        assert reference.candidates(RouteKind.SHUNTING, start, end) == []
+        assert not made.part_route(part.id, start, end).accepted
+    assert not any(table in (w.start, w.end) for w in made.view().parts[0].ways)
+    stall = next(r for r in reference.all_paths if r.start.name == table)
+    assert made.set_route(table, stall.end.name).accepted
 
 
 # --- the rules at the border (TKL99, RANG-12) ---------------------------------------------------

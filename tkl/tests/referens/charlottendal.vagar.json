@@ -1,9 +1,9 @@
 {
  "station": "charlottendal",
- "about": "Charlottendal, nivå 2: 75 tågvägar och 152 växlingsvägar ur referenssidan ref/charlottendal/stallverk.html (DATA_SCH, före tågvägarna förbi 1/4 och 2/4 som sidan lägger till när den startar). Växellägena är sidans egna med kopplingarna och växlarna som dras med (vaxlarMed). De två växlingsvägarna från 3/13 och 4/13 till 4/15 är ur svaret från stationen 28 december.",
+ "about": "Charlottendal, nivå 2: 75 tågvägar och 152 växlingsvägar ur referenssidan ref/charlottendal/stallverk.html (DATA_SCH, före tågvägarna förbi 1/4 och 2/4 som sidan lägger till när den startar). Växellägena är sidans egna med kopplingarna och växlarna som dras med (vaxlarMed). De två växlingsvägarna från 3/13 och 4/13 till 4/15 är ur svaret från stationen 28 december. Vägarna mellan Lokstall och vändskivan är borta, eftersom växlarna där läggs för hand (svaret 15 november).",
  "counts": {
   "train": 75,
-  "shunting": 154
+  "shunting": 152
  },
  "routes": [
   {
@@ -1501,15 +1501,6 @@
    }
   },
   {
-   "start": "Lokstall",
-   "end": "Vändskivan",
-   "kind": "shunting",
-   "switches": {
-    "42": "-"
-   },
-   "turntable": "p96"
-  },
-  {
    "start": "Stall 1",
    "end": "Vändskivan",
    "kind": "shunting",
@@ -1606,15 +1597,6 @@
    "kind": "shunting",
    "switches": {},
    "turntable": "p105"
-  },
-  {
-   "start": "Vändskivan",
-   "end": "Lokstall",
-   "kind": "shunting",
-   "switches": {
-    "42": "-"
-   },
-   "turntable": "p96"
   },
   {
    "start": "Vändskivan",
@@ -2891,18 +2873,6 @@
   {
    "side": "engine",
    "kind": "shunting",
-   "start": "Lokstall",
-   "end": "Stopp 6",
-   "switches": {
-    "42": "+",
-    "43": "+"
-   },
-   "category": "stoppunkt",
-   "reason": "Där det inte finns signaler börjar och slutar växlingsvägar vid stoppunkterna, stoppbockarna och vändskivan. Motorn hittar Lokstall → Stopp 6 utan någon signal emellan; referensen (JMRI:s NX-par) har den inte."
-  },
-  {
-   "side": "engine",
-   "kind": "shunting",
    "start": "1/11",
    "end": "4/15",
    "switches": {
@@ -3132,26 +3102,6 @@
   {
    "side": "engine",
    "kind": "train",
-   "start": "3/5",
-   "end": "Stopp 6",
-   "switches": {
-    "123": "+",
-    "126": "+",
-    "131": "+",
-    "132": "-",
-    "133": "+",
-    "144": "+",
-    "150": "+",
-    "154": "+",
-    "42": "+",
-    "43": "+"
-   },
-   "category": "stoppbock",
-   "reason": "Enligt §2 och TKL28 slutar en tågväg vid nästa huvudsignal eller vid en stoppbock, och tågvägen från 3/5 når stoppbocken Stopp 6, förbi dvärgsignalen 6/7, utan någon huvudsignal emellan. Referensen (JMRI:s NX-par) har bara växlingsvägar hit."
-  },
-  {
-   "side": "engine",
-   "kind": "train",
    "start": "3/6",
    "end": "3/10",
    "switches": {
@@ -3338,26 +3288,6 @@
   {
    "side": "engine",
    "kind": "train",
-   "start": "4/5",
-   "end": "Stopp 6",
-   "switches": {
-    "123": "-",
-    "126": "+",
-    "131": "+",
-    "132": "-",
-    "133": "+",
-    "144": "+",
-    "150": "+",
-    "154": "+",
-    "42": "+",
-    "43": "+"
-   },
-   "category": "stoppbock",
-   "reason": "Enligt §2 och TKL28 slutar en tågväg vid nästa huvudsignal eller vid en stoppbock, och tågvägen från 4/5 når stoppbocken Stopp 6, förbi dvärgsignalen 6/7, utan någon huvudsignal emellan. Referensen (JMRI:s NX-par) har bara växlingsvägar hit."
-  },
-  {
-   "side": "engine",
-   "kind": "train",
    "start": "5/5",
    "end": "3/11",
    "switches": {
@@ -3372,25 +3302,6 @@
    },
    "category": "tågväg utan motsvarighet",
    "reason": "Tågvägen går förbi dvärgsignalerna 6/7 och 6/9 och slutar vid 3/11 (hdvsi), som en tågväg gör enligt §2. Referensen (JMRI:s NX-par) har ingen tågväg här, bara växlingsvägar."
-  },
-  {
-   "side": "engine",
-   "kind": "train",
-   "start": "5/5",
-   "end": "Stopp 6",
-   "switches": {
-    "126": "-",
-    "131": "+",
-    "132": "-",
-    "133": "+",
-    "144": "+",
-    "150": "+",
-    "154": "+",
-    "42": "+",
-    "43": "+"
-   },
-   "category": "stoppbock",
-   "reason": "Enligt §2 och TKL28 slutar en tågväg vid nästa huvudsignal eller vid en stoppbock, och tågvägen från 5/5 når stoppbocken Stopp 6, förbi dvärgsignalen 6/7, utan någon huvudsignal emellan. Referensen (JMRI:s NX-par) har bara växlingsvägar hit."
   },
   {
    "side": "both",
