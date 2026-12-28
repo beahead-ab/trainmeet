@@ -19,7 +19,8 @@ from jsonschema import Draft202012Validator
 
 from contracts.generate import SCHEMA_DIR, STATION_MODEL, filename
 from contracts.station_model import StationModel, to_json
-from tkl.standard import RouteKind, chains, checks, derive
+from tkl.standard import RouteKind, chains, checks, derive, layout
+from tkl.standard.plan import build
 
 ROOT = Path(__file__).resolve().parents[2]
 MODELS = ROOT / "tkl" / "referens"
@@ -133,6 +134,22 @@ def test_the_reference_station_has_no_problems_only_notes_on_its_neighbours(stat
     assert [r for r in remarks if "grannstation" in r] == [
         f"Linjeutfarten {x} saknar grannstation." for x in missing
     ]
+
+
+@pytest.mark.parametrize("station", STATIONS)
+def test_every_control_has_a_place_in_the_drawing(station: str) -> None:
+    """TKL42: a drawing that lacks one signal turns Mjuk off for the whole station. A track that
+    is newer than the drawing gives its signal a point of its own."""
+    given = model(station)
+    panel = build(given) if given.panel else layout.lay_out(given)
+    at = {n.id: n.real for n in panel.nodes} | {t.node: t.real for t in panel.tables}
+    assert [n for n, real in at.items() if real is None] == []
+    placed = [
+        *((s.node, s.real) for s in panel.signals),
+        *((s.node, s.real) for s in panel.switches),
+        *((d.node, d.real) for d in panel.derailers),
+    ]
+    assert [node for node, real in placed if real is None and at.get(node) is None] == []
 
 
 def test_no_code_names_a_station() -> None:
