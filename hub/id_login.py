@@ -42,6 +42,8 @@ from uuid import UUID
 import httpx
 import jwt
 
+from contracts.id_client import display_name
+from contracts.id_client import safe_next as safe_next
 from hub.local import IdAccess, LocalLogin, Person
 
 LOGGER = logging.getLogger("hub.id")
@@ -50,7 +52,6 @@ COOKIE = "trainmeet_id_login"
 COOKIE_PATH = "/api/hub/id"
 LIFETIME_SECONDS = 600
 START_PAGE = "/"
-NO_NAME = "Utan namn"
 LANGUAGES = ("sv", "en")
 _KEYS_AGAIN_AFTER = 60.0
 
@@ -111,21 +112,6 @@ class LoginFailed(Exception):
         return f"{START_PAGE}?{urlencode(query)}"
 
 
-def safe_next(value: str | None) -> str:
-    """One of the hub's own pages to come back to, never another site or the API."""
-    if (
-        not value
-        or len(value) > 500
-        or not value.startswith("/")
-        or value.startswith("//")
-        or value.startswith("/api/")
-        or "\\" in value
-        or any(ord(char) < 32 or ord(char) == 127 for char in value)
-    ):
-        return START_PAGE
-    return value
-
-
 def code_challenge(verifier: str) -> str:
     digest = hashlib.sha256(verifier.encode("ascii")).digest()
     return base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
@@ -137,11 +123,7 @@ def person_from(claims: dict[str, Any]) -> Person:
         subject = str(UUID(str(claims["sub"])))
     except (KeyError, ValueError) as error:
         raise LoginFailed("ID:s token har inget giltigt sub.") from error
-    name = claims.get("name")
-    if not isinstance(name, str) or not name.strip():
-        parts = [claims.get("given_name"), claims.get("family_name")]
-        name = " ".join(part for part in parts if isinstance(part, str))
-    name = " ".join(name.split())[:80].strip() or NO_NAME
+    name = display_name(claims)
     return Person(subject, name)
 
 

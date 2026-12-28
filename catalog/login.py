@@ -17,16 +17,11 @@ from uuid import UUID, uuid5
 
 from catalog.db import Database
 from contracts.catalog import Account
+from contracts.id_client import initials as initials
 
 COOKIE = "catalog_session"
 SESSION_LIFETIME = timedelta(days=30)
 _TRIAL_NAMESPACE = UUID("6f1d2c1e-6a43-5b8e-9c5a-0c3a7d4f9b21")
-
-
-def initials(name: str) -> str:
-    parts = [part for part in name.split() if part[:1].isalnum()]
-    letters = "".join(part[0] for part in parts[:2]).upper()
-    return letters or "?"
 
 
 def trial_account(letter: str) -> Account:

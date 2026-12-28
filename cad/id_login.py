@@ -34,6 +34,8 @@ from cad.errors import Refused
 from cad.login import initials, key_hash
 from cad.settings import IdSettings
 from contracts.cad import CadAccount, ProblemCode
+from contracts.id_client import display_name
+from contracts.id_client import safe_next as safe_next
 
 ID_CALLER = "id"
 """The client TrainMeet ID's own API calls the apps as."""
@@ -45,7 +47,6 @@ COOKIE = "cad_id_login"
 COOKIE_PATH = "/api/cad/1/id"
 LIFETIME_SECONDS = 600
 LOGIN_PAGE = "/logga-in"
-NO_NAME = "Utan namn"
 LANGUAGES = ("sv", "en")
 _KEYS_AGAIN_AFTER = 60.0
 
@@ -66,21 +67,6 @@ class LoginFailed(Exception):
         return f"{LOGIN_PAGE}?{urlencode(query)}"
 
 
-def safe_next(value: str | None) -> str:
-    """One of CAD's own pages to come back to, never another site or the API."""
-    if (
-        not value
-        or len(value) > 500
-        or not value.startswith("/")
-        or value.startswith("//")
-        or value.startswith("/api/")
-        or "\\" in value
-        or any(ord(char) < 32 or ord(char) == 127 for char in value)
-    ):
-        return "/"
-    return value
-
-
 def code_challenge(verifier: str) -> str:
     digest = hashlib.sha256(verifier.encode("ascii")).digest()
     return base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
@@ -92,11 +78,7 @@ def account_from(claims: dict[str, Any]) -> CadAccount:
         subject = UUID(str(claims["sub"]))
     except (KeyError, ValueError) as error:
         raise LoginFailed("ID:s token har inget giltigt sub.") from error
-    name = claims.get("name")
-    if not isinstance(name, str) or not name.strip():
-        parts = [claims.get("given_name"), claims.get("family_name")]
-        name = " ".join(part for part in parts if isinstance(part, str))
-    name = " ".join(name.split())[:80].strip() or NO_NAME
+    name = display_name(claims)
     return CadAccount(id=subject, name=name, initials=initials(name))
 
 

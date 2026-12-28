@@ -15,16 +15,11 @@ from uuid import UUID, uuid5
 
 from cad.db import Database
 from contracts.cad import CadAccount
+from contracts.id_client import initials as initials
 
 COOKIE = "cad_session"
 SESSION_LIFETIME = timedelta(days=30)
 _TRIAL_NAMESPACE = UUID("3c9a5e1d-89a0-5d2b-8e1f-7a6b5c4d3e2f")
-
-
-def initials(name: str) -> str:
-    parts = [part for part in name.split() if part[:1].isalnum()]
-    letters = "".join(part[0] for part in parts[:2]).upper()
-    return letters or "?"
 
 
 def trial_account(letter: str) -> CadAccount:
