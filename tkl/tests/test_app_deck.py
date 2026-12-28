@@ -17,8 +17,10 @@ from contracts.tkl import (
     TklDeckProfile,
     TklDecks,
     TklDeckView,
+    TklMode,
     TklWait,
 )
+from tkl.app import SESSION, SLOT
 from tkl.tests.test_app import API, PIN, set_up, tkl
 from tkl.tests.test_app_stallverk import with_model
 
@@ -179,6 +181,26 @@ def test_level_0_has_no_deck(tmp_path: Path) -> None:
     client = tkl(tmp_path)
     assert set_up(client).status_code == 201
     assert client.post(D + "/skarm-1", json={"model": "15"}).status_code == 404
+
+
+def test_a_cached_picture_never_unlocks_another_session(tmp_path: Path) -> None:
+    first = tkl(tmp_path, mode=TklMode.CLOUD)
+    other = TestClient(first.app)
+    assert set_up(first).status_code == 201
+    with_model(first)
+    shown = view(first.post(D + "/XL", json={"model": "xl"}))
+    url = f"{D}/XL/key/{key(shown, 'Plats O')}.png"
+    picture = first.get(url)
+    assert picture.status_code == 200 and other.get(url).status_code == 401
+    assert set_up(other, "Västby", "vby").status_code == 201
+    session = other.cookies[SESSION]
+    other.cookies.clear()
+    other.cookies[SLOT] = first.cookies[SLOT]
+    other.cookies[SESSION] = session
+    locked = other.get(url, headers={"If-None-Match": picture.headers["etag"]})
+    assert locked.status_code == 200 and locked.content != picture.content
+    assert view(other.get(D + "/XL")).locked
+    assert first.get(url).content == picture.content
 
 
 def test_every_model_is_inte_provad_until_a_real_deck_has_been_tried(client: TestClient) -> None:

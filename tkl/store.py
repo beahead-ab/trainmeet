@@ -504,6 +504,17 @@ class DrawingSource:
 
 
 @dataclass(frozen=True)
+class DeckSource:
+    """The stored inputs to a deck's revision, read together for each key and each wait."""
+
+    interlocking: int | None
+    heard: tuple[tuple[str, float | None], ...]
+    drift: dict[str, object]
+    locked: bool
+    deviations: str
+
+
+@dataclass(frozen=True)
 class Connection:
     address: str
     relay: str | None
@@ -623,12 +634,15 @@ class TklStore:
             )
             db.execute("DELETE FROM session WHERE slot=?", (slot,))
 
+    @staticmethod
+    def _station_locked(db: sqlite3.Connection, slot: str) -> bool:
+        return db.execute("SELECT 1 FROM station_lock WHERE slot=?", (slot,)).fetchone() is not None
+
     def station_locked(self, slot: str | None) -> bool:
         if not slot:
             return False
         with self._transaction() as db:
-            row = db.execute("SELECT 1 FROM station_lock WHERE slot=?", (slot,)).fetchone()
-        return row is not None
+            return self._station_locked(db, slot)
 
     def change_pin(self, slot: str, pin: str, new_pin: str, keep: str) -> None:
         """Byt PIN: the current one first. Every other session ends."""
@@ -1360,11 +1374,6 @@ class TklStore:
         except ValueError:
             return TklDeckDeviations()
 
-    def deck_deviations_body(self, slot: str) -> str:
-        """The deviations as they are kept: what a deck's profile follows."""
-        with self._transaction() as db:
-            return self._streamdeck(db, slot) or ""
-
     def save_deck_deviations(self, slot: str, kept: TklDeckDeviations) -> TklDeckDeviations:
         """Kept with the station's model, as Manöver's settings: the caller has checked them
         (SD43). None at all is not stored, and the same deviations are always the same text, so
@@ -1487,12 +1496,19 @@ class TklStore:
         model = None if body is None else StationModel.model_validate_json(body)
         return model, revision, state
 
+    @staticmethod
+    def _interlocking_revision(db: sqlite3.Connection, slot: str) -> int | None:
+        """None without a model, zero before the first change. Don't load either body."""
+        row = db.execute(
+            "SELECT coalesce(i.revision, 0) FROM station_model m "
+            "LEFT JOIN interlocking i ON i.slot=m.slot WHERE m.slot=?",
+            (slot,),
+        ).fetchone()
+        return None if row is None else int(row[0])
+
     def interlocking_revision(self, slot: str) -> int | None:
-        """The interlocking's revision, cheaply, for waiting; None without a model."""
         with self._transaction() as db:
-            if self._model(db, slot) is None:
-                return None
-            return self._interlocking(db, slot)[0]
+            return self._interlocking_revision(db, slot)
 
     def change_interlocking(
         self,
@@ -2175,6 +2191,24 @@ class TklStore:
 
     # --- Stream Deck (#86): the decks on this computer and TKL's runtime data (SD49) -------
 
+    def deck_source(self, slot: str) -> DeckSource:
+        """Read only the timestamps of the current connection's places, including parts (#87).
+        A place without a picture still counts. A new connection clears the old pictures."""
+        with self._transaction() as db:
+            heard = db.execute(
+                "SELECT p.value, s.heard FROM connection c CROSS JOIN json_each(c.places) p "
+                "LEFT JOIN seen s ON s.slot=c.slot AND s.place=p.value "
+                "WHERE c.slot=? ORDER BY p.key",
+                (slot,),
+            )
+            return DeckSource(
+                interlocking=self._interlocking_revision(db, slot),
+                heard=tuple(heard),
+                drift=self._deck_drift(db, slot),
+                locked=self._station_locked(db, slot),
+                deviations=self._streamdeck(db, slot) or "",
+            )
+
     def decks(self, slot: str) -> list[TklDeckSettings]:
         with self._transaction() as db:
             rows = db.execute(
@@ -2215,22 +2249,22 @@ class TklStore:
             gone = db.execute("DELETE FROM deck WHERE slot=? AND serial=?", (slot, serial))
             return gone.rowcount > 0
 
+    @staticmethod
+    def _deck_drift(db: sqlite3.Connection, slot: str) -> dict[str, object]:
+        row = db.execute("SELECT body FROM deck_drift WHERE slot=?", (slot,)).fetchone()
+        found = json.loads(row[0]) if row is not None else {}
+        return found if isinstance(found, dict) else {}
+
     def deck_drift(self, slot: str) -> dict[str, object]:
         """TKL's runtime data for the decks: counted routes, pinned ones and Dagens vägar."""
         with self._transaction() as db:
-            row = db.execute("SELECT body FROM deck_drift WHERE slot=?", (slot,)).fetchone()
-        if row is None:
-            return {}
-        found = json.loads(row[0])
-        return found if isinstance(found, dict) else {}
+            return self._deck_drift(db, slot)
 
     def change_deck_drift(
         self, slot: str, change: Callable[[dict[str, object]], dict[str, object]]
     ) -> dict[str, object]:
         with self._transaction() as db:
-            row = db.execute("SELECT body FROM deck_drift WHERE slot=?", (slot,)).fetchone()
-            found = json.loads(row[0]) if row is not None else {}
-            made = change(found if isinstance(found, dict) else {})
+            made = change(self._deck_drift(db, slot))
             db.execute(
                 "INSERT OR REPLACE INTO deck_drift VALUES (?, ?)",
                 (slot, json.dumps(made, ensure_ascii=False, sort_keys=True)),

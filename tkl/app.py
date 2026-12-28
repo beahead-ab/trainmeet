@@ -3808,9 +3808,12 @@ def create_app(
         """The station, and whether TKL is locked, for the whole station or in this browser:
         then the deck shows only the clock (SD30)."""
         found = slot_of(slot)
+        # A session belongs to its station. unlocked also checks the station-wide lock.
+        if found is not None and store.unlocked(found, session):
+            return found, False
         if found is None or store.station_of(found) is None:
             raise HTTPException(401, "Lås upp TKL med PIN-koden.")
-        return found, store.station_locked(found) or not store.unlocked(found, session)
+        return found, True
 
     def deck_signature(found: str, serial: str, settings: TklDeckSettings) -> tuple[object, ...]:
         """What the deck's revision follows. `settings` are the ones the view is drawn from, and
@@ -3818,26 +3821,16 @@ def create_app(
         drawn, such as the brightness from Studio, gives the next look a new revision, and the
         view is drawn again instead of kept as the new one (#86 del b)."""
         selection = room.selection(found, settings.workplace)
-        reached = store.connection(found)
-        # Every place's latest snapshot: the shunter's train key reads the part's too (#87).
-        heard = (
-            tuple(
-                (last[1] if (last := store.last_seen(found, reached, place)) else None)
-                for place in reached.places
-            )
-            if reached is not None
-            else ()
-        )
-        drift = store.deck_drift(found)
+        source = store.deck_source(found)
         return (
             remote_shown.get(found),
-            store.interlocking_revision(found),
-            heard,
+            source.interlocking,
+            source.heard,
             selection.revision,
             id(selection),
-            str(drift.get(deck_service.PINNED)),
-            store.station_locked(found),
-            store.deck_deviations_body(found),
+            str(source.drift.get(deck_service.PINNED)),
+            source.locked,
+            source.deviations,
             room.blinking(found, serial),
             settings.model_dump_json(),
         )

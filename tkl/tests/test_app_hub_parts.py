@@ -18,6 +18,7 @@ from contracts.tkl import TklAnswer, TklConnection, TklPartTrains, TklReportKind
 from tkl import hub_places
 from tkl.app import create_app
 from tkl.hub_client import HubClient
+from tkl.store import LOCAL, TklStore
 from tkl.tests.provstation import bangard
 from tkl.tests.test_app import API, set_up
 from tkl.tests.test_app_stallverk import with_model
@@ -208,6 +209,28 @@ def test_the_station_and_its_part_are_two_places_approved_on_their_own(
     assert ready.status_code == 200 and ready.json()["accepted"], ready.text
     listed = TklAnswer.model_validate(ready.json()).state.ready
     assert [(r.number, r.departure, r.track) for r in listed] == [("9901", "06:40", "51")]
+
+
+def test_the_deck_follows_only_pictures_of_the_current_places(
+    connected: tuple[TestClient, PartsHub],
+) -> None:
+    client, hub = connected
+    store: TklStore = client.app.state.store  # type: ignore[attr-defined]
+    hub.approve(HOME)
+    hub.approve(YARD)
+    assert connection(client).places == [HOME, YARD]
+    made = store.connection(LOCAL)
+    assert made is not None
+    for place in (HOME, YARD):
+        assert store.remember(LOCAL, made, hub.snapshot(place)) is not None
+    both = store.deck_source(LOCAL)
+    assert [place for place, heard in both.heard if heard is not None] == [HOME, YARD]
+    store.approval(LOCAL, made, made.status, [YARD], None)
+    assert store.deck_source(LOCAL).heard == (both.heard[1],)
+    store.connected(LOCAL, made)
+    assert store.deck_source(LOCAL).heard == ((HOME, None), (YARD, None))
+    store.disconnect(LOCAL)
+    assert store.deck_source(LOCAL).heard == ()
 
 
 def test_a_refused_part_does_not_stop_the_station(
