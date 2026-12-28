@@ -5,8 +5,6 @@ the one with a part."""
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
 from contracts.station_model import (
@@ -25,11 +23,11 @@ from tkl.stallverk.parts import resolve, street_end
 from tkl.stallverk.plant import Plant, plant_of
 from tkl.studio import dela
 from tkl.tests.provstation import bangard, build, switch
+from tkl.tests.referensstationer import reference_models
 from tkl.track_plan import panel_of
 
 PLUS, MINUS = Position.PLUS, Position.MINUS
 YARD = ["u", "v", "w", "x", "p", "q", "r", "s"]
-MODELS = Path(__file__).resolve().parents[1] / "referens"
 
 
 def bare() -> StationModel:
@@ -237,8 +235,7 @@ def test_an_own_place_without_a_signature_is_a_note() -> None:
 
 @pytest.fixture(scope="module")
 def reference() -> Plant:
-    models = [StationModel.model_validate_json(p.read_text("utf-8")) for p in MODELS.iterdir()]
-    [found] = [m for m in models if m.parts]
+    [found] = [m for m in reference_models() if m.parts]
     return plant_of(found)
 
 

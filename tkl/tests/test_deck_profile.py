@@ -32,15 +32,14 @@ from tkl.deck.places import compressed
 from tkl.deck.profile import build, frame, geography_of
 from tkl.stallverk import Interlocking, Plant, plant_of
 from tkl.standard import RouteKind
+from tkl.tests.referensstationer import STATIONS, reference
 
-FILES = Path(__file__).resolve().parents[2] / "tkl" / "referens"
-STATIONS = sorted(p.name.removesuffix(".tkl.json") for p in FILES.glob("*.tkl.json"))
 K = DeckKeyType
 SIDES = ("väster", "mitten", "öster", "1", "4")
 
 
 def station(name: str) -> tuple[StationModel, Plant, Panel | None]:
-    model = StationModel.model_validate_json((FILES / f"{name}.tkl.json").read_text("utf-8"))
+    model = reference(name)
     return model, plant_of(model), track_plan.panel_of(model)
 
 

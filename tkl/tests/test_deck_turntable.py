@@ -23,8 +23,9 @@ from tkl.deck.logic import Deck
 from tkl.deck.models import MODELS, model_of
 from tkl.deck.profile import build, geography_of
 from tkl.stallverk import Interlocking, plant_of
+from tkl.tests.referensstationer import STATIONS
 from tkl.tests.test_deck_logic import Hands, Station, provbanan
-from tkl.tests.test_deck_profile import STATIONS, station
+from tkl.tests.test_deck_profile import station
 from tkl.tests.test_standard_routes import turntable_station
 
 ARROW = "\N{RIGHTWARDS ARROW}"

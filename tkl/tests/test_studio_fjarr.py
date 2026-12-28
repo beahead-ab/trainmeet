@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from contracts.station_model import Position, StationModel, SwitchControl, to_json
+from contracts.station_model import Position, SwitchControl, to_json
 from contracts.station_outside import (
     AutomatKind,
     OverviewDrawing,
@@ -26,17 +26,12 @@ from tkl.standard import RouteKind, outside_of
 from tkl.standard.outside import Remote
 from tkl.station_remote import known_positions
 from tkl.studio import fjarr
+from tkl.tests.referensstationer import STATIONS, reference
 from tkl.tests.test_app import API
 from tkl.tests.test_app_stallverk import model as made_up
 
-MODELS = Path(__file__).resolve().parents[2] / "tkl" / "referens"
-STATIONS = sorted(p.name.removesuffix(".tkl.json") for p in MODELS.glob("*.tkl.json"))
 PROVBANAN = Path(__file__).resolve().parents[2] / "contracts/examples/provbanan.meet.json"
 F = API + "/studio/fjarrstyrning"
-
-
-def reference(station: str) -> StationModel:
-    return StationModel.model_validate_json((MODELS / f"{station}.tkl.json").read_text("utf-8"))
 
 
 @pytest.mark.parametrize("station", STATIONS)

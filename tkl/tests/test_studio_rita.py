@@ -6,7 +6,6 @@ station (RS13): the reference stations are found from their files."""
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
 import pytest
 
@@ -16,15 +15,10 @@ from contracts.tkl import PanelAngle, TklDrawing, TklDrawingState, TklObjectKind
 from tkl.standard import checks, derive, lay_out, outside_of
 from tkl.standard import plan as plan_checks
 from tkl.studio import drawing_of, loose_ends, model_of, ordered_like, target_of, view
+from tkl.tests.referensstationer import STATIONS, file_of, reference
 from tkl.tests.ritning import drawing, reversed_and_dragging, three_on_one_lever
 
-MODELS = Path(__file__).resolve().parents[1] / "referens"
-STATIONS = sorted(p.name.removesuffix(".tkl.json") for p in MODELS.glob("*.tkl.json"))
 PLUS, MINUS = Position.PLUS, Position.MINUS
-
-
-def reference(station: str) -> StationModel:
-    return StationModel.model_validate_json((MODELS / f"{station}.tkl.json").read_text("utf-8"))
 
 
 def with_plan() -> StationModel:
@@ -236,7 +230,7 @@ def test_a_reference_station_opens_and_comes_back_the_same(station: str) -> None
     sent = TklDrawing.model_validate(json.loads(opened.model_dump_json()))
     back = model_of(sent)
     assert back == model
-    assert to_json(back) == (MODELS / f"{station}.tkl.json").read_text("utf-8")
+    assert to_json(back) == file_of(station)
 
 
 @pytest.mark.parametrize("station", STATIONS)

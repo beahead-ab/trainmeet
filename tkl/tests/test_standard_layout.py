@@ -8,7 +8,6 @@ import math
 from collections.abc import Iterator
 from functools import cache
 from itertools import pairwise
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -27,17 +26,13 @@ from tkl.standard import LayoutError, fits, lay_out
 from tkl.standard.grid import describe, hits
 from tkl.standard.layout import FITS, SHORTENED, STATION_TRACK
 from tkl.tests.provstation import build, drawn, ekby, signal, switch
+from tkl.tests.referensstationer import STATIONS, reference
 
-ROOT = Path(__file__).resolve().parents[2]
-MODELS = ROOT / "tkl" / "referens"
-STATIONS = sorted(p.name.removesuffix(".tkl.json") for p in MODELS.glob("*.tkl.json"))
 SIDEWAYS = {PanelAngle.STEEP: 1, PanelAngle.FLAT: 2}
 """Cells sideways per cell down, in a transition."""
 
 
-@cache
-def model(station: str) -> StationModel:
-    return StationModel.model_validate_json((MODELS / f"{station}.tkl.json").read_text("utf-8"))
+model = cache(reference)
 
 
 @cache

@@ -16,8 +16,9 @@ from contracts.station_outside import StationOutside
 from contracts.tkl import TklStudio
 from tkl.standard import outside_of
 from tkl.standard.outside import outside_id
+from tkl.tests.referensstationer import STATIONS, file_of
+from tkl.tests.referensstationer import reference as model_of
 from tkl.tests.test_app import API
-from tkl.tests.test_app_model import STATIONS, file_of, model_of
 
 EXPECTED = Path(__file__).resolve().parent / "utsidor"
 HAS_MODEL = (

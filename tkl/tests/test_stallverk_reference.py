@@ -10,24 +10,21 @@ is picked by what its data has.
 from __future__ import annotations
 
 import random
-from pathlib import Path
 
 import pytest
 
-from contracts.station_model import PanelFunctionType, Position, StationModel, SwitchControl
+from contracts.station_model import PanelFunctionType, Position, SwitchControl
 from contracts.tkl import TklAspect, TklFunctionAction, TklReportKind
 from tkl.stallverk import Interlocking, Plant, Way, plant_of
 from tkl.stallverk.plant import DWARFS
 from tkl.standard import RouteKind
+from tkl.tests.referensstationer import STATIONS, reference
 
-MODELS = Path(__file__).resolve().parents[2] / "tkl" / "referens"
-STATIONS = sorted(p.name.removesuffix(".tkl.json") for p in MODELS.glob("*.tkl.json"))
 PLUS, MINUS = Position.PLUS, Position.MINUS
 
 
 def plant(station: str) -> Plant:
-    text = (MODELS / f"{station}.tkl.json").read_text("utf-8")
-    return plant_of(StationModel.model_validate_json(text))
+    return plant_of(reference(station))
 
 
 def test_there_are_four() -> None:

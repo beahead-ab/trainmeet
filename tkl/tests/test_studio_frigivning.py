@@ -22,12 +22,12 @@ from tkl.stallverk.plant import plant_of
 from tkl.store import LOCAL
 from tkl.studio import dela, frigivning
 from tkl.tests.provstation import bangard, provby
+from tkl.tests.referensstationer import STATIONS, file_of, reference, reference_models
 from tkl.tests.test_app import API, set_up, tkl
 from tkl.tests.test_app_stallverk import with_model
 from tkl.tests.test_stallverk_functions import functions
 
 PLUS, MINUS = Position.PLUS, Position.MINUS
-MODELS = Path(__file__).resolve().parents[1] / "referens"
 D = API + "/studio/dela"
 
 
@@ -81,8 +81,7 @@ def test_the_reference_station_gets_its_owners_own_setting_as_the_suggestion() -
     """TKL44's first example: the area alone gives the local switches, the protection switches
     with their positions, and the signals that the owner has in the model."""
     tried = 0
-    for path in sorted(MODELS.glob("*.tkl.json")):
-        model = StationModel.model_validate_json(path.read_text("utf-8"))
+    for model in reference_models():
         for spec in frigivning.releases_of(model):
             if not spec.track_circuits:
                 continue
@@ -99,8 +98,7 @@ def test_the_reference_station_gets_its_owners_own_setting_as_the_suggestion() -
 
 
 def test_the_reference_stations_can_all_be_used_as_they_are() -> None:
-    for path in sorted(MODELS.glob("*.tkl.json")):
-        model = StationModel.model_validate_json(path.read_text("utf-8"))
+    for model in reference_models():
         assert problems(model, *frigivning.releases_of(model)) == []
 
 
@@ -142,11 +140,7 @@ def test_two_functions_cannot_have_the_same_name() -> None:
 
 def test_switches_on_one_lever_are_local_together() -> None:
     """The button on the module lays the whole lever, so a coupled switch must be local too."""
-    model = StationModel.model_validate_json(
-        next(p for p in MODELS.glob("*.tkl.json") if '"111/112"' in p.read_text("utf-8")).read_text(
-            "utf-8"
-        )
-    )
+    model = next(reference(s) for s in STATIONS if '"111/112"' in file_of(s))
     [spec] = frigivning.releases_of(model)
     half = spec.model_copy(update={"switches": ["112"], "locked": {"131/132": PLUS}})
     assert problems(model, half) == [

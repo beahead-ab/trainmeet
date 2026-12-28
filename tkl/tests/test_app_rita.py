@@ -22,9 +22,10 @@ from contracts.tkl import (
     TklTrackPlan,
 )
 from tkl.store import LOCAL, DrawingChanged, TklStore
+from tkl.tests.referensstationer import STATIONS, reference
 from tkl.tests.ritning import drawing
 from tkl.tests.test_app import API, set_up, tkl
-from tkl.tests.test_studio_rita import STATIONS, broken_plan, reference
+from tkl.tests.test_studio_rita import broken_plan
 
 R = API + "/studio/rita"
 

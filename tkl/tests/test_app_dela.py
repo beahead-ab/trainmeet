@@ -12,16 +12,16 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from contracts.station_model import StationModel, StationPart
+from contracts.station_model import StationPart
 from contracts.tkl import TklDela, TklDelaState, TklDrawing, TklInterlocking, TklStudio
 from tkl.store import LOCAL
 from tkl.tests.provstation import bangard
+from tkl.tests.referensstationer import STATIONS, file_of, reference
 from tkl.tests.test_app import API, set_up, tkl
 from tkl.tests.test_app_stallverk import with_model
 from tkl.tests.test_studio_dela import drawn
 
 D = API + "/studio/dela"
-MODELS = Path(__file__).resolve().parents[1] / "referens"
 
 
 def dela(response: Any) -> TklDela:
@@ -233,10 +233,7 @@ def test_the_reference_part_opens_and_round_trips_unchanged(tmp_path: Path) -> N
     the model has it, and the same parts sent back change nothing, to the byte."""
     client = tkl(tmp_path)
     assert set_up(client).status_code == 201
-    models = {
-        p.name.removesuffix(".tkl.json"): StationModel.model_validate_json(p.read_text("utf-8"))
-        for p in MODELS.glob("*.tkl.json")
-    }
+    models = {s: reference(s) for s in STATIONS}
     [(station, model)] = [(k, m) for k, m in models.items() if m.parts]
     assert client.post(API + f"/referens/{station}/use").status_code == 200
     store = client.app.state.store  # type: ignore[attr-defined]
@@ -245,7 +242,7 @@ def test_the_reference_part_opens_and_round_trips_unchanged(tmp_path: Path) -> N
     assert shown.state == TklDelaState.IN_USE and shown.parts == model.parts
     assert [c.text for c in shown.checks if c.problem] == []
     raw = client.get(D).json()["parts"]
-    original = json.loads((MODELS / f"{station}.tkl.json").read_text("utf-8"))["parts"]
+    original = json.loads(file_of(station))["parts"]
     again = dela(client.put(D, json={"parts": raw}))
     assert again.state == TklDelaState.IN_USE
     assert [StationPart.model_validate(p) for p in original] == again.parts
@@ -260,11 +257,7 @@ def test_a_browser_that_reorders_the_switch_numbers_changes_no_street(tmp_path: 
     track; with nothing else changed there is no draft."""
     client = tkl(tmp_path)
     assert set_up(client).status_code == 201
-    [station] = [
-        p.name.removesuffix(".tkl.json")
-        for p in MODELS.glob("*.tkl.json")
-        if StationModel.model_validate_json(p.read_text("utf-8")).parts
-    ]
+    [station] = [s for s in STATIONS if reference(s).parts]
     assert client.post(API + f"/referens/{station}/use").status_code == 200
     raw = client.get(D).json()["parts"]
     for street in raw[0]["streets"]:

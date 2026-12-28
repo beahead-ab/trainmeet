@@ -8,7 +8,6 @@ from __future__ import annotations
 import math
 from functools import cache
 from itertools import pairwise
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -23,18 +22,13 @@ from contracts.station_model import (
 from contracts.tkl import PanelSource
 from tkl.standard import PlanError, build, checks, derive, plan
 from tkl.standard.plan import _Builder
-
-MODELS = Path(__file__).resolve().parents[2] / "tkl" / "referens"
+from tkl.tests.referensstationer import reference_models
 
 
 @cache
 def planned() -> StationModel:
     """The reference station that has its own track plan."""
-    found = [
-        StationModel.model_validate_json(p.read_text("utf-8"))
-        for p in sorted(MODELS.glob("*.tkl.json"))
-    ]
-    with_plan = [m for m in found if m.panel is not None]
+    with_plan = [m for m in reference_models() if m.panel is not None]
     assert len(with_plan) == 1
     return with_plan[0]
 

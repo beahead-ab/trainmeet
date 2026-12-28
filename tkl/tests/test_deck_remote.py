@@ -16,7 +16,6 @@ from fastapi.testclient import TestClient
 
 from contracts import station
 from contracts.reasons import Reason
-from contracts.station_model import StationModel
 from contracts.station_outside import StationOutside
 from contracts.tkl import (
     DECK_REMOTE_ROLE,
@@ -41,14 +40,13 @@ from tkl.deck.models import BY_ID
 from tkl.stallverk import plant_of
 from tkl.standard import outside_of
 from tkl.studio import fjarr
+from tkl.tests.referensstationer import STATIONS, reference
 from tkl.tests.test_app import API, set_up, tkl
 from tkl.tests.test_app_fjarr import NAMES, NEXT
 from tkl.tests.test_app_fjarr import PretendHub as RemoteHub
 from tkl.tests.test_app_fjarr import remote as remote_tkl
 from tkl.tests.test_app_stallverk import with_model
 
-MODELS = Path(__file__).resolve().parents[2] / "tkl" / "referens"
-STATIONS = sorted(p.name.removesuffix(".tkl.json") for p in MODELS.glob("*.tkl.json"))
 CONTEXT = station.MeetContext(meet_id="provmote", version=1, game_day=1, epoch=0)
 CLOCK = station.Clock(time="09:00", seconds=32400, running=False, speed=1, game_day=1)
 ME = "fjarr-1"
@@ -58,7 +56,7 @@ __all__ = ["remote_tkl"]
 
 def outside(name: str) -> StationOutside:
     """A reference station's outside with every route of its catalogue (FR10)."""
-    model = StationModel.model_validate_json((MODELS / f"{name}.tkl.json").read_text("utf-8"))
+    model = reference(name)
     plant = plant_of(model)
     chosen = TklFjarrChoice(routes=[c.id for c in fjarr.candidates(plant)])
     made = outside_of(model, model.station_id, model.name, remote=fjarr.remote_of(plant, chosen))

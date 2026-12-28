@@ -9,7 +9,8 @@ from contracts.tkl import Panel, PanelAngle
 from tkl.standard import build, lay_out
 from tkl.standard.graph import Graph
 from tkl.standard.turntable import drawing_centres
-from tkl.tests.test_standard_layout import STATIONS, model
+from tkl.tests.referensstationer import STATIONS
+from tkl.tests.test_standard_layout import model
 from tkl.tests.test_standard_routes import turntable_station
 
 

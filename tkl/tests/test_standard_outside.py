@@ -24,11 +24,10 @@ from contracts.station_outside import StationOutside
 from tkl.standard import OutsideError, checks, outside_of, problems
 from tkl.standard.outside import outside_id
 from tkl.tests.provstation import bangard, ekby, provby
+from tkl.tests.referensstationer import STATIONS
+from tkl.tests.referensstationer import reference as model
 
-ROOT = Path(__file__).resolve().parents[2]
-MODELS = ROOT / "tkl" / "referens"
 EXPECTED = Path(__file__).resolve().parent / "utsidor"
-STATIONS = sorted(p.name.removesuffix(".tkl.json") for p in MODELS.glob("*.tkl.json"))
 NO_EXITS = (
     "Stationsmodellen har inga linjeutfarter. Stationens utsida räknas fram ur stationsspåren "
     "och linjeutfarterna (TKL92)."
@@ -37,10 +36,6 @@ NO_TRACKS = (
     "Stationsmodellen har inga stationsspår. Stationens utsida räknas fram ur stationsspåren "
     "och linjeutfarterna (TKL92)."
 )
-
-
-def model(station: str) -> StationModel:
-    return StationModel.model_validate_json((MODELS / f"{station}.tkl.json").read_text("utf-8"))
 
 
 def expected(station: str) -> StationOutside:

@@ -10,7 +10,6 @@ The made-up Provby is the small station; the reference stations are found from t
 from __future__ import annotations
 
 import threading
-from pathlib import Path
 
 import pytest
 
@@ -36,15 +35,10 @@ from tkl.stallverk import plant_of
 from tkl.standard import problems
 from tkl.tests.niva3 import level_3, with_drop_delay
 from tkl.tests.provstation import provby
+from tkl.tests.referensstationer import STATIONS, reference
 
-MODELS = Path(__file__).resolve().parents[2] / "tkl" / "referens"
-STATIONS = sorted(p.name.removesuffix(".tkl.json") for p in MODELS.glob("*.tkl.json"))
 PASSED, FAILED = TklProvaResult.PASSED, TklProvaResult.FAILED
 NO_FEEDBACK = "Ingen återrapport från växel 1 inom 6 sekunder."
-
-
-def reference(station: str) -> StationModel:
-    return StationModel.model_validate_json((MODELS / f"{station}.tkl.json").read_text("utf-8"))
 
 
 def addressed(model: StationModel) -> StationModel:

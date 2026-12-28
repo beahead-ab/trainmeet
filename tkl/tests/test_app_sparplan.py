@@ -11,9 +11,9 @@ from httpx import Response
 from contracts.tkl import TklDrawing, TklStationPlan
 from tkl.store import LOCAL
 from tkl.tests.provstation import bangard
+from tkl.tests.referensstationer import STATIONS, file_of
 from tkl.tests.test_app import API
 from tkl.tests.test_app_dela import D, edit
-from tkl.tests.test_app_model import STATIONS, file_of
 from tkl.tests.test_app_stallverk import with_model
 from tkl.tests.test_studio_dela import drawn
 

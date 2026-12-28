@@ -7,7 +7,6 @@ its model, and refused when they name something the panel lacks. Nothing here na
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -15,10 +14,9 @@ from fastapi.testclient import TestClient
 
 from contracts.tkl import TklManover, TklStudio, TklTrackPlan
 from tkl import track_plan
+from tkl.tests.referensstationer import STATIONS
 from tkl.tests.test_app import API
 
-MODELS = Path(__file__).resolve().parents[2] / "tkl" / "referens"
-STATIONS = sorted(p.name.removesuffix(".tkl.json") for p in MODELS.glob("*.tkl.json"))
 SETTINGS = API + "/studio/manover"
 
 

@@ -10,7 +10,6 @@ carry an old cda-tkl test's behaviour, with the old test named.
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from pathlib import Path
 
 import pytest
 
@@ -35,9 +34,9 @@ from tkl.stallverk.parts import plan_trains, street_end
 from tkl.standard import RouteKind
 from tkl.tests.niva3 import Rig, level_3
 from tkl.tests.provstation import bangard
+from tkl.tests.referensstationer import reference_models
 
 PLUS, MINUS = Position.PLUS, Position.MINUS
-MODELS = Path(__file__).resolve().parents[2] / "tkl" / "referens"
 YARD = "bangarden"
 NOON = datetime(2026, 11, 19, 12, 0, tzinfo=UTC)
 
@@ -59,12 +58,7 @@ def asked(made: Interlocking, part: str = YARD) -> int:
 
 
 def with_parts() -> list[StationModel]:
-    found = []
-    for path in sorted(MODELS.glob("*.tkl.json")):
-        model = StationModel.model_validate_json(path.read_text("utf-8"))
-        if model.parts:
-            found.append(model)
-    return found
+    return [model for model in reference_models() if model.parts]
 
 
 @pytest.fixture(scope="module")

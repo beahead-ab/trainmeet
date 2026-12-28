@@ -10,20 +10,11 @@ from typing import Any
 
 from fastapi.testclient import TestClient
 
-from contracts.station_model import StationModel, dump
+from contracts.station_model import dump
 from contracts.tkl import TklReference, TklStudio, TklTrackPlan
+from tkl.tests.referensstationer import STATIONS, file_of
+from tkl.tests.referensstationer import reference as model_of
 from tkl.tests.test_app import API, set_up, tkl
-
-MODELS = Path(__file__).resolve().parents[2] / "tkl" / "referens"
-STATIONS = sorted(p.name.removesuffix(".tkl.json") for p in MODELS.glob("*.tkl.json"))
-
-
-def file_of(station: str) -> str:
-    return (MODELS / f"{station}.tkl.json").read_text("utf-8")
-
-
-def model_of(station: str) -> StationModel:
-    return StationModel.model_validate_json(file_of(station))
 
 
 def level(client: TestClient) -> int:

@@ -10,8 +10,6 @@ Nothing here names a station (RS13).
 
 from __future__ import annotations
 
-from pathlib import Path
-
 from contracts.station_model import (
     LineExit,
     LineLeg,
@@ -23,11 +21,10 @@ from contracts.station_model import (
 )
 from tkl.standard import PointKind, Route, RouteKind, derive, outside_of, problems
 from tkl.tests.provstation import MINUS, PLUS, build, signal, switch
+from tkl.tests.referensstationer import reference_models
 
 TRAIN = RouteKind.TRAIN
 HSI = SignalType.HSI
-ROOT = Path(__file__).resolve().parents[2]
-MODELS = ROOT / "tkl" / "referens"
 
 
 def _routes(model: StationModel) -> dict[tuple[RouteKind, str, str], Route]:
@@ -136,11 +133,7 @@ def test_a_junction_needs_two_legs_and_a_halt_needs_its_node() -> None:
 
 
 def _with_places() -> StationModel:
-    found = []
-    for path in sorted(MODELS.glob("*.tkl.json")):
-        model = StationModel.model_validate_json(path.read_text("utf-8"))
-        if model.line_places:
-            found.append(model)
+    found = [model for model in reference_models() if model.line_places]
     assert len(found) == 1
     return found[0]
 

@@ -46,6 +46,7 @@ from tkl.deck.profile import build, geography_of
 from tkl.deck.trains import Daily
 from tkl.stallverk import plant_of
 from tkl.store import LOCAL
+from tkl.tests.referensstationer import STATIONS, reference
 from tkl.tests.test_app import API, set_up, tkl
 from tkl.tests.test_app_stallverk import S, model, with_model
 
@@ -53,8 +54,6 @@ C = DeckChange
 K = DeckKeyType
 A = DeckAction
 SD = API + "/studio/stream-deck"
-FILES = Path(__file__).resolve().parents[2] / "tkl" / "referens"
-STATIONS = sorted(p.name.removesuffix(".tkl.json") for p in FILES.glob("*.tkl.json"))
 PLACES = DeckPageRef(kind=DeckPageKind.PLACES, name="Platser")
 SIGNALS = DeckPageRef(kind=DeckPageKind.SIGNALS, name="Signaler")
 
@@ -406,7 +405,7 @@ def test_the_model_drawn_again_keeps_the_deviations_and_says_att_kolla(tmp_path:
 def test_the_checks_on_the_reference_stations(name: str) -> None:
     """SD44: the default reaches every route for every size; without its signal pages a small
     deck does not, and a key that points at nothing is a problem with its page and cell."""
-    found = StationModel.model_validate_json((FILES / f"{name}.tkl.json").read_text("utf-8"))
+    found = reference(name)
     for size in (DeckModelId.MINI, DeckModelId.FIFTEEN, DeckModelId.XL, DeckModelId.PLUS_XL):
         made, known, plant, geo = default(found, size)
         result = checks.check(made, plant, geo, known)

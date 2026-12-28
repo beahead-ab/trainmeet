@@ -48,13 +48,13 @@ from tkl.deck.tryall import keys_of, try_key
 from tkl.stallverk import Interlocking, Outcome, Plant, plant_of
 from tkl.standard import RouteKind as EngineKind
 from tkl.tests.provstation import bangard
+from tkl.tests.referensstationer import reference_models
 
 K = DeckKeyType
 A = DeckAction
 LEFT, RIGHT = PartSide.LEFT, PartSide.RIGHT
 PLUS, MINUS = Position.PLUS, Position.MINUS
 PART = "bangarden"
-REFERENCE = Path(__file__).resolve().parents[1] / "referens"
 GRIDS = [m for m in MODELS if m.id != DeckModelId.PEDAL]
 
 
@@ -82,8 +82,7 @@ def two_ends() -> StationModel:
 
 def reference() -> tuple[StationModel, str]:
     """The reference station with a part, and the part's id: found by data (RS13)."""
-    for path in sorted(REFERENCE.glob("*.tkl.json")):
-        model = StationModel.model_validate_json(path.read_text("utf-8"))
+    for model in reference_models():
         if model.parts:
             return model, model.parts[0].id
     raise AssertionError("a reference station has a part")
