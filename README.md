@@ -19,8 +19,6 @@ Det här repot är nästa generation. All ny kod ligger här, med en mapp per de
 | `catalog/` | TrainMeet Catalog: fordonen, taggarna och resan till träffen. En egen tjänst med egen PostgreSQL; använder bara `contracts/` | I molnet |
 | `apps/` | Webbapparna i TypeScript, React och Vite: designsystemet (`apps/design`), Catalogs (`apps/catalog`), CAD:s (`apps/cad`), ID:s (`apps/id`) och Hubbens (H62): trafikledningen (`apps/trafikledning`), Planering (`apps/planering`), träffens skärmar (`apps/skarmar`), TMBox web (`apps/tmbox-webb`) och Lokföraren i telefonen (`apps/lokforaren`), med Hubbens sidhuvud i `apps/hubben` | – |
 
-Mapparna kommer till i den ordning delarna byggs. Först kommer Grunden (kontrakten, de automatiska testerna och testmiljön), sedan Drift.
-
 TMBox-firmwaren och TMBox-appen för iPhone utvecklas i sina egna repon. TrainMeet Catalog skrivs om som en egen del i det här repot, `catalog/` (beslut C14 och C16 i specen); gamla TrainCatalog ligger kvar i sitt eget repo som facit.
 
 ## Arbetssätt
@@ -112,7 +110,7 @@ På träffens nät hittar TKL hubben själv med DNS-SD (`_tmbox._tcp`, samma som
 
 TrainMeet ID är [Keycloak](https://www.keycloak.org/) med ett eget tillägg i `id/email-code`: inloggning och nytt konto med en kod till e-posten, utan lösenord, passkey som tillval, och inloggningssidorna i TrainMeets utseende på svenska och engelska (#66). Realmen ligger i `id/realm/trainmeet.json` och läses in första gången Keycloak startar; den har inga hemligheter, bara platshållare som fylls från miljön. Lösenordet till mejlservern läses ur Keycloaks valv, en fil. Mejlservern följer `ID_SMTP_*` varje gång Keycloak startar, så en annan mejltjänst tas i bruk med bara inställningarna (se *Mejlen* i `deploy/centrera/README.md`).
 
-Keycloak läser realmfilen bara när realmen inte finns. Ändras filen läggs därför också en numrerad uppdatering i `id/email-code/src/main/java/app/trainmeet/id/RealmUpdates.java`, och numret i filens `trainmeetVersion` höjs. Uppdateringen körs en gång när Keycloak startar mot en realm som redan finns, som i testmiljön. Testerna i `id/tests` ser till att filen och uppdateringen säger samma sak.
+Keycloak läser realmfilen bara när realmen inte finns. Ändras filen läggs därför också en numrerad uppdatering i `id/email-code/src/main/java/app/trainmeet/id/RealmUpdates.java`, och numret i filens `trainmeetVersion` höjs. Uppdateringen körs en gång när Keycloak startar mot en realm som redan finns. Testerna i `id/tests` ser till att filen och uppdateringen säger samma sak.
 
 ```sh
 docker build -f id/Dockerfile -t trainmeet-id .   # tilläggets tester körs när bilden byggs
@@ -140,13 +138,13 @@ Kontrollen **Pi-paketet** kör samma prov med programmet och webbsidorna som ska
 
 ## TrainMeet på Centrera
 
-[Hubben](https://hub.trainmeet.se), [TKL](https://tkl.trainmeet.se), [Catalog](https://catalog.trainmeet.se), [CAD](https://cad.trainmeet.se), [TrainMeet ID](https://id.trainmeet.se) och [Låtsas-Pi](https://pi.trainmeet.se) körs i Kubernetes. GitHub bygger [paketet för Centrera](deploy/centrera/README.md) från `main`. Kontrollera efter installationen att varje tjänst visar rätt revision på `/api/version`. ID skickar e-post via Resend.
+[Hubben](https://hub.trainmeet.se), [TKL](https://tkl.trainmeet.se), [Catalog](https://catalog.trainmeet.se), [CAD](https://cad.trainmeet.se), [TrainMeet ID](https://id.trainmeet.se) och [Låtsas-Pi](https://pi.trainmeet.se) körs i containrar på samma server hos Centrera med Docker Compose (ST26). GitHub bygger [serverpaketet](deploy/centrera/README.md) från `main` när de åtta kontrollerna har gått igenom och målet är `centrera`. Driften verifierar och installerar paketet. Kontrollera sedan `/healthz` och revisionen på `/api/version` för alla sex apparna. ID skickar e-post via Resend.
 
 [Öppna Provbanan](https://hub.trainmeet.se/provbanan) och starta en provkörning. Prova tåg 101 från Norrby för begärd klarering och tåg 102 från Sjövik för direktklarering. Du kan starta och stoppa klockan, svara från nästa driftplats och följa tåget till ankomst. Provkörningen är separat för varje webbläsare och sparas i ett dygn.
 
 Hubben kör också en riktig träff (steg 3). Den som först öppnade Hubben valde dess namn och PIN-kod och är lokal administratör. Inloggad startar man träffen under [Nu](https://hub.trainmeet.se/drift), ansluter boxar, TKL och skärmar med koden under *Anslut* och tilldelar dem under *Klienter*. Utan inloggning kan man titta på Nu. Träffen och hubbens inställningar ligger i egna filer bredvid Provbanans, och står kvar när hubben startas om; klockan står då still tills någon startar den.
 
-[Catalog](https://catalog.trainmeet.se) loggar in med TrainMeet ID, med en kod till e-posten och samma konto som i de andra apparna (#66). Under *Fordon* lägger man in fordon för hand, söker och flyttar dem mellan platserna, och lånar ut dem (#50). Under *Blippa* skapar man en simulerad tagg och kopplar den till ett fordon. Taggar och QR-koder behåller adressen trainmeet.app/t/ även när Catalog flyttar (#54). Med Chrome på en Android-telefon blippar man riktiga NFC-taggar under *Blippa*, och Catalog skriver adressen på taggen när den kopplas. Catalog, CAD och ID använder beständig lagring i klustret.
+[Catalog](https://catalog.trainmeet.se) loggar in med TrainMeet ID, med en kod till e-posten och samma konto som i de andra apparna (#66). Under *Fordon* lägger man in fordon för hand, söker och flyttar dem mellan platserna, och lånar ut dem (#50). Under *Blippa* skapar man en simulerad tagg och kopplar den till ett fordon. Taggar och QR-koder behåller adressen trainmeet.app/t/ även när Catalog flyttar (#54). Med Chrome på en Android-telefon blippar man riktiga NFC-taggar under *Blippa*, och Catalog skriver adressen på taggen när den kopplas. Catalog, CAD och ID har beständig lagring utanför avbilderna.
 
 [TKL](https://tkl.trainmeet.se) är TKL i molnet (#76, #88). Logga in med TrainMeet ID; ingen första start och ingen PIN. Under *Dina stationer* skapar du en station, som sparas i Hubbens Synk direkt, eller öppnar en du redan har. Skriv spår och utfarter i *Studio* och tryck *Spara i molnet* i raden överst. Under *Inställningar › Anslutning* står träffarna i dina klubbar enligt TrainMeet ID, var och en direkt till Hubben eller genom dess relä till Låtsas-Pi:n när den leder träffen, och Provbanan med koden från din provkörning, märkt PROV. Godkänn TKL under klienterna; sedan klarerar TKL tåg mot de andra driftplatserna. Stationen hör till kontot: öppna den i en annan webbläsare så finns den där. Har den ändrats någon annanstans sedan du öppnade den får du välja *Läs in den nya* eller *Spara ändå ovanpå*.
 
@@ -154,41 +152,9 @@ Hubben kör också en riktig träff (steg 3). Den som först öppnade Hubben val
 
 Under [Planering](https://hub.trainmeet.se/planering) skapar man en träff, lägger till Tellurians planeringsfil (JSON, nivå 4), läser importrapporten, rättar telefon och klareringsläge under *Data* och publicerar en version under *Versioner* (steg 4a). Drift kör sedan versionen: välj den under *Byt träff*. Värnamos planeringsfil finns som testdata i `integrationer/tests/fixtures/varnamo.json.gz`.
 
-### Arkiv för den gamla testmiljön på Scaleway
+### Tidigare testmiljö
 
-Följande avsnitt beskriver den tidigare installationen. Den är avstängd.
-För att starta om den krävs både ett medvetet målbyte och en manuell körning på main.
-Kontrollera data och domäner före varje sådan åtgärd.
-
-- **Versionsbyte** (#810) sker en tjänst i taget när Compose känner igen webbserverns inställningar. Jobbet kontrollerar svaret på servern och rätt revision innan nästa tjänst byts. Vid fel stannar jobbet. Kontrollera vilken revision varje tjänst kör innan du försöker igen. En tjänst och de funktioner som behöver den kan vara otillgängliga medan den startar.
-- **Webbservern** följer adresserna i Compose och kontrollsumman av den färdiga `Caddyfile`. Första installationen, en ändrad webbserver och uppgraderingar där Compose saknar jämförbar kontrollsumma använder en samlad start. Efteråt provar jobbet alla tjänster på servern och på deras publika adresser.
-- **Var:** en server hos Scaleway i Amsterdam, zon `nl-ams-1` (DEV1-S, Ubuntu 24.04), med en fast IPv4-adress. Caddy framför hubben hämtar certifikatet från Let's Encrypt. Ungefär 9–11 € i månaden före moms.
-- **Hur:** `deploy/testmiljo.py` skapar servern, adressen, säkerhetsgruppen och SSH-nycklarna första gången och återanvänder dem sedan. Nycklarna ligger i Scaleways Secret Manager, aldrig i repot. Filerna som hamnar på servern ligger i `deploy/testmiljo/`.
-- **Inställningar** (valfria, under *Settings → Secrets and variables → Actions → Variables*): `TESTHUB_DOMAIN` (förval hub.trainmeet.se), `TESTCATALOG_DOMAIN` (förval catalog.trainmeet.se), `TESTID_DOMAIN` (förval id.trainmeet.se), `TESTPI_DOMAIN` (förval pi.trainmeet.se), `TESTTKL_DOMAIN` (förval tkl.trainmeet.se), `TESTCAD_DOMAIN` (förval cad.trainmeet.se), `TESTTAGS_DOMAIN` (förval trainmeet.app, taggarnas adress) och `TESTMILJO_TYPE` (förval DEV1-S; STARDUST1-S är billigast).
-- **Kvoten:** Scaleway låter ett konto skapa servrar först när betalsättet är verifierat, och fler typer när identiteten är verifierad. Säger jobbet att kvoten är slut, listar det vilka servertyper kontot får skapa (om applikationen har behörigheten `IAMReadOnly`), annars se *Organization → Quotas* i Scaleways konsol.
-
-Före publicering måste alla sex appnamnen i `trainmeet.se` peka på den gemensamma servern. De tidigare adresserna under `test.*.trainmeet.app` ska varken svara eller skicka vidare. Vid bytet får Låtsas-Pi och TKL på den gemensamma servern den nya hubbadressen även för sparade anslutningar till samma Hubb. Uppdatera bokmärken och sparade adresser på egna enheter. Logga in med e-postkod på den nya ID-adressen och registrera eventuell ny åtkomstnyckel där.
-
-#### Engångsuppsättningen för den gamla miljön
-
-1. **En API-nyckel hos Scaleway**, bara för det här repot:
-   - I Scaleways konsol: *IAM → Applications → Create application*, med namnet `trainmeet-github`.
-   - *IAM → Policies → Create policy* för applikationen, med tillgång till projektet `trainmeet` och behörigheterna `InstancesFullAccess` och `SecretManagerFullAccess`.
-   - *IAM → API keys → Generate API key* för applikationen, med `trainmeet` som standardprojekt. Spara *Secret Key* direkt; den visas bara en gång.
-2. **Fyra secrets i GitHub** (*Settings → Secrets and variables → Actions → New repository secret*): `SCW_ACCESS_KEY`, `SCW_SECRET_KEY`, `SCW_DEFAULT_PROJECT_ID` (projektets id under projektets *Settings*) och `SCW_DEFAULT_ORGANIZATION_ID` (under *Organization settings*).
-3. **Kör jobbet:** *Actions → Tester → Run workflow* på `main`. Första gången skapas servern. Sammanfattningen av körningen visar serverns adress.
-4. **DNS i Cloudflare.** I `trainmeet.se` pekar A-posten `hub` på serverns fasta IPv4-adress. Använd CNAME för `cad`, `catalog`, `id`, `tkl` och `pi` till `hub.trainmeet.se`, med proxy av. Behåll taggarnas adress `trainmeet.app` på Centrera. Kontrollera att `/t/prov` går vidare till `https://catalog.trainmeet.se/t/prov`. Ändra inte MX, webbplatsens poster eller andra tjänster.
-5. **Nyckeln till mejlen** (#66): ID skickar koderna med SMTP, så applikationen behöver behörigheten `TransactionalEmailEmailSmtpCreate` i projektet `trainmeet`; `TransactionalEmailEmailApiCreate` räcker bara för att skicka genom API:t, som specens kommentarsmejl gör. I Scaleways konsol: *IAM → Applications*, applikationen `trainmeet-mejl` (eller *Create application* med det namnet), lägg till behörigheten i dess policy och gör en ny API-nyckel för applikationen under *API keys*. Lägg *Secret Key* som secret `TEM_SECRET_KEY` i det här repot i GitHub; secrets i trainmeet-spec syns inte här. Domänen trainmeet.se ska vara verifierad under *Transactional Email* i samma projekt. Med nyckeln stängs provinloggningen i Catalog och CAD av vid nästa utläggning, och alla loggar in med en kod till e-posten. Scaleway spärrar också SMTP ut från nya servrar: `deploy/testmiljo.py` försöker öppna det i säkerhetsgruppen `trainmeet-testhub`, och nekar API:t slår du på *Enable SMTP* för gruppen under *CPU & GPU Instances → Security groups*. Utläggningen loggar in hos Transactional Email från servern utan att skicka något, och säger i en varning om porten är spärrad eller nyckeln nekas.
-6. **Hinkarna för Catalogs bilder och CAD:s foton** (#51, #89): jobbet skapar två egna IAM-applikationer med nycklar som bara når Object Storage i projektet. Det kräver behörigheten `IAMManager`, som bara finns för hela organisationen och som låter nyckeln ge sig själv vilken rätt som helst. Ge den därför bara för en körning: *IAM → Policies*, GitHub-applikationens policy, lägg till en regel för organisationen med `IAMManager`, kör jobbet en gång, och ta bort regeln igen. Nycklarna ligger sedan i Secret Manager, och jobbet frågar inte IAM igen. Utan dem ligger bilderna och fotona på serverns disk, och jobbet säger det.
-7. **Nyckeln till Anthropics API** (#53, #79, TOKEN-20, TOKEN-30): en nyckel från Anthropics konsol (*Settings → API keys → Create key*) som secret `ANTHROPIC_API_KEY_SEARCH` i GitHub. Jobbet skriver den till ID:s valv (`trainmeet_search-key`), och mätaren läser bilderna och söker på webben med den, i Anthropics eget API utanför EU: Claude Sonnet 5.5 läser, och Claude Fable 5.2 svarar på CAD:s svåra följdfrågor (CAD18). Fable 5.2 kräver att organisationen hos Anthropic sparar data i 30 dagar, som är standard; med nollsparande nekas den. Med `ID_METER_GEO=us` läses bilderna bara i USA, för 10 % mer. Utan nyckeln säger mätaren att TrainMeets AI inte är inkopplad, och Catalog att webbsökningen inte är det. Provet med den riktiga nyckeln görs av jobbet *Prov av bildläsningen*, som bara startas för hand (*Actions → Prov av bildläsningen → Run workflow*): i ID:s container i testmiljön, eller hos GitHub. Det läser en syntetisk bild med båda modellerna och säger vad Anthropic nekar.
-
-Då hämtar Caddy certifikaten, och sidorna är ute.
-
-Utan nyckeln hoppar jobbet över utläggningen och säger det, så att `main` ändå blir grön.
-
-## Centrera
-
-Centrera är produktionsmiljön för nästa generation (ST26). Hur tjänsterna byggs och körs där, och vilka variabler de behöver, står i [deploy/centrera/README.md](deploy/centrera/README.md). Kontrollen *Centreras villkor* bygger dem med Railpack och startar dem på Centreras villkor vid varje PR.
+Den tidigare miljön hos Scaleway är avstängd. [Installationsstegen](https://github.com/beahead-ab/trainmeet/blob/96a4a62576eb2fab8c1e8999305b2e331e42fa36/README.md#L157-L187) finns kvar i historiken. Följ [driftanvisningen för Centrera](deploy/centrera/README.md) för versionsbyte och återställning.
 
 ## Licens
 
