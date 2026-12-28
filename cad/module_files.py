@@ -28,6 +28,7 @@ from contracts.cad import (
     TrackGraph,
 )
 from contracts.station_model import NodeType
+from contracts.uploads import read_upload
 
 MAX_BYTES: Final = 4 * 1024 * 1024
 
@@ -54,16 +55,13 @@ def portable(module: Module) -> PortableModule:
 
 
 async def upload(request: Request) -> bytes:
-    data = bytearray()
-    async for chunk in request.stream():
-        if len(data) + len(chunk) > MAX_BYTES + 16_384:
-            raise Refused(413, ProblemCode.INVALID, "Modulfilen får vara högst 4 MB.")
-        data.extend(chunk)
-    files = parts(request.headers.get("content-type", ""), bytes(data))
+    too_large = Refused(413, ProblemCode.INVALID, "Modulfilen får vara högst 4 MB.")
+    data = await read_upload(request, MAX_BYTES + 16_384, too_large)
+    files = parts(request.headers.get("content-type", ""), data)
     if len(files) != 1 or files[0][0] != "file" or not files[0][1]:
         raise invalid("Välj en modulfil som innehåller en ritning.")
     if len(files[0][1]) > MAX_BYTES:
-        raise Refused(413, ProblemCode.INVALID, "Modulfilen får vara högst 4 MB.")
+        raise too_large
     return files[0][1]
 
 

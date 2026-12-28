@@ -29,23 +29,12 @@ from contracts.cad import (
     DrawingStart,
     ProblemCode,
 )
+from contracts.uploads import read_upload
 
 API = "/api/cad/1"
 MB: Final = 1024 * 1024
 MAX_FORM: Final = 30 * MB + 64 * 1024
 MAX_DATA: Final = 4096
-
-
-async def _body(request: Request) -> bytes:
-    declared = request.headers.get("content-length", "")
-    if declared.isdigit() and int(declared) > MAX_FORM:
-        raise _too_large()
-    data = bytearray()
-    async for chunk in request.stream():
-        data += chunk
-        if len(data) > MAX_FORM:
-            raise _too_large()
-    return bytes(data)
 
 
 def _too_large() -> Refused:
@@ -73,7 +62,7 @@ def router(drawings: Drawings, asker: Callable[..., Who]) -> APIRouter:
 
     @routes.post("/drawings", status_code=201)
     async def upload(request: Request, who: Asker) -> DrawingJob:
-        body = await _body(request)
+        body = await read_upload(request, MAX_FORM, _too_large())
         start, data = _form(request.headers.get("content-type", ""), body)
         return await run_in_threadpool(drawings.start, who, start, data)
 

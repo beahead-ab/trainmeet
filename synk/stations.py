@@ -29,6 +29,7 @@ from contracts.sync import StationPackage, StationVersionInfo
 from core.sqlite import connect, prepare, reading
 
 MAX_BYTES: Final = 2 * 1024 * 1024
+TOO_LARGE: Final = "Stationspaketet är större än 2 MB."
 MAX_VERSIONS: Final = 500
 
 _SCHEMA: Final = """
@@ -135,7 +136,7 @@ class Stations:
         """A new version on top of base, kept as the bytes that came. Raises Behind when base
         is not the latest, and NotOwner for someone else's station."""
         if len(data) > MAX_BYTES:
-            raise StationError("Stationspaketet är större än 2 MB.")
+            raise StationError(TOO_LARGE)
         package = StationPackage.model_validate_json(data)
         now = datetime.now(UTC)
         with self._transaction() as db:

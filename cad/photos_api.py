@@ -38,6 +38,7 @@ from contracts.cad import (
     ProblemCode,
     StorageUse,
 )
+from contracts.uploads import read_upload
 
 API = "/api/cad/1"
 MB: Final = 1024 * 1024
@@ -53,18 +54,6 @@ def bad_form(why: str = "Formuläret kunde inte läsas.") -> Refused:
 
 def too_large() -> Refused:
     return Refused(413, ProblemCode.BAD_PHOTO, "Fotona är för stora. Högst 30 MB per foto.")
-
-
-async def _body(request: Request) -> bytes:
-    declared = request.headers.get("content-length", "")
-    if declared.isdigit() and int(declared) > MAX_FORM:
-        raise too_large()
-    data = bytearray()
-    async for chunk in request.stream():
-        data += chunk
-        if len(data) > MAX_FORM:
-            raise too_large()
-    return bytes(data)
 
 
 def parts(content_type: str, body: bytes) -> list[tuple[str, bytes]]:
@@ -123,7 +112,7 @@ def router(photos: Photos, who: Callable[..., Who], disk: DiskStore | None) -> A
 
     @routes.post("/photos", status_code=201)
     async def upload(request: Request, asker: Asker) -> PhotoJob:
-        body = await _body(request)
+        body = await read_upload(request, MAX_FORM, too_large())
         start, images = _form(
             parts(request.headers.get("content-type", ""), body), PhotoStart, MAX_PHOTOS
         )
@@ -151,7 +140,7 @@ def router(photos: Photos, who: Callable[..., Who], disk: DiskStore | None) -> A
 
     @routes.post("/photos/{job}/questions/{key}/closeup")
     async def closeup(job: UUID, key: str, request: Request, asker: Asker) -> PhotoJob:
-        body = await _body(request)
+        body = await read_upload(request, MAX_FORM, too_large())
         ask, images = _form(parts(request.headers.get("content-type", ""), body), PhotoCloseup, 1)
         return await run_in_threadpool(
             photos.closeup, asker, job, key, images[0], ask.consent, ask.quote

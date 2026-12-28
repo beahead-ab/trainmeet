@@ -30,6 +30,7 @@ from contracts.cad import (
     AnyRailStart,
     ProblemCode,
 )
+from contracts.uploads import read_upload
 
 API = "/api/cad/1"
 MAX_FILE: Final = MAX_BYTES
@@ -39,18 +40,6 @@ MAX_DATA: Final = 8192
 
 def _too_large() -> Refused:
     return Refused(413, ProblemCode.BAD_DRAWING, "Filen är för stor. Högst 20 MB.")
-
-
-async def _body(request: Request) -> bytes:
-    declared = request.headers.get("content-length", "")
-    if declared.isdigit() and int(declared) > MAX_FORM:
-        raise _too_large()
-    data = bytearray()
-    async for chunk in request.stream():
-        data += chunk
-        if len(data) > MAX_FORM:
-            raise _too_large()
-    return bytes(data)
 
 
 def _form(content_type: str, body: bytes) -> tuple[AnyRailStart, bytes]:
@@ -76,7 +65,7 @@ def router(imports: AnyRailImports, asker: Callable[..., Who]) -> APIRouter:
 
     @routes.post("", status_code=201)
     async def upload(request: Request, who: Asker) -> AnyRailImport:
-        body = await _body(request)
+        body = await read_upload(request, MAX_FORM, _too_large())
         start, data = _form(request.headers.get("content-type", ""), body)
         return await run_in_threadpool(imports.upload, who, start.name or "AnyRail", data, start)
 

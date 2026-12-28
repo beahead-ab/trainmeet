@@ -26,6 +26,7 @@ from catalog.fleet_api import needs
 from catalog.pictures import MAX_BYTES, too_large
 from catalog.reading import MAX_PICTURES, Readings, without_id
 from contracts.catalog import Account, ProblemCode, Reading, ReadingAsk, ReadingConsent
+from contracts.uploads import read_upload
 
 API = "/api/catalog/1"
 MAX_FORM: Final = MAX_PICTURES * MAX_BYTES + 64 * 1024
@@ -42,19 +43,6 @@ def bad_form(why: str = "Avläsningens formulär kunde inte läsas.") -> Refused
     return Refused(422, ProblemCode.BAD_FORM, why)
 
 
-async def _body(request: Request, refused: Callable[[], Refused] = too_large) -> bytes:
-    """The form, read until it is too large: never more than MAX_FORM and one byte."""
-    declared = request.headers.get("content-length", "")
-    if declared.isdigit() and int(declared) > MAX_FORM:
-        raise refused()
-    data = bytearray()
-    async for chunk in request.stream():
-        data += chunk
-        if len(data) > MAX_FORM:
-            raise refused()
-    return bytes(data)
-
-
 async def read_form(
     request: Request,
     refused: Callable[[], Refused] = too_large,
@@ -62,7 +50,7 @@ async def read_form(
 ) -> list[tuple[str, bytes]]:
     """The form's parts, by name, read in memory and never more than MAX_FORM (#52 del b).
     bad is the no to a form that cannot be read, in the words of the one asking."""
-    body = await _body(request, refused)
+    body = await read_upload(request, MAX_FORM, refused())
     return parts(request.headers.get("content-type", ""), body, bad)
 
 
@@ -73,7 +61,7 @@ async def read_named_form(
 ) -> list[tuple[str, str, bytes]]:
     """The form's parts, by name and with the file name each part was sent with, such as the
     files of an import in Tellurian's format (#56). Read as read_form() reads them."""
-    body = await _body(request, refused)
+    body = await read_upload(request, MAX_FORM, refused())
     return named_parts(request.headers.get("content-type", ""), body, bad)
 
 
@@ -156,7 +144,7 @@ def router(
         """The AI's suggestions from the photos (CAT-136). Nothing is saved in a vehicle."""
         if not readings.available:
             raise without_id()
-        body = await _body(request)
+        body = await read_upload(request, MAX_FORM, too_large())
         ask, photos = _ask(parts(request.headers.get("content-type", ""), body))
         # A club's fleet pays from the club's balance (TOKEN-29); ID says which it is.
         club = await run_in_threadpool(access.is_club, work.person, work.owner)

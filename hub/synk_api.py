@@ -68,6 +68,7 @@ from contracts.sync import (
     VersionList,
 )
 from contracts.sync import Follower as FollowerInfo
+from contracts.uploads import read_upload
 from drift.engine import Refused
 from drift.store import MissingRun, epoch_of
 from hub.hubben import Authorization, SessionCookie, require_admin, session_of
@@ -82,6 +83,8 @@ from synk.follower import Follower
 from synk.home import HomeError, Homes
 from synk.link import OTHER_PROTOCOL, LinkError, Links
 from synk.relay import MapLink, Relay
+from synk.stations import MAX_BYTES as STATION_BYTES
+from synk.stations import TOO_LARGE as STATION_TOO_LARGE
 from synk.stations import Behind, NoOwners, Owners, StationError, Stations
 from synk.store import SyncError, Versions
 
@@ -597,7 +600,9 @@ def router(
         response.headers["Cache-Control"] = "no-store"
         checked_at = await run_in_threadpool(kept().last_removal)
         who = await run_in_threadpool(owner_of, authorization)
-        data = await request.body()
+        data = await read_upload(
+            request, STATION_BYTES, HTTPException(StationError.status, STATION_TOO_LARGE)
+        )
         try:
             package = StationPackage.model_validate_json(data)
         except ValidationError as error:

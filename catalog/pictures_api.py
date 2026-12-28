@@ -46,24 +46,17 @@ from contracts.catalog import (
     Removed,
     StorageUse,
 )
+from contracts.uploads import read_upload
 
 API = "/api/catalog/1"
 
 
 async def _body(request: Request) -> bytes:
-    """The picture, read until it is too large: never more than MAX_BYTES and one byte."""
+    """Check the picture's type before reading it."""
     kind = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
     if kind not in KINDS:
         raise wrong_kind()
-    declared = request.headers.get("content-length", "")
-    if declared.isdigit() and int(declared) > MAX_BYTES:
-        raise too_large()
-    data = bytearray()
-    async for chunk in request.stream():
-        data += chunk
-        if len(data) > MAX_BYTES:
-            raise too_large()
-    return bytes(data)
+    return await read_upload(request, MAX_BYTES, too_large())
 
 
 def router(

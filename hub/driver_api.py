@@ -41,6 +41,7 @@ from contracts.common import Id, checksum
 from contracts.driver_card import DriverCard, icon_type
 from contracts.meet import AttachmentKind
 from contracts.reasons import TEXT_SV, Reason
+from contracts.uploads import read_upload
 from drift import drivers
 from drift import paper as papers
 from drift.driver_book import Paper, key_of
@@ -435,11 +436,11 @@ def router(
         response.headers["Cache-Control"] = "no-store"
         same_site(request)
         found, record = await run_in_threadpool(me, cookie, header)
-        data = b""
-        async for chunk in request.stream():
-            data += chunk
-            if len(data) > PHOTO_MAX_BYTES:
-                raise HTTPException(413, "Fotot är för stort. Välj det igen så görs det mindre.")
+        data = await read_upload(
+            request,
+            PHOTO_MAX_BYTES,
+            HTTPException(413, "Fotot är för stort. Välj det igen så görs det mindre."),
+        )
         kind = icon_type(data)
         if kind is None:
             raise HTTPException(415, "Fotot ska vara en PNG-, JPEG- eller WebP-bild.")
@@ -703,15 +704,12 @@ def router(
         response.headers["Cache-Control"] = "no-store"
         same_site(request)
         found, record = await run_in_threadpool(me, cookie, header)
-        declared = request.headers.get("content-length", "")
-        if declared.isdigit() and int(declared) > PAPER_FORM:
-            raise HTTPException(413, "Fotona är för stora. Fota igen med lägre upplösning.")
-        data = bytearray()
-        async for chunk in request.stream():
-            data += chunk
-            if len(data) > PAPER_FORM:
-                raise HTTPException(413, "Fotona är för stora. Fota igen med lägre upplösning.")
-        parts = form_parts(request.headers.get("content-type", ""), bytes(data))
+        data = await read_upload(
+            request,
+            PAPER_FORM,
+            HTTPException(413, "Fotona är för stora. Fota igen med lägre upplösning."),
+        )
+        parts = form_parts(request.headers.get("content-type", ""), data)
         if any(name != "pages" for name, _ in parts):
             raise HTTPException(422, BAD_FORM)
         photos = [body for _, body in parts]

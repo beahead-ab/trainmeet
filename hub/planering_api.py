@@ -32,6 +32,7 @@ from contracts.meet import AttachmentKind, MapPoint, Meet, MeetPackage
 from contracts.station_outside import StationOutside
 from contracts.sync import Home
 from contracts.tokens import TOKENS_PER_PAGE, TokenOwner, TokenOwnerKind
+from contracts.uploads import read_upload
 from core.clock_pack import ClockPack, ClockPackError, Layer, split_packs, style_id
 from hub.cad_access import NO_CAD, CadReach
 from hub.hubben import Authorization, SessionCookie, service_of, session_of
@@ -267,14 +268,11 @@ def router(
         instead, which the planner chose after being told where and who pays (TK12, #79)."""
         response.headers["Cache-Control"] = "no-store"
         await run_in_threadpool(planner, meet, session, authorization)
-        chunks: list[bytes] = []
-        size = 0
-        async for chunk in request.stream():
-            size += len(chunk)
-            if size > MAX_UPLOAD:
-                raise HTTPException(413, f"Filen är större än {MAX_UPLOAD // (1024 * 1024)} MB.")
-            chunks.append(chunk)
-        data = b"".join(chunks)
+        data = await read_upload(
+            request,
+            MAX_UPLOAD,
+            HTTPException(413, f"Filen är större än {MAX_UPLOAD // (1024 * 1024)} MB."),
+        )
         if not data:
             raise HTTPException(422, "Filen är tom.")
         # Even the text-layer check can wait for the PDF reader. Keep the
@@ -1108,22 +1106,22 @@ def router(
         """One original per duty. The name of the source file never enters the public plan."""
         response.headers["Cache-Control"] = "no-store"
         await run_in_threadpool(planner, meet, session, authorization)
-        data = bytearray()
-        async for chunk in request.stream():
-            if remove and chunk:
-                raise HTTPException(400, "Skicka ingen fil vid borttagning.")
-            if len(data) + len(chunk) > MAX_INSTRUCTIONS_PDF:
-                raise HTTPException(413, "En tjänsts original får vara högst 10 MB.")
-            data.extend(chunk)
-        if not remove and not (data.startswith(b"%PDF-") and data.rstrip().endswith(b"%%EOF")):
-            raise HTTPException(415, "Välj en PDF med tjänstens egna sidor.")
+        if remove:
+            await read_upload(request, 0, HTTPException(400, "Skicka ingen fil vid borttagning."))
+            data = None
+        else:
+            data = await read_upload(
+                request,
+                MAX_INSTRUCTIONS_PDF,
+                HTTPException(413, "En tjänsts original får vara högst 10 MB."),
+            )
+            if not (data.startswith(b"%PDF-") and data.rstrip().endswith(b"%%EOF")):
+                raise HTTPException(415, "Välj en PDF med tjänstens egna sidor.")
 
         def keep() -> dict[str, Any]:
             planner(meet, session, authorization)
             try:
-                saved = store.set_original(
-                    meet, duty, revision, None if remove else bytes(data), guard=still_here
-                )
+                saved = store.set_original(meet, duty, revision, data, guard=still_here)
                 return saved.model_dump(mode="json")
             except PlanningError as error:
                 _fail(error)
@@ -1172,16 +1170,11 @@ def router(
         and Lokföraren. A new PDF replaces the one before."""
         response.headers["Cache-Control"] = "no-store"
         await run_in_threadpool(planner, meet, session, authorization)
-        chunks: list[bytes] = []
-        size = 0
-        async for chunk in request.stream():
-            size += len(chunk)
-            if size > MAX_INSTRUCTIONS_PDF:
-                raise HTTPException(
-                    413, f"PDF:en är större än {MAX_INSTRUCTIONS_PDF // (1024 * 1024)} MB."
-                )
-            chunks.append(chunk)
-        data = b"".join(chunks)
+        data = await read_upload(
+            request,
+            MAX_INSTRUCTIONS_PDF,
+            HTTPException(413, f"PDF:en är större än {MAX_INSTRUCTIONS_PDF // (1024 * 1024)} MB."),
+        )
         if not data.startswith(b"%PDF-"):
             raise HTTPException(415, "Instruktionerna läggs in som en PDF.")
 
@@ -1209,14 +1202,9 @@ def router(
         return person.id if person else "pin"
 
     async def clock_bytes(request: Request) -> bytes:
-        chunks: list[bytes] = []
-        size = 0
-        async for chunk in request.stream():
-            size += len(chunk)
-            if size > MAX_CLOCK:
-                raise HTTPException(413, "Klockpaketet är större än 2 MB.")
-            chunks.append(chunk)
-        return b"".join(chunks)
+        return await read_upload(
+            request, MAX_CLOCK, HTTPException(413, "Klockpaketet är större än 2 MB.")
+        )
 
     def clock_fingerprint(meet: str, revision: int, name: str, data: bytes) -> str:
         # A newer file can have the same face ids, even within a bundle.

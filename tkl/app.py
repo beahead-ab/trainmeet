@@ -298,7 +298,6 @@ import time
 from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import asynccontextmanager, nullcontext
 from datetime import UTC, datetime
-from io import BytesIO
 from pathlib import Path
 from secrets import token_urlsafe
 from typing import Annotated, Any, Literal, NoReturn
@@ -432,6 +431,7 @@ from contracts.tkl import (
     TklView,
     TklWait,
 )
+from contracts.uploads import read_upload
 from tkl import (
     VERSION,
     cad_client,
@@ -604,19 +604,6 @@ RELAY_PATH = re.compile(r"^(?P<hub>https?://[^/]+)/relay/[A-Za-z0-9][A-Za-z0-9._
 def web_dir() -> Path:
     found = os.environ.get("TKL_WEB_DIR", "").strip()
     return Path(found) if found else REPO / "apps" / "tkl" / "dist"
-
-
-async def read_upload(request: Request, limit: int, too_large: str) -> bytes:
-    """Reject oversized uploads before buffering them, including streamed files."""
-    declared = request.headers.get("content-length", "").lstrip("0")
-    if declared.isdecimal() and (len(declared) > len(str(limit)) or int(declared) > limit):
-        raise HTTPException(413, too_large)
-    body = BytesIO()
-    async for part in request.stream():
-        if body.tell() + len(part) > limit:
-            raise HTTPException(413, too_large)
-        body.write(part)
-    return body.getvalue()
 
 
 def validation_problems(error: ValidationError, name: str) -> list[str]:
@@ -1034,7 +1021,9 @@ def create_app(
         no_store(response)
         found = await run_in_threadpool(unlocked, slot, session)
         base = await run_in_threadpool(plan_source, request, found)
-        body = await read_upload(request, MODEL_LIMIT, "Filen är för stor för en stationsmodell.")
+        body = await read_upload(
+            request, MODEL_LIMIT, HTTPException(413, "Filen är för stor för en stationsmodell.")
+        )
         try:
             model = StationModel.model_validate_json(body)
         except ValidationError as error:
@@ -1176,7 +1165,7 @@ def create_app(
         return rita.view(drawing, state, made, revision=revision).model_dump(mode="json")
 
     async def read_drawing(request: Request) -> TklDrawing:
-        body = await read_upload(request, MODEL_LIMIT, "Ritningen är för stor.")
+        body = await read_upload(request, MODEL_LIMIT, HTTPException(413, "Ritningen är för stor."))
         try:
             return TklDrawing.model_validate_json(body)
         except ValidationError as error:
@@ -1190,7 +1179,9 @@ def create_app(
         same_site(request)
         no_store(response)
         found = await run_in_threadpool(unlocked, slot, session)
-        return found, await read_upload(request, jmri_file.LIMIT, jmri_file.TOO_LARGE)
+        return found, await read_upload(
+            request, jmri_file.LIMIT, HTTPException(413, jmri_file.TOO_LARGE)
+        )
 
     @routes.post("/studio/rita/jmri")
     async def jmri_panels(
@@ -1965,7 +1956,9 @@ def create_app(
         same_site(request)
         no_store(response)
         found = await run_in_threadpool(unlocked, slot, session)
-        body = await read_upload(request, UPLOAD_LIMIT, "Ritningen är för stor. Högst 30 MB.")
+        body = await read_upload(
+            request, UPLOAD_LIMIT, HTTPException(413, "Ritningen är för stor. Högst 30 MB.")
+        )
         if not body:
             raise HTTPException(422, "Välj en ritning: en PDF, en SVG eller en bild.")
         kind = request.headers.get("content-type", "application/octet-stream").split(";")[0]

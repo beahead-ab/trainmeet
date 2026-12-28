@@ -35,6 +35,22 @@ def test_until_the_hub_logs_in_with_id_no_one_owns_a_station(cloud: TestClient) 
     assert cloud.get(f"{ROUTE}/{station}/versions").status_code == 403
 
 
+def test_size_is_checked_after_login_and_before_saving(
+    cloud: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    url = f"{ROUTE}/{outside()['station_id']}/versions?base=0"
+    body = package()
+    monkeypatch.setattr("hub.synk_api.STATION_BYTES", len(body))
+    assert cloud.post(url, content=body + b" ").status_code == 403
+    as_owner(cloud, monkeypatch)
+    me = {"Authorization": "Bearer owner-1"}
+    refused = cloud.post(url, content=iter([body, b" "]), headers=me)
+    assert refused.status_code == 409
+    assert refused.json()["detail"] == "Stationspaketet är större än 2 MB."
+    saved = cloud.post(url, content=body, headers=me)
+    assert saved.status_code == 201 and saved.json()["version"] == 1
+
+
 def test_the_owner_saves_versions_one_after_another(
     cloud: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
